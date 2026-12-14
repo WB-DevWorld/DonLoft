@@ -1,3 +1,4 @@
+import { liveReview, sharedByMe } from '../lib/access'
 import { useState } from 'react'
 import {
   Check,
@@ -276,7 +277,7 @@ export function Actions({ mode, all, chosen, close, apply, patch }: Props) {
           <hr />
           <h3>Review link</h3>
           <p>View and download the latest version.</p>
-          {x.link && x.expires && x.expires > Date.now() ? (
+          {x.link && x.expires && liveReview(x) ? (
             <>
               <div className="row">
                 <Link2 />
@@ -419,7 +420,7 @@ export function Actions({ mode, all, chosen, close, apply, patch }: Props) {
                     ? 'From ' + x.from
                     : x.publicId
                       ? 'Public'
-                      : x.link || x.grants?.length
+                      : sharedByMe(x)
                         ? 'Shared'
                         : 'Private',
                 ],

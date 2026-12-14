@@ -1,7 +1,7 @@
 {
   "name": "donloft-review",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.1.1",
   "scripts": {
     "build": "next build --webpack && node scripts/build-sw.mjs",
     "check": "tsc --noEmit",

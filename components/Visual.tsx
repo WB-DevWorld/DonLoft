@@ -1,3 +1,4 @@
+import { sharedByMe } from '../lib/access'
 import { useEffect, useState, useRef, ReactNode } from 'react'
 import {
   File,
@@ -19,7 +20,7 @@ import {
   FileType2,
 } from 'lucide-react'
 import { Item, latest, stamp, bytes } from '../lib/types'
-import { category } from '../lib/model'
+import { category, mediaType } from '../lib/model'
 import { getBlob } from '../lib/blobs'
 export function Logo() {
   return (
@@ -102,7 +103,7 @@ export function IconDefs() {
   )
 }
 export function TypeIcon({ x }: { x: Item }) {
-  const m = latest(x)?.mime,
+  const m = mediaType(latest(x)?.mime),
     c = category(x)
   const [I, color] = x.folder
     ? [Folder, x.color]
@@ -234,11 +235,11 @@ export function Tile({
   list: boolean
   choose: (range: boolean) => void
   open: () => void
-  menu: (r: DOMRect) => void
+  menu: (r: DOMRect, opener: HTMLButtonElement) => void
   star: () => void
 }) {
   const v = latest(x),
-    shared = !!(x.from || x.grants?.length || x.link)
+    shared = !!(x.from || sharedByMe(x))
   const text = x.folder ? count + ' item' + (count === 1 ? '' : 's') : bytes(v!.size)
   return (
     <div
@@ -250,7 +251,10 @@ export function Tile({
       }
       onContextMenu={(e) => {
         e.preventDefault()
-        menu(new DOMRect(e.clientX, e.clientY, 1, 1))
+        menu(
+          new DOMRect(e.clientX, e.clientY, 1, 1),
+          e.currentTarget.querySelector<HTMLButtonElement>('.more')!,
+        )
       }}
     >
       <button
@@ -328,7 +332,7 @@ export function Tile({
       <button
         className="more icon"
         aria-label={'Actions for ' + x.name}
-        onClick={(e) => menu(e.currentTarget.getBoundingClientRect())}
+        onClick={(e) => menu(e.currentTarget.getBoundingClientRect(), e.currentTarget)}
       >
         <Ellipsis size={20} />
       </button>

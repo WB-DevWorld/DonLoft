@@ -105,3 +105,16 @@ test('display category follows MIME and new browser fixtures keep distinct IDs',
   assert.equal(category(folder), 'Folders')
   assert.equal(new Set(items.map((x) => x.id)).size, items.length)
 })
+
+test('file revisions accept MIME parameters but require the same underlying media type', () => {
+  const first = { ...version, mime: 'text/plain; charset=utf-8' }
+  const next = { ...version, id: 'revision-two', mime: 'Text/Plain' }
+  const group = upload([], first, 'Text.txt', 'personal', null).items
+  const added = upload(group, next, 'Updated.txt', 'personal', null, group[0].id)
+  assert.deepEqual(added.items[0].versions, [first, next])
+  assert.equal(category(added.items[0]), 'Documents')
+  assert.throws(
+    () => upload(group, { ...next, mime: 'text/html' }, 'Updated.txt', 'personal', null, group[0].id),
+    /same file type/,
+  )
+})

@@ -5,8 +5,12 @@ export const colors = ['#418bff', '#f5a635', '#8973ee', '#23b59e', '#ed7287']
 export const label = (s: Space) => (s === 'personal' ? 'Personal' : 'CETECH')
 export const key = 'donloft.review.v1'
 export const types = ['Images', 'Documents', 'Video', 'Audio', 'Other']
+// Browsers may attach transport parameters such as charset to the same media type.
+export function mediaType(value = '') {
+  return value.split(';', 1)[0].trim().toLowerCase()
+}
 export function category(x: Item) {
-  const mime = latest(x)?.mime || ''
+  const mime = mediaType(latest(x)?.mime)
   if (x.folder) return 'Folders'
   if (mime.startsWith('image/')) return 'Images'
   if (mime.startsWith('video/')) return 'Video'
@@ -165,7 +169,8 @@ export function upload(
   if (replaceId) {
     const x = list.find((i) => i.id === replaceId && !i.folder && !i.trash && !i.from)
     if (!x) throw Error('Original file unavailable.')
-    if (latest(x)?.mime !== version.mime) throw Error('Choose a new version of the same file type.')
+    if (mediaType(latest(x)?.mime) !== mediaType(version.mime))
+      throw Error('Choose a new version of the same file type.')
     out[out.indexOf(x)] = { ...x, versions: [...x.versions, version], date: version.date }
     return { items: out, name: x.name }
   }

@@ -13,6 +13,7 @@ npm ci
 npm run check
 npm test
 npm run build
+node tests/export.mjs
 python3 -m http.server 4173 --bind 127.0.0.1 --directory out
 ```
 

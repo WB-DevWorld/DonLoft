@@ -1,8 +1,12 @@
-# DonLoft · Frontend review 0.1
+# DonLoft · Frontend review 0.1.1
 
 14 December 2026 | Next.js, React, TypeScript and a static PWA export
 
 Open the root address to enter **Private**. Use `/#welcome` for the introduction. Use disposable examples. Data lives in the current browser profile and can be lost if that data is cleared. AccessLobby, invitations, sharing, publication, peer handoffs and cloud storage are simulated.
+
+## What changed in 0.1.1
+
+Published previews, downloads and thumbnails use the same pinned revision. Expired links stop counting toward Shared. Phone menus stay open on resize and return keyboard focus when dismissed. ZIP export checks paths and workspaces. Offline media handles suffix requests. The [QA report](docs/09-review.md) includes file comparisons, browser checks and outstanding device coverage.
 
 ## Five-minute review
 
@@ -14,7 +18,7 @@ Open the root address to enter **Private**. Use `/#welcome` for the introduction
 
 ## Run from source
 
-Use Node 24 and npm. Run `npm ci`, `npm run check`, `npm test` and `npm run build`. Serve the generated output with `python3 -m http.server 4173 --bind 127.0.0.1 --directory out`. Open http://127.0.0.1:4173/. For interactive development run `npm run local`. The static export is intended for the origin root. No credentials or database are required.
+Use Node 24 and npm. Run `npm ci`, `npm run check`, `npm test`, `npm run build` and `node tests/export.mjs`. Serve the generated output with `python3 -m http.server 4173 --bind 127.0.0.1 --directory out`. Open http://127.0.0.1:4173/. For interactive development run `npm run local`. The static export is intended for the origin root. No credentials or database are required.
 
 ## Project map
 

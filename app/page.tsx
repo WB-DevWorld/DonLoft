@@ -65,6 +65,7 @@ import {
   clean,
 } from '../lib/model'
 import { removeBlob, clearBlobs, getBlob } from '../lib/blobs'
+import { publication, linkItem, sharedByMe } from '../lib/access'
 import { download } from '../lib/download'
 import { Tile, Modal, Logo, Thumb, Choice, IconDefs } from '../components/Visual'
 import { Actions, Action } from '../components/Actions'
@@ -86,7 +87,7 @@ const nav: [Page, typeof Star][] = [
 ]
 const groups = [nav.slice(0, 3), nav.slice(3, 7), nav.slice(7, 9)]
 const sorts = ['Modified', 'Name', 'Size', 'Type']
-type MenuState = { kind: string; rect: DOMRect; id?: string }
+type MenuState = { kind: string; rect: DOMRect; opener: HTMLButtonElement; id?: string }
 const empty: Model = { items: [], events: [] }
 export default function Home() {
   const [model, setModel] = useState<Model>(empty),
@@ -168,8 +169,15 @@ export default function Home() {
     location.hash = dest
     window.scrollTo(0, 0)
   }
+  function remember(name: string, value: string) {
+    try {
+      localStorage.setItem(name, value)
+    } catch {
+      notify('Could not save this preference. It will apply only in this tab.')
+    }
+  }
   const switchTo = (v: Space) => {
-    localStorage.setItem('dl-space', v)
+    remember('dl-space', v)
     changeSpace(v)
     go('private')
   }
@@ -204,16 +212,31 @@ export default function Home() {
       setInstall(e)
     }
     const sync = (e: StorageEvent) => {
-      if (e.key === key) update()
+      if (e.key !== key && e.key !== null) return
+      try {
+        update()
+      } catch {
+        fail(true)
+      }
     }
     const keydown = (e: KeyboardEvent) => {
       if (document.querySelector('dialog[open]')) return
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault()
+        pop(undefined)
+        sidebar(false)
         expandSearch(true)
         setTimeout(() => searchRef.current?.focus(), 30)
       }
       if (e.key === 'Escape') {
+        if (document.querySelector('.popup')) {
+          pop(undefined)
+          return
+        }
+        if (document.querySelector('.opened .sidebar')) {
+          sidebar(false)
+          return
+        }
         closed()
         clear()
         expandSearch(false)
@@ -248,17 +271,42 @@ export default function Home() {
     document.documentElement.dataset.mode = dark ? 'dark' : 'light'
   }, [dark])
   useEffect(() => {
-    if (menu) {
-      const first = document.querySelector<HTMLButtonElement>('.popup button')
-      first?.focus({ preventScroll: true })
-      const fn = () => pop(undefined)
-      window.addEventListener('resize', fn)
-      return () => window.removeEventListener('resize', fn)
+    if (!menu) return
+    document.querySelector<HTMLButtonElement>('.popup button')?.focus({ preventScroll: true })
+    // Mobile keyboards, collapsing browser bars and zoom can resize while a menu is open.
+    const fit = () => refresh((n) => n + 1)
+    window.addEventListener('resize', fit)
+    return () => {
+      window.removeEventListener('resize', fit)
+      if (!document.querySelector('dialog[open]')) menu.opener.focus({ preventScroll: true })
     }
   }, [menu])
+  useEffect(() => {
+    if (!side) return
+    const trigger = document.querySelector<HTMLButtonElement>('button[aria-label="Navigation"]')
+    document.querySelector<HTMLButtonElement>('.sidebar .workspace')?.focus()
+    const wide = matchMedia('(min-width: 921px)')
+    const close = () => {
+      if (wide.matches) sidebar(false)
+    }
+    wide.addEventListener('change', close)
+    return () => {
+      wide.removeEventListener('change', close)
+      if (!document.querySelector('dialog[open]')) trigger?.focus({ preventScroll: true })
+    }
+  }, [side])
   function save(next: Item[], msg: string, id?: string, s = space, quiet = false) {
     const prev = state.current
-    if (JSON.stringify(prev) !== localStorage.getItem(key)) {
+    let stored: string | null
+    try {
+      stored = localStorage.getItem(key)
+    } catch {
+      const msg = 'Storage is unavailable. No change was saved.'
+      if (quiet) throw Error(msg)
+      notify(msg)
+      return false
+    }
+    if (JSON.stringify(prev) !== stored) {
       const msg = 'Workspace changed in another tab. Reload and try again.'
       if (quiet) throw Error(msg)
       notify(msg)
@@ -381,6 +429,11 @@ export default function Home() {
   }
   function dl(chosen: Item[]) {
     pop(undefined)
+    if (!chosen.length || chosen.some((x) => x.trash || (publicView && !publication(x)))) {
+      notify('Selection unavailable. Select files again.')
+      select([])
+      return
+    }
     download(items.map(display), chosen.map(display))
       .then(() => notify('Download requested'))
       .catch((e) => notify(e.message))
@@ -399,21 +452,28 @@ export default function Home() {
     sidebar(false)
   }
   useEffect(() => {
-    const x = model.items.find((x) => x.link === slug)
-    if (!slug || section !== 'review' || !x?.expires || x.expires <= Date.now()) return
-    const t = setTimeout(() => refresh((n) => n + 1), Math.min(x.expires - Date.now() + 50, 2147400000))
+    const now = Date.now()
+    const next = model.items.reduce(
+      (n, x) => (x.link && x.expires && x.expires > now ? Math.min(n, x.expires) : n),
+      Infinity,
+    )
+    if (!Number.isFinite(next)) return
+    const t = setTimeout(() => refresh((n) => n + 1), Math.min(next - now + 20, 2147400000))
     return () => clearTimeout(t)
-  }, [section, slug, model, tick])
+  }, [model, tick])
   const now = Date.now()
+  const publicView = searching ? scope === 'Public' : page === 'Public'
+  const display = (x: Item): Item => (publicView ? (publication(x) ?? { ...x, versions: [] }) : x)
   function visible(x: Item) {
+    if (publicView && !publication(x)) return false
     if (searching) {
       if (x.trash) return false
-      if (filter !== 'All types' && filter !== category(x)) return false
-      if (time !== 'Any time' && now - x.date > parseInt(time) * 86400000) return false
+      if (filter !== 'All types' && filter !== category(display(x))) return false
+      if (time !== 'Any time' && now - display(x).date > parseInt(time) * 86400000) return false
       if (
         (scope === 'Starred' && !x.star) ||
         (scope === 'Offline' && !x.offline) ||
-        (scope === 'Shared' && !(x.from || x.grants?.length || x.link)) ||
+        (scope === 'Shared' && !(x.from || sharedByMe(x, now))) ||
         (scope === 'Public' && !x.publicId)
       )
         return false
@@ -433,7 +493,7 @@ export default function Home() {
       case 'Recent':
         return !x.folder
       case 'Shared':
-        return (tab !== 'By me' && x.from) || (tab !== 'With me' && (x.grants?.length || x.link))
+        return (tab !== 'By me' && x.from) || (tab !== 'With me' && sharedByMe(x, now))
       case 'Public':
         return !!x.publicId
       case 'Starred':
@@ -452,10 +512,10 @@ export default function Home() {
         (sort === 'Name'
           ? a.name.localeCompare(b.name, undefined, { numeric: true })
           : sort === 'Size'
-            ? (latest(a)?.size || 0) - (latest(b)?.size || 0)
+            ? (latest(display(a))?.size || 0) - (latest(display(b))?.size || 0)
             : sort === 'Type'
               ? category(a).localeCompare(category(b))
-              : (a.trash || a.date) - (b.trash || b.date)),
+              : (a.trash || display(a).date) - (b.trash || display(b).date)),
     )
   const folders = results.filter((x) => x.folder),
     files = results.filter((x) => !x.folder)
@@ -481,7 +541,13 @@ export default function Home() {
       <main className="center">
         <Logo />
         <h1>Local storage is unavailable</h1>
-        <p>Allow site storage in this browser to open the review workspace.</p>
+        <p>
+          Allow site storage in this browser and try again. Clearing site data can erase your local
+          files.
+        </p>
+        <button className="btn primary" onClick={() => location.reload()}>
+          Try again
+        </button>
       </main>
     )
   if (!ready)
@@ -489,17 +555,19 @@ export default function Home() {
       <div className="splash">
         <Logo />
         <progress aria-label="Opening workspace" />
+        <div className="loading-help">
+          <p>Still waiting? Check your connection and allow site storage, then reopen DonLoft.</p>
+          <a href="/" target="_top">
+            Reopen DonLoft
+          </a>
+        </div>
       </div>
     )
   if (section === 'welcome') return <Welcome enter={() => go('private')} />
   if (section === 'review' || (section === 'public' && slug)) {
     const review = section === 'review'
-    const x =
-      slug &&
-      model.items.find(
-        (i) => !i.trash && (review ? i.link === slug && Number(i.expires) > now : i.publicId === slug),
-      )
-    const v = x && (review ? latest(x) : x.versions.find((v) => v.id === x.publishedVersion))
+    const x = linkItem(model.items, slug, review, now)
+    const v = x && latest(x)
     const back = () => go(review ? 'shared' : 'public')
     return (
       <main className="center">
@@ -523,7 +591,7 @@ export default function Home() {
             </button>
             {view && (
               <Preview
-                item={{ ...x, versions: [v] }}
+                item={x}
                 readOnly
                 onClose={() => see('')}
                 onShare={() => {}}
@@ -543,17 +611,13 @@ export default function Home() {
     )
   }
   const trigger = (kind: string) => (e: React.MouseEvent<HTMLButtonElement>) =>
-    pop({ kind, rect: e.currentTarget.getBoundingClientRect() })
+    pop({ kind, rect: e.currentTarget.getBoundingClientRect(), opener: e.currentTarget })
   const used = occupied(items)
   const shared = page === 'Shared' && !searching,
     trash = page === 'Trash' && !searching
   const manage = page === 'Private' && !searching
   const specialty = !searching && ['Storage', 'Activity', 'Apps'].includes(page)
   const hasFilters = time !== 'Any time' || filter !== 'All types' || scope !== 'All files'
-  const display = (x: Item) =>
-    page === 'Public' && !searching && x.publishedVersion
-      ? { ...x, versions: x.versions.filter((v) => v.id === x.publishedVersion) }
-      : x
   const one = (x: Item) => (
     <Tile
       key={x.id}
@@ -564,7 +628,7 @@ export default function Home() {
       list={list}
       choose={(r) => chooseTile(x, r)}
       open={() => open(x)}
-      menu={(rect) => pop({ kind: 'action', rect, id: x.id })}
+      menu={(rect, opener) => pop({ kind: 'action', rect, opener, id: x.id })}
       star={() => star(x)}
     />
   )
@@ -588,7 +652,7 @@ export default function Home() {
   const previewList = files.filter((x) => !x.trash)
   const markRead = () => {
     read(now)
-    localStorage.setItem('dl-read', String(now))
+    remember('dl-read', String(now))
     go('activity')
   }
   const menuWidth = 248,
@@ -614,7 +678,7 @@ export default function Home() {
         <button
           onClick={() => {
             layout(false)
-            localStorage.setItem('dl-list', 'no')
+            remember('dl-list', 'no')
           }}
           aria-label="Grid view"
           aria-pressed={!list}
@@ -624,7 +688,7 @@ export default function Home() {
         <button
           onClick={() => {
             layout(true)
-            localStorage.setItem('dl-list', 'yes')
+            remember('dl-list', 'yes')
           }}
           aria-label="List view"
           aria-pressed={list}
@@ -707,9 +771,14 @@ export default function Home() {
           </button>
         </div>
       </aside>
-      <div className="workspace-body">
+      <div className="workspace-body" inert={side}>
         <header className="topbar">
-          <button className="mobile icon" aria-label="Navigation" onClick={() => sidebar(true)}>
+          <button
+            className="mobile icon"
+            aria-label="Navigation"
+            aria-expanded={side}
+            onClick={() => sidebar(true)}
+          >
             <Menu />
           </button>
           <button className="mobile brand" onClick={() => go('private')}>
@@ -941,7 +1010,7 @@ export default function Home() {
                       >
                         <Download />
                       </button>
-                      {(page !== 'Public' || searching) && picked.every((x) => !x.from) && (
+                      {!publicView && picked.every((x) => !x.from) && (
                         <>
                           <button
                             className="icon"
@@ -1051,17 +1120,27 @@ export default function Home() {
 
       {menu && (
         <>
-          <button aria-label="Close menu" className="shade" onClick={() => pop(undefined)} />
+          <button
+            aria-label="Close menu"
+            tabIndex={-1}
+            className="shade"
+            onClick={() => pop(undefined)}
+          />
           <div
             className="popup"
             onKeyDown={(e) => {
-              if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+              if (['ArrowDown', 'ArrowUp', 'Tab', 'Home', 'End'].includes(e.key)) {
                 e.preventDefault()
                 const opts = Array.from(e.currentTarget.querySelectorAll('button'))
+                const forward = e.key === 'ArrowDown' || (e.key === 'Tab' && !e.shiftKey)
                 opts[
-                  (opts.indexOf(document.activeElement as HTMLButtonElement) +
-                    (e.key === 'ArrowDown' ? 1 : opts.length - 1)) %
-                    opts.length
+                  e.key === 'Home'
+                    ? 0
+                    : e.key === 'End'
+                      ? opts.length - 1
+                      : (opts.indexOf(document.activeElement as HTMLButtonElement) +
+                          (forward ? 1 : opts.length - 1)) %
+                        opts.length
                 ]?.focus()
               }
             }}
@@ -1145,7 +1224,7 @@ export default function Home() {
                         cur.offline ? 'Remove from Offline' : 'Make available offline',
                         async () => {
                           try {
-                            if (!cur.offline) await getBlob(latest(cur)!.src)
+                            if (!cur.offline) await getBlob(latest(display(cur))!.src)
                             patch(
                               cur,
                               { offline: !cur.offline },
@@ -1157,10 +1236,9 @@ export default function Home() {
                         },
                       )}
                     {!cur.from &&
-                      page === 'Public' &&
-                      !searching &&
+                      publicView &&
                       menuBtn(<Globe2 />, 'Manage publication', () => ask('publish', [cur.id]))}
-                    {!cur.from && (page !== 'Public' || searching) && (
+                    {!cur.from && !publicView && (
                       <>
                         <hr />
                         {!cur.folder && (
@@ -1170,7 +1248,7 @@ export default function Home() {
                               ask('publish', [cur.id]),
                             )}
                             {menuBtn(<LayoutGrid />, 'Use in app', () => ask('peer', [cur.id]))}
-                            {(page !== 'Public' || searching) &&
+                            {!publicView &&
                               menuBtn(<History />, 'Versions', () => {
                                 see(cur.id)
                                 show('versions')
@@ -1202,12 +1280,12 @@ export default function Home() {
           patch={(p, msg) => patch(acting[0], p, msg)}
         />
       )}
-      {active && !active.trash && (
+      {active && !active.trash && (!publicView || publication(active)) && (
         <Preview
           key={active.id}
           initialVersions={modal === 'versions'}
-          readOnly={page === 'Public' && !searching && modal !== 'versions'}
-          item={modal === 'versions' ? active : display(active)}
+          readOnly={publicView}
+          item={display(active)}
           onClose={() => {
             see('')
             show('')
@@ -1293,7 +1371,7 @@ export default function Home() {
             {...{ modal, show, go, dark, install, shell, busy, notify }}
             change={() => {
               theme(!dark)
-              localStorage.setItem('dl-dark', dark ? 'no' : 'yes')
+              remember('dl-dark', dark ? 'no' : 'yes')
             }}
             reset={async () => {
               try {

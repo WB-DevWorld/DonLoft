@@ -1,6 +1,6 @@
 # Experience, interaction and design system
 
-**Review build 0.1 · 14 December 2026**
+**Review build 0.1.1 · 14 December 2026**
 
 The central design question is whether a person can distinguish the original, a review link that follows changes, and a particular published version. Each represents a different promise to a recipient.
 
@@ -18,6 +18,10 @@ The central design question is whether a person can distinguish the original, a 
 | Trash | `/#trash` | Restore without granting prior audiences access, or remove after confirmation. No automatic retention clock in this build. |
 | Apps, Activity, Storage | `/#apps`, `/#activity`, `/#storage` | Preview integrations, see local events, inspect usage and export a catalogue. |
 | Introduction | `/#welcome` | Product introduction and sample-profile entry. Accessible via Exit preview. This does not end a real session or remove data. |
+
+## Keyboard and small screens
+
+Use Ctrl or Cmd + K to start a search. In a popup, use arrows or Tab to go through the choices. Home and End select the first and last controls. Escape closes the top menu and returns focus to its trigger, leaving search and selection intact. In a preview, Escape dismisses the open panel before closing the viewer. The narrow navigation drawer keeps the work area inactive until dismissed.
 
 ## Journeys
 

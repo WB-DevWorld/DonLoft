@@ -35,6 +35,7 @@ import {
   ZoomOut,
 } from 'lucide-react'
 import { bytes, latest, stamp, type Item, type Version } from '../lib/types'
+import { sharedByMe } from '../lib/access'
 import { getBlob, saveAs } from '../lib/blobs'
 import './preview.css'
 
@@ -451,7 +452,7 @@ function SidePanel({
         ? 'Shared by ' + item.from
         : item.publicId
           ? 'Published'
-          : item.grants?.length || (item.link && (!item.expires || item.expires > Date.now()))
+          : sharedByMe(item)
             ? 'Shared'
             : 'Private',
     ],
