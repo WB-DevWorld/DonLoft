@@ -1,0 +1,1673 @@
+openapi: 3.1.0
+info:
+  title: DonLoft · file and transfer API proposal
+  version: 0.1.0
+  description: Design contract only. The review frontend uses local data. A future session service or registered
+    client calls these routes. The server derives actor identity from authenticated context and authorizes
+    the scope, resource and operation independently. Responses never expose private storage locations.
+servers:
+- url: https://api.donloft.invalid/v1
+  description: Reserved example origin. No service deployed.
+security:
+- accessToken: []
+paths:
+  /scopes:
+    get:
+      operationId: listScopes
+      summary: List available acting scopes
+      parameters:
+      - $ref: '#/components/parameters/Request'
+      responses:
+        '200':
+          description: List available acting scopes
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Scope'
+        default:
+          $ref: '#/components/responses/Error'
+  /scopes/{scopeId}/usage:
+    get:
+      operationId: readUsage
+      summary: Read logical usage and reserved capacity
+      parameters:
+      - $ref: '#/components/parameters/scopeId'
+      - $ref: '#/components/parameters/Request'
+      responses:
+        '200':
+          description: Read logical usage and reserved capacity
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Usage'
+        default:
+          $ref: '#/components/responses/Error'
+  /scopes/{scopeId}/items:
+    get:
+      operationId: listItems
+      summary: Browse or search authorized items
+      parameters:
+      - $ref: '#/components/parameters/scopeId'
+      - $ref: '#/components/parameters/Request'
+      - $ref: '#/components/parameters/Cursor'
+      - $ref: '#/components/parameters/Limit'
+      - name: view
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - private
+          - shared
+          - public
+          - starred
+          - recent
+          - trash
+      - name: parentId
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - name: query
+        in: query
+        required: false
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 256
+      - name: sort
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - name
+          - updatedAt
+          - bytes
+      - name: direction
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - asc
+          - desc
+      - name: kind
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - file
+          - folder
+      responses:
+        '200':
+          description: Browse or search authorized items
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Entries'
+        default:
+          $ref: '#/components/responses/Error'
+      description: Default to Private at the root. A query searches the active view recursively. Results are
+        permission-filtered before counting or pagination.
+  /scopes/{scopeId}/folders:
+    post:
+      operationId: createFolder
+      summary: Create a logical folder
+      parameters:
+      - $ref: '#/components/parameters/scopeId'
+      - $ref: '#/components/parameters/Request'
+      - $ref: '#/components/parameters/Key'
+      responses:
+        '201':
+          description: Create a logical folder
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Entry'
+          headers:
+            ETag:
+              description: Quoted entry revision.
+              schema:
+                type: string
+        default:
+          $ref: '#/components/responses/Error'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewFolder'
+  /scopes/{scopeId}/items/{itemId}:
+    get:
+      operationId: readItem
+      summary: Read one item and its current revision
+      parameters:
+      - $ref: '#/components/parameters/scopeId'
+      - $ref: '#/components/parameters/itemId'
+      - $ref: '#/components/parameters/Request'
+      responses:
+        '200':
+          description: Read one item and its current revision
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Entry'
+          headers:
+            ETag:
+              description: Quoted entry revision.
+              schema:
+                type: string
+        default:
+          $ref: '#/components/responses/Error'
+    patch:
+      operationId: updateItem
+      summary: Rename, move or retag an item
+      parameters:
+      - $ref: '#/components/parameters/scopeId'
+      - $ref: '#/components/parameters/itemId'
+      - $ref: '#/components/parameters/Request'
+      - $ref: '#/components/parameters/Key'
+      - $ref: '#/components/parameters/Revision'
+      responses:
+        '200':
+          description: Rename, move or retag an item
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Entry'
+          headers:
+            ETag:
+              description: Quoted entry revision.
+              schema:
+                type: string
+        default:
+          $ref: '#/components/responses/Error'
+      description: An explicit null parentId means the root. Omitted fields remain unchanged. Reject duplicate
+        names, cycles and cross-scope targets.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Change'
+    delete:
+      operationId: purgeItem
+      summary: Queue a policy-checked purge of a trashed item
+      parameters:
+      - $ref: '#/components/parameters/scopeId'
+      - $ref: '#/components/parameters/itemId'
+      - $ref: '#/components/parameters/Request'
+      - $ref: '#/components/parameters/Key'
+      - $ref: '#/components/parameters/Revision'
+      responses:
+        '202':
+          description: Queue a policy-checked purge of a trashed item
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Entry'
+          headers:
+            ETag:
+              description: Quoted entry revision.
+              schema:
+                type: string
+        default:
+          $ref: '#/components/responses/Error'
+  /scopes/{scopeId}/items/{itemId}/trash:
+    post:
+      operationId: trashItem
+      summary: Trash an item with a revision check
+      parameters:
+      - $ref: '#/components/parameters/scopeId'
+      - $ref: '#/components/parameters/itemId'
+      - $ref: '#/components/parameters/Request'
+      - $ref: '#/components/parameters/Key'
+      - $ref: '#/components/parameters/Revision'
+      responses:
+        '200':
+          description: Trash an item with a revision check
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Entry'
+          headers:
+            ETag:
+              description: Quoted entry revision.
+              schema:
+                type: string
+        default:
+          $ref: '#/components/responses/Error'
+      description: Access grants and publications do not reactivate on restore.
+  /scopes/{scopeId}/items/{itemId}/restore:
+    post:
+      operationId: restoreItem
+      summary: Restore an item with a revision check
+      parameters:
+      - $ref: '#/components/parameters/scopeId'
+      - $ref: '#/components/parameters/itemId'
+      - $ref: '#/components/parameters/Request'
+      - $ref: '#/components/parameters/Key'
+      - $ref: '#/components/parameters/Revision'
+      responses:
+        '200':
+          description: Restore an item with a revision check
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Entry'
+          headers:
+            ETag:
+              description: Quoted entry revision.
+              schema:
+                type: string
+        default:
+          $ref: '#/components/responses/Error'
+      description: Access grants and publications do not reactivate on restore.
+  /scopes/{scopeId}/items/{itemId}/copies:
+    post:
+      operationId: copyVersion
+      summary: Copy one eligible version to a new private file in the same scope
+      parameters:
+      - $ref: '#/components/parameters/scopeId'
+      - $ref: '#/components/parameters/itemId'
+      - $ref: '#/components/parameters/Request'
+      - $ref: '#/components/parameters/Key'
+      - $ref: '#/components/parameters/Revision'
+      responses:
+        '201':
+          description: Copy one eligible version to a new private file in the same scope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Entry'
+          headers:
+            ETag:
+              description: Quoted entry revision.
+              schema:
+                type: string
+        default:
+          $ref: '#/components/responses/Error'
+      description: Require permission to copy and enough quota. Never copy invitations, active application
+        grants or published state.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Copy'
+  /scopes/{scopeId}/items/{itemId}/star:
+    put:
+      operationId: starItem
+      summary: Star for the current actor
+      parameters:
+      - $ref: '#/components/parameters/scopeId'
+      - $ref: '#/components/parameters/itemId'
+      - $ref: '#/components/parameters/Request'
+      - $ref: '#/components/parameters/Key'
+      responses:
+        '204':
+          description: Star for the current actor
+        default:
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: unstarItem
+      summary: Remove the current actor’s star
+      parameters:
+      - $ref: '#/components/parameters/scopeId'
+      - $ref: '#/components/parameters/itemId'
+      - $ref: '#/components/parameters/Request'
+      - $ref: '#/components/parameters/Key'
+      responses:
+        '204':
+          description: Remove the current actor’s star
+        default:
+          $ref: '#/components/responses/Error'
+  /scopes/{scopeId}/uploads:
+    post:
+      operationId: startUpload
+      summary: Reserve quota and start an upload
+      parameters:
+      - $ref: '#/components/parameters/scopeId'
+      - $ref: '#/components/parameters/Request'
+      - $ref: '#/components/parameters/Key'
+      responses:
+        '201':
+          description: Reserve quota and start an upload
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Upload'
+        default:
+          $ref: '#/components/responses/Error'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UploadIntent'
+  /scopes/{scopeId}/uploads/{uploadId}:
+    get:
+      operationId: readUpload
+      summary: Read status and previously accepted parts
+      parameters:
+      - $ref: '#/components/parameters/scopeId'
+      - $ref: '#/components/parameters/uploadId'
+      - $ref: '#/components/parameters/Request'
+      responses:
+        '200':
+          description: Read status and previously accepted parts
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Upload'
+        default:
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: abortUpload
+      summary: Abort an unfinished transfer and schedule cleanup
+      parameters:
+      - $ref: '#/components/parameters/scopeId'
+      - $ref: '#/components/parameters/uploadId'
+      - $ref: '#/components/parameters/Request'
+      - $ref: '#/components/parameters/Key'
+      responses:
+        '204':
+          description: Abort an unfinished transfer and schedule cleanup
+        default:
+          $ref: '#/components/responses/Error'
+  /scopes/{scopeId}/uploads/{uploadId}/parts/{partNumber}:
+    put:
+      operationId: putPart
+      summary: Write or confirm one numbered part
+      parameters:
+      - $ref: '#/components/parameters/scopeId'
+      - $ref: '#/components/parameters/uploadId'
+      - $ref: '#/components/parameters/partNumber'
+      - $ref: '#/components/parameters/Request'
+      - $ref: '#/components/parameters/Key'
+      - name: X-Part-SHA256
+        in: header
+        required: true
+        schema:
+          type: string
+          pattern: ^[a-f0-9]{64}$
+      responses:
+        '200':
+          description: Write or confirm one numbered part
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Part'
+        default:
+          $ref: '#/components/responses/Error'
+      description: Route through the DonLoft transfer gateway. Match body length and SHA-256 to the reserved
+        slot. Reject an index reused with different bytes.
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema:
+              type: string
+              format: binary
+  /scopes/{scopeId}/uploads/{uploadId}/complete:
+    post:
+      operationId: sealUpload
+      summary: Seal the ordered set for verification
+      parameters:
+      - $ref: '#/components/parameters/scopeId'
+      - $ref: '#/components/parameters/uploadId'
+      - $ref: '#/components/parameters/Request'
+      - $ref: '#/components/parameters/Key'
+      responses:
+        '202':
+          description: Seal the ordered set for verification
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Upload'
+        default:
+          $ref: '#/components/responses/Error'
+      description: Poll readUpload. Acknowledgment of completion does not grant read access. No version is
+        usable until ready.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Seal'
+  /scopes/{scopeId}/items/{itemId}/versions:
+    get:
+      operationId: listVersions
+      summary: List permitted revisions newest first
+      parameters:
+      - $ref: '#/components/parameters/scopeId'
+      - $ref: '#/components/parameters/itemId'
+      - $ref: '#/components/parameters/Request'
+      - $ref: '#/components/parameters/Cursor'
+      - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: List permitted revisions newest first
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Revisions'
+        default:
+          $ref: '#/components/responses/Error'
+  /scopes/{scopeId}/items/{itemId}/versions/{versionId}/renditions:
+    get:
+      operationId: listRenditions
+      summary: List ready renditions allowed for this caller
+      parameters:
+      - $ref: '#/components/parameters/scopeId'
+      - $ref: '#/components/parameters/itemId'
+      - $ref: '#/components/parameters/versionId'
+      - $ref: '#/components/parameters/Request'
+      responses:
+        '200':
+          description: List ready renditions allowed for this caller
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Rendition'
+        default:
+          $ref: '#/components/responses/Error'
+  /scopes/{scopeId}/items/{itemId}/versions/{versionId}/renditions/{renditionId}/content:
+    get:
+      operationId: readRendition
+      summary: Read a safe authorized rendition
+      parameters:
+      - $ref: '#/components/parameters/scopeId'
+      - $ref: '#/components/parameters/itemId'
+      - $ref: '#/components/parameters/versionId'
+      - $ref: '#/components/parameters/renditionId'
+      - $ref: '#/components/parameters/Request'
+      - $ref: '#/components/parameters/Range'
+      responses:
+        '200':
+          description: Read a safe authorized rendition
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: '#/components/responses/Error'
+        '206':
+          description: Authorized byte range
+          headers:
+            Content-Range:
+              schema:
+                type: string
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        '416':
+          description: Requested range unavailable
+          headers:
+            Content-Range:
+              schema:
+                type: string
+  /scopes/{scopeId}/items/{itemId}/versions/{versionId}/content:
+    get:
+      operationId: readBytes
+      summary: Read an exact authorized version
+      parameters:
+      - $ref: '#/components/parameters/scopeId'
+      - $ref: '#/components/parameters/itemId'
+      - $ref: '#/components/parameters/versionId'
+      - $ref: '#/components/parameters/Request'
+      - $ref: '#/components/parameters/Range'
+      responses:
+        '200':
+          description: Read an exact authorized version
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: '#/components/responses/Error'
+        '206':
+          description: Authorized byte range
+          headers:
+            Content-Range:
+              schema:
+                type: string
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        '416':
+          description: Requested range unavailable
+          headers:
+            Content-Range:
+              schema:
+                type: string
+      description: Stream through the DonLoft gateway. A restricted preview requires a separate approved rendition.
+  /scopes/{scopeId}/items/{itemId}/versions/{versionId}/restore:
+    post:
+      operationId: restoreVersion
+      summary: Create a new current version from an earlier one
+      parameters:
+      - $ref: '#/components/parameters/scopeId'
+      - $ref: '#/components/parameters/itemId'
+      - $ref: '#/components/parameters/versionId'
+      - $ref: '#/components/parameters/Request'
+      - $ref: '#/components/parameters/Key'
+      - $ref: '#/components/parameters/Revision'
+      responses:
+        '201':
+          description: Create a new current version from an earlier one
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Revision'
+        default:
+          $ref: '#/components/responses/Error'
+  /scopes/{scopeId}/items/{itemId}/access:
+    get:
+      operationId: listAccess
+      summary: List authorized access records without link secrets
+      parameters:
+      - $ref: '#/components/parameters/scopeId'
+      - $ref: '#/components/parameters/itemId'
+      - $ref: '#/components/parameters/Request'
+      - $ref: '#/components/parameters/Cursor'
+      - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: List authorized access records without link secrets
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccessPage'
+        default:
+          $ref: '#/components/responses/Error'
+  /scopes/{scopeId}/items/{itemId}/grants:
+    post:
+      operationId: createGrant
+      summary: Grant a person access to this version
+      parameters:
+      - $ref: '#/components/parameters/scopeId'
+      - $ref: '#/components/parameters/itemId'
+      - $ref: '#/components/parameters/Request'
+      - $ref: '#/components/parameters/Key'
+      - $ref: '#/components/parameters/Revision'
+      responses:
+        '201':
+          description: Grant a person access to this version
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Access'
+        default:
+          $ref: '#/components/responses/Error'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewGrant'
+  /scopes/{scopeId}/items/{itemId}/reviews:
+    post:
+      operationId: createReview
+      summary: Create an expiring review link
+      parameters:
+      - $ref: '#/components/parameters/scopeId'
+      - $ref: '#/components/parameters/itemId'
+      - $ref: '#/components/parameters/Request'
+      - $ref: '#/components/parameters/Key'
+      - $ref: '#/components/parameters/Revision'
+      responses:
+        '201':
+          description: Create an expiring review link
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NewReviewResult'
+        default:
+          $ref: '#/components/responses/Error'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewReview'
+  /scopes/{scopeId}/items/{itemId}/publications:
+    post:
+      operationId: createPublication
+      summary: Publish an approved version of a rendition
+      parameters:
+      - $ref: '#/components/parameters/scopeId'
+      - $ref: '#/components/parameters/itemId'
+      - $ref: '#/components/parameters/Request'
+      - $ref: '#/components/parameters/Key'
+      - $ref: '#/components/parameters/Revision'
+      responses:
+        '201':
+          description: Publish an approved version of a rendition
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Access'
+        default:
+          $ref: '#/components/responses/Error'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewPublication'
+  /scopes/{scopeId}/items/{itemId}/handoffs:
+    post:
+      operationId: createHandoff
+      summary: Grant a registered application a scoped reference
+      parameters:
+      - $ref: '#/components/parameters/scopeId'
+      - $ref: '#/components/parameters/itemId'
+      - $ref: '#/components/parameters/Request'
+      - $ref: '#/components/parameters/Key'
+      - $ref: '#/components/parameters/Revision'
+      responses:
+        '201':
+          description: Grant a registered application a scoped reference
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Access'
+        default:
+          $ref: '#/components/responses/Error'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewHandoff'
+  /scopes/{scopeId}/items/{itemId}/access/{accessId}:
+    delete:
+      operationId: revokeAccess
+      summary: Revoke a grant, review, publication or handoff
+      parameters:
+      - $ref: '#/components/parameters/scopeId'
+      - $ref: '#/components/parameters/itemId'
+      - $ref: '#/components/parameters/accessId'
+      - $ref: '#/components/parameters/Request'
+      - $ref: '#/components/parameters/Key'
+      responses:
+        '204':
+          description: Revoke a grant, review, publication or handoff
+        default:
+          $ref: '#/components/responses/Error'
+      description: Block new authorized reads immediately and enqueue any cache invalidations. Previously saved
+        copies cannot be recalled.
+  /scopes/{scopeId}/exports:
+    post:
+      operationId: startExport
+      summary: Queue an authorized archive snapshot
+      parameters:
+      - $ref: '#/components/parameters/scopeId'
+      - $ref: '#/components/parameters/Request'
+      - $ref: '#/components/parameters/Key'
+      responses:
+        '202':
+          description: Queue an authorized archive snapshot
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExportJob'
+        default:
+          $ref: '#/components/responses/Error'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ExportIntent'
+  /scopes/{scopeId}/exports/{exportId}:
+    get:
+      operationId: readExport
+      summary: Read export status and totals
+      parameters:
+      - $ref: '#/components/parameters/scopeId'
+      - $ref: '#/components/parameters/exportId'
+      - $ref: '#/components/parameters/Request'
+      responses:
+        '200':
+          description: Read export status and totals
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExportJob'
+        default:
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: cancelExport
+      summary: Cancel export or expire its download
+      parameters:
+      - $ref: '#/components/parameters/scopeId'
+      - $ref: '#/components/parameters/exportId'
+      - $ref: '#/components/parameters/Request'
+      - $ref: '#/components/parameters/Key'
+      responses:
+        '204':
+          description: Cancel export or expire its download
+        default:
+          $ref: '#/components/responses/Error'
+  /scopes/{scopeId}/exports/{exportId}/content:
+    get:
+      operationId: downloadExport
+      summary: Download verified archive with manifest and exceptions
+      parameters:
+      - $ref: '#/components/parameters/scopeId'
+      - $ref: '#/components/parameters/exportId'
+      - $ref: '#/components/parameters/Request'
+      - $ref: '#/components/parameters/Range'
+      responses:
+        '200':
+          description: Download verified archive with manifest and exceptions
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: '#/components/responses/Error'
+        '206':
+          description: Authorized byte range
+          headers:
+            Content-Range:
+              schema:
+                type: string
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        '416':
+          description: Requested range unavailable
+          headers:
+            Content-Range:
+              schema:
+                type: string
+      description: Recheck every selected right before delivery. Ready or explicitly partial archives only.
+        Rebuild if the selected permissions changed.
+  /scopes/{scopeId}/events:
+    get:
+      operationId: listEvents
+      summary: Reconcile events for this actor or registered application
+      parameters:
+      - $ref: '#/components/parameters/scopeId'
+      - $ref: '#/components/parameters/Request'
+      - $ref: '#/components/parameters/Cursor'
+      - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Reconcile events for this actor or registered application
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Feed'
+        default:
+          $ref: '#/components/responses/Error'
+      description: Consume by opaque cursor. Dedupe by event ID. Re-list authorized items if the cursor expires.
+components:
+  securitySchemes:
+    accessToken:
+      type: http
+      scheme: bearer
+      description: Short-lived DonLoft audience access token obtained by the session service or approved application.
+  parameters:
+    scopeId:
+      name: scopeId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    itemId:
+      name: itemId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    uploadId:
+      name: uploadId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    versionId:
+      name: versionId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    accessId:
+      name: accessId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    exportId:
+      name: exportId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    renditionId:
+      name: renditionId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    Request:
+      name: Request-ID
+      in: header
+      required: true
+      schema:
+        type: string
+        format: uuid
+      description: Unique per attempt.
+    Key:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 128
+      description: Reuse only for the same command and payload within one actor and scope.
+    Revision:
+      name: If-Match
+      in: header
+      required: true
+      schema:
+        type: string
+        pattern: ^"[1-9][0-9]*"$
+      description: Quoted current item revision, for example "7".
+    Cursor:
+      name: cursor
+      in: query
+      required: false
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 4096
+    Limit:
+      name: limit
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 200
+        default: 50
+    partNumber:
+      name: partNumber
+      in: path
+      required: true
+      schema:
+        type: integer
+        minimum: 1
+        format: int64
+    Range:
+      name: Range
+      in: header
+      required: false
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 128
+      description: One bytes range only.
+  responses:
+    Error:
+      description: A safe error with a unique request ID. Typical statuses are 400 invalid input, 401 unauthenticated,
+        403 forbidden, 404 inaccessible, 409 conflict, 410 expired, 412 stale revision, 413 excessive size,
+        422 digest mismatch, 429 throttled or 503 retry later.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+  schemas:
+    Problem:
+      type: object
+      additionalProperties: false
+      properties:
+        code:
+          type: string
+          minLength: 1
+          maxLength: 64
+        requestId:
+          type: string
+          format: uuid
+        message:
+          type: string
+          minLength: 1
+          maxLength: 512
+        retryAfterSeconds:
+          type: integer
+          minimum: 0
+          format: int64
+      required:
+      - code
+      - requestId
+      - message
+    Scope:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+        label:
+          type: string
+          minLength: 1
+          maxLength: 256
+        kind:
+          type: string
+          enum:
+          - personal
+          - organization
+          - application
+      required:
+      - id
+      - label
+      - kind
+    Usage:
+      type: object
+      additionalProperties: false
+      properties:
+        usedBytes:
+          type: integer
+          minimum: 0
+          format: int64
+        reservedBytes:
+          type: integer
+          minimum: 0
+          format: int64
+        limitBytes:
+          type: integer
+          minimum: 0
+          format: int64
+        asOf:
+          type: string
+          format: date-time
+      required:
+      - usedBytes
+      - reservedBytes
+      - limitBytes
+      - asOf
+    Entry:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+        parentId:
+          oneOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+        name:
+          type: string
+          minLength: 1
+          maxLength: 255
+          description: A single display name. Reject dot segments, separators and control characters. Apply
+            server normalization.
+        kind:
+          type: string
+          enum:
+          - file
+          - folder
+        revision:
+          type: integer
+          minimum: 1
+          format: int64
+        state:
+          type: string
+          enum:
+          - ready
+          - trashed
+          - purging
+        updatedAt:
+          type: string
+          format: date-time
+        starred:
+          type: boolean
+        versionId:
+          type: string
+          format: uuid
+        bytes:
+          type: integer
+          minimum: 0
+          format: int64
+        mediaType:
+          type: string
+          minLength: 1
+          maxLength: 256
+        tags:
+          type: array
+          items:
+            type: string
+            minLength: 1
+            maxLength: 64
+          uniqueItems: true
+          maxItems: 30
+        actions:
+          type: array
+          items:
+            type: string
+            enum:
+            - preview
+            - download
+            - replace
+            - manage
+            - publish
+            - export
+          uniqueItems: true
+      required:
+      - id
+      - parentId
+      - name
+      - kind
+      - revision
+      - state
+      - updatedAt
+      - starred
+    Entries:
+      type: object
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Entry'
+        nextCursor:
+          type: string
+          minLength: 1
+          maxLength: 4096
+      required:
+      - items
+    NewFolder:
+      type: object
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 255
+          description: A single display name. Reject dot segments, separators and control characters. Apply
+            server normalization.
+        parentId:
+          oneOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+      required:
+      - name
+      - parentId
+    Copy:
+      type: object
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 255
+          description: A single display name. Reject dot segments, separators and control characters. Apply
+            server normalization.
+        parentId:
+          oneOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+        versionId:
+          type: string
+          format: uuid
+      required:
+      - name
+      - parentId
+      - versionId
+    Rendition:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+        versionId:
+          type: string
+          format: uuid
+        purpose:
+          type: string
+          enum:
+          - thumbnail
+          - preview
+          - public
+        bytes:
+          type: integer
+          minimum: 0
+          format: int64
+        mediaType:
+          type: string
+          minLength: 1
+          maxLength: 256
+      required:
+      - id
+      - versionId
+      - purpose
+      - bytes
+      - mediaType
+    Change:
+      type: object
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 255
+          description: A single display name. Reject dot segments, separators and control characters. Apply
+            server normalization.
+        parentId:
+          oneOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+        tags:
+          type: array
+          items:
+            type: string
+            minLength: 1
+            maxLength: 64
+          uniqueItems: true
+          maxItems: 30
+      minProperties: 1
+    Revision:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+        fileId:
+          type: string
+          format: uuid
+        bytes:
+          type: integer
+          minimum: 0
+          format: int64
+        sha256:
+          type: string
+          pattern: ^[a-f0-9]{64}$
+        mediaType:
+          type: string
+          minLength: 1
+          maxLength: 256
+        createdAt:
+          type: string
+          format: date-time
+        restoredFrom:
+          type: string
+          format: uuid
+      required:
+      - id
+      - fileId
+      - bytes
+      - sha256
+      - mediaType
+      - createdAt
+    Revisions:
+      type: object
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Revision'
+        nextCursor:
+          type: string
+          minLength: 1
+          maxLength: 4096
+      required:
+      - items
+    UploadIntent:
+      oneOf:
+      - type: object
+        additionalProperties: false
+        properties:
+          name:
+            type: string
+            minLength: 1
+            maxLength: 255
+            description: A single display name. Reject dot segments, separators and control characters. Apply
+              server normalization.
+          parentId:
+            oneOf:
+            - type: string
+              format: uuid
+            - type: 'null'
+          bytes:
+            type: integer
+            minimum: 0
+            format: int64
+          sha256:
+            type: string
+            pattern: ^[a-f0-9]{64}$
+        required:
+        - name
+        - parentId
+        - bytes
+      - type: object
+        additionalProperties: false
+        properties:
+          fileId:
+            type: string
+            format: uuid
+          expectedRevision:
+            type: integer
+            minimum: 1
+            format: int64
+          bytes:
+            type: integer
+            minimum: 0
+            format: int64
+          sha256:
+            type: string
+            pattern: ^[a-f0-9]{64}$
+        required:
+        - fileId
+        - expectedRevision
+        - bytes
+    Part:
+      type: object
+      additionalProperties: false
+      properties:
+        index:
+          type: integer
+          minimum: 1
+          format: int64
+        bytes:
+          type: integer
+          minimum: 0
+          format: int64
+        sha256:
+          type: string
+          pattern: ^[a-f0-9]{64}$
+      required:
+      - index
+      - bytes
+      - sha256
+    Upload:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+        fileId:
+          type: string
+          format: uuid
+        stage:
+          type: string
+          enum:
+          - created
+          - uploading
+          - verifying
+          - scanning
+          - ready
+          - rejected
+          - expired
+          - aborted
+          - failed
+          - conflict
+        expiresAt:
+          type: string
+          format: date-time
+        partSize:
+          type: integer
+          minimum: 1
+          format: int64
+        partCount:
+          type: integer
+          minimum: 0
+          format: int64
+        parts:
+          type: array
+          items:
+            $ref: '#/components/schemas/Part'
+        versionId:
+          type: string
+          format: uuid
+        reasonCode:
+          type: string
+          minLength: 1
+          maxLength: 64
+      required:
+      - id
+      - fileId
+      - stage
+      - expiresAt
+      - partSize
+      - partCount
+      - parts
+      description: A zero-byte file has no parts. Otherwise indices begin at 1. Only the final part may be
+        short. A ready session includes versionId.
+    Seal:
+      type: object
+      additionalProperties: false
+      properties:
+        parts:
+          type: array
+          items:
+            $ref: '#/components/schemas/Part'
+          uniqueItems: true
+        sha256:
+          type: string
+          pattern: ^[a-f0-9]{64}$
+      required:
+      - parts
+    NewGrant:
+      type: object
+      additionalProperties: false
+      properties:
+        principalId:
+          type: string
+          format: uuid
+        versionId:
+          type: string
+          format: uuid
+        role:
+          type: string
+          enum:
+          - viewer
+          - downloader
+          - editor
+        expiresAt:
+          type: string
+          format: date-time
+      required:
+      - principalId
+      - versionId
+      - role
+    NewHandoff:
+      type: object
+      additionalProperties: false
+      properties:
+        applicationId:
+          type: string
+          format: uuid
+        purpose:
+          type: string
+          minLength: 1
+          maxLength: 256
+        versionId:
+          type: string
+          format: uuid
+        expiresAt:
+          type: string
+          format: date-time
+        action:
+          type: string
+          enum:
+          - preview
+          - download
+          - process
+      required:
+      - applicationId
+      - purpose
+      - versionId
+      - expiresAt
+      - action
+    NewReview:
+      type: object
+      additionalProperties: false
+      properties:
+        versionId:
+          type: string
+          format: uuid
+        expiresAt:
+          type: string
+          format: date-time
+      required:
+      - versionId
+      - expiresAt
+    NewPublication:
+      type: object
+      additionalProperties: false
+      properties:
+        versionId:
+          type: string
+          format: uuid
+        renditionId:
+          type: string
+          format: uuid
+      required:
+      - versionId
+      - renditionId
+    Access:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+          enum:
+          - grant
+          - handoff
+          - review
+          - publication
+        fileId:
+          type: string
+          format: uuid
+        versionId:
+          type: string
+          format: uuid
+        state:
+          type: string
+          enum:
+          - active
+          - revoked
+          - expired
+        principalId:
+          type: string
+          format: uuid
+        applicationId:
+          type: string
+          format: uuid
+        purpose:
+          type: string
+          minLength: 1
+          maxLength: 256
+        role:
+          type: string
+          enum:
+          - viewer
+          - downloader
+          - editor
+        action:
+          type: string
+          enum:
+          - preview
+          - download
+          - process
+        expiresAt:
+          type: string
+          format: date-time
+        publicPath:
+          type: string
+          minLength: 1
+          maxLength: 2048
+      required:
+      - id
+      - kind
+      - fileId
+      - versionId
+      - state
+    AccessPage:
+      type: object
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Access'
+        nextCursor:
+          type: string
+          minLength: 1
+          maxLength: 4096
+      required:
+      - items
+    NewReviewResult:
+      type: object
+      additionalProperties: false
+      properties:
+        access:
+          $ref: '#/components/schemas/Access'
+        reviewUrl:
+          type: string
+          format: uri
+          description: Sensitive DonLoft URL shown once. Never include in logs or subsequent list responses.
+      required:
+      - access
+      - reviewUrl
+    ExportIntent:
+      type: object
+      additionalProperties: false
+      properties:
+        selection:
+          oneOf:
+          - type: string
+            enum:
+            - entireScope
+          - type: array
+            items:
+              type: string
+              format: uuid
+            minItems: 1
+            maxItems: 500
+            uniqueItems: true
+        versions:
+          type: string
+          enum:
+          - current
+          - allRetained
+        includePermissions:
+          type: boolean
+        includeAudit:
+          type: boolean
+      required:
+      - selection
+      - versions
+      - includePermissions
+    ExportJob:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+        state:
+          type: string
+          enum:
+          - queued
+          - writing
+          - verifying
+          - ready
+          - partial
+          - failed
+          - cancelled
+          - expired
+        verified:
+          type: integer
+          minimum: 0
+          format: int64
+        failed:
+          type: integer
+          minimum: 0
+          format: int64
+        excluded:
+          type: integer
+          minimum: 0
+          format: int64
+        expiresAt:
+          type: string
+          format: date-time
+      required:
+      - id
+      - state
+      - verified
+      - failed
+      - excluded
+    Fact:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+        eventType:
+          type: string
+          minLength: 1
+          maxLength: 128
+        version:
+          type: integer
+          minimum: 1
+          format: int64
+        occurredAt:
+          type: string
+          format: date-time
+        scopeId:
+          type: string
+          format: uuid
+        resourceId:
+          type: string
+          format: uuid
+        revision:
+          type: integer
+          minimum: 1
+          format: int64
+        applicationId:
+          type: string
+          format: uuid
+      required:
+      - id
+      - eventType
+      - version
+      - occurredAt
+      - scopeId
+      - resourceId
+      - revision
+    Feed:
+      type: object
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Fact'
+        nextCursor:
+          type: string
+          minLength: 1
+          maxLength: 4096
+      required:
+      - items

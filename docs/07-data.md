@@ -1,0 +1,120 @@
+# PostgreSQL data design and API handoff
+
+**Design only.** The browser preview runs without PostgreSQL. These table names and the [OpenAPI 3.1 contract](06-api.yaml) are proposals for review. They are independent of fixture IDs, current UI state and actual AccessLobby or peer endpoints.
+
+## 1. Mapping from the preview
+
+| Preview concept | Proposed production representation | Boundary to preserve |
+|---|---|---|
+| Personal or CETECH | `storage_scope` and verified context | A label cannot authorize access |
+| Item and parent | `entry` with a typed parent and stable ID | Moving a folder changes metadata only |
+| Versions and local source | `file_version`, `content` and `placement` | A browser URL must never become a cloud identifier |
+| Shared address and role | Directory lookup followed by an `access_grant` for a principal | Invitations and accepted grants are separate states |
+| Link, expiry and published version | `review_link` or `publication` | Neither changes the original object's privacy |
+| Application name | `integration_client`, a dated grant and a file reference | The external record belongs to the peer |
+| Star and recent view | `actor_item_state` | Personal preference has no effect on collaborators |
+| Available offline | A device policy and local version pin | Never infer a readable local copy from a server boolean |
+| Activity | A user-filtered projection of committed events | Keep operator audit records separately |
+
+## 2. Relationships and invariants
+
+Use opaque UUIDs for stable identities. Mint IDs server-side. Prefer UUIDv7 for internal ordering after the chosen database or library passes interoperability checks. Use independent high-entropy secrets for bearer links. Use UTC timestamps, 64-bit byte counts and monotonic revision counters. Store digests as 32-byte values and expose lowercase SHA-256 hex. Never use an ETag as the canonical digest. Object payloads stay in private object stores.
+
+```mermaid
+flowchart TD
+  S["Storage scope"] --> E["File or folder"]
+  E --> V["File version"]
+  E --> G["Grant or review lease"]
+  V --> C["Verified content"]
+  V --> R["Safe rendition"]
+  R --> C
+  R --> P["Publication"]
+  C --> L["Physical placement"]
+  L --> A["Provider account"]
+  V --> X["Peer reference"]
+```
+
+In the tables below, **scoped** means that every row carries `scope_id`. Define a unique pair `(scope_id, id)` on scoped targets. Use composite foreign keys so a valid ID from a different scope cannot accidentally be linked. External authorities are referenced by opaque identifiers, never by foreign keys to a peer database.
+
+| Entity | Required information | Constraint or index |
+|---|---|---|
+| `principal` | id, kind, status and immutable AccessLobby person ID for a human | Unique person ID. No passwords. Disable without recycling IDs. |
+| `identity_link` | principal ID, pinned issuer, subject, linked time | Unique issuer and subject pair. Unique local principal per issuer. Require verified person match, audit and conflict checks before relinking. |
+| `storage_scope` | id, kind, immutable owner reference, state, policy generation | Unique active personal scope per person. No organization password or membership authority. |
+| `scope_binding` | scoped principal, local storage role, status | Unique scoped principal. Require current external membership for organization actions. |
+| `integration_client` | application ID, workload principal, audience, allowed actions, status | Unique registered identity. No master provider credentials. |
+| `entry` | scoped id, kind, parent, normalized and display names, state, revision, current version, modified time | Index parent, state, normalized name and id. Separate root and non-root uniqueness. Parent must be an active folder. |
+| `file_version` | scoped id, file ID, sequence, content ID, creator, creation time, restored-from version | Unique scoped file and sequence. Immutable payload identity. Enforce current pointer against the same file. |
+| `content` | scoped id, byte length, SHA-256, detected media type, verification and scan evidence | Positive verification required for reads. Never infer ownership from a matching hash. |
+| `rendition` | scoped id, source version, output content ID, profile, processor version, eligibility | Unique source, profile and processor version within scope. Rebuild safely. |
+| `actor_item_state` | scoped principal, entry, starred flag, last opened time | Unique by principal, scope and entry. Index recent activity by actor. |
+| `entry_tag` | scoped entry, normalized tag, display name | Unique normalized tag per entry. Filter after authorization. |
+| `provider_account` | internal id, adapter, region, secret reference, health, capability snapshot | Operator-only. No credential values in rows. |
+| `placement` | scoped id, content ID, account, opaque locator, remote generation, purpose, status, last verification | Unique physical generation within account. At most one preferred verified placement per scoped content. |
+| `upload` | scoped id, actor, target entry, expected revision, name and folder for new files, reserved bytes, placement plan, expiry, state | Index expiry of unresolved sessions. Restrict reads to creator and authorized operators. |
+| `upload_part` | scoped upload, index, length, SHA-256 and private receipt | Unique upload and positive part index. Receipt cannot escape through the API. |
+| `quota` | scope, effective limit, committed and reserved bytes, entitlement revision | One counter row per scope. Nonnegative counters. Decreases to limits may temporarily leave a scope above quota. |
+| `usage_entry` | scoped id, action, operation ID, logical and reserved deltas, app ID and time | Unique operation and accounting leg. Reconcile append-only facts to counters. |
+| `access_grant` | scoped id, file, version, grantee, actions, purpose, expiry and revocation | Index active grants by principal and item. A restricted service grant also requires the registered client. |
+| `review_link` | scoped id, version, secret digest, expiry, revoked time | Unique digest. Never list raw bearer URLs. |
+| `publication` | scoped id, version, rendition, opaque public handle, generation, state, purge status | Unique public handle. Enforce rendition source matches version. |
+| `peer_reference` | scoped id, application, opaque external reference, file, pinned version, grant | Unique by app, external reference and version in the scope. No business record payload. |
+| `disposition` | scoped entry or version, trash root, retention deadline, hold status, reason | Check before purge or migration retirement. Block unresolved holds. |
+| `job` | scoped id, task type, dedupe key, lease expiry, attempt count, status, next attempt | Unique scoped job key. Index due and expired leases. |
+| `export_snapshot` and `export_member` | scoped job, requester, selection, snapshot sequence, versions, destination, result and digest | Unique version per export. Recheck permission before packaging and download. |
+| `command_receipt` | scope, principal, client, operation, idempotency key, request digest, result reference, expiry | Unique command key within authenticated context. Never persist raw review tokens here. |
+| `audit_event` | scoped id, actor, action, target, decision, request ID, event time | Restrict readers. Grant application writers append access only. Archive independently. |
+| `outbox` and `inbox` | event ID, scope, resource revision, event type, delivery state, consumer | Unique event ID and unique consumer receipt. Index outstanding deliveries. |
+
+Use row security as defense in depth. Set scoped context transaction-locally with a non-owner application role that lacks bypass privileges. Explicitly test owner and elevated maintenance paths. A separate authorized lookup resolves a recipient’s shared file into its owning scope, with only the granted item and revision visible. Do not load an entire foreign workspace as a shortcut. See [PostgreSQL row security](https://www.postgresql.org/docs/current/ddl-rowsecurity.html).
+
+## 3. Transactions that must stay correct
+
+### Names and moves
+
+Normalize consistently, keeping the display name. Reject separators, dot segments, control characters and empty names. Exclude trashed siblings from the active-name check. A restore facing a collision returns a conflict and a proposed new name. Hold a per-scope tree mutation lock for the initial implementation. Validate the destination parent and traverse ancestors within that transaction. Reject self-parenting, cycles and cross-scope moves. A folder’s trashed ancestor immediately suppresses descendant access even while background cleanup is still working.
+
+### Quota and retries
+
+Use the following parameterized reservation inside a transaction after authenticating the caller and claiming the command key.
+
+```sql
+UPDATE quota
+SET reserved_bytes = reserved_bytes + $2
+WHERE scope_id = $1
+  AND $2 >= 0
+  AND $2 <= limit_bytes - committed_bytes - reserved_bytes
+RETURNING reserved_bytes;
+```
+
+Validate numeric bounds before executing. Zero affected rows mean no reservation. Commit the session and ledger leg in the same transaction. Completion converts the reservation exactly once after verified length equals the declared length. Abort, expiry and rejection release it once. A stale replacement fails without changing the current pointer. Scope downgrades stop new reservations while permitting reads and safe cleanup.
+
+Proposed quota counts stored logical versions, including recoverable trash, until purge. Disclose history and trash occupancy separately. A fresh copy consumes its own allowance. Restoring an earlier version creates a new revision pointing to already retained content in the same file. Charge that version’s bytes once per distinct retained content record within that file, releasing only when its last revision goes away. Internal replicas, previews and backup copies belong to the operator cost ledger. Sharing or publishing the same version does not multiply stored bytes. Prices and free allowances remain open decisions.
+
+### Durable state transitions
+
+| Operation | Atomic state change | Background work |
+|---|---|---|
+| Finish upload | Freeze part set, enter verification, persist job | Scan and verify destination, then commit ready version and usage |
+| Trash | Mark root, increment access generation, invalidate delivery | Purge caches and enumerate descendants |
+| Restore | Validate target and name, clear trash state, keep previous exposure revoked | Refresh authorized search projection |
+| Purge | Require trash, retention eligibility, current revision and reauthorization | Check active references and holds again, remove obsolete physical generations, then release charges and keep a tombstone |
+| Export | Freeze authorized item and version set, record snapshot | Verify bytes and manifest, recheck authority, remove expired package |
+| Revoke | Set revoked time, bump policy generation, append audit and outbox | Notify peers and invalidate affected copies |
+
+Do not keep a database transaction open across object transfers. An unconfirmed object write enters reconciliation. Retry only after checking the intended locator and digest. A crashed worker can reclaim an expired lease. Repeated outcomes must leave one logical change.
+
+## 4. Contract and SDK notes
+
+The [proposed service contract](06-api.yaml) covers 33 operations. The example origin intentionally uses the reserved `.invalid` suffix. A browser would call a same-origin session layer. Do not point the current demo at these URLs. Authentication redirects, anonymous publication delivery, secret exchange, administration, target credential registration and actual peer APIs require separate verification.
+
+1. Get `listScopes`, select a verified scope, then call `listItems`. Binding a cursor to scope, filters, actor and policy generation prevents reuse across workspaces.
+2. For a new upload call `startUpload` with, for example, `{"name":"manual.pdf","parentId":null,"bytes":84091}`. A replacement uses `fileId` and `expectedRevision` instead of name and parent. Record the returned upload ID, part size and expiry.
+3. Call `putPart` for each missing index with `X-Part-SHA256` and exact bytes. Use `readUpload` to reconcile interruptions. Call `sealUpload` with ascending receipts. Poll with bounded backoff until ready or a terminal failure.
+4. Fetch `readItem`, capture its quoted revision and use it for `If-Match` writes. Use `readBytes` for a pinned original or `readRendition` for approved output. A viewer should receive only permitted actions.
+5. Use `createGrant`, `createHandoff`, `createReview` or `createPublication` deliberately. On lost review-secret delivery, revoke the original and issue a new link. An idempotent replay never mints a second secret. Return a safe conflict referring to the first record if the once-only response cannot be repeated.
+6. Use `startExport` with `{"selection":"entireScope","versions":"allRetained","includePermissions":true}` only after owner verification. Poll `readExport`. A partial result must name omissions and cannot certify completion.
+
+Keep a new `Request-ID` per attempt and a stable `Idempotency-Key` per mutation, including parts. Return the previous outcome for identical retries after authorization, conflict on changed payloads and surface stale edits before overwriting. Preserve retryable state on throttling and temporary failures. Treat bulk actions as a collection of individually checked mutations with per-item failures. Additive response changes require tolerant readers. Breaking changes need a new major route, SDK compatibility tests and a migration period.
+
+Use facts such as `donloft.file.ready`, `donloft.file.trashed`, `donloft.access.revoked` and `donloft.publication.withdrawn`. Dispatch after commit, allow duplicate delivery and de-duplicate by event ID. Inspect the latest authorized record when revisions skip. Rebuild via a complete authorized listing after a cursor expires. Feed events must not expose link secrets, cloud locators or unrestricted metadata.

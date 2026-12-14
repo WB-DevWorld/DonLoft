@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><title>DonLoft browser checks</title
+  ><style>
+    body {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      background: #dde6ef;
+      font: 15px system-ui;
+    }
+    iframe {
+      border: none;
+      background: white;
+    }
+    section {
+      width: 260px;
+      overflow-wrap: anywhere;
+    }
+    button {
+      padding: 9px;
+    }
+    output {
+      display: block;
+      white-space: pre-wrap;
+    }
+  </style>
+  <iframe title="Phone" width="390" height="845" src="/"></iframe>
+  <iframe title="Small phone" width="320" height="720" src="/"></iframe>
+  <section>
+    <button id="fixture">Drop a local file</button><button id="verify">Check downloaded blob</button
+    ><button id="tablet">Tablet width</button><output></output>
+  </section>
+  <script>
+    const phone = document.querySelector('iframe'),
+      out = document.querySelector('output'),
+      name = 'DonLoft QA • Long filename across devices and folders 2026.txt'
+    async function hash(b) {
+      return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', await b.arrayBuffer())))
+        .map((x) => x.toString(16).padStart(2, '0'))
+        .join('')
+    }
+    const file = new File(['DonLoft — Accra and Lagos.\n'.repeat(31011)], name, { type: 'text/plain' })
+    document.querySelector('#fixture').onclick = async () => {
+      const dt = new DataTransfer()
+      dt.items.add(file)
+      out.textContent = 'Input ' + file.size + ' bytes\n' + (await hash(file)) + '\n'
+      phone.contentDocument
+        .querySelector('main')
+        .dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }))
+    }
+    document.querySelector('#verify').onclick = () => {
+      const doc = phone.contentDocument
+      const link = async (e) => {
+        if (!e.target.download) return
+        doc.removeEventListener('click', link, true)
+        const b = await (await fetch(e.target.href)).blob()
+        out.textContent +=
+          'Output ' +
+          b.size +
+          ' bytes\n' +
+          (await hash(b)) +
+          '\n' +
+          ((await hash(file)) === (await hash(b)) ? 'MATCH' : 'MISMATCH')
+      }
+      doc.addEventListener('click', link, true)
+      const btn = doc.querySelector('button[aria-label="Actions for ' + name + '"]')
+      if (!btn) {
+        out.textContent += 'No file. Open Private first.'
+        return
+      }
+      btn.click()
+      setTimeout(
+        () => [...doc.querySelectorAll('button')].find((b) => b.textContent === 'Download')?.click(),
+        200,
+      )
+    }
+    document.querySelector('#tablet').onclick = () => {
+      document.querySelectorAll('iframe')[1].remove()
+      phone.width = 768
+    }
+  </script>
+</html>
