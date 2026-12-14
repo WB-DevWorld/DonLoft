@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><title>DonLoft browser checks</title
+  ><style>
+    body {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      background: #dde6ef;
+      font: 15px system-ui;
+    }
+    iframe {
+      border: none;
+      background: white;
+    }
+    section {
+      width: 260px;
+      overflow-wrap: anywhere;
+    }
+    button {
+      padding: 9px;
+    }
+    output {
+      display: block;
+      white-space: pre-wrap;
+    }
+  </style>
+  <iframe title="Phone" width="390" height="845" src="/"></iframe>
+  <iframe title="Small phone" width="320" height="720" src="/"></iframe>
+  <section>
+    <button id="fixture">Drop a local file</button><button id="verify">Check downloaded blob</button
+    ><button id="tablet">Tablet width</button><button id="desktop">Desktop width</button>
+    <button id="blocked">Deny storage</button>
+    <button id="restrict">Restrict frame</button>
+    <button id="folder">Load folder fixture</button>
+    <button id="revision">Load text revision</button>
+    <button id="measure">Check widths</button>
+    <button id="offline">Check offline files</button>
+    <output></output>
+  </section>
+  <script>
+    const phone = document.querySelector('iframe'),
+      out = document.querySelector('output'),
+      name = 'DonLoft QA • Long filename across devices and folders 2026.txt'
+    async function hash(b) {
+      return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', await b.arrayBuffer())))
+        .map((x) => x.toString(16).padStart(2, '0'))
+        .join('')
+    }
+    const file = new File(['DonLoft — Accra and Lagos.\n'.repeat(31011)], name, { type: 'text/plain' })
+    document.querySelector('#fixture').onclick = async () => {
+      const dt = new DataTransfer()
+      dt.items.add(file)
+      out.textContent = 'Input ' + file.size + ' bytes\n' + (await hash(file)) + '\n'
+      phone.contentDocument
+        .querySelector('main')
+        .dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }))
+    }
+    document.querySelector('#verify').onclick = () => {
+      const doc = phone.contentDocument
+      const link = async (e) => {
+        if (!e.target.download) return
+        doc.removeEventListener('click', link, true)
+        const b = await (await fetch(e.target.href)).blob()
+        out.textContent +=
+          'Output ' +
+          b.size +
+          ' bytes\n' +
+          (await hash(b)) +
+          '\n' +
+          ((await hash(file)) === (await hash(b)) ? 'MATCH' : 'MISMATCH')
+      }
+      doc.addEventListener('click', link, true)
+      const btn = doc.querySelector('button[aria-label="Actions for ' + name + '"]')
+      if (!btn) {
+        out.textContent += 'No file. Open Private first.'
+        return
+      }
+      btn.click()
+      setTimeout(
+        () => [...doc.querySelectorAll('button')].find((b) => b.textContent === 'Download')?.click(),
+        200,
+      )
+    }
+    const single = (width) => {
+      document.querySelectorAll('iframe')[1]?.remove()
+      phone.width = width
+      phone.style.zoom = width === 1440 ? '0.72' : '1'
+      phone.height = width === 1440 ? 1140 : 845
+    }
+    document.querySelector('#tablet').onclick = () => single(768)
+    document.querySelector('#desktop').onclick = () => single(1440)
+    document.querySelector('#blocked').onclick = () => {
+      single(390)
+      phone.removeAttribute('sandbox')
+      phone.src = '/denied.html'
+    }
+    document.querySelector('#folder').onclick = async () => {
+      const doc = phone.contentDocument
+      const dt = new DataTransfer()
+      for (const [src, path] of [
+        ['brief.pdf', 'Design/First.pdf'],
+        ['notes.txt', 'Readme.txt'],
+        ['budget.csv', 'Budget/December.csv'],
+      ]) {
+        const blob = await (await fetch('/media/' + src)).blob()
+        const data = new File([blob], path.split('/').pop(), { type: blob.type })
+        Object.defineProperty(data, 'webkitRelativePath', { value: 'DonLoft-Folder/' + path })
+        dt.items.add(data)
+      }
+      const input = doc.querySelector('input[webkitdirectory]')
+      const count = dt.files.length
+      input.files = dt.files
+      input.dispatchEvent(new Event('change', { bubbles: true }))
+      out.textContent = 'Submitted ' + count + ' relative paths'
+    }
+    document.querySelector('#revision').onclick = () => {
+      const doc = phone.contentDocument
+      const dt = new DataTransfer()
+      dt.items.add(new File(['QA revision 2'], 'edit.txt', { type: 'text/plain' }))
+      const btn =
+        doc.querySelector('button[aria-label="Upload new version"]') ||
+        [...doc.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Upload new version')
+      if (!btn) {
+        out.textContent = 'Open Versions for a test text file first.'
+        return
+      }
+      const input = doc.querySelector('input[aria-label="Upload files"]')
+      input.addEventListener('click', (e) => e.preventDefault(), { once: true })
+      btn.click()
+      input.files = dt.files
+      input.dispatchEvent(new Event('change', { bubbles: true }))
+      out.textContent = 'Submitted text revision'
+    }
+    document.querySelector('#restrict').onclick = () => {
+      single(390)
+      phone.setAttribute('sandbox', 'allow-scripts')
+      phone.src = '/'
+    }
+    document.querySelector('#measure').onclick = () => {
+      out.textContent = Array.from(document.querySelectorAll('iframe'))
+        .map((f) => {
+          const doc = f.contentDocument
+          const width = doc.documentElement.clientWidth
+          const boxes = Array.from(
+            doc.querySelectorAll(
+              '.filename,.tile-info,.popup,.selection,.list-head,.quick-line,.open-dir,.recent-row,.banner,.front-inner,.entry-copy,.storage-plan',
+            ),
+          )
+          const overflow = boxes.filter((x) => x.scrollWidth > x.clientWidth + 1)
+          return (
+            width +
+            'px • scroll width ' +
+            doc.documentElement.scrollWidth +
+            'px • overflowing labels or controls ' +
+            overflow.length +
+            ' of ' +
+            boxes.length
+          )
+        })
+        .join('\n')
+    }
+    document.querySelector('#offline').onclick = async () => {
+      try {
+        const worker = await navigator.serviceWorker.getRegistration('/')
+        if (!worker?.active || !navigator.serviceWorker.controller)
+          throw Error('Load the app first and reload this test page.')
+        const names = (await caches.keys()).filter((k) => k.startsWith('dl-shell-'))
+        const c = await caches.open(names[0])
+        const requests = await c.keys()
+        const r = await fetch('/media/journey.mp4', { headers: { Range: 'bytes=-8' } })
+        out.textContent =
+          names.join(', ') +
+          ' • ' +
+          requests.length +
+          ' assets • media suffix ' +
+          r.status +
+          ' ' +
+          r.headers.get('Content-Range') +
+          ' • ' +
+          (await r.arrayBuffer()).byteLength +
+          ' bytes'
+      } catch (e) {
+        out.textContent = e.message
+      }
+    }
+  </script>
+</html>

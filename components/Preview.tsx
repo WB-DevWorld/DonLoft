@@ -1,0 +1,709 @@
+'use client'
+
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+} from 'react'
+import {
+  AlertCircle,
+  AppWindow,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Download,
+  File,
+  FileImage,
+  FileSpreadsheet,
+  FileText,
+  FileVideo,
+  History,
+  Info,
+  Maximize,
+  Music2,
+  RefreshCcw,
+  RotateCcw,
+  Share2,
+  Star,
+  UploadCloud,
+  X,
+  ZoomIn,
+  ZoomOut,
+} from 'lucide-react'
+import { bytes, latest, stamp, type Item, type Version } from '../lib/types'
+import { audience } from '../lib/usage'
+import { getBlob, saveAs } from '../lib/blobs'
+import './preview.css'
+
+type Props = {
+  initialVersions?: boolean
+  item: Item
+  onClose: () => void
+  onShare: () => void
+  onUpload: () => void
+  onRestore: (version: Version) => void
+  onStar: () => void
+  onPeer: () => void
+  onNavigate?: (direction: number) => void
+  notify: (message: string) => void
+  readOnly?: boolean
+}
+
+type Panel = 'Details' | 'Versions' | null
+type Resource = {
+  blob: Blob
+  url: string
+  kind: ReturnType<typeof kindOf>
+  text?: string
+  limited?: boolean
+}
+
+const TEXT_LIMIT = 512 * 1024
+// Text alternatives follow the two packaged PDFs page for page.
+const samplePages = new Map<string, string[]>([
+  [
+    '/media/forma.pdf',
+    [
+      'Forma®. Brand Guidelines. Visual identity / 2026.',
+      'Visual direction. Set body text in Inter. Keep the wordmark on a quiet background. Allow a clear space of one capital letter on all sides. Pair warm neutral surfaces with a single accent colour.',
+    ],
+  ],
+  [
+    '/media/brief.pdf',
+    [
+      'Coast / 26. Creative Brief. December / Accra.',
+      'Coastal collection. Create a series of four photographs for the December launch. Use natural light and a warm background for the product still. Deliver one wide hero shot and three close-ups for mobile.',
+    ],
+  ],
+])
+const atTime = (n: number) =>
+  new Date(n).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
+const zoomLevels = [50, 75, 100, 125, 150, 200, 250, 300, 400]
+
+function kindOf(version: Version, name: string) {
+  const type = version.mime.toLowerCase().split(';')[0].trim()
+  if (/^image\/(jpeg|png|gif|webp|avif|bmp|apng|x-icon)$/.test(type)) return 'image'
+  if (type.startsWith('video/')) return 'video'
+  if (type.startsWith('audio/')) return 'audio'
+  if (type === 'application/pdf') return 'pdf'
+  if (type === 'text/csv' || /\.csv$/i.test(name)) return 'csv'
+  if (type.startsWith('text/') || type === 'application/json' || /\.(md|txt|json|log)$/i.test(name))
+    return 'text'
+  return 'other'
+}
+
+function glyph(kind: ReturnType<typeof kindOf>) {
+  switch (kind) {
+    case 'image':
+      return FileImage
+    case 'video':
+      return FileVideo
+    case 'audio':
+      return Music2
+    case 'pdf':
+    case 'text':
+      return FileText
+    case 'csv':
+      return FileSpreadsheet
+    default:
+      return File
+  }
+}
+
+function Tool({
+  label,
+  action,
+  children,
+  active,
+  disabled,
+  extra = '',
+}: {
+  label: string
+  action: () => void
+  children: ReactNode
+  active?: boolean
+  disabled?: boolean
+  extra?: string
+}) {
+  return (
+    <button
+      type="button"
+      className={'pv-tool ' + extra}
+      onClick={action}
+      disabled={disabled}
+      aria-label={label}
+      title={label}
+      aria-pressed={active}
+    >
+      {children}
+    </button>
+  )
+}
+
+// Bound the preview even for a very large or malformed spreadsheet. Cells are text only.
+function readRows(text: string) {
+  const rows: string[][] = []
+  let row: string[] = [],
+    cell = '',
+    quoted = false,
+    truncated = false
+  const commit = () => {
+    if (row.length < 20) row.push(cell)
+    else truncated = true
+    cell = ''
+  }
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i]
+    if (c === '"') {
+      if (quoted && text[i + 1] === '"') {
+        cell += '"'
+        i++
+      } else quoted = !quoted
+    } else if (!quoted && c === ',') commit()
+    else if (!quoted && (c === '\n' || c === '\r')) {
+      commit()
+      rows.push(row)
+      row = []
+      if (c === '\r' && text[i + 1] === '\n') i++
+      if (rows.length === 150 && i < text.length - 1) {
+        truncated = true
+        break
+      }
+    } else if (cell.length < 1024) cell += c
+    else truncated = true
+  }
+  if (row.length || cell.length) {
+    commit()
+    rows.push(row)
+  }
+  return { rows, truncated }
+}
+
+function Sheet({ text, limited }: { text: string; limited?: boolean }) {
+  const { rows, truncated } = readRows(text)
+  return (
+    <div className="pv-sheet" tabIndex={0} role="region" aria-label="Spreadsheet preview">
+      {(limited || truncated) && <p>Showing a partial preview. Download for all rows and columns.</p>}
+      <table>
+        <thead>
+          <tr>
+            {rows[0]?.map((cell, i) => (
+              <th scope="col" key={i}>
+                {cell}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.slice(1).map((row, i) => (
+            <tr key={i}>
+              {row.map((cell, j) => (
+                <td key={j}>{cell}</td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+function Photo({ url, name, onError }: { url: string; name: string; onError: () => void }) {
+  const [index, setIndex] = useState(2)
+  const screen = useRef<HTMLDivElement>(null)
+  const drag = useRef<{ x: number; y: number } | null>(null)
+  const zoom = zoomLevels[index]
+  const adjust = (delta: number) =>
+    setIndex((old) => Math.min(zoomLevels.length - 1, Math.max(0, old + delta)))
+  useEffect(() => {
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return
+      if (e.key === '+' || e.key === '=') adjust(1)
+      else if (e.key === '-') adjust(-1)
+      else if (e.key === '0') setIndex(2)
+    }
+    const host = screen.current?.closest('dialog')
+    host?.addEventListener('keydown', onKey)
+    return () => host?.removeEventListener('keydown', onKey)
+  }, [])
+  useLayoutEffect(() => {
+    const el = screen.current
+    if (!el) return
+    el.scrollTo((el.scrollWidth - el.clientWidth) / 2, (el.scrollHeight - el.clientHeight) / 2)
+  }, [index])
+  return (
+    <>
+      <div
+        ref={screen}
+        className={'pv-photo' + (zoom > 100 ? ' pv-can-drag' : '')}
+        tabIndex={zoom > 100 ? 0 : -1}
+        onDoubleClick={() => setIndex(zoom === 100 ? 5 : 2)}
+        onPointerDown={(e) => {
+          if (zoom <= 100 || e.button !== 0 || e.pointerType !== 'mouse') return
+          e.currentTarget.setPointerCapture(e.pointerId)
+          drag.current = {
+            x: e.clientX + e.currentTarget.scrollLeft,
+            y: e.clientY + e.currentTarget.scrollTop,
+          }
+        }}
+        onPointerMove={(e) => {
+          if (!drag.current) return
+          e.currentTarget.scrollTo(drag.current.x - e.clientX, drag.current.y - e.clientY)
+        }}
+        onLostPointerCapture={() => {
+          drag.current = null
+        }}
+      >
+        <img
+          src={url}
+          alt={name}
+          draggable={false}
+          onError={onError}
+          style={{ width: zoom + '%', height: zoom + '%' }}
+        />
+      </div>
+      <div className="pv-zoom" role="group" aria-label="Image zoom">
+        <Tool label="Zoom out" disabled={index === 0} action={() => adjust(-1)}>
+          <ZoomOut />
+        </Tool>
+        <output aria-live="polite">{zoom}%</output>
+        <Tool label="Zoom in" disabled={index === zoomLevels.length - 1} action={() => adjust(1)}>
+          <ZoomIn />
+        </Tool>
+        <span className="pv-rule" />
+        <Tool label="Fit to window" action={() => setIndex(2)}>
+          <Maximize />
+        </Tool>
+      </div>
+    </>
+  )
+}
+
+function SampleDocument({ src, pages, onError }: { src: string; pages: string[]; onError: () => void }) {
+  const [page, setPage] = useState(0)
+  const url = src.replace(/\.pdf$/, page ? '-p2.png' : '.png')
+  return (
+    <div className="pv-document">
+      <div className="pv-pages" role="group" aria-label="Document pages">
+        {pages.map((_, i) => (
+          <button key={i} aria-pressed={page === i} onClick={() => setPage(i)}>
+            Page {i + 1}
+          </button>
+        ))}
+      </div>
+      <Photo key={page} name={pages[page]} url={url} onError={onError} />
+    </div>
+  )
+}
+
+function Viewer({
+  version,
+  name,
+  report,
+}: {
+  version: Version
+  name: string
+  report: (blob: Blob | null) => void
+}) {
+  const [resource, setResource] = useState<Resource>()
+  const [failure, setFailure] = useState<'missing' | 'format'>()
+  const [attempt, setAttempt] = useState(0)
+  const kind = kindOf(version, name)
+  const Icon = glyph(kind)
+  useEffect(() => {
+    let url = '',
+      active = true
+    setFailure(undefined)
+    setResource(undefined)
+    report(null)
+    getBlob(version.src)
+      .then(async (blob) => {
+        if (!active) return
+        report(blob)
+        if (kind === 'csv' || kind === 'text') {
+          const text = await blob.slice(0, TEXT_LIMIT).text()
+          if (active) setResource({ blob, text, kind, url: '', limited: blob.size > TEXT_LIMIT })
+        } else {
+          url = URL.createObjectURL(blob)
+          setResource({ blob, url, kind })
+        }
+      })
+      .catch(() => {
+        if (active) setFailure('missing')
+      })
+    return () => {
+      active = false
+      if (url) URL.revokeObjectURL(url)
+    }
+  }, [attempt, version.src, kind, report])
+
+  const fail = () => setFailure('format')
+  if (failure === 'missing')
+    return (
+      <div className="pv-fallback" role="alert">
+        <AlertCircle size={34} />
+        <h2>File unavailable</h2>
+        <p>Check your connection or the copy saved in this browser.</p>
+        <button className="pv-primary" onClick={() => setAttempt((n) => n + 1)}>
+          <RefreshCcw />
+          Try again
+        </button>
+      </div>
+    )
+  if (!resource)
+    return (
+      <div className="pv-loading" role="status">
+        <i />
+        Loading preview…
+      </div>
+    )
+  const { url, blob, text, limited } = resource
+  if (blob.size && !failure) {
+    if (kind === 'image') return <Photo name={name} url={url} onError={fail} />
+    if (kind === 'video')
+      return (
+        <video
+          className="pv-video"
+          src={url}
+          aria-label={name}
+          controls
+          playsInline
+          preload="metadata"
+          onError={fail}
+        />
+      )
+    if (kind === 'audio')
+      return (
+        <div className="pv-audio">
+          <div className="pv-record">
+            <Music2 size={60} strokeWidth={1.3} />
+          </div>
+          <h2>{name}</h2>
+          <audio src={url} aria-label={name} controls preload="metadata" onError={fail} />
+        </div>
+      )
+    if (kind === 'text')
+      return (
+        <article className="pv-paper" tabIndex={0}>
+          {limited && <p>Showing the first 512 KB. Download for the full file.</p>}
+          <pre>{text}</pre>
+        </article>
+      )
+    if (kind === 'csv') return <Sheet text={text ?? ''} limited={limited} />
+    // Show the packaged pages consistently on phones with no PDF plug-in.
+    // Avoid rendering active uploaded documents inside the application.
+    const pages = samplePages.get(version.src)
+    if (kind === 'pdf' && pages) return <SampleDocument src={version.src} pages={pages} onError={fail} />
+  }
+  return (
+    <div className="pv-fallback">
+      <Icon size={52} strokeWidth={1.35} />
+      <h2>{!blob.size ? 'This file is empty' : 'Preview unavailable'}</h2>
+      <p>
+        {blob.size
+          ? 'Download this file to open it with an app on your device.'
+          : 'The saved copy contains no data.'}
+      </p>
+      <button className="pv-primary" onClick={() => saveAs(blob, name)}>
+        <Download />
+        Download file
+      </button>
+    </div>
+  )
+}
+
+function SidePanel({
+  item,
+  selected,
+  panel,
+  close,
+  change,
+  pick,
+  onUpload,
+  onPeer,
+  onRestore,
+}: {
+  item: Item
+  selected: Version
+  panel: NonNullable<Panel>
+  close: () => void
+  change: (p: Panel) => void
+  pick: (v: Version) => void
+  onUpload: Props['onUpload']
+  onPeer: Props['onPeer']
+  onRestore: Props['onRestore']
+}) {
+  const versions = item.versions
+  const previous = selected.id !== latest(item)?.id
+  const fields = [
+    ['File name', item.name],
+    ['Type', selected.mime || 'Unknown format'],
+    ['Size', bytes(selected.size)],
+    ['Modified', stamp(selected.date) + ' · ' + atTime(selected.date)],
+    ['Added by', selected.by],
+    ['Workspace', item.space === 'personal' ? 'Personal' : 'CETECH'],
+    ['Access', item.from ? 'Shared by ' + item.from : audience(item).join(' · ') || 'Private'],
+    ...(item.tags?.length ? [['Tags', item.tags.join(', ')]] : []),
+    ...(item.apps?.length ? [['Connected apps', item.apps.join(', ')]] : []),
+    ...(item.note ? [['Notes', item.note]] : []),
+  ]
+  return (
+    <aside className="pv-panel" aria-label="File information">
+      <div className="pv-panel-head">
+        {(['Details', 'Versions'] as const).map(
+          (p) =>
+            (!item.from || p !== 'Versions') && (
+              <button className="pv-tab" key={p} aria-pressed={panel === p} onClick={() => change(p)}>
+                {p}
+              </button>
+            ),
+        )}
+        <Tool label="Close information" action={close}>
+          <X />
+        </Tool>
+      </div>
+      {panel === 'Details' ? (
+        <div className="pv-scroll">
+          <dl className="pv-fields">
+            {fields.map(([field, value]) => (
+              <div key={field}>
+                <dt>{field}</dt>
+                <dd>{value}</dd>
+              </div>
+            ))}
+          </dl>
+          {!item.from && !previous && (
+            <button className="pv-secondary" onClick={onPeer}>
+              <AppWindow />
+              Open in another app
+            </button>
+          )}
+        </div>
+      ) : (
+        <div className="pv-scroll">
+          <button className="pv-primary" onClick={onUpload}>
+            <UploadCloud />
+            Upload new version
+          </button>
+          <p className="pv-caption">
+            Choose a version to preview or download it. Restoring adds a new version and keeps your
+            history.
+          </p>
+          <div className="pv-versions">
+            {[...versions].reverse().map((v, i) => (
+              <button key={v.id} aria-pressed={v.id === selected.id} onClick={() => pick(v)}>
+                <span>
+                  <b>Version {versions.length - i}</b>
+                  {i === 0 && <em>Current</em>}
+                  {v.id === selected.id && <Check />}
+                </span>
+                <span>
+                  {stamp(v.date)} · {atTime(v.date)}
+                </span>
+                <span>
+                  {v.by} · {bytes(v.size)}
+                </span>
+              </button>
+            ))}
+          </div>
+          {previous && (
+            <button className="pv-secondary pv-restore" onClick={() => onRestore(selected)}>
+              <RotateCcw />
+              Restore this version
+            </button>
+          )}
+        </div>
+      )}
+    </aside>
+  )
+}
+
+function FileDialog({
+  initialVersions,
+  item,
+  onClose,
+  onShare,
+  onUpload,
+  onRestore,
+  onStar,
+  onPeer,
+  onNavigate,
+  notify,
+  readOnly,
+}: Props) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  const [panel, setPanel] = useState<Panel>(initialVersions ? 'Versions' : null)
+  const [selectedId, setSelectedId] = useState('')
+  const current = latest(item)
+  const selected = (!readOnly && !item.from && item.versions.find((v) => v.id === selectedId)) || current
+  const previous = selected !== current
+  const allowManage = !readOnly && !item.from
+  const [loaded, setLoaded] = useState<{ id: string; blob: Blob } | null>(null)
+  const selectedKey = selected?.id
+  const report = useCallback(
+    (blob: Blob | null) => {
+      setLoaded(blob && selectedKey ? { id: selectedKey, blob } : null)
+    },
+    [selectedKey],
+  )
+  const canNavigate = !readOnly && !!onNavigate
+  const toggle = (next: Panel) => setPanel(panel === next ? null : next)
+  const dismiss = () => {
+    if (panel) setPanel(null)
+    else if (previous) setSelectedId('')
+    else onClose()
+  }
+  useEffect(() => {
+    const el = dialog.current
+    el?.showModal()
+    return () => el?.close()
+  }, [])
+  function keyDown(e: KeyboardEvent<HTMLDialogElement>) {
+    e.stopPropagation()
+    if (e.key === 'Escape') {
+      e.preventDefault()
+      dismiss()
+      return
+    }
+    if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return
+    const target = e.target as HTMLElement
+    if (target.closest('audio,video,object,.pv-panel,.pv-can-drag,.pv-sheet,.pv-paper')) return
+    if (canNavigate && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) {
+      e.preventDefault()
+      onNavigate?.(e.key === 'ArrowRight' ? 1 : -1)
+    }
+  }
+  const fileKind = selected && kindOf(selected, item.name)
+  const Icon = glyph(fileKind ?? 'other')
+  const download = () => {
+    if (!selected || loaded?.id !== selected.id) return
+    try {
+      saveAs(loaded.blob, item.name)
+    } catch {
+      notify('Download unavailable. Please try again.')
+    }
+  }
+  const restore = (v: Version) => {
+    onRestore(v)
+    setSelectedId('')
+  }
+  return (
+    <dialog
+      ref={dialog}
+      className="pv-root"
+      aria-labelledby="pv-name"
+      onKeyDown={keyDown}
+      onCancel={(e) => {
+        e.preventDefault()
+        dismiss()
+      }}
+      onClick={(e) => e.stopPropagation()}
+    >
+      <header className="pv-header">
+        <Tool label="Close preview" action={onClose}>
+          <X />
+        </Tool>
+        <div className="pv-identity">
+          <Icon className={'pv-icon pv-icon-' + fileKind} />
+          <h1 id="pv-name" title={item.name}>
+            {item.name}
+          </h1>
+        </div>
+        <div className="pv-actions">
+          {!readOnly && (
+            <Tool
+              label={item.star ? 'Remove from starred' : 'Add to starred'}
+              action={onStar}
+              active={!!item.star}
+              extra="pv-star"
+            >
+              <Star fill={item.star ? 'currentColor' : 'none'} />
+            </Tool>
+          )}
+          {!readOnly && (
+            <Tool label="File details" action={() => toggle('Details')} active={panel === 'Details'}>
+              <Info />
+            </Tool>
+          )}
+          {allowManage && (
+            <Tool
+              label="Version history"
+              action={() => toggle('Versions')}
+              active={panel === 'Versions'}
+            >
+              <History />
+            </Tool>
+          )}
+          {!readOnly && <span className="pv-rule" />}
+          <Tool
+            label="Download"
+            action={download}
+            disabled={!selected || loaded?.id !== selected.id}
+            extra="pv-download"
+          >
+            <Download />
+            <span>Download</span>
+          </Tool>
+          {allowManage && !previous && (
+            <button className="pv-primary pv-share" aria-label="Share" onClick={onShare}>
+              <Share2 />
+              <span>Share</span>
+            </button>
+          )}
+        </div>
+      </header>
+      <div className="pv-body">
+        <div className="pv-main">
+          {previous && selected && (
+            <div className="pv-past">
+              <span>Version {item.versions.indexOf(selected) + 1}</span>
+              <button onClick={() => setSelectedId('')}>View current</button>
+              <button onClick={() => restore(selected)}>Restore</button>
+            </div>
+          )}
+          <div className="pv-stage">
+            {selected ? (
+              <Viewer key={selected.id} version={selected} name={item.name} report={report} />
+            ) : (
+              <p role="alert">This file has no saved version.</p>
+            )}
+            {canNavigate && (
+              <>
+                <Tool extra="pv-nav pv-prev" label="Previous file" action={() => onNavigate?.(-1)}>
+                  <ChevronLeft />
+                </Tool>
+                <Tool extra="pv-nav pv-next" label="Next file" action={() => onNavigate?.(1)}>
+                  <ChevronRight />
+                </Tool>
+              </>
+            )}
+          </div>
+        </div>
+        {panel && !readOnly && selected && (
+          <SidePanel
+            item={item}
+            selected={selected}
+            panel={panel}
+            close={() => setPanel(null)}
+            change={setPanel}
+            pick={(v) => {
+              setSelectedId(v.id)
+              if (window.matchMedia('(max-width: 860px)').matches) setPanel(null)
+            }}
+            onUpload={onUpload}
+            onPeer={onPeer}
+            onRestore={restore}
+          />
+        )}
+      </div>
+    </dialog>
+  )
+}
+
+export default function Preview(props: Props) {
+  return <FileDialog key={props.item.id} {...props} />
+}

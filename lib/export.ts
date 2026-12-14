@@ -1,0 +1,173 @@
+import { Zip, ZipPassThrough, strToU8 } from 'fflate'
+import { getBlob } from './blobs'
+import { clean, mediaType } from './model'
+import type { Item, Space } from './types'
+import samples from './sizes.json'
+
+export const exportLimit = 200 * 1024 ** 2
+type Part = { bytes: number; versions: number }
+type Task = { src: string; path: string; size: number; part: number }
+type Options = { signal?: AbortSignal; progress?: (done: number, total: number) => void }
+
+// Windows and macOS can alias different source names. Keep exact names in the
+// catalogue, and assign unique, short, safe names to the unpacked files.
+function pathSegment(name: string) {
+  const base = clean(name)
+    .replace(/[:*?"<>|\u007f\u202a-\u202e\u2066-\u2069]/g, '_')
+    .replace(/[. ]+$/, '')
+  const reserved =
+    /^(?:(?:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])\s*(?:\.|$)|(?:__proto__|constructor|prototype)$)/i
+  const safe = reserved.test(base) ? '_' + base : base || '_'
+  const extension = safe.match(/\.[a-z0-9]{1,12}$/i)?.[0] ?? ''
+  return strToU8(safe).length > 150 ? Array.from(safe).slice(0, 32).join('') + '_' + extension : safe
+}
+
+export function workspaceExport(items: Item[], space: Space, includeTrash = false) {
+  const owned = items.filter(
+    (x) => x.space === space && x.from === undefined && (includeTrash || !x.trash),
+  )
+  const index = new Map(owned.map((x) => [x.id, x]))
+  if (index.size !== owned.length)
+    throw Error('Duplicate file identifiers. Reload this workspace and try again.')
+  const allocated = new Map<string, string>()
+  const used = new Set<string>()
+  function archivePath(item: Item) {
+    const chain: Item[] = []
+    const seen = new Set<string>()
+    let current: Item | undefined = item
+    while (current && !allocated.has(current.id)) {
+      if (seen.has(current.id))
+        throw Error('A folder has a circular path. Check the workspace before exporting.')
+      seen.add(current.id)
+      chain.push(current)
+      if (!current.parent) break
+      const parent: Item | undefined = index.get(current.parent)
+      if (!parent?.folder)
+        throw Error('A parent folder is missing from this workspace. Reload and try again.')
+      current = parent
+    }
+    for (const node of chain.reverse()) {
+      const parent = node.parent && index.get(node.parent)
+      let directory =
+        parent && !!parent.trash === !!node.trash
+          ? allocated.get(parent.id)!
+          : node.trash
+            ? 'Trash'
+            : 'Files'
+      const leaf = pathSegment(node.name)
+      if (strToU8(directory + '/' + leaf).length > 210) directory = 'Long paths/' + (allocated.size + 1)
+      let path = directory + '/' + leaf
+      let n = 1
+      while (used.has(path.toLowerCase())) path = directory + '/' + ++n + '-' + leaf
+      used.add(path.toLowerCase())
+      allocated.set(node.id, path)
+    }
+    return allocated.get(item.id)!
+  }
+
+  const parts: Part[] = [{ bytes: 0, versions: 0 }]
+  const tasks: Task[] = []
+  const entries = owned.map((x) => {
+    if (x.folder ? x.versions.length > 0 : x.versions.length === 0)
+      throw Error('A file record is incomplete. Reload the workspace and try again.')
+    const path = archivePath(x)
+    return {
+      id: x.id,
+      parentId: x.parent,
+      name: x.name,
+      kind: x.folder ? 'folder' : 'file',
+      path,
+      modifiedAt: new Date(x.date).toISOString(),
+      trashedAt: x.trash ? new Date(x.trash).toISOString() : undefined,
+      tags: x.tags?.filter((t) => typeof t === 'string'),
+      starred: !!x.star,
+      color: x.color,
+      versions: x.versions.map((v, i) => {
+        if (!Number.isSafeInteger(v.size) || v.size < 0 || v.size > exportLimit)
+          throw Error('A version exceeds the 200 MB preview limit or has an invalid size.')
+        if (
+          v.src.startsWith('/') &&
+          !(v.src.startsWith('/media/') && Object.hasOwn(samples, v.src.slice(7)))
+        )
+          throw Error('An unknown sample file cannot be exported.')
+        if (parts.at(-1)!.bytes + v.size > exportLimit) parts.push({ bytes: 0, versions: 0 })
+        const part = parts.length
+        parts[part - 1].bytes += v.size
+        parts[part - 1].versions++
+        const current = i === x.versions.length - 1
+        const versionPath = current ? path : 'Versions/v' + (i + 1) + '/' + path
+        tasks.push({ src: v.src, size: v.size, path: versionPath, part })
+        return {
+          id: v.id,
+          revision: i + 1,
+          current,
+          modifiedAt: new Date(v.date).toISOString(),
+          mime: mediaType(v.mime),
+          bytes: v.size,
+          path: versionPath,
+          part,
+        }
+      }),
+    }
+  })
+  if (entries.length + tasks.length > 60000)
+    throw Error('Too many files for this browser export. Download smaller folders instead.')
+  const catalogue = {
+    format: 'donloft-archive-v1',
+    source: 'DonLoft local preview',
+    workspace: space,
+    includeTrash,
+    createdAt: new Date().toISOString(),
+    partCount: parts.length,
+    entries,
+  }
+  // Snapshot all paths together, but read contents only after a ZIP is requested.
+  // For large workspaces each part is an independent ZIP with a full catalogue
+  // and digests covering only the bytes included in that particular download.
+  async function archive(part = 1, { signal, progress }: Options = {}) {
+    if (!Number.isInteger(part) || part < 1 || part > parts.length || !entries.length)
+      throw Error('No files or folders selected for export.')
+    const checksums: Record<string, string> = Object.create(null)
+    const output: BlobPart[] = []
+    const zip = new Zip((error, data) => {
+      if (error) throw error
+      output.push(new Blob([data as Uint8Array<ArrayBuffer>]))
+    })
+    function add(path: string, data: Uint8Array) {
+      const file = new ZipPassThrough(path)
+      zip.add(file)
+      file.push(data, true)
+    }
+    let done = 0
+    try {
+      signal?.throwIfAborted()
+      progress?.(done, parts[part - 1].versions)
+      for (const entry of entries) if (entry.kind === 'folder') add(entry.path + '/', new Uint8Array())
+      for (const task of tasks) {
+        if (task.part !== part) continue
+        signal?.throwIfAborted()
+        const blob = await getBlob(task.src).catch(() => {
+          throw Error('A saved version is missing or unreadable at “' + task.path + '”.')
+        })
+        if (blob.size !== task.size)
+          throw Error('The saved version at “' + task.path + '” has an unexpected size.')
+        const data = await blob.arrayBuffer()
+        const digest = await crypto.subtle.digest('SHA-256', data)
+        signal?.throwIfAborted()
+        checksums[task.path] = Array.from(new Uint8Array(digest), (n) =>
+          n.toString(16).padStart(2, '0'),
+        ).join('')
+        add(task.path, new Uint8Array(data))
+        progress?.(++done, parts[part - 1].versions)
+      }
+      signal?.throwIfAborted()
+      add('manifest.json', strToU8(JSON.stringify({ ...catalogue, part, sha256: checksums }, null, 2)))
+      zip.end()
+      return new Blob(output, { type: 'application/zip' })
+    } catch (error) {
+      zip.terminate()
+      throw error
+    }
+  }
+  return { catalogue, parts, archive }
+}
