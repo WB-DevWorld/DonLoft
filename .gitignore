@@ -4,6 +4,7 @@ out
 *.tsbuildinfo
 *.log
 .env*
+!.env.example
 .sites-runtime
 next-env.d.ts
 
