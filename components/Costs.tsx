@@ -52,10 +52,14 @@ import {
 } from '../lib/costs'
 import { fetchProposal } from '../lib/publicLookup.mjs'
 import './costs.css'
+import { ChartNoAxesCombined, Cable } from 'lucide-react'
+import Profit, { profitKey } from './Profit'
+import { priceImpact, demo, check } from '../lib/profit'
+import { fetchBase } from '../lib/akamai'
 import type { Space } from '../lib/types'
 
 type Props = {
-  view: 'costs' | 'rates'
+  view: 'costs' | 'rates' | 'providers' | 'profit'
   space: Space
   go: (to: string) => void
   notify: (text: string) => void
@@ -103,16 +107,22 @@ export default function Costs(props: Props) {
         <div className="co-kicker">
           <LockKeyhole size={16} /> Internal tools · Local preview
         </div>
-        <h2>Storage costs</h2>
+        <h2>
+          {props.view === 'profit'
+            ? 'Storage profitability'
+            : props.view === 'providers'
+              ? 'Provider integrations'
+              : 'Storage costs'}
+        </h2>
         <p>
-          Compare storage and delivery costs for a sample workload. Choose a role to try the tools.
+          Explore margins, cost estimates and provider tools. Choose a role to try the sample data.
           These demo roles do not grant production access.
         </p>
         <button onClick={() => enter('Operator')}>
           <Calculator />
           <span>
             <b>Enter as operator</b>
-            <small>Estimate costs, look up rates and export scenarios.</small>
+            <small>View profitability, inspect providers and export scenarios.</small>
           </span>
           <ChevronRight />
         </button>
@@ -120,13 +130,13 @@ export default function Costs(props: Props) {
           <ShieldCheck />
           <span>
             <b>Enter as administrator</b>
-            <small>Also review, apply and reverse price changes.</small>
+            <small>Also edit usage, reconcile costs and update rates.</small>
           </span>
           <ChevronRight />
         </button>
         <small>
-          Use public rates only. Changes stay in this browser and never affect customer bills or
-          file placement.
+          Use aliases and public rates only. Changes stay in this browser and never affect customer
+          bills or file placement.
         </small>
       </div>
     </section>
@@ -135,7 +145,7 @@ export default function Costs(props: Props) {
 type Edit = { rev: Revision; via?: string }
 function Desk({ view, space, go, notify, role, exit }: Props & { role: Role; exit: () => void }) {
   const admin = role === 'Administrator'
-  const key = 'dl32-costs-' + space
+  const key = 'dl33-costs-' + space
   const original = useRef<string | null>(null)
   const [local, setLocal] = useState<Local | null>(() => {
     try {
@@ -286,6 +296,31 @@ function Desk({ view, space, go, notify, role, exit }: Props & { role: Role; exi
       </details>
     )
   }
+  async function checkAkamai() {
+    warn('')
+    spin(true)
+    try {
+      const { minimum, source, checked } = await fetchBase()
+      const p = book.find((p) => p.id === 'akamai')!
+      start(
+        p,
+        {
+          id: p.id,
+          rates: { ...p.rates, minimum },
+          source,
+          checked,
+          reason: 'Akamai API · monthly base fee check',
+          at: new Date().toISOString(),
+        },
+        'Only the Frankfurt monthly minimum is fetched. Check remaining meters against the published plan.',
+      )
+    } catch {
+      warn('Akamai public lookup unavailable. Check its official rates before updating.')
+    } finally {
+      spin(false)
+    }
+  }
+  const expanded = view === 'providers' || view === 'profit'
   const snap = () => book.flatMap((p) => log.find((t) => t.id === p.id) || [])
   return (
     <div className="co" ref={top}>
@@ -299,7 +334,15 @@ function Desk({ view, space, go, notify, role, exit }: Props & { role: Role; exi
         </button>
       </div>
       <div className="co-row co-nav">
-        <div className="co-tabs">
+        <div className="co-tabs pf-nav">
+          <button aria-pressed={view === 'profit'} onClick={() => go('profit')}>
+            <ChartNoAxesCombined />
+            Profitability
+          </button>
+          <button aria-pressed={view === 'providers'} onClick={() => go('providers')}>
+            <Cable />
+            Providers
+          </button>
           <button aria-pressed={view === 'costs'} onClick={() => go('costs')}>
             <Calculator />
             Calculator
@@ -309,53 +352,72 @@ function Desk({ view, space, go, notify, role, exit }: Props & { role: Role; exi
             Price list
           </button>
         </div>
-        <div className="co-actions">
-          <button className="btn" onClick={() => show(true)}>
-            <History />
-            History
-          </button>
-          {view === 'costs' ? (
-            <>
-              <button
-                className="btn"
-                onClick={() => name(preset === 'Custom' ? 'Custom workload' : preset)}
-              >
-                <Save />
-                Save
-              </button>
+        {!expanded && (
+          <div className="co-actions">
+            <button className="btn" onClick={() => show(true)}>
+              <History />
+              History
+            </button>
+            {view === 'costs' ? (
+              <>
+                <button
+                  className="btn"
+                  onClick={() => name(preset === 'Custom' ? 'Custom workload' : preset)}
+                >
+                  <Save />
+                  Save
+                </button>
+                <button
+                  className="btn"
+                  onClick={() =>
+                    exportFile('estimate-' + work.period + '.csv', quoteCSV(book, work, log))
+                  }
+                >
+                  <Download />
+                  CSV
+                </button>
+              </>
+            ) : (
               <button
                 className="btn"
                 onClick={() =>
-                  exportFile('estimate-' + work.period + '.csv', quoteCSV(book, work, log))
+                  exportFile(
+                    'catalog-' + today() + '.json',
+                    JSON.stringify({ checked: researchDate, book, log }, null, 2),
+                    'application/json',
+                  )
                 }
               >
                 <Download />
-                CSV
+                Catalog
               </button>
-            </>
-          ) : (
-            <button
-              className="btn"
-              onClick={() =>
-                exportFile(
-                  'catalog-' + today() + '.json',
-                  JSON.stringify({ checked: researchDate, book, log }, null, 2),
-                  'application/json',
-                )
-              }
-            >
-              <Download />
-              Catalog
-            </button>
-          )}
-        </div>
+            )}
+          </div>
+        )}
       </div>
       {error && (
         <p className="co-alert" role="alert">
           {error}
         </p>
       )}
-      {view === 'costs' ? (
+      {expanded ? (
+        <Profit
+          key={view}
+          {...{ view, space, notify, book, admin, exportFile }}
+          calculate={(id, w) => {
+            select(id)
+            if (w) {
+              update(w)
+              title('Custom')
+            }
+            go('costs')
+          }}
+          openRates={(id) => {
+            search(book.find((t) => t.id === id)!.name)
+            go('rates')
+          }}
+        />
+      ) : view === 'costs' ? (
         <>
           <div className="co-layout">
             <div className="co-panel co-form">
@@ -540,7 +602,7 @@ function Desk({ view, space, go, notify, role, exit }: Props & { role: Role; exi
             <div className="co-row">
               <div>
                 <h2>Object storage prices</h2>
-                <small>11 providers · 12 plans · Public rates before tax</small>
+                <small>20 providers · 21 plans · Public rates before tax</small>
               </div>
               <label className="co-search">
                 <Search size={17} />
@@ -561,6 +623,10 @@ function Desk({ view, space, go, notify, role, exit }: Props & { role: Role; exi
                 <button className="btn" disabled={busy || !!edit} onClick={lookup}>
                   <CloudDownload />
                   {busy ? 'Checking…' : 'Check AWS live'}
+                </button>
+                <button className="btn" disabled={busy || !!edit} onClick={checkAkamai}>
+                  <CloudDownload />
+                  Check Akamai live
                 </button>
                 <button className="btn" disabled={busy} onClick={() => upload.current?.click()}>
                   <Upload />
@@ -589,8 +655,9 @@ function Desk({ view, space, go, notify, role, exit }: Props & { role: Role; exi
             )}
             {admin && (
               <small>
-                AWS Ireland lookup sends an anonymous public catalog request. Import AWS or Azure
-                JSON from the source kit. All other rates use manual verification.
+                AWS Ireland and Akamai Frankfurt use anonymous lookups for selected public rates.
+                Import AWS or Azure JSON from the source kit. All other rates use manual
+                verification.
               </small>
             )}
             {matches.length === 0 && (
@@ -679,10 +746,12 @@ function Desk({ view, space, go, notify, role, exit }: Props & { role: Role; exi
           </section>
         </>
       )}
-      <p className="co-foot">
-        Local estimates only · FX assumption €1 = {usd(work.fx)} · Customer prices and live routing
-        stay unchanged.
-      </p>
+      {!expanded && (
+        <p className="co-foot">
+          Local estimates only · FX assumption €1 = {usd(work.fx)} · Customer prices and live
+          routing stay unchanged.
+        </p>
+      )}
       {naming && (
         <SaveEstimate
           initial={naming}
@@ -782,6 +851,7 @@ function Desk({ view, space, go, notify, role, exit }: Props & { role: Role; exi
       )}
       {admin && edit && (
         <EditPlan
+          space={space}
           init={edit}
           work={work}
           book={book}
@@ -977,12 +1047,14 @@ function SaveEstimate({
   )
 }
 function EditPlan({
+  space,
   init,
   work,
   book,
   close,
   commit,
 }: {
+  space: Space
   init: Edit
   work: Work
   book: Tariff[]
@@ -990,6 +1062,8 @@ function EditPlan({
   commit: (r: Revision) => void
 }) {
   const [rev, set] = useState(init.rev)
+  const [impact, setImpact] = useState<ReturnType<typeof priceImpact>>()
+  const snapshot = useRef<string | null>(null)
   const [confirm, review] = useState(false)
   const [err, warn] = useState('')
   const p = book.find((t) => t.id === rev.id)!
@@ -1007,10 +1081,17 @@ function EditPlan({
             const change = { ...rev, at: new Date().toISOString() }
             checkRevision(change, today())
             if (!confirm) {
+              snapshot.current = localStorage.getItem(profitKey(space))
+              const entries = snapshot.current ? check(JSON.parse(snapshot.current)) : demo()
+              setImpact(priceImpact(entries, book, { ...p, rates: rev.rates }))
               review(true)
               warn('')
               e.currentTarget.closest('dialog')?.scrollTo(0, 0)
-            } else commit(change)
+            } else {
+              if (snapshot.current !== localStorage.getItem(profitKey(space)))
+                throw Error('The profitability model changed. Go back to review this update again.')
+              commit(change)
+            }
           } catch (e) {
             warn((e as Error).message)
           }
@@ -1102,6 +1183,34 @@ function EditPlan({
             <p>
               {usd(prev.total)} → <b>{usd(next.total)}</b> per 30 days
             </p>
+            {impact && (
+              <div className="pf">
+                <h3>Portfolio impact</h3>
+                {impact.affected ? (
+                  <>
+                    <div className="pf-pair">
+                      {[impact.before, impact.after].map((v, i) => (
+                        <div key={i}>
+                          {i ? 'Proposed' : 'Current'} gross profit
+                          <b>{usd(v.profit === null ? null : v.profit / 100)}</b>
+                          <small>
+                            {v.margin === null
+                              ? 'Margin unavailable'
+                              : v.margin.toFixed(1) + '% margin'}
+                          </small>
+                        </div>
+                      ))}
+                    </div>
+                    <small>
+                      {impact.affected} account(s) use this plan. {impact.held} entered supplier
+                      amounts stay fixed.
+                    </small>
+                  </>
+                ) : (
+                  <p>No usage is assigned to this plan in the current model.</p>
+                )}
+              </div>
+            )}
             <p>
               This replaces the local plan for new estimates immediately. Original saved estimates
               remain available in History.

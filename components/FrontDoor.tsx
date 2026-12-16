@@ -870,7 +870,7 @@ export default function FrontDoor({
           <button onClick={() => jump('welcome')}>
             <Logo />
           </button>
-          <span>Local preview · v0.3.2</span>
+          <span>Local preview · v0.3.3</span>
           <button onClick={() => jump('privacy')}>Privacy & access</button>
           <button onClick={() => jump('collection')}>Public collection</button>
           <button onClick={() => jump('help-center')}>Help center</button>

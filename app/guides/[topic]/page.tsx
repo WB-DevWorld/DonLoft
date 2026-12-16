@@ -86,6 +86,7 @@ const guides = [
     'Explore the workspace',
     'home',
     '/alpine.webp',
+    'v0.3.3 · December 2026|The local operations preview now compares costs by customer, workspace and application. Your files and current plan stay unchanged.',
     'v0.3.2 · December 2026|Pin feedback to a photo or PDF page and track comments separately on each revision. File owners can invite reviewers to comment on a fixed version.',
     'v0.3.1 · December 2026|Compare two file versions, check content changes and choose the exact revision to restore, share or publish.',
     'v0.3 · December 2026|Build a gallery, request files, inspect app uses and create smaller image copies. Save searches, customize Home and explore developer, team and operations scenarios. This release stores files locally.',
@@ -161,7 +162,7 @@ export default async function Guide(props: Props) {
           </nav>
         </div>
       </main>
-      <footer>DonLoft v0.3.2 · Local frontend preview</footer>
+      <footer>DonLoft v0.3.3 · Local frontend preview</footer>
     </div>
   )
 }

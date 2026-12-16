@@ -35,13 +35,15 @@
     <button id="folder">Load folder fixture</button>
     <button id="revision">Load text revision</button>
     <button id="compare">Compare versions</button>
-    <button id="costs">Operator costs</button>
+    <button id="profit">Profitability</button><button id="costs">Operator costs</button>
+    <button id="inventory">Load inventory example</button>
     <button id="measure">Check widths</button>
     <button id="offline">Check offline files</button>
     <output></output>
   </section>
   <script>
     document.querySelector("#compare").onclick = () => document.querySelectorAll("iframe").forEach(frame => frame.src = "/#compare")
+    document.querySelector("#profit").onclick = () => document.querySelectorAll("iframe").forEach(frame => frame.src = "/#profit")
     document.querySelector("#costs").onclick = () => document.querySelectorAll("iframe").forEach(frame => frame.src = "/#costs")
     const phone = document.querySelector('iframe'),
       out = document.querySelector('output'),
@@ -117,6 +119,16 @@
       input.files = dt.files
       input.dispatchEvent(new Event('change', { bubbles: true }))
       out.textContent = 'Submitted ' + count + ' relative paths'
+    }
+    document.querySelector('#inventory').onclick = () => {
+      const input = phone.contentDocument.querySelector('dialog[open] input[type=file][accept=".json"]')
+      if(!input){out.textContent = 'Open the B2 provider card on the phone first.';return}
+      const item={schema:'donloft.inventory.1',plan:'b2',bytes:135500000000,objects:1234,measuredAt:new Date().toISOString()}
+      const dt=new DataTransfer()
+      dt.items.add(new File([JSON.stringify(item)],'b2-demo.json',{type:'application/json'}))
+      input.files=dt.files
+      input.dispatchEvent(new Event('change',{bubbles:true}))
+      out.textContent='Loaded aggregate fixture'
     }
     document.querySelector('#revision').onclick = () => {
       const doc = phone.contentDocument

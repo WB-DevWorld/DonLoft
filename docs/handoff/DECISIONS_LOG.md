@@ -2,6 +2,14 @@
 
 The [historical decision register](../01-product.md) records inherited requirements.
 
+## 0.3.3 · 16 December 2026
+
+- Start with the v0.3.2 tree and a separate project and local storage namespace.
+- Use one set of revenue and usage allocations for customers, workspaces, apps and provider accounts. Pool provider costs before filters. Keep internal recoveries outside external revenue and unknown charges outside numeric margins.
+- Count Cloudflare once, price its two plans separately. Expose aggregate inventory through an operator-run utility. Keep keys outside the browser.
+- Stage public rate proposals with a portfolio impact preview. Keep entered supplier costs fixed. Require separate decisions for migrations, customer pricing and production connection.
+- Preserve the frontend review boundary. All usage is synthetic until deliberately replaced locally. See [the walkthrough](../20-profitability.md) for QA and implementation limits.
+
 ## 0.3.2 · 16 December 2026
 
 - Preserve every earlier deployment. Keep the new browser state isolated.

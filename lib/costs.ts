@@ -189,8 +189,9 @@ export function estimate(p: Tariff, w: Work) {
   const band = p.bandwidthUnit === 'GB' ? 1 : unit
   const volume = stored(w) / unit
   const size = storageRate(p, w)
-  const free = w.allowances || id === 'spaces' || id === 'hetzner'
-  const count = round(positive(volume - (free ? r.free || 0 : 0)))
+  const free = w.allowances || p.billing === 'bundle' || id === 'hetzner'
+  const billable = positive(volume - (free ? r.free || 0 : 0))
+  const count = id === 'ibm' ? up(billable) : round(billable)
   const hours = 720
   const cap = count * (p.hourly ? hours : 1)
   let storage =
@@ -199,11 +200,15 @@ export function estimate(p: Tariff, w: Work) {
       : cap * size
   if (id === 'hetzner')
     storage = (up(count * 10) / 10) * size * hours + Math.min(r.minimum!, r.floorHour! * hours)
-  else if (id === 'spaces') storage += r.minimum!
-  else if (r.minimum !== undefined) storage = Math.max(storage, r.minimum)
+  else if (p.billing === 'bundle') storage += r.minimum!
+  else if (p.billing !== 'invoice-floor' && r.minimum !== undefined)
+    storage = Math.max(storage, r.minimum)
   const origin = outbound(w)
   const waived = id === 'b2' ? (misses(w) * w.waiver + w.direct * w.privateWaiver) / 100 : 0
-  const eligible = positive(origin - waived)
+  // bunny.net permits free management API traffic. Viewer delivery uses the edge rate.
+  // When an explicit public CDN rate is supplied, charge those bytes only in CDN & other.
+  const eligible =
+    id === 'bunny' ? w.direct + (w.cdn > 0 ? 0 : w.public) : positive(origin - waived)
   const included =
     (free ? (r.included ?? 0) : 0) * (id === 'hetzner' ? hours : 1) +
     ((r.multiple ?? 0) * stored(w)) / band
@@ -217,18 +222,36 @@ export function estimate(p: Tariff, w: Work) {
   const egress =
     id === 'gcs'
       ? marginal(over, [r.egress, r.e2!, r.e3!], [10240, 143360])
-      : id === 'aws' || id === 'azure'
-        ? marginal(
-            over,
-            [r.egress, r.e2!, r.e3!, r.e4!],
-            id === 'azure' ? [10000, 40000, 100000, 350000] : [10240, 40960, 102400],
-          )
-        : (id === 'hetzner' ? up(over * 10) / 10 : over) * r.egress
+      : id === 'ionos'
+        ? marginal(over, [r.egress, r.e2!, r.e3!, r.e4!], [8192, 40960, 102400])
+        : id === 'storj'
+          ? up(over) * r.egress
+          : id === 'aws' || id === 'azure'
+            ? marginal(
+                over,
+                [r.egress, r.e2!, r.e3!, r.e4!],
+                id === 'azure' ? [10000, 40000, 100000, 350000] : [10240, 40960, 102400],
+              )
+            : (id === 'hetzner' ? up(over * 10) / 10 : over) * r.egress
   const read = round(positive(w.reads - (free ? (r.freeReads ?? 0) : 0))) * r.read
   const write = round(positive(w.writes - (free ? (r.freeWrites ?? 0) : 0))) * r.write
-  const requests = read + write + w.event * (r.event ?? 0)
+  // OCI shares its allowance across both classes. Prorating avoids an order bias
+  // if an administrator deliberately introduces different prices per class.
+  const calls = w.reads + w.writes
+  const paidShare = free && r.freeRequests && calls ? positive(calls - r.freeRequests) / calls : 1
+  const requests = (read + write) * paidShare + w.event * (r.event ?? 0)
   const retrieval = round(origin) * (r.retrieval ?? 0)
-  const deletion = round(((w.removed / unit) * positive((r.days ?? 0) - w.age)) / 30) * size
+  const timed = ((w.removed / unit) * positive((r.days ?? 0) - w.age)) / 30
+  const deletion = round(timed) * size
+  if (id === 'storj') {
+    // Combine retained GB-months and remaining retention before rounding the tier.
+    // Place the rounding difference in capacity without charging an extra GB per object.
+    storage = Math.max(0, up(count + timed) * size - deletion)
+  }
+  if (p.billing === 'invoice-floor') {
+    // Put a single minimum adjustment in storage after adding all supplier meters.
+    storage = Math.max(storage, r.minimum! - egress - requests - retrieval - deletion)
+  }
   const fx = p.currency === 'EUR' ? w.fx : 1
   const fees = [storage, egress, requests, retrieval, deletion].map((x) => x * fx)
   const supplier = fees.reduce((a, b) => a + b, 0)
@@ -236,6 +259,7 @@ export function estimate(p: Tariff, w: Work) {
   return {
     p,
     fees: [...fees, shared],
+    requestFees: [read * paidShare * fx, write * paidShare * fx] as [number, number],
     total: policy ? null : supplier + shared,
     policy,
     supplier: policy ? null : supplier,
@@ -318,7 +342,7 @@ export function outlook(p: Tariff, w: Work) {
 }
 export function quoteCSV(book: Tariff[], work: Work, changes: Revision[]) {
   const rows = [
-    ['DonLoft v0.3.2', '30 days', 'USD before tax', 'Model only'],
+    ['DonLoft v0.3.3', '30 days', 'USD before tax', 'Model only'],
     ['Pricing date', work.period],
     ['Existing R2 PAYG', work.existing],
     ['Unused shared allowances', work.allowances],
@@ -339,6 +363,8 @@ export function quoteCSV(book: Tariff[], work: Work, changes: Revision[]) {
       'Origin GB',
       'Waived GB',
       'Allowance GB',
+      'Metered outbound GB',
+      'Billing rules',
       '12 periods USD',
       '36 periods USD',
       'Extra source export USD',
@@ -346,7 +372,7 @@ export function quoteCSV(book: Tariff[], work: Work, changes: Revision[]) {
     ],
   ]
   for (const p of book) {
-    const { total, policy, fees, waived, included } = estimate(p, work)
+    const { total, policy, fees, waived, included, eligible } = estimate(p, work)
     const long = outlook(p, work)
     const rev = changes.find((c) => c.id === p.id)
     rows.push([
@@ -364,6 +390,8 @@ export function quoteCSV(book: Tariff[], work: Work, changes: Revision[]) {
       outbound(work),
       waived,
       included,
+      eligible,
+      p.note,
       ...[long.first, long.three, long.extra, long.hours].map((v) =>
         v === null ? '' : v.toFixed(4),
       ),

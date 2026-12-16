@@ -97,11 +97,19 @@ export function ConsoleView(p: Props) {
               <ShieldCheck size={18} />
               Operator tools
             </h2>
-            <p>Model storage costs and review price changes in an isolated demo.</p>
+            <p>Trace storage margins and compare provider costs.</p>
           </div>
-          <button className="btn primary" onClick={() => p.go('costs')}>
-            Storage costs <ArrowRight size={18} />
-          </button>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <button className="btn primary" onClick={() => p.go('profit')}>
+              Profitability <ArrowRight size={18} />
+            </button>
+            <button className="btn" onClick={() => p.go('providers')}>
+              Providers
+            </button>
+            <button className="btn" onClick={() => p.go('costs')}>
+              Storage costs <ArrowRight size={18} />
+            </button>
+          </div>
         </div>
       )}
       <header>

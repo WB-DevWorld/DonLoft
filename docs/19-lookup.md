@@ -2,6 +2,10 @@
 
 An operator can fetch a proposed update for Amazon S3 Standard in Ireland or Azure Blob Storage Hot LRS in West Europe. The lookup reads public prices. It has no cloud credentials, sees no files or customer data and cannot change a provider account. Saving an approved revision affects the calculator in this browser.
 
+## Public browser checks in v0.3.3
+
+In administrator mode, Price list offers an AWS Ireland proposal for three meters and a separate [Akamai public catalog](https://api.linode.com/v4/object-storage/types) check for the Frankfurt monthly base fee. The latter returned $5 in the browser check on 16 December 2026. It does not update transfer or storage overages. Review all other fields from the provider sources. Azure uses the offline proposal import described below. The preview has no scheduled synchronization.
+
 ## Fetch and review
 
 From the source package root, use Node.js 22 or later with internet access. These commands use Node's built-in APIs and need no package installation. Choose fresh output filenames so shell redirection will preserve older proposals.
@@ -32,7 +36,7 @@ The JSON format is `donloft.lookup.1`. The `checked` date is the UTC lookup date
 
 ## Operational controls
 
-Each request has a fixed host and path, a 45-second timeout and a 4 MiB response limit. Redirects, cookies and referrers are disabled. Missing or ambiguous prices, unexpected meter identifiers, changed units or first-tier boundaries, inactive terms and paginated Microsoft results stop the lookup. Review the current provider documentation and update the decoder and tests together if the catalog changes. Never substitute a zero price for a missing meter.
+Each AWS and Azure request has a fixed host and path, a 45-second timeout and a 4 MiB response limit. Redirects, cookies and referrers are disabled. Missing or ambiguous prices, unexpected meter identifiers, changed units or first-tier boundaries, inactive terms and paginated Microsoft results stop the lookup. Review the current provider documentation and update the decoder and tests together if the catalog changes. Never substitute a zero price for a missing meter.
 
 Imported JSON is editable. A source URL and date cannot authenticate its contents. Verify any received proposal directly against the source. For a connected rollout, keep a server-side copy of each source snapshot with timestamp, digest and decoder version. Require independent approval for large changes, reconcile against an invoice and retain earlier schedules for reproducing older estimates.
 

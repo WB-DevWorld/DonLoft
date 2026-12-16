@@ -201,7 +201,7 @@ export default function Home() {
   const resolved = !route && signed ? startPage(start) : destination(route, signed)
   const [section, slug] = resolved.split('/'),
     page =
-      section === 'costs' || section === 'rates'
+      section === 'costs' || section === 'rates' || section === 'profit' || section === 'providers'
         ? 'Operations'
         : nav.find(([n]) => n.toLowerCase() === section)?.[0] || 'Private'
   const folder =
@@ -327,27 +327,27 @@ export default function Home() {
     }
     try {
       update()
-      setStart(localStorage.getItem('dl32-start') || 'Home')
-      const hide = localStorage.getItem('dl32-hide') || '[]'
+      setStart(localStorage.getItem('dl33-start') || 'Home')
+      const hide = localStorage.getItem('dl33-hide') || '[]'
       try {
         const h = JSON.parse(hide)
         if (Array.isArray(h)) setHidden(h)
       } catch {}
-      setCompact(localStorage.getItem('dl32-list') === 'compact')
+      setCompact(localStorage.getItem('dl33-list') === 'compact')
       setSigned(localStorage.getItem(sessionKey) === 'active')
       try {
-        const seen = JSON.parse(localStorage.getItem('dl32-opened') || '[]')
+        const seen = JSON.parse(localStorage.getItem('dl33-opened') || '[]')
         if (Array.isArray(seen)) track(seen)
       } catch {}
-      const order = localStorage.getItem('dl32-sort')
+      const order = localStorage.getItem('dl33-sort')
       if (order && sorts.includes(order)) {
         sortBy(order)
-        direction(localStorage.getItem('dl32-asc') === 'yes')
+        direction(localStorage.getItem('dl33-asc') === 'yes')
       }
       changeSpace(localStorage.getItem(workspaceKey) === 'cetech' ? 'cetech' : 'personal')
-      layout(['yes', 'compact'].includes(localStorage.getItem('dl32-list') || ''))
-      theme(localStorage.getItem('dl32-dark') === 'yes')
-      read(Number(localStorage.getItem('dl32-read')) || 0)
+      layout(['yes', 'compact'].includes(localStorage.getItem('dl33-list') || ''))
+      theme(localStorage.getItem('dl33-dark') === 'yes')
+      read(Number(localStorage.getItem('dl33-read')) || 0)
     } catch {
       fail(true)
       init(true)
@@ -447,9 +447,9 @@ export default function Home() {
   useEffect(() => {
     if (!ready || failed || !signed) return
     try {
-      localStorage.setItem('dl32-opened', JSON.stringify(opened))
-      localStorage.setItem('dl32-sort', sort)
-      localStorage.setItem('dl32-asc', asc ? 'yes' : 'no')
+      localStorage.setItem('dl33-opened', JSON.stringify(opened))
+      localStorage.setItem('dl33-sort', sort)
+      localStorage.setItem('dl33-asc', asc ? 'yes' : 'no')
     } catch {}
   }, [opened, ready, failed, signed, sort, asc])
   useEffect(() => {
@@ -975,7 +975,7 @@ export default function Home() {
     setExtra(v.extra)
     setMinSize(v.minSize)
     expandSearch(true)
-    remember('dl32-list', v.compact ? 'compact' : v.list ? 'yes' : 'no')
+    remember('dl33-list', v.compact ? 'compact' : v.list ? 'yes' : 'no')
     window.scrollTo(0, 0)
   }
   const hasFilters =
@@ -1031,7 +1031,7 @@ export default function Home() {
   ).filter((x) => !x.trash)
   const markRead = () => {
     read(now)
-    remember('dl32-read', String(now))
+    remember('dl33-read', String(now))
     go('activity')
   }
   const menuWidth = 248,
@@ -1065,7 +1065,7 @@ export default function Home() {
           onClick={() => {
             layout(false)
             setCompact(false)
-            remember('dl32-list', 'no')
+            remember('dl33-list', 'no')
           }}
           aria-label="Grid view"
           aria-pressed={!list}
@@ -1076,7 +1076,7 @@ export default function Home() {
           onClick={() => {
             layout(true)
             setCompact(false)
-            remember('dl32-list', 'yes')
+            remember('dl33-list', 'yes')
           }}
           aria-label="List view"
           aria-pressed={list && !compact}
@@ -1090,7 +1090,7 @@ export default function Home() {
           onClick={() => {
             layout(true)
             setCompact(true)
-            remember('dl32-list', 'compact')
+            remember('dl33-list', 'compact')
           }}
         >
           <Columns2 style={{ transform: 'rotate(90deg)' }} />
@@ -1188,7 +1188,7 @@ export default function Home() {
           </button>
           <button className="previewNotice" onClick={() => show('settings')}>
             <Info size={16} />
-            Local preview · v0.3.2
+            Local preview · v0.3.3
           </button>
         </div>
       </aside>
@@ -1440,7 +1440,10 @@ export default function Home() {
                   pop({ kind: 'action', id: x.id, opener, rect: opener.getBoundingClientRect() })
                 }
               />
-            ) : section === 'costs' || section === 'rates' ? (
+            ) : section === 'costs' ||
+              section === 'rates' ||
+              section === 'profit' ||
+              section === 'providers' ? (
               <Costs key={space} {...{ space, go, notify }} view={section} />
             ) : page === 'Developers' || page === 'Operations' || page === 'Team' ? (
               <ConsoleView key={space + page} {...{ page, space, items, go, notify }} />
@@ -2007,8 +2010,8 @@ export default function Home() {
           save={(dest, h) => {
             setStart(dest)
             setHidden(h)
-            remember('dl32-start', dest)
-            remember('dl32-hide', JSON.stringify(h))
+            remember('dl33-start', dest)
+            remember('dl33-hide', JSON.stringify(h))
             show('')
           }}
         />
@@ -2105,15 +2108,15 @@ export default function Home() {
             {...{ modal, show, go, dark, install, shell, busy, notify }}
             change={() => {
               theme(!dark)
-              remember('dl32-dark', dark ? 'no' : 'yes')
+              remember('dl33-dark', dark ? 'no' : 'yes')
             }}
             reset={async () => {
               try {
                 await clearBlobs()
                 for (const k of Object.keys(localStorage))
-                  if (k.startsWith('dl32-')) localStorage.removeItem(k)
+                  if (k.startsWith('dl33-')) localStorage.removeItem(k)
                 localStorage.removeItem(key)
-                sessionStorage.removeItem('donloft:transfers:v32')
+                sessionStorage.removeItem('donloft:transfers:v33')
                 localStorage.removeItem(workspaceKey)
                 localStorage.removeItem(sessionKey)
                 location.hash = 'welcome'

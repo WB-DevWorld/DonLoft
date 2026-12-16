@@ -12,6 +12,15 @@ export type Plan =
   | 'aws'
   | 'azure'
   | 'gcs'
+  | 'oci'
+  | 'ibm'
+  | 'alibaba'
+  | 'akamai'
+  | 'vultr'
+  | 'ionos'
+  | 'storj'
+  | 'tigris'
+  | 'bunny'
 export type Tariff = {
   id: Plan
   name: string
@@ -23,6 +32,8 @@ export type Tariff = {
   hourly?: boolean
   bandwidthUnit?: 'GB'
   provisional?: boolean
+  // Bundles include quotas even when account-level promotional credits are unavailable.
+  billing?: 'bundle' | 'invoice-floor'
   rates: {
     storage: number
     next?: number
@@ -38,6 +49,7 @@ export type Tariff = {
     free?: number
     included?: number
     multiple?: number
+    freeRequests?: number
     freeReads?: number
     freeWrites?: number
     retrieval?: number
@@ -157,6 +169,7 @@ export const plans: Tariff[] = [
   {
     id: 'spaces',
     name: 'DigitalOcean',
+    billing: 'bundle',
     region: 'Spaces Standard · EU',
     currency: 'USD',
     unit: 'GiB',
@@ -237,6 +250,150 @@ export const plans: Tariff[] = [
     rates: { storage: 0.02, egress: 0.12, e2: 0.11, e3: 0.08, read: 0.4, write: 5 },
     note: 'Check Belgium SKU before use. Flat namespace. Internet to Ghana or Nigeria. Tiers change at 10 and 150 TiB. No US allowance.',
   },
+  {
+    id: 'oci',
+    name: 'Oracle Cloud',
+    region: 'Frankfurt · OCI Standard',
+    currency: 'USD',
+    unit: 'GiB',
+    source: 'https://www.oracle.com/europe/cloud/storage/archive-storage/faq/',
+    rates: {
+      storage: 0.0255,
+      free: 10,
+      read: 0.34,
+      write: 0.34,
+      freeRequests: 0.05,
+      egress: 0.0085,
+      included: 10240,
+    },
+    note: 'Shared first 50,000 operations across reads and writes. Count HEAD, LIST, DELETE and COPY. Assumes 10 TiB of tenancy-wide free European outbound remains. Check bandwidth units and home-region eligibility.',
+  },
+  {
+    id: 'ibm',
+    name: 'IBM Cloud',
+    region: 'Frankfurt · Regional Standard',
+    currency: 'USD',
+    unit: 'GiB',
+    source: 'https://orders.cloud.ibm.com/Store/orderService/objectStorage',
+    rates: { storage: 0.0253, egress: 0.09, write: 5.2, read: 0.42 },
+    note: 'Germany regional list. Capacity rounded up to whole GiB. Class A includes LIST. Confirm binary metering and account discounts against your contract.',
+  },
+  {
+    id: 'alibaba',
+    name: 'Alibaba Cloud',
+    region: 'Frankfurt · OSS Standard LRS',
+    currency: 'USD',
+    unit: 'GiB',
+    source: 'https://www.alibabacloud.com/en/product/oss/pricing?_p_lc=1',
+    rates: {
+      storage: 0.017,
+      free: 5,
+      egress: 0.07,
+      included: 100,
+      write: 1.4,
+      read: 0.14,
+      freeWrites: 100,
+      freeReads: 500,
+    },
+    note: 'Single-zone storage. Uses the non-China Frankfurt schedule with unused account allowances. Turn allowances off for a conservative estimate. Confirm the specific OSS or CDT delivery path.',
+  },
+  {
+    id: 'akamai',
+    name: 'Akamai',
+    region: 'Frankfurt · Linode E3',
+    currency: 'USD',
+    unit: 'GiB',
+    billing: 'bundle',
+    source: 'https://www.akamai.com/cloud/pricing/object-storage',
+    rates: {
+      minimum: 5,
+      free: 250,
+      included: 1024,
+      storage: 0.02,
+      egress: 0.005,
+      read: 0,
+      write: 0,
+    },
+    note: 'Frankfurt de-fra-2. One full monthly subscription with its own transfer allowance. E3 API charges are under review for October 2027 or later. Recheck before forecasting beyond that date.',
+  },
+  {
+    id: 'vultr',
+    name: 'Vultr',
+    region: 'Amsterdam · Standard',
+    currency: 'USD',
+    unit: 'GB',
+    billing: 'bundle',
+    source: 'https://docs.vultr.com/support/platform/billing/how-is-object-storage-billed',
+    rates: {
+      minimum: 18,
+      free: 1000,
+      included: 1000,
+      storage: 0.018,
+      egress: 0.01,
+      read: 0,
+      write: 0,
+    },
+    note: 'One full subscription. Capacity and outbound bundles use decimal GB. No separate API line on this tariff. Confirm regional availability, unit convention, throughput and request limits.',
+  },
+  {
+    id: 'ionos',
+    name: 'IONOS',
+    region: 'Germany · Object Storage',
+    currency: 'EUR',
+    unit: 'GiB',
+    source: 'https://docs.ionos.com/support/general-information/price-list/ionos-cloud-eur-en',
+    rates: {
+      storage: 0.007,
+      egress: 0.03,
+      e2: 0.025,
+      e3: 0.02,
+      e4: 0.015,
+      included: 2048,
+      read: 0,
+      write: 0,
+    },
+    note: 'Shared public outbound over a 30-day period. After 2 TiB included, bands span 8, 40 and 100 TiB, then the remainder. Excludes internal network exceptions.',
+  },
+  {
+    id: 'storj',
+    name: 'Storj',
+    region: 'Global · Standard',
+    currency: 'USD',
+    unit: 'GB',
+    billing: 'invoice-floor',
+    source: 'https://storj.dev/dcs/pricing/simplified',
+    rates: { storage: 0.007, egress: 0.007, minimum: 5, days: 30, read: 0, write: 0 },
+    note: 'Round whole GB once per usage type and tier. Enter volumes after the 50 kB minimum per object. The active-account floor applies after transfer and retention. Check residency requirements.',
+  },
+  {
+    id: 'tigris',
+    name: 'Tigris',
+    region: 'Global · Standard',
+    currency: 'USD',
+    unit: 'GiB',
+    source: 'https://www.tigrisdata.com/pricing/',
+    rates: {
+      storage: 0.02,
+      egress: 0,
+      free: 5,
+      read: 0.5,
+      write: 5,
+      freeReads: 0.1,
+      freeWrites: 0.01,
+    },
+    note: 'Use average daily peaks. Count PUT, COPY, POST and LIST as writes. Add optional object notifications separately under other costs. Verify data placement.',
+  },
+  {
+    id: 'bunny',
+    name: 'bunny.net',
+    region: 'EU HDD · Africa Standard CDN',
+    currency: 'USD',
+    unit: 'GB',
+    billing: 'invoice-floor',
+    source: 'https://bunny.net/pricing/storage/',
+    rates: { storage: 0.01, egress: 0.06, minimum: 1, read: 0, write: 0 },
+    note: 'One European storage region. Africa CDN rate applies to private and public viewer GB, including cache hits. A positive public CDN input replaces this public charge. Management API egress is free. Confirm account minimum.',
+  },
 ]
 export function labels(p: Tariff): Record<Meter, string> {
   const u = p.unit + (p.hourly ? '·h' : '·month')
@@ -246,18 +403,26 @@ export function labels(p: Tariff): Record<Meter, string> {
     next: 'Tier 2 / ' + u,
     large: 'Tier 3 / ' + u,
     future: '2027 rate / GB·month',
-    egress: 'Outbound / ' + gb,
+    egress: p.id === 'bunny' ? 'Africa CDN / viewer GB' : 'Outbound / ' + gb,
     e2: 'Outbound 2 / ' + gb,
     e3: 'Outbound 3 / ' + gb,
     e4: 'Outbound 4 / ' + gb,
     write: 'Writes / million',
     read: 'Reads / million',
-    minimum: p.id === 'hetzner' ? 'Base cap / month' : 'Base or floor / month',
+    minimum:
+      p.billing === 'invoice-floor'
+        ? 'Account floor / month'
+        : p.billing === 'bundle'
+          ? 'Subscription / month'
+          : p.id === 'hetzner'
+            ? 'Base cap / month'
+            : 'Base or floor / month',
     floorHour: 'Base / hour',
     days: 'Minimum days',
     free: 'Included ' + p.unit,
     included: 'Included outbound ' + gb + (p.id === 'hetzner' ? ' / h' : ''),
     multiple: p.id === 'wasabi' ? 'Policy limit × storage' : 'Free outbound × storage',
+    freeRequests: 'Free calls, pooled (M)',
     freeReads: 'Free reads (M)',
     freeWrites: 'Free writes (M)',
     retrieval: 'Retrieval / GB',
@@ -320,9 +485,11 @@ export function checkRevision(rev: Revision, today: string) {
     new URL(orig.source).hostname,
     ...(id === 'aws'
       ? ['pricing.us-east-1.amazonaws.com']
-      : id === 'azure'
-        ? ['prices.azure.com']
-        : []),
+      : id === 'akamai'
+        ? ['api.linode.com']
+        : id === 'azure'
+          ? ['prices.azure.com']
+          : []),
   ]
   if (
     url.protocol !== 'https:' ||
