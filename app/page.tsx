@@ -87,6 +87,8 @@ import { Tile, Modal, Logo, Thumb, Choice, IconDefs } from '../components/Visual
 import { Actions, Action } from '../components/Actions'
 import Transfers, { TransferRef } from '../components/Transfers'
 import { canCompare, comparisonChange } from '../lib/compare'
+import { annotationScope, applyAnnotation, type AnnotationAccess } from '../lib/annotations'
+import Costs from '../components/Costs'
 import Preview from '../components/Preview'
 import { SettingsContent, ActivityPage } from '../components/Pages'
 import FrontDoor, { Recipient } from '../components/FrontDoor'
@@ -198,7 +200,10 @@ export default function Home() {
   const collections = model.collections ?? []
   const resolved = !route && signed ? startPage(start) : destination(route, signed)
   const [section, slug] = resolved.split('/'),
-    page = nav.find(([n]) => n.toLowerCase() === section)?.[0] || 'Private'
+    page =
+      section === 'costs' || section === 'rates'
+        ? 'Operations'
+        : nav.find(([n]) => n.toLowerCase() === section)?.[0] || 'Private'
   const folder =
     (page === 'Private' && items.find((x) => x.id === slug && x.folder && !x.trash)) || undefined
   const here = folder?.id || null
@@ -322,27 +327,27 @@ export default function Home() {
     }
     try {
       update()
-      setStart(localStorage.getItem('dl31-start') || 'Home')
-      const hide = localStorage.getItem('dl31-hide') || '[]'
+      setStart(localStorage.getItem('dl32-start') || 'Home')
+      const hide = localStorage.getItem('dl32-hide') || '[]'
       try {
         const h = JSON.parse(hide)
         if (Array.isArray(h)) setHidden(h)
       } catch {}
-      setCompact(localStorage.getItem('dl31-list') === 'compact')
+      setCompact(localStorage.getItem('dl32-list') === 'compact')
       setSigned(localStorage.getItem(sessionKey) === 'active')
       try {
-        const seen = JSON.parse(localStorage.getItem('dl31-opened') || '[]')
+        const seen = JSON.parse(localStorage.getItem('dl32-opened') || '[]')
         if (Array.isArray(seen)) track(seen)
       } catch {}
-      const order = localStorage.getItem('dl31-sort')
+      const order = localStorage.getItem('dl32-sort')
       if (order && sorts.includes(order)) {
         sortBy(order)
-        direction(localStorage.getItem('dl31-asc') === 'yes')
+        direction(localStorage.getItem('dl32-asc') === 'yes')
       }
       changeSpace(localStorage.getItem(workspaceKey) === 'cetech' ? 'cetech' : 'personal')
-      layout(['yes', 'compact'].includes(localStorage.getItem('dl31-list') || ''))
-      theme(localStorage.getItem('dl31-dark') === 'yes')
-      read(Number(localStorage.getItem('dl31-read')) || 0)
+      layout(['yes', 'compact'].includes(localStorage.getItem('dl32-list') || ''))
+      theme(localStorage.getItem('dl32-dark') === 'yes')
+      read(Number(localStorage.getItem('dl32-read')) || 0)
     } catch {
       fail(true)
       init(true)
@@ -442,9 +447,9 @@ export default function Home() {
   useEffect(() => {
     if (!ready || failed || !signed) return
     try {
-      localStorage.setItem('dl31-opened', JSON.stringify(opened))
-      localStorage.setItem('dl31-sort', sort)
-      localStorage.setItem('dl31-asc', asc ? 'yes' : 'no')
+      localStorage.setItem('dl32-opened', JSON.stringify(opened))
+      localStorage.setItem('dl32-sort', sort)
+      localStorage.setItem('dl32-asc', asc ? 'yes' : 'no')
     } catch {}
   }, [opened, ready, failed, signed, sort, asc])
   useEffect(() => {
@@ -478,13 +483,27 @@ export default function Home() {
       if (!document.querySelector('dialog[open]')) trigger?.focus({ preventScroll: true })
     }
   }, [side])
+  function notes(x: Item, token?: string): AnnotationAccess | undefined {
+    const scope = annotationScope(x, model.threads ?? [], token)
+    if (!scope) return
+    return {
+      ...scope,
+      commit: (cmd) => {
+        const original = state.current.items.find((y) => y.id === x.id && x.space === y.space)
+        if (!original) throw Error('File unavailable')
+        const threads = applyAnnotation(original, state.current.threads ?? [], cmd, token)
+        if (!save(state.current.items, 'Updated review', x.id, x.space, true, { threads }))
+          throw Error('Could not save the comment.')
+      },
+    }
+  }
   function save(
     next: Item[],
     msg: string,
     id?: string,
     s = space,
     quiet = false,
-    additions: Partial<Pick<Model, 'collections' | 'requests' | 'views'>> = {},
+    additions: Partial<Pick<Model, 'collections' | 'requests' | 'views' | 'threads'>> = {},
     withdraw: string[] = [],
   ) {
     const prev = state.current
@@ -506,6 +525,14 @@ export default function Home() {
     const val: Model = {
       ...prev,
       ...additions,
+      threads: (additions.threads ?? prev.threads ?? []).filter((t) =>
+        next.some(
+          (x) =>
+            x.id === t.itemId &&
+            x.space === t.space &&
+            x.versions.some((v) => v.id === t.versionId),
+        ),
+      ),
       collections: reconcileCollections(
         additions.collections ?? prev.collections ?? [],
         next,
@@ -836,7 +863,18 @@ export default function Home() {
           </button>
         </main>
       )
-    return <Recipient key={route} item={x} review={review} signed={signed} go={go} />
+    const original =
+      review && x ? model.items.find((i) => i.id === x.id && i.space === x.space) : undefined
+    return (
+      <Recipient
+        annotations={original && slug ? notes(original, slug) : undefined}
+        key={route}
+        item={x}
+        review={review}
+        signed={signed}
+        go={go}
+      />
+    )
   }
   if (failed && !publicPages.includes(route.split('/')[0]) && route)
     return (
@@ -937,7 +975,7 @@ export default function Home() {
     setExtra(v.extra)
     setMinSize(v.minSize)
     expandSearch(true)
-    remember('dl31-list', v.compact ? 'compact' : v.list ? 'yes' : 'no')
+    remember('dl32-list', v.compact ? 'compact' : v.list ? 'yes' : 'no')
     window.scrollTo(0, 0)
   }
   const hasFilters =
@@ -993,7 +1031,7 @@ export default function Home() {
   ).filter((x) => !x.trash)
   const markRead = () => {
     read(now)
-    remember('dl31-read', String(now))
+    remember('dl32-read', String(now))
     go('activity')
   }
   const menuWidth = 248,
@@ -1027,7 +1065,7 @@ export default function Home() {
           onClick={() => {
             layout(false)
             setCompact(false)
-            remember('dl31-list', 'no')
+            remember('dl32-list', 'no')
           }}
           aria-label="Grid view"
           aria-pressed={!list}
@@ -1038,7 +1076,7 @@ export default function Home() {
           onClick={() => {
             layout(true)
             setCompact(false)
-            remember('dl31-list', 'yes')
+            remember('dl32-list', 'yes')
           }}
           aria-label="List view"
           aria-pressed={list && !compact}
@@ -1052,7 +1090,7 @@ export default function Home() {
           onClick={() => {
             layout(true)
             setCompact(true)
-            remember('dl31-list', 'compact')
+            remember('dl32-list', 'compact')
           }}
         >
           <Columns2 style={{ transform: 'rotate(90deg)' }} />
@@ -1150,7 +1188,7 @@ export default function Home() {
           </button>
           <button className="previewNotice" onClick={() => show('settings')}>
             <Info size={16} />
-            Local preview · v0.3.1
+            Local preview · v0.3.2
           </button>
         </div>
       </aside>
@@ -1402,6 +1440,8 @@ export default function Home() {
                   pop({ kind: 'action', id: x.id, opener, rect: opener.getBoundingClientRect() })
                 }
               />
+            ) : section === 'costs' || section === 'rates' ? (
+              <Costs key={space} {...{ space, go, notify }} view={section} />
             ) : page === 'Developers' || page === 'Operations' || page === 'Team' ? (
               <ConsoleView key={space + page} {...{ page, space, items, go, notify }} />
             ) : page === 'Media' ? (
@@ -1823,12 +1863,22 @@ export default function Home() {
       {active && !active.trash && (!publicView || publication(active)) && (
         <Preview
           key={active.id}
+          annotations={publicView ? undefined : notes(active)}
           initialVersions={modal === 'versions'}
           initialCompare={modal === 'compare'}
-          onCompareAction={(snapshot, ids, target, kind, days) => {
+          onCompareAction={(snapshot, ids, target, kind, days, comments) => {
             const item = state.current.items.find((x) => x.id === active.id && x.space === space)
             if (!item || publicView) throw Error('Return to the original file to continue.')
-            const change = comparisonChange(item, snapshot, ids, target, kind, days)
+            const change = comparisonChange(
+              item,
+              snapshot,
+              ids,
+              target,
+              kind,
+              days,
+              Date.now(),
+              comments,
+            )
             if (!patch(item, change.patch, change.message))
               throw Error('Could not save this change. Check local storage and reload the file.')
             return { ...item, ...change.patch }
@@ -1957,8 +2007,8 @@ export default function Home() {
           save={(dest, h) => {
             setStart(dest)
             setHidden(h)
-            remember('dl31-start', dest)
-            remember('dl31-hide', JSON.stringify(h))
+            remember('dl32-start', dest)
+            remember('dl32-hide', JSON.stringify(h))
             show('')
           }}
         />
@@ -2055,15 +2105,15 @@ export default function Home() {
             {...{ modal, show, go, dark, install, shell, busy, notify }}
             change={() => {
               theme(!dark)
-              remember('dl31-dark', dark ? 'no' : 'yes')
+              remember('dl32-dark', dark ? 'no' : 'yes')
             }}
             reset={async () => {
               try {
                 await clearBlobs()
                 for (const k of Object.keys(localStorage))
-                  if (k.startsWith('dl31-')) localStorage.removeItem(k)
+                  if (k.startsWith('dl32-')) localStorage.removeItem(k)
                 localStorage.removeItem(key)
-                sessionStorage.removeItem('donloft:transfers:v31')
+                sessionStorage.removeItem('donloft:transfers:v32')
                 localStorage.removeItem(workspaceKey)
                 localStorage.removeItem(sessionKey)
                 location.hash = 'welcome'

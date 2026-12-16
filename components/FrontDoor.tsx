@@ -1,3 +1,4 @@
+import type { AnnotationAccess } from '../lib/annotations'
 import { Scenic } from './Scenic'
 import { CodeXml, BookOpen, Inbox, Library, HardDriveDownload } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
@@ -126,7 +127,7 @@ const faqs = [
   ],
   [
     'Which version will a reviewer see?',
-    'A new review link pins one version by default. Pick Follow edits for the newest revision or Follow published versions to show only deliberate releases. An expired or withdrawn link stops opening.',
+    'A new review link pins one version by default. Pick Follow edits for the newest revision or Follow published versions to show only deliberate releases. Turn on comments for a fixed link to discuss that revision. An expired or withdrawn link stops opening.',
   ],
   [
     'Where can I see which apps use my file?',
@@ -170,13 +171,22 @@ const faqs = [
     'In Transfers, resume a paused upload. After a reload, choose the original file again to restart a transfer. If storage is full, export your files and free space before retrying.',
   ],
 ]
-function Reader({ item, close }: { item: Item; close: () => void }) {
+function Reader({
+  item,
+  close,
+  annotations,
+}: {
+  item: Item
+  close: () => void
+  annotations?: AnnotationAccess
+}) {
   const [error, setError] = useState('')
   return (
     <>
       <Preview
         item={item}
         readOnly
+        annotations={annotations}
         onClose={close}
         onShare={() => {}}
         onRestore={() => {}}
@@ -194,12 +204,14 @@ function Reader({ item, close }: { item: Item; close: () => void }) {
   )
 }
 export function Recipient({
+  annotations,
   item,
   review,
   go,
   signed,
 }: {
   item?: Item
+  annotations?: AnnotationAccess
   review: boolean
   go: (s: string) => void
   signed: boolean
@@ -248,9 +260,15 @@ export function Recipient({
             </span>
             <h1>{item.name}</h1>
             <p>{bytes(v.size)} · Local link preview</p>
+            {review && annotations && (
+              <p>
+                Comments are visible to the owner and anyone using this link in this browser
+                profile.
+              </p>
+            )}
             <div className="front-ctas">
               <button className="fbtn" onClick={() => set(true)}>
-                View file
+                {review && annotations ? 'View and comment' : 'View file'}
               </button>
               <button
                 className="fbtn line"
@@ -265,7 +283,14 @@ export function Recipient({
               </button>
             </div>
             {error && <p role="alert">{error}</p>}
-            {read && <Reader key={v.id} item={item} close={() => set(false)} />}
+            {read && (
+              <Reader
+                key={v.id}
+                item={item}
+                annotations={review ? annotations : undefined}
+                close={() => set(false)}
+              />
+            )}
           </>
         )}
       </main>
@@ -845,7 +870,7 @@ export default function FrontDoor({
           <button onClick={() => jump('welcome')}>
             <Logo />
           </button>
-          <span>Local preview · v0.3.1</span>
+          <span>Local preview · v0.3.2</span>
           <button onClick={() => jump('privacy')}>Privacy & access</button>
           <button onClick={() => jump('collection')}>Public collection</button>
           <button onClick={() => jump('help-center')}>Help center</button>

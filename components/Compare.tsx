@@ -18,6 +18,7 @@ import {
   RefreshCcw,
   ArrowLeftRight,
   MoveHorizontal,
+  MessageSquareText,
 } from 'lucide-react'
 import { type Item, type Version, bytes, stamp, latest } from '../lib/types'
 import { getBlob, saveAs } from '../lib/blobs'
@@ -32,6 +33,7 @@ import {
   switchSide,
 } from '../lib/compare'
 import { lineDiff } from '../lib/lineDiff'
+import ReviewPermission from './ReviewPermission'
 import { LocalLink } from './Actions'
 import { Modal } from './Visual'
 import PdfPage from './PdfPage'
@@ -39,6 +41,7 @@ import './compare.css'
 
 type Props = {
   item: Item
+  onAnnotate?: (version: Version) => void
   initial: Pair
   commit: CommitComparison
   exit: (id: string) => void
@@ -222,6 +225,8 @@ function Confirmation({
 }) {
   const { kind, snapshot: x, target, ids } = request
   const n = x.versions.findIndex((v) => v.id === target) + 1
+  const [comments, allowComments] = useState(false)
+  const [replace, startOver] = useState(false)
   const [days, expiry] = useState(7)
   const [error, fail] = useState('')
   const [result, finish] = useState<Item>()
@@ -235,7 +240,7 @@ function Confirmation({
     live && x.reviewMode === 'pinned' && x.reviewVersion === target && x.reviewName === x.name
   const ready =
     result ||
-    (share && again
+    (share && again && !replace
       ? x
       : published && x.publicId && x.publishedVersion === target && x.publishedName === x.name
         ? x
@@ -276,6 +281,18 @@ function Confirmation({
                       '.'
                     : 'The local public page now shows version ' + n + '.'}
               </p>
+              {share && (
+                <p>
+                  {ready.reviewRoom
+                    ? 'Comments enabled for this link.'
+                    : 'Viewing and download only.'}
+                </p>
+              )}
+              {share && !result && again && (
+                <button className="btn" onClick={() => startOver(true)}>
+                  Replace this link
+                </button>
+              )}
               {!restore && (
                 <LocalLink token={(share ? ready.link : ready.publicId)!} published={published} />
               )}
@@ -300,6 +317,7 @@ function Confirmation({
                       n +
                       '. Later edits stay private.'}
               </p>
+              {share && <ReviewPermission checked={comments} change={allowComments} />}
               {share && live && (
                 <p className="cmp-warn">The existing review link will stop working.</p>
               )}
@@ -338,7 +356,7 @@ function Confirmation({
                 className="btn primary"
                 onClick={() => {
                   try {
-                    finish(commit(x, ids, target, kind, days))
+                    finish(commit(x, ids, target, kind, days, comments))
                   } catch (err) {
                     fail((err as Error).message)
                   }
@@ -460,7 +478,7 @@ function Revision({
     </section>
   )
 }
-export default function Comparison({ item, initial, commit, exit, close }: Props) {
+export default function Comparison({ item, initial, commit, exit, close, onAnnotate }: Props) {
   const [ids, pick] = useState<Pair>(initial)
   const [side, select] = useState<0 | 1>(0)
   const [request, ask] = useState<Confirm>()
@@ -512,6 +530,16 @@ export default function Comparison({ item, initial, commit, exit, close }: Props
           <h1 id="pv-name">Compare versions</h1>
           <p title={item.name}>{item.name}</p>
         </div>
+        {onAnnotate && (
+          <button
+            className="pv-tool rv-open"
+            onClick={() => onAnnotate(pair[side])}
+            aria-label={'Annotate version ' + num(item, pair[side])}
+          >
+            <MessageSquareText />
+            <span>Annotate</span> v{num(item, pair[side])}
+          </button>
+        )}
         <IconButton name="Close preview" action={close}>
           <X />
         </IconButton>

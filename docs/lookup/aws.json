@@ -1,0 +1,11 @@
+{
+  "schema": "donloft.lookup.1",
+  "provider": "aws",
+  "source": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonS3/current/eu-west-1/index.json",
+  "checked": "2026-12-16",
+  "rates": {
+    "storage": 0.023,
+    "write": 5,
+    "read": 0.4
+  }
+}

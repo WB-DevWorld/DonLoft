@@ -80,6 +80,30 @@ export function ConsoleView(p: Props) {
   const [reset, setReset] = useState(0)
   return (
     <div className="dl-lab">
+      {p.page === 'Operations' && (
+        <div
+          className="lab-card"
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 14,
+            flexWrap: 'wrap',
+            marginBottom: 18,
+          }}
+        >
+          <div>
+            <h2>
+              <ShieldCheck size={18} />
+              Operator tools
+            </h2>
+            <p>Model storage costs and review price changes in an isolated demo.</p>
+          </div>
+          <button className="btn primary" onClick={() => p.go('costs')}>
+            Storage costs <ArrowRight size={18} />
+          </button>
+        </div>
+      )}
       <header>
         <div>
           <span className="lab-kicker">

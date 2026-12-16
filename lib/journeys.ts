@@ -3,8 +3,8 @@ import { Item, Space } from './types'
 import { capacity, occupied, unique } from './model'
 import sizes from './sizes.json'
 
-export const sessionKey = 'donloft.v031.preview'
-export const workspaceKey = 'donloft.v031.space'
+export const sessionKey = 'donloft.v032.preview'
+export const workspaceKey = 'donloft.v032.space'
 export const publicPages = [
   'welcome',
   'signin',

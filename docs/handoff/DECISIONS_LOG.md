@@ -2,6 +2,14 @@
 
 The [historical decision register](../01-product.md) records inherited requirements.
 
+## 0.3.2 · 16 December 2026
+
+- Preserve every earlier deployment. Keep the new browser state isolated.
+- Attach comments and visual regions to an immutable revision. Start a new room per consented fixed link. Never expose owner-only comments to visitors or carry threads over to restored bytes.
+- Keep list rates, customer prices and invoices independent. Test operator read access separately from administrator price revisions. Treat local role selection as a demo.
+- Retrieve public prices only by operator action. Stage the three supported meters for review. Preserve original estimates and rollback by appending a new revision. Flag policy exceptions.
+- Defer connected services, AccessLobby enforcement, contract catalogs, real placements and paid pilots pending approval.
+
 ## 0.3.1 · 16 December 2026
 
 - Keep the new comparison on a separate origin with separate local keys. Preserve the 0.3.0 release.

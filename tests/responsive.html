@@ -35,12 +35,14 @@
     <button id="folder">Load folder fixture</button>
     <button id="revision">Load text revision</button>
     <button id="compare">Compare versions</button>
+    <button id="costs">Operator costs</button>
     <button id="measure">Check widths</button>
     <button id="offline">Check offline files</button>
     <output></output>
   </section>
   <script>
     document.querySelector("#compare").onclick = () => document.querySelectorAll("iframe").forEach(frame => frame.src = "/#compare")
+    document.querySelector("#costs").onclick = () => document.querySelectorAll("iframe").forEach(frame => frame.src = "/#costs")
     const phone = document.querySelector('iframe'),
       out = document.querySelector('output'),
       name = 'DonLoft QA • Long filename across devices and folders 2026.txt'

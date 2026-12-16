@@ -26,6 +26,7 @@ import {
   Info,
   Maximize,
   Music2,
+  MessageSquareText,
   RefreshCcw,
   RotateCcw,
   Share2,
@@ -39,11 +40,16 @@ import { bytes, latest, stamp, type Item, type Version } from '../lib/types'
 import { audience, appUses } from '../lib/usage'
 import { getBlob, saveAs } from '../lib/blobs'
 import './preview.css'
+import Annotations from './Annotations'
+import type { AnnotationAccess } from '../lib/annotations'
+import './annotations.css'
 import Comparison from './Compare'
 import PdfPage from './PdfPage'
 import { initialPair, canCompare, type Pair, type CommitComparison } from '../lib/compare'
 
+const ignoreBlob = () => {}
 type Props = {
+  annotations?: AnnotationAccess
   initialCompare?: boolean
   onCompareAction?: CommitComparison
   initialVersions?: boolean
@@ -459,6 +465,7 @@ function Viewer({
 }
 
 function SidePanel({
+  annotations,
   item,
   selected,
   panel,
@@ -472,6 +479,7 @@ function SidePanel({
 }: {
   item: Item
   selected: Version
+  annotations?: AnnotationAccess
   panel: NonNullable<Panel>
   close: () => void
   change: (p: Panel) => void
@@ -572,6 +580,12 @@ function SidePanel({
                 </span>
                 <span>
                   {v.by} · {bytes(v.size)}
+                  {annotations?.threads.some((t) => t.versionId === v.id) && (
+                    <em>
+                      <MessageSquareText aria-label="Threads" />{' '}
+                      {annotations.threads.filter((t) => t.versionId === v.id).length}
+                    </em>
+                  )}
                 </span>
               </button>
             ))}
@@ -589,6 +603,7 @@ function SidePanel({
 }
 
 function FileDialog({
+  annotations,
   initialCompare,
   onCompareAction,
   initialVersions,
@@ -604,6 +619,16 @@ function FileDialog({
   readOnly,
 }: Props) {
   const dialog = useRef<HTMLDialogElement>(null)
+  const [reviewId, openReview] = useState('')
+  const reviewing = item.versions.find((v) => v.id === reviewId)
+  const annotate = annotations
+    ? (v: Version) => {
+        dialog.current
+          ?.querySelectorAll<HTMLMediaElement>('video,audio')
+          .forEach((media) => media.pause())
+        openReview(v.id)
+      }
+    : undefined
   const [panel, setPanel] = useState<Panel>(initialVersions ? 'Versions' : null)
   const [selectedId, setSelectedId] = useState('')
   const enabled = !!onCompareAction && canCompare(item, readOnly)
@@ -694,6 +719,7 @@ function FileDialog({
       {pair && !readOnly && !item.from && onCompareAction ? (
         <Comparison
           initial={pair}
+          onAnnotate={annotate}
           item={item}
           commit={onCompareAction}
           exit={back}
@@ -744,6 +770,19 @@ function FileDialog({
                 <Tool extra="pv-compare" label="Compare versions" action={compare}>
                   <Columns2 />
                   <span>Compare</span>
+                </Tool>
+              )}
+              {annotate && selected && (
+                <Tool
+                  extra="rv-open"
+                  label="Annotate and comment"
+                  action={() => annotate(selected)}
+                >
+                  <MessageSquareText />
+                  <span>{readOnly ? 'Comment' : 'Annotate'}</span>
+                  {annotations?.threads.some((t) => t.versionId === selected.id) && (
+                    <b>{annotations.threads.filter((t) => t.versionId === selected.id).length}</b>
+                  )}
                 </Tool>
               )}
               {!readOnly && <span className="pv-rule" />}
@@ -797,6 +836,7 @@ function FileDialog({
             </div>
             {panel && !readOnly && selected && (
               <SidePanel
+                annotations={annotations}
                 item={item}
                 selected={selected}
                 panel={panel}
@@ -814,6 +854,18 @@ function FileDialog({
             )}
           </div>
         </>
+      )}
+      {annotations && reviewing && (
+        <Annotations
+          key={reviewing.id}
+          item={item}
+          version={reviewing}
+          access={annotations}
+          close={() => openReview('')}
+          backTo={pair ? 'comparison' : 'preview'}
+        >
+          <Viewer version={reviewing} name={item.name} report={ignoreBlob} />
+        </Annotations>
       )}
     </dialog>
   )

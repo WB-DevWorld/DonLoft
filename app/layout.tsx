@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from 'next'
 import '@fontsource-variable/inter'
 import './globals.css'
 export const metadata: Metadata = {
-  metadataBase: new URL('https://donloft-v031.elated-stone-6921.chatgpt.site'),
+  metadataBase: new URL('https://donloft-v032.elated-stone-6921.chatgpt.site'),
   title: 'DonLoft · Store, share and publish files',
   description:
     'Keep originals private, share work in progress and publish one approved version. Explore a local DonLoft workspace with sample files.',

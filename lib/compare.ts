@@ -30,6 +30,7 @@ export function comparisonChange(
   kind: CompareAction,
   days = 7,
   now = Date.now(),
+  comments = false,
 ) {
   if (
     item.id !== expected.id ||
@@ -52,7 +53,7 @@ export function comparisonChange(
     }
     case 'share': {
       // Only a fixed, one-revision review can be created here. Grants to people remain file-wide.
-      const patch = createReview({ ...item, versions: [v] }, days, 'pinned', now)
+      const patch = createReview({ ...item, versions: [v] }, days, 'pinned', now, comments)
       return { patch, message: 'Created a fixed review link for ' + label }
     }
     case 'publish':
@@ -74,6 +75,7 @@ export type CommitComparison = (
   target: string,
   kind: CompareAction,
   days: number,
+  comments?: boolean,
 ) => Item
 
 // Compare bytes in bounded chunks. Selected revisions can share a blob after restore.

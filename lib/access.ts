@@ -33,6 +33,7 @@ export function createReview(
   days: number,
   mode: ReviewMode = 'pinned',
   now = Date.now(),
+  comments = false,
 ): Partial<Item> {
   if (
     x.trash ||
@@ -49,6 +50,7 @@ export function createReview(
     link: uid(),
     expires: now + days * 86400000,
     reviewMode: mode,
+    reviewRoom: mode === 'pinned' && comments ? uid() : undefined,
     reviewName: x.name,
     reviewVersion: mode === 'pinned' ? latest(x)!.id : undefined,
     reviewPublication: mode === 'approved' ? x.publicId : undefined,
@@ -60,6 +62,7 @@ export function endReview(): Partial<Item> {
     link: undefined,
     expires: undefined,
     reviewMode: undefined,
+    reviewRoom: undefined,
     reviewName: undefined,
     reviewVersion: undefined,
     reviewPublication: undefined,

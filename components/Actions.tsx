@@ -1,3 +1,4 @@
+import ReviewPermission from './ReviewPermission'
 import { createReview, endReview, liveReview, reviewLabel } from '../lib/access'
 import { type Collection, collectionUses } from '../lib/collections'
 import {
@@ -578,6 +579,7 @@ function AccessInspector({
   const [address, setAddress] = useState('')
   const [role, setRole] = useState('Viewer')
   const [expiry, setExpiry] = useState('7 days')
+  const [comments, allowComments] = useState(false)
   const [policy, changePolicy] = useState('Only this version')
   const selectedMode = reviewChoices[policy as keyof typeof reviewChoices]
   const publishedUses = collectionUses(
@@ -758,6 +760,11 @@ function AccessInspector({
                 {x.reviewMode !== 'approved' && x.reviewName && x.reviewName !== x.name && (
                   <p>Reviewers see “{x.reviewName}”.</p>
                 )}
+                <p>
+                  {x.reviewRoom && x.reviewMode === 'pinned'
+                    ? 'Comments enabled. Each new link starts a separate discussion.'
+                    : 'Viewing and download only.'}
+                </p>
                 <div className="dl-expires">Expires {dateTime(x.expires!)}</div>
                 <LocalLink key={x.link} token={x.link!} />
               </>
@@ -775,7 +782,10 @@ function AccessInspector({
                   <Choice
                     label="Review version"
                     value={policy}
-                    onChange={changePolicy}
+                    onChange={(policy) => {
+                      changePolicy(policy)
+                      allowComments(false)
+                    }}
                     options={Object.keys(reviewChoices)}
                   />
                   <p aria-live="polite">
@@ -792,6 +802,9 @@ function AccessInspector({
                           : 'Publish a version first. Only updates to that public page will reach reviewers.'}
                   </p>
                 </div>
+                {selectedMode === 'pinned' && (
+                  <ReviewPermission checked={comments} change={allowComments} />
+                )}
                 <div className="dl-access-row dl-create-link">
                   <Choice
                     value={expiry}
@@ -805,7 +818,7 @@ function AccessInspector({
                     onClick={() => {
                       try {
                         update(
-                          createReview(x, parseInt(expiry), selectedMode),
+                          createReview(x, parseInt(expiry), selectedMode, Date.now(), comments),
                           'Created review link · ' + policy,
                         )
                       } catch (err) {

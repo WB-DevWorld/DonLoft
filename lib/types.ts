@@ -33,6 +33,7 @@ export type Item = {
   trash?: number
   grants?: Grant[]
   link?: string
+  reviewRoom?: string
   reviewMode?: ReviewMode
   reviewVersion?: string
   reviewName?: string
@@ -50,6 +51,7 @@ export type Item = {
 }
 export type Activity = { space: Space; message: string; date: number; fileId?: string }
 export type Model = {
+  threads?: import('./annotations').Thread[]
   items: Item[]
   events: Activity[]
   collections?: import('./collections').Collection[]

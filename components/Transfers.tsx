@@ -54,7 +54,7 @@ type Job = Ticket & {
   parts: Blob[]
   error?: string
 }
-const KEY = 'donloft:transfers:v31'
+const KEY = 'donloft:transfers:v32'
 const CHUNK = 4 * 1024 * 1024
 const LIMIT = 200 * 1024 * 1024
 const pathValid = (path: string) =>

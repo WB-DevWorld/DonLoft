@@ -7,6 +7,7 @@ type Props = {
   blob: Blob
   page: number
   onPages: (count: number) => void
+  onSize?: (width: number, height: number) => void
   label: string
 }
 
@@ -18,7 +19,7 @@ const maxBytes = 32 * 1024 * 1024
 const maxPixels = 4_000_000
 const maxEdge = 3072
 
-export default function PdfPage({ blob, page, onPages, label }: Props) {
+export default function PdfPage({ blob, page, onPages, label, onSize }: Props) {
   const [source, setSource] = useState<Source>()
   const reportPages = useEffectEvent(onPages)
 
@@ -81,6 +82,7 @@ export default function PdfPage({ blob, page, onPages, label }: Props) {
       page={page}
       label={label}
       annotationMode={source.annotationMode}
+      onSize={onSize}
     />
   )
 }
@@ -91,12 +93,15 @@ function PageCanvas({
   page,
   label,
   annotationMode,
+  onSize,
 }: {
   doc: PDFDocumentProxy
   page: number
   label: string
   annotationMode: number
+  onSize?: Props['onSize']
 }) {
+  const reportSize = useEffectEvent((w: number, h: number) => onSize?.(w, h))
   const ref = useRef<HTMLCanvasElement>(null)
   const [state, setState] = useState<'drawing' | 'ready' | 'failed'>('drawing')
   useEffect(() => {
@@ -123,7 +128,10 @@ function PageCanvas({
         target.height = Math.max(1, Math.floor(viewport.height))
         draw = sheet.render({ canvas: target, viewport, annotationMode, background: '#fff' })
         await draw.promise
-        if (!closed) setState('ready')
+        if (!closed) {
+          setState('ready')
+          reportSize(target.width, target.height)
+        }
       } catch {
         if (!closed) setState('failed')
       }
