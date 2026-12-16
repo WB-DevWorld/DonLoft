@@ -54,7 +54,7 @@ type Job = Ticket & {
   parts: Blob[]
   error?: string
 }
-const KEY = 'donloft:transfers:v1'
+const KEY = 'donloft:transfers:v2'
 const CHUNK = 4 * 1024 * 1024
 const LIMIT = 200 * 1024 * 1024
 const pathValid = (path: string) =>
@@ -187,6 +187,7 @@ const Transfers = forwardRef<TransferRef, Props>(function Transfers(props, ref) 
     }
     return () => {
       mounted.current = false
+      if (busy.current) latest.current.onBusy(false)
     }
   }, [])
 

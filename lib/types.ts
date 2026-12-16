@@ -26,6 +26,8 @@ export type Item = {
 export type Activity = { space: Space; message: string; date: number; fileId?: string }
 export type Model = { items: Item[]; events: Activity[] }
 export type Page =
+  | 'Home'
+  | 'Billing'
   | 'Private'
   | 'Shared'
   | 'Public'

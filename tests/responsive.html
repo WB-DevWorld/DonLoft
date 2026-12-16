@@ -143,7 +143,9 @@
           const doc = f.contentDocument
           const width = doc.documentElement.clientWidth
           const boxes = Array.from(
-            doc.querySelectorAll('.filename,.tile-info,.popup,.selection,.list-head'),
+            doc.querySelectorAll(
+              '.filename,.tile-info,.popup,.selection,.list-head,.quick-line,.open-dir,.recent-row,.banner,.front-inner,.entry-copy,.storage-plan',
+            ),
           )
           const overflow = boxes.filter((x) => x.scrollWidth > x.clientWidth + 1)
           return (

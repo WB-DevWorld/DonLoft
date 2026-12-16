@@ -2,8 +2,9 @@ import type { Metadata, Viewport } from 'next'
 import '@fontsource-variable/inter'
 import './globals.css'
 export const metadata: Metadata = {
-  title: 'DonLoft · Files',
-  description: 'Open your workspace and manage files, versions and access.',
+  title: 'DonLoft · Store, share and publish files',
+  description:
+    'Keep originals private, share work in progress and publish one approved version. Explore a local DonLoft workspace with sample files.',
   icons: { icon: '/mark.svg', apple: '/icon-192.png' },
   manifest: '/manifest.webmanifest',
 }

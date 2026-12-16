@@ -1,6 +1,11 @@
 'use client'
 import { useState, useRef, useEffect, ReactNode, useCallback } from 'react'
 import {
+  House,
+  Plus,
+  WalletCards,
+  ShieldCheck,
+  LayoutDashboard,
   Activity,
   ArrowDownUp,
   ArrowLeft,
@@ -71,7 +76,20 @@ import { Tile, Modal, Logo, Thumb, Choice, IconDefs } from '../components/Visual
 import { Actions, Action } from '../components/Actions'
 import Transfers, { TransferRef } from '../components/Transfers'
 import Preview from '../components/Preview'
-import { Welcome, SettingsContent, InfoPages } from '../components/Pages'
+import { SettingsContent, ActivityPage } from '../components/Pages'
+import FrontDoor, { Recipient } from '../components/FrontDoor'
+import { Overview, AppsHub } from '../components/Workspace'
+import StoragePlan from '../components/StoragePlan'
+import {
+  sessionKey,
+  workspaceKey,
+  publicPages,
+  destination,
+  isRecipient,
+  saveSample,
+  audienceMatch,
+} from '../lib/journeys'
+import { handoffPatch, audience, pinnedNumber } from '../lib/usage'
 
 const nav: [Page, typeof Star][] = [
   ['Private', FolderClosed],
@@ -84,8 +102,10 @@ const nav: [Page, typeof Star][] = [
   ['Apps', LayoutGrid],
   ['Activity', Activity],
   ['Storage', HardDrive],
+  ['Home', House],
+  ['Billing', WalletCards],
 ]
-const groups = [nav.slice(0, 3), nav.slice(3, 7), nav.slice(7, 9)]
+const groups = [[nav[10], ...nav.slice(0, 3)], nav.slice(3, 7), nav.slice(7, 9)]
 const sorts = ['Modified', 'Name', 'Size', 'Type']
 type MenuState = { kind: string; rect: DOMRect; opener: HTMLButtonElement; id?: string }
 const empty: Model = { items: [], events: [] }
@@ -96,6 +116,9 @@ export default function Home() {
     [route, setRoute] = useState(''),
     [ready, init] = useState(false),
     [failed, fail] = useState(false)
+  const [signed, setSigned] = useState(false)
+  const [preferredApp, prefer] = useState('')
+  const [opened, track] = useState<string[]>([])
   const [menu, pop] = useState<MenuState>(),
     [side, sidebar] = useState(false),
     [list, layout] = useState(false),
@@ -132,7 +155,8 @@ export default function Home() {
   }, [])
   const items = model.items.filter((x) => x.space === space),
     events = model.events.filter((e) => e.space === space)
-  const [section, slug] = route.split('/'),
+  const resolved = destination(route, signed)
+  const [section, slug] = resolved.split('/'),
     page = nav.find(([n]) => n.toLowerCase() === section)?.[0] || 'Private'
   const folder =
     (page === 'Private' && items.find((x) => x.id === slug && x.folder && !x.trash)) || undefined
@@ -146,6 +170,7 @@ export default function Home() {
     search.trim() || filter !== 'All types' || time !== 'Any time' || scope !== 'All files',
   )
   const closed = () => {
+    prefer('')
     pop(undefined)
     sidebar(false)
     show('')
@@ -155,6 +180,7 @@ export default function Home() {
     choose([])
   }
   const clear = () => {
+    select([])
     query('')
     filterBy('All types')
     since('Any time')
@@ -172,15 +198,54 @@ export default function Home() {
   function remember(name: string, value: string) {
     try {
       localStorage.setItem(name, value)
+      return true
     } catch {
       notify('Could not save this preference. It will apply only in this tab.')
     }
   }
   const switchTo = (v: Space) => {
-    remember('dl-space', v)
+    remember(workspaceKey, v)
     changeSpace(v)
-    go('private')
+    go(page === 'Home' ? 'home' : 'private')
   }
+  function collect(id: string, dest: Space) {
+    try {
+      const next = saveSample(state.current.items, id, dest)
+      const x = next[next.length - 1]
+      go('private')
+      if (save(next, 'Saved ' + x.name + ' to ' + label(dest) + ' / Private', x.id, dest)) {
+        track((prev) => [x.id, ...prev].slice(0, 30))
+      }
+    } catch (err) {
+      go('private')
+      notify((err as Error).message)
+    }
+  }
+  function enter(next: Space, dest = 'home') {
+    if (failed) {
+      go('home')
+      return
+    }
+    remember(sessionKey, 'active')
+    remember(workspaceKey, next)
+    setSigned(true)
+    changeSpace(next)
+    if (dest.startsWith('save/')) collect(dest.slice(5), next)
+    else go(dest)
+  }
+  function exitWorkspace() {
+    if (busy) {
+      notify('Finish or cancel active transfers before signing out.')
+      return
+    }
+    if (!remember(sessionKey, 'out')) {
+      notify('Could not sign out. Check your site storage settings.')
+      return
+    }
+    setSigned(false)
+    go('welcome')
+  }
+
   useEffect(() => {
     function update() {
       const data = localStorage.getItem(key)
@@ -191,13 +256,27 @@ export default function Home() {
     }
     try {
       update()
-      changeSpace(localStorage.getItem('dl-space') === 'cetech' ? 'cetech' : 'personal')
-      layout(localStorage.getItem('dl-list') === 'yes')
-      theme(localStorage.getItem('dl-dark') === 'yes')
-      read(Number(localStorage.getItem('dl-read')) || 0)
+      setSigned(localStorage.getItem(sessionKey) === 'active')
+      try {
+        const seen = JSON.parse(localStorage.getItem('dl2-opened') || '[]')
+        if (Array.isArray(seen)) track(seen)
+      } catch {}
+      const order = localStorage.getItem('dl2-sort')
+      if (order && sorts.includes(order)) {
+        sortBy(order)
+        direction(localStorage.getItem('dl2-asc') === 'yes')
+      }
+      changeSpace(localStorage.getItem(workspaceKey) === 'cetech' ? 'cetech' : 'personal')
+      layout(localStorage.getItem('dl2-list') === 'yes')
+      theme(localStorage.getItem('dl2-dark') === 'yes')
+      read(Number(localStorage.getItem('dl2-read')) || 0)
     } catch {
       fail(true)
-      return
+      init(true)
+      const follow = () => setRoute(location.hash.slice(1))
+      follow()
+      window.addEventListener('hashchange', follow)
+      return () => window.removeEventListener('hashchange', follow)
     }
     const hash = () => {
       setRoute(location.hash.slice(1))
@@ -212,6 +291,10 @@ export default function Home() {
       setInstall(e)
     }
     const sync = (e: StorageEvent) => {
+      if (e.key === sessionKey || e.key === null) {
+        setSigned(e.newValue === 'active')
+        if (e.newValue !== 'active') closed()
+      }
       if (e.key !== key && e.key !== null) return
       try {
         update()
@@ -220,7 +303,7 @@ export default function Home() {
       }
     }
     const keydown = (e: KeyboardEvent) => {
-      if (document.querySelector('dialog[open]')) return
+      if (!document.querySelector('.shell') || document.querySelector('dialog[open]')) return
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault()
         pop(undefined)
@@ -268,8 +351,33 @@ export default function Home() {
     }
   }, [])
   useEffect(() => {
-    document.documentElement.dataset.mode = dark ? 'dark' : 'light'
-  }, [dark])
+    document.documentElement.dataset.mode =
+      dark && signed && !publicPages.includes(section) && !isRecipient(route) ? 'dark' : 'light'
+    document.title =
+      section === 'welcome'
+        ? 'DonLoft · Store, share and publish files'
+        : (section === 'review' || (slug && section === 'public')
+            ? 'File link'
+            : section === 'signin'
+              ? 'Sign in'
+              : section === 'start'
+                ? 'Get started'
+                : section === 'help-center'
+                  ? 'Help center'
+                  : section.charAt(0).toUpperCase() + section.slice(1)) + ' · DonLoft'
+  }, [dark, signed, section, route, slug])
+  useEffect(() => {
+    if (!ready || failed || !signed) return
+    try {
+      localStorage.setItem('dl2-opened', JSON.stringify(opened))
+      localStorage.setItem('dl2-sort', sort)
+      localStorage.setItem('dl2-asc', asc ? 'yes' : 'no')
+    } catch {}
+  }, [opened, ready, failed, signed, sort, asc])
+  useEffect(() => {
+    if (!view || !signed || isRecipient(route)) return
+    track((prev) => (prev[0] === view ? prev : [view, ...prev.filter((id) => id !== view)].slice(0, 30)))
+  }, [view, signed, route])
   useEffect(() => {
     if (!menu) return
     document.querySelector<HTMLButtonElement>('.popup button')?.focus({ preventScroll: true })
@@ -330,7 +438,7 @@ export default function Home() {
     return true
   }
   function patch(x: Item, props: Partial<Item>, msg: string) {
-    save(
+    return save(
       state.current.items.map((y) => (y.id === x.id ? { ...y, ...props } : y)),
       msg,
       x.id,
@@ -353,10 +461,15 @@ export default function Home() {
     action(a)
   }
   const finish = () => {
+    prefer('')
     action(undefined)
     choose([])
   }
   function apply(val: string, extra?: string) {
+    function requireSave(ok: boolean) {
+      if (!ok)
+        throw Error('Could not save changes. Check storage or updates in another tab, then retry.')
+    }
     const all = state.current.items,
       x = acting[0],
       t = target.length === 1 ? x?.name : target.length + ' items'
@@ -365,23 +478,27 @@ export default function Home() {
         parent = x ? x.parent : here
       if (name !== unique(all, space, parent, name, x?.id))
         throw Error('That name is already in use here.')
-      if (x) patch(x, { name, color: extra, date: Date.now() }, 'Renamed to ' + name)
+      if (x) requireSave(patch(x, { name, color: extra, date: Date.now() }, 'Renamed to ' + name))
       else {
         const id = uid()
-        save(
-          [
-            ...all,
-            { name, id, parent, space, folder: true, color: extra, date: Date.now(), versions: [] },
-          ],
-          'Created ' + name,
-          id,
+        requireSave(
+          save(
+            [
+              ...all,
+              { name, id, parent, space, folder: true, color: extra, date: Date.now(), versions: [] },
+            ],
+            'Created ' + name,
+            id,
+          ),
         )
       }
     }
     if (mode === 'move' || mode === 'copy')
-      save(
-        relocate(all, space, target, val || null, mode === 'copy'),
-        (mode === 'move' ? 'Moved ' : 'Copied ') + t,
+      requireSave(
+        save(
+          relocate(all, space, target, val || null, mode === 'copy'),
+          (mode === 'move' ? 'Moved ' : 'Copied ') + t,
+        ),
       )
     if (mode === 'trash' || mode === 'purge') {
       const next = lifecycle(all, space, target, mode === 'purge' ? 'purge' : 'trash')
@@ -393,25 +510,31 @@ export default function Home() {
             removeBlob(src).catch(() => notify('Could not clear local bytes.'))
       }
     }
-    if (mode === 'peer')
-      patch(
+    if (
+      mode === 'peer' &&
+      !patch(
         x,
-        { apps: [...(x.apps || []), extra + ' v' + x.versions.length] },
+        handoffPatch(x, extra || ''),
         'Simulated ' + extra + ' handoff for ' + t + ' · v' + x.versions.length,
       )
+    )
+      throw Error('Could not record this handoff. Check local storage and try again.')
     if (mode === 'details')
-      patch(
-        x,
-        {
-          tags: val
-            .split(',')
-            .map((s) => s.trim())
-            .filter(Boolean)
-            .slice(0, 15),
-        },
-        'Updated tags',
+      requireSave(
+        patch(
+          x,
+          {
+            tags: val
+              .split(',')
+              .map((s) => s.trim())
+              .filter(Boolean)
+              .slice(0, 15),
+          },
+          'Updated tags',
+        ),
       )
     finish()
+    if (page === 'Apps' && slug) go('apps')
     select([])
   }
   function restore(ids: string[]) {
@@ -473,7 +596,7 @@ export default function Home() {
       if (
         (scope === 'Starred' && !x.star) ||
         (scope === 'Offline' && !x.offline) ||
-        (scope === 'Shared' && !(x.from || sharedByMe(x, now))) ||
+        (scope === 'Shared' && !audienceMatch(x, 'All', sharedByMe(x, now))) ||
         (scope === 'Public' && !x.publicId)
       )
         return false
@@ -482,7 +605,18 @@ export default function Home() {
         .trim()
         .split(/\s+/)
         .every((t) =>
-          [x.name, ...(x.tags || []), x.from || '', category(x)].join(' ').toLowerCase().includes(t),
+          [
+            x.name,
+            ...(x.tags || []),
+            x.from || '',
+            category(x),
+            ...(x.apps || []),
+            ...(x.grants || []).map((g) => g.email),
+            ...ancestry(items, x.parent).map((y) => y.name),
+          ]
+            .join(' ')
+            .toLowerCase()
+            .includes(t),
         )
     }
     if (page === 'Trash') return x.trash && !items.some((y) => y.id === x.parent && y.trash)
@@ -493,7 +627,7 @@ export default function Home() {
       case 'Recent':
         return !x.folder
       case 'Shared':
-        return (tab !== 'By me' && x.from) || (tab !== 'With me' && sharedByMe(x, now))
+        return audienceMatch(x, tab, sharedByMe(x, now))
       case 'Public':
         return !!x.publicId
       case 'Starred':
@@ -536,92 +670,109 @@ export default function Home() {
           : [...selected, x.id],
     )
   }
-  if (failed)
+  if (!ready)
+    return (
+      <FrontDoor
+        route="welcome"
+        signed={false}
+        space="personal"
+        go={go}
+        enter={enter}
+        collect={collect}
+      />
+    )
+  if (isRecipient(route)) {
+    const review = section === 'review'
+    const x = linkItem(model.items, slug || '', review, now)
+    if (review && signed && x && x.space !== space)
+      return (
+        <main className="center">
+          <Logo />
+          <h1>Switch workspace to open this link</h1>
+          <p>You’re in {label(space)}. The file belongs to a different workspace.</p>
+          <button
+            className="btn primary"
+            onClick={() => {
+              remember(workspaceKey, x.space)
+              changeSpace(x.space)
+            }}
+          >
+            Switch to {label(x.space)}
+          </button>
+          <button className="textbtn" onClick={() => go('home')}>
+            Cancel
+          </button>
+        </main>
+      )
+    return <Recipient key={route} item={x} review={review} signed={signed} go={go} />
+  }
+  if (failed && !publicPages.includes(route.split('/')[0]) && route)
     return (
       <main className="center">
         <Logo />
         <h1>Local storage is unavailable</h1>
-        <p>
-          Allow site storage in this browser and try again. Clearing site data can erase your local
-          files.
-        </p>
+        <p>Allow site storage and try again. Clearing site data can erase your local files.</p>
         <button className="btn primary" onClick={() => location.reload()}>
           Try again
         </button>
-      </main>
-    )
-  if (!ready)
-    return (
-      <div className="splash">
-        <Logo />
-        <progress aria-label="Opening workspace" />
-        <div className="loading-help">
-          <p>Still waiting? Check your connection and allow site storage, then reopen DonLoft.</p>
-          <a href="/" target="_top">
-            Reopen DonLoft
-          </a>
-        </div>
-      </div>
-    )
-  if (section === 'welcome') return <Welcome enter={() => go('private')} />
-  if (section === 'review' || (section === 'public' && slug)) {
-    const review = section === 'review'
-    const x = linkItem(model.items, slug, review, now)
-    const v = x && latest(x)
-    const back = () => go(review ? 'shared' : 'public')
-    return (
-      <main className="center">
-        <Logo />
-        {!x || !v ? (
-          <>
-            <h1>Link unavailable</h1>
-            <p>This preview has expired, was revoked or belongs to a different browser.</p>
-          </>
-        ) : (
-          <>
-            <div className="public-thumb">
-              <Thumb x={x} />
-            </div>
-            <h1>{x.name}</h1>
-            <p>
-              {review ? 'Review link' : 'Published version'} · {bytes(v.size)} · Local preview only
-            </p>
-            <button className="btn primary" onClick={() => see(x.id)}>
-              View file
-            </button>
-            {view && (
-              <Preview
-                item={x}
-                readOnly
-                onClose={() => see('')}
-                onShare={() => {}}
-                onStar={() => {}}
-                onRestore={() => {}}
-                onUpload={() => {}}
-                onPeer={() => {}}
-                notify={notify}
-              />
-            )}
-          </>
-        )}
-        <button className="textbtn" onClick={back}>
-          Back to DonLoft
+        <button className="textbtn" onClick={() => go('welcome')}>
+          Back to home
         </button>
       </main>
     )
-  }
+  if (publicPages.includes(section) || !signed || failed)
+    return (
+      <FrontDoor
+        key={resolved + route}
+        route={failed && section === 'home' ? 'welcome' : resolved}
+        signed={signed}
+        space={space}
+        go={go}
+        enter={enter}
+        collect={collect}
+        pending={
+          section === 'signin' && route !== 'signin'
+            ? route
+            : section === 'start' && slug
+              ? route.slice(6)
+              : undefined
+        }
+        blocked={failed}
+      />
+    )
+  if (section === 'save')
+    return (
+      <main className="center">
+        <Logo />
+        <h1>Save a copy to {label(space)}?</h1>
+        <button className="btn primary" onClick={() => collect(slug, space)}>
+          Save to Private
+        </button>
+        <button className="textbtn" onClick={() => go('collection')}>
+          Cancel
+        </button>
+      </main>
+    )
   const trigger = (kind: string) => (e: React.MouseEvent<HTMLButtonElement>) =>
     pop({ kind, rect: e.currentTarget.getBoundingClientRect(), opener: e.currentTarget })
   const used = occupied(items)
   const shared = page === 'Shared' && !searching,
     trash = page === 'Trash' && !searching
-  const manage = page === 'Private' && !searching
-  const specialty = !searching && ['Storage', 'Activity', 'Apps'].includes(page)
+  const home = page === 'Home' && !searching
+  const manage = (page === 'Private' || home) && !searching
+  const specialty = !searching && ['Home', 'Storage', 'Billing', 'Activity', 'Apps'].includes(page)
   const hasFilters = time !== 'Any time' || filter !== 'All types' || scope !== 'All files'
   const one = (x: Item) => (
     <Tile
       key={x.id}
       x={display(x)}
+      onAccess={
+        !x.folder && !x.from && !x.trash && (shared || publicView)
+          ? () => ask(publicView ? 'publish' : 'share', [x.id])
+          : undefined
+      }
+      audienceText={publicView ? 'Published v' + pinnedNumber(x) : audience(x).join(' · ')}
+      accessLabel={publicView ? 'Manage publication' : 'Manage access'}
       count={items.filter((y) => y.parent === x.id && !y.trash).length}
       selected={selected.includes(x.id)}
       selecting={!!selected.length}
@@ -649,14 +800,17 @@ export default function Home() {
       {txt}
     </button>
   )
-  const previewList = files.filter((x) => !x.trash)
+  const previewList = (
+    home ? items.filter((x) => !x.from && !x.folder).sort((a, b) => b.date - a.date) : files
+  ).filter((x) => !x.trash)
   const markRead = () => {
     read(now)
-    remember('dl-read', String(now))
+    remember('dl2-read', String(now))
     go('activity')
   }
   const menuWidth = 248,
-    menuHeight = menu?.kind === 'action' ? 525 : menu?.kind === 'sort' ? 285 : 260
+    menuHeight =
+      menu?.kind === 'action' ? 525 : menu?.kind === 'sort' ? 285 : menu?.kind === 'account' ? 350 : 260
   const menuPos = menu && {
     left: Math.max(
       8,
@@ -678,7 +832,7 @@ export default function Home() {
         <button
           onClick={() => {
             layout(false)
-            remember('dl-list', 'no')
+            remember('dl2-list', 'no')
           }}
           aria-label="Grid view"
           aria-pressed={!list}
@@ -688,7 +842,7 @@ export default function Home() {
         <button
           onClick={() => {
             layout(true)
-            remember('dl-list', 'yes')
+            remember('dl2-list', 'yes')
           }}
           aria-label="List view"
           aria-pressed={list}
@@ -727,7 +881,7 @@ export default function Home() {
         />
       )}
       <aside className="sidebar">
-        <button className="brand" onClick={() => go('private')}>
+        <button className="brand" onClick={() => go('home')}>
           <Logo />
         </button>
         <button className="workspace" onClick={trigger('space')} aria-label="Switch workspace">
@@ -738,6 +892,7 @@ export default function Home() {
         <nav>
           {groups.map((g, i) => (
             <div key={i}>
+              {i !== 0 && <span className="nav-label">{i === 1 ? 'Library' : 'Workspace'}</span>}
               {g.map(([name, Icon]) => (
                 <button
                   key={name}
@@ -767,7 +922,7 @@ export default function Home() {
           </button>
           <button className="previewNotice" onClick={() => show('settings')}>
             <Info size={16} />
-            Local preview
+            Local preview · v0.2
           </button>
         </div>
       </aside>
@@ -781,7 +936,7 @@ export default function Home() {
           >
             <Menu />
           </button>
-          <button className="mobile brand" onClick={() => go('private')}>
+          <button className="mobile brand" onClick={() => go('home')}>
             {space === 'personal' ? (
               <Logo />
             ) : (
@@ -880,7 +1035,7 @@ export default function Home() {
           </div>
         </header>
         <main className="main">
-          <div className="title-row">
+          <div className={home ? 'title-row home-title' : 'title-row'}>
             <div className="title">
               {here && (
                 <button
@@ -891,7 +1046,17 @@ export default function Home() {
                   <ArrowLeft />
                 </button>
               )}
-              <h1>{searching ? 'Search results' : folder?.name || page}</h1>
+              <h1>
+                {searching
+                  ? 'Search results'
+                  : home
+                    ? space === 'personal'
+                      ? 'Welcome back, Emmanuel'
+                      : 'CETECH workspace'
+                    : page === 'Billing'
+                      ? 'Plan & billing'
+                      : folder?.name || page}
+              </h1>
             </div>
             {manage && (
               <div className="actions">
@@ -939,7 +1104,7 @@ export default function Home() {
           )}
           {shared && (
             <div className="tabs">
-              {['All', 'With me', 'By me'].map((t) => (
+              {['All', 'With me', 'By me', 'With apps'].map((t) => (
                 <button
                   key={t}
                   aria-pressed={tab === t}
@@ -969,7 +1134,38 @@ export default function Home() {
             </div>
           )}
           {specialty ? (
-            <InfoPages {...{ page, events, items, go, open, used, notify }} />
+            home ? (
+              <Overview
+                key={space}
+                {...{ items, space, go, open, star, opened }}
+                create={() => ask('new', [])}
+                upload={() => picker('files')}
+                access={(x) => ask('share', [x.id])}
+                menu={(x, opener) =>
+                  pop({ kind: 'action', id: x.id, opener, rect: opener.getBoundingClientRect() })
+                }
+              />
+            ) : page === 'Apps' ? (
+              <AppsHub
+                key={space}
+                {...{ items, space, go, open }}
+                preferred={mode ? undefined : slug}
+                access={(x) => ask('share', [x.id])}
+                choose={(x, app) => {
+                  prefer(app)
+                  ask('peer', [x.id])
+                }}
+              />
+            ) : page === 'Activity' ? (
+              <ActivityPage {...{ events, items, open }} />
+            ) : (
+              <StoragePlan
+                key={space + page}
+                {...{ items, space, go, notify }}
+                billing={page === 'Billing'}
+                onOpen={(id) => see(id)}
+              />
+            )
           ) : (
             <>
               {selected.length > 0 && (
@@ -1118,6 +1314,32 @@ export default function Home() {
         </main>
       </div>
 
+      <nav className="bottom-dock" aria-label="Quick navigation" inert={side}>
+        {(
+          [
+            ['Home', House],
+            ['Private', FolderClosed],
+            ['Add', Plus],
+            ['Shared', UsersRound],
+            ['Public', Globe2],
+          ] as const
+        ).map(([name, I]) =>
+          name === 'Add' ? (
+            <button key="add" aria-label="Add to Private" className="dock-add" onClick={trigger('add')}>
+              <I />
+            </button>
+          ) : (
+            <button
+              key={name}
+              aria-current={page === name && !searching ? 'page' : undefined}
+              onClick={() => go(name.toLowerCase())}
+            >
+              <I />
+              {name}
+            </button>
+          ),
+        )}
+      </nav>
       {menu && (
         <>
           <button
@@ -1148,6 +1370,17 @@ export default function Home() {
             role="group"
             aria-label="Actions"
           >
+            {menu.kind === 'add' && (
+              <>
+                <small>
+                  {label(space)} · {folder?.name || 'Private'}
+                </small>
+                {menuBtn(<FolderPlus />, 'New folder', () => ask('new', []))}
+                {menuBtn(<FilePlus2 />, 'Upload files', () => picker('files'))}
+                {menuBtn(<FolderUp />, 'Upload folder', () => picker('folder'))}
+                {menuBtn(<CloudUpload />, 'Transfers', () => transfers.current?.show())}
+              </>
+            )}
             {menu.kind === 'upload' && (
               <>
                 {menuBtn(<FilePlus2 />, 'Upload files', () => picker('files'))}
@@ -1179,10 +1412,14 @@ export default function Home() {
                   </div>
                 </div>
                 <hr />
+                {menuBtn(<WalletCards />, 'Plan & billing', () => go('billing'))}
+                {menuBtn(<Globe2 />, 'DonLoft website', () =>
+                  busy ? notify('Finish or cancel active transfers first.') : go('welcome'),
+                )}
                 {menuBtn(<Settings />, 'Settings', () => show('settings'))}
                 {menuBtn(<CloudUpload />, 'Transfers', () => transfers.current?.show())}
                 {menuBtn(<CircleHelp />, 'Help', () => show('help'))}
-                {menuBtn(<LogOut />, 'Exit preview', () => go('welcome'))}
+                {menuBtn(<LogOut />, 'Sign out', exitWorkspace)}
               </>
             )}
             {menu.kind === 'sort' && (
@@ -1204,9 +1441,10 @@ export default function Home() {
             )}
             {cur && (
               <>
-                {menuBtn(<CheckSquare />, selected.includes(cur.id) ? 'Deselect' : 'Select', () =>
-                  chooseTile(cur, false),
-                )}
+                {!home &&
+                  menuBtn(<CheckSquare />, selected.includes(cur.id) ? 'Deselect' : 'Select', () =>
+                    chooseTile(cur, false),
+                  )}
                 {cur.trash ? (
                   <>
                     {menuBtn(<RotateCcw />, 'Restore', () => restore([cur.id]))}
@@ -1243,7 +1481,11 @@ export default function Home() {
                         <hr />
                         {!cur.folder && (
                           <>
-                            {menuBtn(<UsersRound />, 'Share', () => ask('share', [cur.id]))}
+                            {menuBtn(
+                              <UsersRound />,
+                              audience(cur).length ? 'Manage access' : 'Share',
+                              () => ask('share', [cur.id]),
+                            )}
                             {menuBtn(<Globe2 />, cur.publicId ? 'Manage publication' : 'Publish', () =>
                               ask('publish', [cur.id]),
                             )}
@@ -1273,9 +1515,13 @@ export default function Home() {
       {mode && (mode === 'new' || acting.length > 0) && (
         <Actions
           mode={mode}
+          preferredApp={preferredApp}
           all={items}
           chosen={acting}
-          close={finish}
+          close={() => {
+            finish()
+            if (page === 'Apps' && slug) go('apps')
+          }}
           apply={apply}
           patch={(p, msg) => patch(acting[0], p, msg)}
         />
@@ -1371,13 +1617,13 @@ export default function Home() {
             {...{ modal, show, go, dark, install, shell, busy, notify }}
             change={() => {
               theme(!dark)
-              remember('dl-dark', dark ? 'no' : 'yes')
+              remember('dl2-dark', dark ? 'no' : 'yes')
             }}
             reset={async () => {
               try {
                 await clearBlobs()
                 localStorage.removeItem(key)
-                sessionStorage.removeItem('donloft:transfers:v1')
+                sessionStorage.removeItem('donloft:transfers:v2')
                 location.hash = 'private'
                 location.reload()
               } catch {

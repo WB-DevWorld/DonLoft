@@ -1,7 +1,7 @@
 import { Version } from './types'
 const db = () =>
   new Promise<IDBDatabase>((resolve, reject) => {
-    const open = indexedDB.open('donloft-review-v1', 1)
+    const open = indexedDB.open('donloft-review-v2', 1)
     open.onupgradeneeded = () => {
       open.result.createObjectStore('bytes')
     }

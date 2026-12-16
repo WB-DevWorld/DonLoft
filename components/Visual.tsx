@@ -227,6 +227,9 @@ export function Tile({
   open,
   menu,
   star,
+  onAccess,
+  audienceText,
+  accessLabel,
 }: {
   x: Item
   selected: boolean
@@ -237,14 +240,18 @@ export function Tile({
   open: () => void
   menu: (r: DOMRect, opener: HTMLButtonElement) => void
   star: () => void
+  onAccess?: () => void
+  audienceText?: string
+  accessLabel?: string
 }) {
   const v = latest(x),
-    shared = !!(x.from || sharedByMe(x))
+    shared = !!(x.from || sharedByMe(x) || x.apps?.length)
   const text = x.folder ? count + ' item' + (count === 1 ? '' : 's') : bytes(v!.size)
   return (
     <div
       className={
         'tile ' +
+        (onAccess ? 'has-access ' : '') +
         (x.folder ? 'folder ' : 'file ') +
         (selected ? 'selected ' : '') +
         (selecting ? 'selecting' : '')
@@ -303,13 +310,19 @@ export function Tile({
         {list && (
           <>
             <span className="listmeta access">
-              {x.from ? 'From ' + x.from : x.publicId ? 'Public' : shared ? 'Shared' : 'Private'}
+              {x.from ? 'From ' + x.from : audienceText || 'Private'}
             </span>
             <span className="listmeta">{stamp(x.date)}</span>
             <span className="listmeta">{text}</span>
           </>
         )}
       </button>
+      {onAccess && (
+        <button className="audience-action" onClick={onAccess}>
+          <span>{audienceText}</span>
+          <b>{accessLabel}</b>
+        </button>
+      )}
       <button
         aria-pressed={selected}
         title={'Select ' + x.name}

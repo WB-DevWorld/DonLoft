@@ -1,0 +1,423 @@
+'use client'
+
+import { useEffect, useMemo, useRef, useState } from 'react'
+import {
+  Archive,
+  Check,
+  Download,
+  File,
+  FileJson,
+  Files,
+  FileText,
+  Film,
+  HardDrive,
+  History,
+  Image as ImageIcon,
+  Music2,
+  Trash2,
+  WalletCards,
+} from 'lucide-react'
+import { bytes, latest, type Item, type Space } from '../lib/types'
+import { capacity, category, label, occupied } from '../lib/model'
+import { saveAs } from '../lib/blobs'
+import { workspaceExport, exportLimit } from '../lib/export'
+import { Modal, TypeIcon } from './Visual'
+import './storage-plan.css'
+
+type Props = {
+  items: Item[]
+  space: Space
+  notify: (message: string) => void
+  go: (destination: string) => void
+  billing?: boolean
+  onOpen?: (id: string) => void
+}
+
+const categories = [
+  ['Images', ImageIcon, '#3572ea'],
+  ['Documents', FileText, '#039678'],
+  ['Video', Film, '#8660db'],
+  ['Audio', Music2, '#d94677'],
+  ['Other', File, '#768196'],
+] as const
+
+const count = (n: number, noun: string) => n.toLocaleString() + ' ' + noun + (n === 1 ? '' : 's')
+
+function ExportDialog({
+  items,
+  space,
+  notify,
+  close,
+}: Pick<Props, 'items' | 'space' | 'notify'> & { close: () => void }) {
+  // Freeze the set while the dialog is open, so each ZIP part uses the same paths.
+  const [snapshot] = useState(items)
+  const [includeTrash, include] = useState(false)
+  const [busy, setBusy] = useState(0)
+  const [status, report] = useState('')
+  const [error, fail] = useState('')
+  const [requested, mark] = useState<number[]>([])
+  const abort = useRef<AbortController | null>(null)
+  useEffect(() => () => abort.current?.abort(), [])
+  const result = useMemo(() => {
+    try {
+      return { plan: workspaceExport(snapshot, space, includeTrash) }
+    } catch (e) {
+      return { message: e instanceof Error ? e.message : 'Could not read the local catalogue.' }
+    }
+  }, [snapshot, space, includeTrash])
+  const plan = result.plan
+  const entries = plan?.catalogue.entries || []
+  const files = entries.filter((e) => e.kind === 'file')
+  const versions = files.reduce((n, x) => n + x.versions.length, 0)
+  const base =
+    'DonLoft-' +
+    label(space) +
+    '-' +
+    plan?.catalogue.createdAt.slice(0, 10) +
+    (includeTrash ? '-with-trash' : '')
+  const hasTrash = snapshot.some((x) => x.trash)
+
+  function dismiss() {
+    abort.current?.abort()
+    close()
+  }
+  async function download(part: number) {
+    if (!plan || busy) return
+    const controller = new AbortController()
+    abort.current = controller
+    setBusy(part)
+    fail('')
+    report('Preparing files…')
+    try {
+      const data = await plan.archive(part, {
+        signal: controller.signal,
+        progress: (n, total) => report('Preparing ' + n + ' of ' + count(total, 'version') + '…'),
+      })
+      if (controller.signal.aborted) return
+      const suffix = plan.parts.length > 1 ? '-part-' + part + '-of-' + plan.parts.length : ''
+      saveAs(data, base + suffix + '.zip')
+      mark((prev) => [...prev, part])
+      if (plan.parts.length === 1) {
+        notify('ZIP download requested. Check your downloads.')
+        close()
+      } else report('Download requested for part ' + part + '.')
+    } catch (e) {
+      if (!controller.signal.aborted) {
+        report('')
+        fail(
+          (e instanceof Error ? e.message : 'Export could not finish.') +
+            ' This part was not downloaded. Check your files and try again.',
+        )
+      }
+    } finally {
+      if (!controller.signal.aborted) setBusy(0)
+      abort.current = null
+    }
+  }
+  function catalogue() {
+    if (!plan) return
+    try {
+      saveAs(
+        new Blob([JSON.stringify(plan.catalogue, null, 2)], { type: 'application/json' }),
+        base + '-catalogue.json',
+      )
+      report('Catalogue download requested. This JSON contains metadata only.')
+      fail('')
+    } catch {
+      fail('Could not download the catalogue. Check browser downloads and try again.')
+    }
+  }
+  return (
+    <Modal title="Export workspace" close={dismiss}>
+      <div className="dl-export">
+        <h3>{label(space)}</h3>
+        <p>
+          Keep a copy of your folders, files and earlier versions. Each ZIP includes a manifest with
+          names, tags and checksums.
+        </p>
+        <div className="dl-export-summary">
+          <Archive size={22} />
+          <div>
+            <strong>
+              {count(files.length, 'file')} · {count(versions, 'version')}
+            </strong>
+            <small>
+              {count(entries.length - files.length, 'folder')} ·{' '}
+              {bytes(plan?.parts.reduce((n, p) => n + p.bytes, 0) ?? 0)} of content
+            </small>
+          </div>
+        </div>
+        {hasTrash && (
+          <label className="dl-export-trash">
+            <input
+              type="checkbox"
+              disabled={!!busy}
+              checked={includeTrash}
+              onChange={(e) => {
+                include(e.target.checked)
+                report('')
+                fail('')
+                mark([])
+              }}
+            />
+            Include items in Trash
+          </label>
+        )}
+        <p>
+          Files shared with you, access links and invitations stay out of the export. Anyone with the ZIP
+          can read its files.
+        </p>
+        {plan && !entries.length && (
+          <p className="hint">There’s nothing to export with this selection.</p>
+        )}
+        {plan && entries.length > 0 && (
+          <>
+            {plan.parts.length > 1 && (
+              <p>
+                Download all {plan.parts.length} parts for a complete copy. Each holds up to{' '}
+                {bytes(exportLimit)} of file data.
+              </p>
+            )}
+            {plan.parts.map((p, i) => (
+              <button
+                key={i}
+                className={'btn ' + (requested.includes(i + 1) ? '' : 'primary')}
+                disabled={!!busy}
+                onClick={() => download(i + 1)}
+              >
+                {requested.includes(i + 1) ? <Check /> : <Download />}
+                {busy === i + 1
+                  ? 'Preparing ZIP…'
+                  : plan.parts.length === 1
+                    ? 'Download ZIP'
+                    : 'ZIP part ' + (i + 1) + ' · ' + bytes(p.bytes)}
+              </button>
+            ))}
+            <button className="btn" disabled={!!busy} onClick={catalogue}>
+              <FileJson />
+              Catalogue only (.json)
+            </button>
+          </>
+        )}
+        {status && <p role="status">{status}</p>}
+        {(error || result.message) && (
+          <p role="alert" className="red">
+            {error || result.message}
+          </p>
+        )}
+        {busy > 0 && (
+          <button className="textbtn" onClick={dismiss}>
+            Cancel export
+          </button>
+        )}
+      </div>
+    </Modal>
+  )
+}
+
+export default function StoragePlan(props: Props) {
+  // A workspace switch closes an in-progress local export and clears filters.
+  return <WorkspaceStorage key={props.space} {...props} />
+}
+
+function WorkspaceStorage({ items, space, go, notify, onOpen, billing }: Props) {
+  const [filter, pick] = useState('All files')
+  const [expanded, expand] = useState(false)
+  const [show, exporting] = useState(false)
+  const owned = items.filter((x) => x.space === space && x.from === undefined)
+  const used = occupied(owned)
+  const trash = occupied(owned.filter((x) => x.trash))
+  const files = owned.filter((x) => !x.folder && !x.trash)
+  const current = files.reduce((n, x) => n + (latest(x)?.size ?? 0), 0)
+  const previous = used - current - trash
+  const groups = categories
+    .map(([name, Icon, color]) => {
+      const matches = files.filter((x) => category(x) === name)
+      return { name, Icon, color, total: occupied(matches), length: matches.length }
+    })
+    .filter((g) => g.length > 0)
+  const largest = files
+    .filter((x) => filter === 'All files' || category(x) === filter)
+    .map((x) => ({ x, total: occupied([x]) }))
+    .sort((a, b) => b.total - a.total)
+  const size = (n: number) => Math.min(100, (100 * n) / capacity) + '%'
+  function choose(name: string) {
+    pick(name)
+    expand(false)
+  }
+  return (
+    <div className="dl-storage">
+      <section className="dl-storage-summary" aria-label="Workspace usage">
+        <div className="dl-storage-top">
+          <div>
+            <span className="dl-storage-context">
+              <HardDrive size={17} />
+              {label(space)} workspace
+            </span>
+            <h2>
+              <strong>{bytes(used)}</strong> of {bytes(capacity)} used
+            </h2>
+          </div>
+          <div className="dl-storage-actions">
+            <button className="btn" onClick={() => go(billing ? 'storage' : 'billing')}>
+              {billing ? <HardDrive /> : <WalletCards />}
+              {billing ? 'View storage' : 'Plan & billing'}
+            </button>
+            <button className="btn primary" onClick={() => exporting(true)}>
+              <Download />
+              Export workspace
+            </button>
+          </div>
+        </div>
+        <div
+          className="dl-storage-meter"
+          role="meter"
+          aria-label="Workspace storage used"
+          aria-valuemin={0}
+          aria-valuenow={used}
+          aria-valuemax={capacity}
+          aria-valuetext={bytes(used) + ' of ' + bytes(capacity)}
+        >
+          <span style={{ width: size(used), minWidth: used ? '2px' : 0 }} />
+        </div>
+        <div className="dl-storage-stats">
+          <span>
+            <Files />
+            Current files <b>{bytes(current)}</b>
+          </span>
+          <span>
+            <History />
+            Earlier versions <b>{bytes(previous)}</b>
+          </span>
+          <button onClick={() => go('trash')}>
+            <Trash2 />
+            Trash <b>{bytes(trash)}</b>
+          </button>
+        </div>
+      </section>
+      {billing ? (
+        <section className="dl-billing">
+          <h2>Free preview</h2>
+          <p>
+            This workspace uses your browser’s storage. There’s no payment method, renewal or automatic
+            charge.
+          </p>
+          <dl>
+            <div>
+              <dt>Amount due</dt>
+              <dd>USD $0.00</dd>
+            </div>
+            <div>
+              <dt>Workspace limit</dt>
+              <dd>{bytes(capacity)}</dd>
+            </div>
+            <div>
+              <dt>Maximum upload</dt>
+              <dd>{bytes(exportLimit)} per file</dd>
+            </div>
+            <div>
+              <dt>Invoices</dt>
+              <dd>None</dd>
+            </div>
+          </dl>
+          <h3>Keeping your files</h3>
+          <p>
+            Available device space can be lower than the workspace limit. Export a copy before clearing
+            site data, changing browsers or moving to another device.
+          </p>
+        </section>
+      ) : (
+        <>
+          <div className="dl-storage-columns">
+            <section aria-label="Filter by file type">
+              <h2>Usage by type</h2>
+              <div className="dl-storage-breakdown" aria-hidden="true">
+                {groups.map((g) => (
+                  <span
+                    key={g.name}
+                    style={{ background: g.color, width: (g.total / (used - trash || 1)) * 100 + '%' }}
+                  />
+                ))}
+              </div>
+              <button
+                className="dl-storage-type"
+                aria-pressed={filter === 'All files'}
+                onClick={() => choose('All files')}
+              >
+                <Files size={18} />
+                All files <span>{bytes(used - trash)}</span>
+              </button>
+              {groups.map(({ name, Icon, color, total }) => (
+                <button
+                  key={name}
+                  className="dl-storage-type"
+                  aria-pressed={filter === name}
+                  onClick={() => choose(name)}
+                >
+                  <Icon size={18} color={color} />
+                  {name}
+                  <span>{bytes(total)}</span>
+                </button>
+              ))}
+              <p>
+                Type totals include earlier versions. Trash counts separately. Files shared with you use
+                no space here.
+              </p>
+            </section>
+            <section aria-label="Largest files">
+              <div className="dl-storage-list-heading">
+                <h2>{filter === 'All files' ? 'Largest files' : filter + ' by size'}</h2>
+                <small>{count(largest.length, 'file')}</small>
+              </div>
+              {largest.slice(0, expanded ? undefined : 5).map(({ x, total }) => {
+                const parent = owned.find((y) => y.id === x.parent)
+                return (
+                  <button
+                    className="dl-storage-file"
+                    key={x.id}
+                    onClick={() =>
+                      onOpen ? onOpen(x.id) : go(parent ? 'private/' + parent.id : 'private')
+                    }
+                  >
+                    <span className="dl-storage-icon">
+                      <TypeIcon x={x} />
+                    </span>
+                    <span className="dl-storage-filename">
+                      {x.name}
+                      <small>
+                        {parent?.name || 'Private'} · {count(x.versions.length, 'version')}
+                      </small>
+                    </span>
+                    <span className="dl-storage-bytes">{bytes(total)}</span>
+                  </button>
+                )
+              })}
+              {largest.length > 5 && (
+                <button className="textbtn" aria-expanded={expanded} onClick={() => expand(!expanded)}>
+                  {expanded ? 'Show fewer files' : 'Show all ' + count(largest.length, 'file')}
+                </button>
+              )}
+              {!largest.length && (
+                <div className="dl-storage-empty">
+                  <p>No files in this view.</p>
+                  <button
+                    className="textbtn"
+                    onClick={() => (filter === 'All files' ? go('private') : choose('All files'))}
+                  >
+                    {filter === 'All files' ? 'Open Private' : 'Show all files'}
+                  </button>
+                </div>
+              )}
+            </section>
+          </div>
+          <p className="dl-storage-local">
+            Files stay in this browser. Your device may have less space than the preview allows.
+          </p>
+        </>
+      )}
+      {show && (
+        <ExportDialog items={owned} space={space} notify={notify} close={() => exporting(false)} />
+      )}
+    </div>
+  )
+}

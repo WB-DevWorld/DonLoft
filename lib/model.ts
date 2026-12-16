@@ -3,7 +3,7 @@ import sizes from './sizes.json'
 export const capacity = 1024 ** 3
 export const colors = ['#418bff', '#f5a635', '#8973ee', '#23b59e', '#ed7287']
 export const label = (s: Space) => (s === 'personal' ? 'Personal' : 'CETECH')
-export const key = 'donloft.review.v1'
+export const key = 'donloft.review.v2'
 export const types = ['Images', 'Documents', 'Video', 'Audio', 'Other']
 // Browsers may attach transport parameters such as charset to the same media type.
 export function mediaType(value = '') {
@@ -280,6 +280,7 @@ export function lifecycle(
         link: undefined,
         expires: undefined,
         grants: [],
+        apps: [],
         offline: false,
       }
     else {

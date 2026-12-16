@@ -1,3 +1,5 @@
-# Continuing DonLoft
+# Continuing DonLoft 0.2.0
 
-Start with the [review guide](../../README.md), [status](IMPLEMENTATION_STATUS.md), [decisions](DECISIONS_LOG.md) and [QA evidence](../09-review.md). Keep each updated when product scope, evidence or implementation changes. Preserve the first review version at `187668801c301dfd9d6e3ffe7960ff2ac714eb97` and the 0.1.1 frontend QA revision. Continue with owner feedback and device verification before starting the connected backend.
+Read the [review guide](../11-review-guide.md), [implementation status](IMPLEMENTATION_STATUS.md), [decision log](DECISIONS_LOG.md) and [registry notes](../10-ecosystem-and-journeys.md). The [build instructions](../../README.md) cover the new preview. The [QA record](../09-review.md) separates its checks from historical evidence.
+
+Keep the previews independent. The earlier project contains 0.1 at `187668801c301dfd9d6e3ffe7960ff2ac714eb97` and 0.1.1 at `31d3e1030065ed10bc5f1940de67c7feae713aa8`. Do not publish a 0.2 update to that project. Capture owner feedback before starting connected work.
