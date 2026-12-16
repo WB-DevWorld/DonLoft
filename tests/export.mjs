@@ -17,6 +17,7 @@ for (const [, path] of html.matchAll(/(?:src|href)="(\/[^"]+)"/g))
 for (const topic of [
   'access',
   'collections',
+  'compare',
   'developers',
   'media',
   'migration',
@@ -31,6 +32,14 @@ for (const topic of [
   for (const [, link] of guide.matchAll(/(?:src|href)="(\/[^"]+)"/g)) {
     if (!link.startsWith('/#')) assert.ok(assets.includes(link), 'Uncached guide link ' + link)
   }
+}
+assert.ok(assets.includes('/pdf.worker.min.mjs'))
+assert.deepEqual(
+  fs.readFileSync('out/pdf.worker.min.mjs'),
+  fs.readFileSync('node_modules/pdfjs-dist/build/pdf.worker.min.mjs'),
+)
+for (const [file, size] of Object.entries(JSON.parse(fs.readFileSync('lib/sizes.json', 'utf8')))) {
+  assert.equal(fs.statSync('out/media/' + file).size, size, file)
 }
 const manifest = JSON.parse(fs.readFileSync('out/manifest.webmanifest', 'utf8'))
 assert.ok(assets.includes(manifest.start_url))

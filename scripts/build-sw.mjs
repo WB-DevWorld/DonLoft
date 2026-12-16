@@ -7,7 +7,7 @@ const names = fs
   .filter(
     (x) =>
       /^guides\/[a-z-]+\/index\.html$/.test(x) ||
-      (/\.(js|css|webp|woff2|mp3|mp4|pdf|png|jpg|txt|webmanifest|svg|csv)$/.test(x) &&
+      (/\.(js|mjs|css|webp|woff2|mp3|mp4|pdf|png|jpg|txt|webmanifest|svg|csv)$/.test(x) &&
         !x.startsWith('404') &&
         !x.startsWith('_not-found') &&
         x !== 'sw.js'),

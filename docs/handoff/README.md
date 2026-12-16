@@ -1,6 +1,6 @@
-# Continuing DonLoft 0.3.0
+# Continuing DonLoft 0.3.1
 
-Start with the [current review](../12-review.md), [implementation status](IMPLEMENTATION_STATUS.md), [decision log](DECISIONS_LOG.md) and [build instructions](../../README.md). Keep the [registry findings](../10-ecosystem-and-journeys.md), [earlier QA](../09-review.md) and [0.2 comparison](../11-review-guide.md) as dated evidence. The 0.3 review rules supersede earlier defaults.
+Start with the [current review](../14-compare.md), [implementation status](IMPLEMENTATION_STATUS.md), [decision log](DECISIONS_LOG.md) and [build instructions](../../README.md). Keep the [registry findings](../10-ecosystem-and-journeys.md), [earlier QA](../09-review.md) and [0.2 comparison](../11-review-guide.md) as dated evidence. The 0.3.1 review rules supersede earlier defaults.
 
 ## Preserve independent releases
 
@@ -9,7 +9,8 @@ Start with the [current review](../12-review.md), [implementation status](IMPLEM
 | 0.1 | `187668801c301dfd9d6e3ffe7960ff2ac714eb97` | Reconstructed baseline |
 | [0.1.1](https://donloft-review.elated-stone-6921.chatgpt.site) | `31d3e1030065ed10bc5f1940de67c7feae713aa8` | Private first |
 | [0.2.0](https://donloft-v02.elated-stone-6921.chatgpt.site) | `3acdfca77c064a9d1fd80328336e47ec658450de` | Signed-out entry and Home |
-| 0.3.0 | This separate source tree, derived from the 0.2.0 archive | Usage, collections and workspace tools |
+| [0.3.0](https://donloft-v03.elated-stone-6921.chatgpt.site) | `f8df7b30845fe3dca730ae309e36ca04e4099adb` | Usage, collections and workspace tools |
+| 0.3.1 | Independent source tree derived from 0.3.0 | File version comparison |
 
 Keep releases on independent origins. Do not overwrite the earlier projects or assume that the new source tree contains their commit histories. The [16 December handover](https://chatgpt.com/library?file_id=libfile_fde3_f-c5b0e2bbc9508191bed3cc7a08fcb351_3735f07140e48191874e48091cc13b43&account_id=personal) records source recovery and risks before this release. Check the current repository state before considering a separately authorized import.
 

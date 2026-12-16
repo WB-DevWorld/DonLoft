@@ -1,8 +1,8 @@
-# DonLoft 0.3.0 · Private frontend review
+# DonLoft 0.3.1 · Private frontend review
 
 **16 December 2026 · Next.js, React, TypeScript and static PWA**
 
-Read the [review and test results](docs/12-review.md). Compare the preserved [0.1.1 file manager](https://donloft-review.elated-stone-6921.chatgpt.site) and [0.2 workspace](https://donloft-v02.elated-stone-6921.chatgpt.site). Each preview uses its own origin. Changes stay within that browser profile and origin.
+Open the [version comparison guide](docs/14-compare.md). Start with **Private → Coastal campaign.pdf → Compare versions**. Select two revisions and choose which to restore, share or publish. The [v0.3 preview](https://donloft-v03.elated-stone-6921.chatgpt.site) remains independent. Compare the preserved [0.1.1 file manager](https://donloft-review.elated-stone-6921.chatgpt.site) and [0.2 workspace](https://donloft-v02.elated-stone-6921.chatgpt.site). Each preview uses its own origin. Changes stay within that browser profile and origin.
 
 ## Try the main decisions
 
@@ -16,7 +16,7 @@ Use disposable samples. Local uploads can survive sign-out and disappear on clea
 
 ## Run from source
 
-Use Node 24 and npm. Run `npm ci` and `npm run verify` for type checks, tests, the production build and static export verification. Serve the generated output with `python3 -m http.server 4176 --bind 127.0.0.1 --directory out`. Open http://127.0.0.1:4176/. For interactive development run `npm run local`. The static export runs at the origin root. Use separate origins for side-by-side testing to keep the workers independent. No credentials or database are required.
+Use Node 24 and npm. Run `npm ci` and `npm run verify` for type checks, tests, the production build and static export verification. Serve the generated output with `python3 -m http.server 4177 --bind 127.0.0.1 --directory out`. Open http://127.0.0.1:4177/. For interactive development run `npm run local`. The static export runs at the origin root. Use separate origins for side-by-side testing to keep the workers independent. No credentials or database are required.
 
 ## Project map
 
@@ -33,6 +33,7 @@ Use Node 24 and npm. Run `npm ci` and `npm run verify` for type checks, tests, t
 | [QA history](docs/09-review.md) | Automated checks by version and archived 0.1.1 results |
 | [Registry and journeys](docs/10-ecosystem-and-journeys.md) | Ecosystem evidence and preview boundaries |
 | [0.2.0 review guide](docs/11-review-guide.md) | Historical comparison steps |
-| [0.3.0 review](docs/12-review.md) | Current journeys and browser evidence |
+| [0.3.0 review](docs/12-review.md) | Earlier journeys and browser evidence |
 | [Matlao pilot](docs/13-matlao-pilot.md) | Proposed acceptance and rollback checks |
+| [0.3.1 comparison](docs/14-compare.md) | New controls, walkthrough, QA evidence and limits |
 | [Handoff](docs/handoff/README.md) | Current status and how to continue |

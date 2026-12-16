@@ -3,7 +3,7 @@ import sizes from './sizes.json'
 export const capacity = 1024 ** 3
 export const colors = ['#418bff', '#f5a635', '#8973ee', '#23b59e', '#ed7287']
 export const label = (s: Space) => (s === 'personal' ? 'Personal' : 'CETECH')
-export const key = 'donloft.review.v3'
+export const key = 'donloft.review.v31'
 export const types = ['Images', 'Documents', 'Video', 'Audio', 'Other']
 // Browsers may attach transport parameters such as charset to the same media type.
 export function mediaType(value = '') {
@@ -79,15 +79,22 @@ export function seed(): Model {
     grants: [{ email: 'ama@example.com', role: 'Viewer' }],
   })
   forma.versions.unshift(v('brief.pdf', 8))
+  const campaign = add('Coastal campaign.pdf', 'campaign3.pdf', {
+    tags: ['campaign', 'coast', 'lookbook'],
+  })
+  campaign.versions.unshift(v('campaign1.pdf', 10), v('campaign2.pdf', 4))
   add('Highlands.mp4', 'journey.mp4', { tags: ['travel'] })
   add('Studio Arch.jpg', 'studio.jpg', { publicId: uid() })
   items.at(-1)!.publishedVersion = latest(items.at(-1)!)!.id
   items.at(-1)!.publishedName = items.at(-1)!.name
   add('Product shoot.jpg', 'baobab.jpg', { star: true })
   add('Drift.mp3', 'drift.mp3', { offline: true })
-  add('Campaign budget.csv', 'budget.csv')
+  add('Campaign budget.csv', 'budget.csv').versions.unshift(v('budget1.csv', 5))
   add('Ama portrait.jpg', 'ama.jpg')
-  add('Location notes.txt', 'notes.txt', { offline: true })
+  add('Location notes.txt', 'notes.txt', { offline: true }).versions.unshift(
+    v('notes1.txt', 9),
+    v('notes2.txt', 5),
+  )
   add('Creative brief.pdf', 'brief.pdf')
   add('Morning light.jpg', 'hills.jpg')
   add('Profile.jpg', 'emmanuel.jpg')
@@ -105,7 +112,7 @@ export function seed(): Model {
   add('Earlier draft.txt', 'notes.txt', { trash: now - 86400000 })
   const ff = add('Product library', undefined, { space: 'cetech', folder: true, color: colors[0] })
   add('Collection.jpg', 'baobab.jpg', { space: 'cetech', parent: ff.id })
-  add('Budget.csv', 'budget.csv', { space: 'cetech' })
+  add('Budget.csv', 'budget.csv', { space: 'cetech' }).versions.unshift(v('budget1.csv', 7))
   add('Campaign.pdf', 'brief.pdf', { space: 'cetech' })
   return {
     items,

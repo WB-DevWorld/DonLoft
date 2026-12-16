@@ -167,7 +167,11 @@ export function Thumb({ x }: { x: Item }) {
     c = category(x)
   if (x.folder) return <FolderArt color={x.color} />
   if (c === 'Images') return <Photo key={src} src={src} />
-  if (src === '/media/forma.pdf' || src === '/media/brief.pdf')
+  if (
+    src === '/media/forma.pdf' ||
+    src === '/media/brief.pdf' ||
+    /^\/media\/campaign[123]\.pdf$/.test(src)
+  )
     return <Photo key={src} src={src.replace('.pdf', '.png')} />
   if (c === 'Video')
     return (

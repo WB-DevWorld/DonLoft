@@ -514,7 +514,7 @@ function dateTime(t: number) {
   })
 }
 
-function LocalLink({ token, published = false }: { token: string; published?: boolean }) {
+export function LocalLink({ token, published = false }: { token: string; published?: boolean }) {
   const [state, setState] = useState<'idle' | 'copied' | 'manual'>('idle')
   useEffect(() => {
     if (state !== 'copied') return

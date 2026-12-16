@@ -48,6 +48,7 @@ export type DoorProps = {
 }
 const product = [
   ['How it works', 'tour', CirclePlay],
+  ['Compare versions', '/guides/compare/', FileClock],
   ['Public collection', 'collection', Images],
   ['Connected apps', 'integrations', LayoutGrid],
   ['Privacy & access', 'privacy', ShieldCheck],
@@ -560,13 +561,15 @@ export default function FrontDoor({
             <nav className="front-inner guides3" aria-label="DonLoft guides">
               <h2>Practical guides</h2>
               <div>
-                {[...product.slice(4), ...platform].map(([label, href, Icon]) => (
-                  <a key={href} href={href}>
-                    <Icon size={19} aria-hidden="true" />
-                    {label}
-                    <ChevronRight size={15} aria-hidden="true" />
-                  </a>
-                ))}
+                {[...product.filter(([, href]) => href.startsWith('/guides/')), ...platform].map(
+                  ([label, href, Icon]) => (
+                    <a key={href} href={href}>
+                      <Icon size={19} aria-hidden="true" />
+                      {label}
+                      <ChevronRight size={15} aria-hidden="true" />
+                    </a>
+                  ),
+                )}
               </div>
             </nav>
           </>
@@ -584,9 +587,11 @@ export default function FrontDoor({
                 {pending && (
                   <div className="return-info">
                     <FolderClosed />{' '}
-                    {pending.startsWith('save/')
-                      ? 'Continue to save a copy of the example.'
-                      : 'Your destination will reopen after sign-in.'}
+                    {pending === 'compare'
+                      ? 'Continue to compare two saved versions.'
+                      : pending.startsWith('save/')
+                        ? 'Continue to save a copy of the example.'
+                        : 'Your destination will reopen after sign-in.'}
                   </div>
                 )}
                 <div className="account-sample">
@@ -840,7 +845,7 @@ export default function FrontDoor({
           <button onClick={() => jump('welcome')}>
             <Logo />
           </button>
-          <span>Local preview · v0.3</span>
+          <span>Local preview · v0.3.1</span>
           <button onClick={() => jump('privacy')}>Privacy & access</button>
           <button onClick={() => jump('collection')}>Public collection</button>
           <button onClick={() => jump('help-center')}>Help center</button>

@@ -2,6 +2,12 @@
 
 The [historical decision register](../01-product.md) records inherited requirements.
 
+## 0.3.1 · 16 December 2026
+
+- Keep the new comparison on a separate origin with separate local keys. Preserve the 0.3.0 release.
+- Compare only owned versions in the current workspace. Side by side is the desktop default. Small portrait screens start stacked. Preserve the selected target across a swap.
+- Confirm the selected revision before a change. Share pins one revision. Publish updates the publication. Restore appends a fresh revision. The local preview sends no files or requests to peers.
+
 ## 0.3.0 · 16 December 2026
 
 - The owner requested a new frontend version. Preserve the older previews. Connected development remains on hold.

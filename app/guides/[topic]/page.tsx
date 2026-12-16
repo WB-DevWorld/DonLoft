@@ -68,12 +68,24 @@ const guides = [
     'Close the request|Open the destination folder to check what arrived. Close the request to stop submissions. Previously received files remain available to the owner.',
   ],
   [
+    'compare',
+    'Compare versions',
+    'Check two versions before you share',
+    'Try version comparison',
+    'compare',
+    '/media/campaign3.png',
+    'Start with two versions|Open Coastal campaign.pdf in Personal for a visual example. In Private, open a file and choose Compare versions. If you have only one copy, add another revision from Version history first.',
+    'Inspect the changes|Choose a version on each side. Switch between a side-by-side view and a draggable split for pictures and PDFs. Page and zoom controls move both sides together. Open Location notes.txt to see line changes.',
+    'Use the right revision|Select which version to use at the bottom. Restore adds a revision. Share makes a fixed review link. Publish pins the selected version to a local page. Review any existing links before you confirm. These links work only in this browser profile.',
+  ],
+  [
     'releases',
     'Release notes',
     'What changed in DonLoft',
     'Explore the workspace',
     'home',
     '/alpine.webp',
+    'v0.3.1 · December 2026|Compare two file versions, check content changes and choose the exact revision to restore, share or publish.',
     'v0.3 · December 2026|Build a gallery, request files, inspect app uses and create smaller image copies. Save searches, customize Home and explore developer, team and operations scenarios. This release stores files locally.',
     'v0.2 · December 2026|Introduced the visitor website, Home, local workspace selection, example collections and a portable workspace archive.',
     'v0.1.1 · December 2026|The original Private-first experience added consistent publication previews, offline media support and improvements to ZIP downloads.',
@@ -132,7 +144,8 @@ export default async function Guide(props: Props) {
             {slug === 'releases' && (
               <p>
                 <a href="https://donloft-review.elated-stone-6921.chatgpt.site">Review v0.1.1</a> ·{' '}
-                <a href="https://donloft-v02.elated-stone-6921.chatgpt.site">Review v0.2</a>
+                <a href="https://donloft-v02.elated-stone-6921.chatgpt.site">Review v0.2</a> ·{' '}
+                <a href="https://donloft-v03.elated-stone-6921.chatgpt.site">Review v0.3</a>
               </p>
             )}
           </article>
@@ -146,7 +159,7 @@ export default async function Guide(props: Props) {
           </nav>
         </div>
       </main>
-      <footer>DonLoft v0.3 · Local frontend preview</footer>
+      <footer>DonLoft v0.3.1 · Local frontend preview</footer>
     </div>
   )
 }

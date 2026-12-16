@@ -86,6 +86,7 @@ import { download } from '../lib/download'
 import { Tile, Modal, Logo, Thumb, Choice, IconDefs } from '../components/Visual'
 import { Actions, Action } from '../components/Actions'
 import Transfers, { TransferRef } from '../components/Transfers'
+import { canCompare, comparisonChange } from '../lib/compare'
 import Preview from '../components/Preview'
 import { SettingsContent, ActivityPage } from '../components/Pages'
 import FrontDoor, { Recipient } from '../components/FrontDoor'
@@ -202,6 +203,22 @@ export default function Home() {
     (page === 'Private' && items.find((x) => x.id === slug && x.folder && !x.trash)) || undefined
   const here = folder?.id || null
   const file = (id?: string) => items.find((x) => x.id === id)
+  const comparisonDemo =
+    section === 'compare'
+      ? items.find(
+          (x) => canCompare(x) && x.versions.some((v) => v.src === '/media/campaign3.pdf'),
+        ) || items.find((x) => canCompare(x))
+      : undefined
+  // Resolve the shortcut once. Later changes must never switch a comparison to another file.
+  useEffect(() => {
+    if (!ready || !signed || failed || section !== 'compare') return
+    window.history.replaceState(window.history.state, '', '#private')
+    setRoute('private')
+    if (comparisonDemo) {
+      see(comparisonDemo.id)
+      show('compare')
+    } else notify('Choose a file and upload a second version to compare.')
+  }, [ready, signed, failed, section, comparisonDemo, notify])
   const active = file(view),
     acting = items.filter((x) => target.includes(x.id)),
     cur = file(menu?.id),
@@ -305,27 +322,27 @@ export default function Home() {
     }
     try {
       update()
-      setStart(localStorage.getItem('dl3-start') || 'Home')
-      const hide = localStorage.getItem('dl3-hide') || '[]'
+      setStart(localStorage.getItem('dl31-start') || 'Home')
+      const hide = localStorage.getItem('dl31-hide') || '[]'
       try {
         const h = JSON.parse(hide)
         if (Array.isArray(h)) setHidden(h)
       } catch {}
-      setCompact(localStorage.getItem('dl3-list') === 'compact')
+      setCompact(localStorage.getItem('dl31-list') === 'compact')
       setSigned(localStorage.getItem(sessionKey) === 'active')
       try {
-        const seen = JSON.parse(localStorage.getItem('dl3-opened') || '[]')
+        const seen = JSON.parse(localStorage.getItem('dl31-opened') || '[]')
         if (Array.isArray(seen)) track(seen)
       } catch {}
-      const order = localStorage.getItem('dl3-sort')
+      const order = localStorage.getItem('dl31-sort')
       if (order && sorts.includes(order)) {
         sortBy(order)
-        direction(localStorage.getItem('dl3-asc') === 'yes')
+        direction(localStorage.getItem('dl31-asc') === 'yes')
       }
       changeSpace(localStorage.getItem(workspaceKey) === 'cetech' ? 'cetech' : 'personal')
-      layout(['yes', 'compact'].includes(localStorage.getItem('dl3-list') || ''))
-      theme(localStorage.getItem('dl3-dark') === 'yes')
-      read(Number(localStorage.getItem('dl3-read')) || 0)
+      layout(['yes', 'compact'].includes(localStorage.getItem('dl31-list') || ''))
+      theme(localStorage.getItem('dl31-dark') === 'yes')
+      read(Number(localStorage.getItem('dl31-read')) || 0)
     } catch {
       fail(true)
       init(true)
@@ -425,9 +442,9 @@ export default function Home() {
   useEffect(() => {
     if (!ready || failed || !signed) return
     try {
-      localStorage.setItem('dl3-opened', JSON.stringify(opened))
-      localStorage.setItem('dl3-sort', sort)
-      localStorage.setItem('dl3-asc', asc ? 'yes' : 'no')
+      localStorage.setItem('dl31-opened', JSON.stringify(opened))
+      localStorage.setItem('dl31-sort', sort)
+      localStorage.setItem('dl31-asc', asc ? 'yes' : 'no')
     } catch {}
   }, [opened, ready, failed, signed, sort, asc])
   useEffect(() => {
@@ -920,7 +937,7 @@ export default function Home() {
     setExtra(v.extra)
     setMinSize(v.minSize)
     expandSearch(true)
-    remember('dl3-list', v.compact ? 'compact' : v.list ? 'yes' : 'no')
+    remember('dl31-list', v.compact ? 'compact' : v.list ? 'yes' : 'no')
     window.scrollTo(0, 0)
   }
   const hasFilters =
@@ -976,7 +993,7 @@ export default function Home() {
   ).filter((x) => !x.trash)
   const markRead = () => {
     read(now)
-    remember('dl3-read', String(now))
+    remember('dl31-read', String(now))
     go('activity')
   }
   const menuWidth = 248,
@@ -1010,7 +1027,7 @@ export default function Home() {
           onClick={() => {
             layout(false)
             setCompact(false)
-            remember('dl3-list', 'no')
+            remember('dl31-list', 'no')
           }}
           aria-label="Grid view"
           aria-pressed={!list}
@@ -1021,7 +1038,7 @@ export default function Home() {
           onClick={() => {
             layout(true)
             setCompact(false)
-            remember('dl3-list', 'yes')
+            remember('dl31-list', 'yes')
           }}
           aria-label="List view"
           aria-pressed={list && !compact}
@@ -1035,7 +1052,7 @@ export default function Home() {
           onClick={() => {
             layout(true)
             setCompact(true)
-            remember('dl3-list', 'compact')
+            remember('dl31-list', 'compact')
           }}
         >
           <Columns2 style={{ transform: 'rotate(90deg)' }} />
@@ -1133,7 +1150,7 @@ export default function Home() {
           </button>
           <button className="previewNotice" onClick={() => show('settings')}>
             <Info size={16} />
-            Local preview · v0.3
+            Local preview · v0.3.1
           </button>
         </div>
       </aside>
@@ -1759,6 +1776,11 @@ export default function Home() {
                               cur.publicId ? 'Manage publication' : 'Publish',
                               () => ask('publish', [cur.id]),
                             )}
+                            {canCompare(cur) &&
+                              menuBtn(<Columns2 />, 'Compare versions', () => {
+                                see(cur.id)
+                                show('compare')
+                              })}
                             {menuBtn(<LayoutGrid />, 'Use in app', () => ask('peer', [cur.id]))}
                             {!publicView &&
                               menuBtn(<History />, 'Versions', () => {
@@ -1802,6 +1824,15 @@ export default function Home() {
         <Preview
           key={active.id}
           initialVersions={modal === 'versions'}
+          initialCompare={modal === 'compare'}
+          onCompareAction={(snapshot, ids, target, kind, days) => {
+            const item = state.current.items.find((x) => x.id === active.id && x.space === space)
+            if (!item || publicView) throw Error('Return to the original file to continue.')
+            const change = comparisonChange(item, snapshot, ids, target, kind, days)
+            if (!patch(item, change.patch, change.message))
+              throw Error('Could not save this change. Check local storage and reload the file.')
+            return { ...item, ...change.patch }
+          }}
           readOnly={publicView}
           item={display(active)}
           onClose={() => {
@@ -1926,8 +1957,8 @@ export default function Home() {
           save={(dest, h) => {
             setStart(dest)
             setHidden(h)
-            remember('dl3-start', dest)
-            remember('dl3-hide', JSON.stringify(h))
+            remember('dl31-start', dest)
+            remember('dl31-hide', JSON.stringify(h))
             show('')
           }}
         />
@@ -2024,15 +2055,15 @@ export default function Home() {
             {...{ modal, show, go, dark, install, shell, busy, notify }}
             change={() => {
               theme(!dark)
-              remember('dl3-dark', dark ? 'no' : 'yes')
+              remember('dl31-dark', dark ? 'no' : 'yes')
             }}
             reset={async () => {
               try {
                 await clearBlobs()
                 for (const k of Object.keys(localStorage))
-                  if (k.startsWith('dl3-')) localStorage.removeItem(k)
+                  if (k.startsWith('dl31-')) localStorage.removeItem(k)
                 localStorage.removeItem(key)
-                sessionStorage.removeItem('donloft:transfers:v3')
+                sessionStorage.removeItem('donloft:transfers:v31')
                 localStorage.removeItem(workspaceKey)
                 localStorage.removeItem(sessionKey)
                 location.hash = 'welcome'
