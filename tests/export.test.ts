@@ -1,3 +1,4 @@
+import { handoffPatch } from '../lib/usage'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
@@ -153,4 +154,43 @@ test('empty scopes, missing files, invalid sources, bad sizes and cancellations 
   const stop = new AbortController()
   stop.abort()
   await assert.rejects(build(first).archive(1, { signal: stop.signal }), { name: 'AbortError' })
+})
+
+test('optional migration policy maps roles and pinned uses without granting access or serializing URL tokens', async () => {
+  await saveBlob(first.src, new Blob(['old']))
+  await saveBlob(latest.src, new Blob(['live']))
+  const now = Date.now()
+  const use = handoffPatch({ ...file, apps: [] }, 'Matlao', 'Winter launch', 7, now)
+  const record = {
+    ...file,
+    ...use,
+    publishedVersion: first.id,
+    expires: now + 20000,
+    reviewVersion: first.id,
+    reviewMode: 'pinned' as const,
+  }
+  const a = {
+    ...record,
+    ...handoffPatch(record, 'Matlao', 'https://x.invalid/#review/secret', 1, now),
+  }
+  const regular = workspaceExport([folder, a], 'personal')
+  assert.doesNotMatch(JSON.stringify(regular.catalogue), /Winter launch|Matlao|@example|secret/)
+  const plan = workspaceExport([folder, a], 'personal', false, true)
+  const details = plan.catalogue.entries[1].policy!
+  assert.equal(details.grants[0].role, 'Editor')
+  assert.equal(details.grants[0].email, 'reviewer@example.com')
+  assert.equal(details.review?.currentVersionId, first.id)
+  assert.equal(details.publication?.currentVersionId, first.id)
+  assert.equal(details.appUses[0].target, 'Winter launch')
+  assert.equal(details.appUses[0].versionId, latest.id)
+  assert.equal(details.appUses[1].target, 'Redacted')
+  assert.ok(plan.catalogue.policyReport?.omissions.length)
+  const files = unzipSync(new Uint8Array(await (await plan.archive()).arrayBuffer()))
+  const manifest = strFromU8(files['manifest.json'])
+  assert.equal(JSON.parse(manifest).entries[1].policy.appUses[0].app, 'Matlao')
+  assert.doesNotMatch(manifest, /secret|x\.invalid|this note|blob-key|owner@example.com/)
+  assert.doesNotMatch(
+    JSON.stringify(workspaceExport([folder, { ...a, trash: 1 }], 'personal', true, true).catalogue),
+    /Matlao|@example/,
+  )
 })

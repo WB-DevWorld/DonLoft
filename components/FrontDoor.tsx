@@ -1,3 +1,5 @@
+import { Scenic } from './Scenic'
+import { CodeXml, BookOpen, Inbox, Library, HardDriveDownload } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import {
   Check,
@@ -49,6 +51,15 @@ const product = [
   ['Public collection', 'collection', Images],
   ['Connected apps', 'integrations', LayoutGrid],
   ['Privacy & access', 'privacy', ShieldCheck],
+  ['Collect files', '/guides/requests/', Inbox],
+  ['Publish a gallery', '/guides/collections/', Library],
+] as const
+const platform = [
+  ['For developers', '/guides/developers/', CodeXml],
+  ['Media delivery', '/guides/media/', Images],
+  ['Export & migration', '/guides/migration/', HardDriveDownload],
+  ['Privacy & access', '/guides/access/', ShieldCheck],
+  ['Release notes', '/guides/releases/', BookOpen],
 ] as const
 const solutions = [
   ['Personal files', 'solutions/personal', UserRound],
@@ -108,6 +119,27 @@ const modes = [
   },
 ] as const
 const faqs = [
+  [
+    'How can I request files without sharing a folder?',
+    'Open Requests, create a request with a deadline and open its upload page. A contributor can submit files without browsing your folder. This demonstration works in the same browser only.',
+  ],
+  [
+    'Which version will a reviewer see?',
+    'A new review link pins one version by default. Pick Follow edits for the newest revision or Follow published versions to show only deliberate releases. An expired or withdrawn link stops opening.',
+  ],
+  [
+    'Where can I see which apps use my file?',
+    'Choose Inspect file in the file menu. Under Usage you can compare each app, purpose, revision and destination. Manage access removes a single use.',
+  ],
+  [
+    'How can I make a public gallery?',
+    'Open Collections, name a collection, choose files and review it before publishing. Only the versions you publish appear on the local gallery page.',
+  ],
+  [
+    'Does restoring an old version cost extra space?',
+    'Restoring a revision reuses the retained content of that file. A separate copy counts towards your workspace allowance.',
+  ],
+
   [
     'Where do my files go?',
     'Files added to this preview stay in the current browser profile. They have no cloud backup. Use sample files and export anything you want to keep before clearing site data.',
@@ -192,8 +224,8 @@ export function Recipient({
             </span>
             <h1>Link unavailable</h1>
             <p>
-              This link may have expired or been withdrawn. Local links only open in the browser profile
-              where they were made.
+              This link may have expired or been withdrawn. Local links only open in the browser
+              profile where they were made.
             </p>
             <button className="fbtn" onClick={() => go('help-center')}>
               Get help
@@ -209,7 +241,9 @@ export function Recipient({
               <Thumb x={item} />
             </button>
             <span className="kicker">
-              {review ? 'Review link · Latest revision' : 'Published file · Fixed revision'}
+              {review
+                ? 'Review link · ' + (item.reviewLabel || 'Fixed revision')
+                : 'Published file · Fixed revision'}
             </span>
             <h1>{item.name}</h1>
             <p>{bytes(v.size)} · Local link preview</p>
@@ -309,7 +343,9 @@ function WalkThrough({
 }
 function Help({ go }: { go: DoorProps['go'] }) {
   const [q, search] = useState('')
-  const filtered = faqs.filter((pair) => pair.join(' ').toLowerCase().includes(q.trim().toLowerCase()))
+  const filtered = faqs.filter((pair) =>
+    pair.join(' ').toLowerCase().includes(q.trim().toLowerCase()),
+  )
   return (
     <section className="front-inner faqs">
       <h1>How can we help?</h1>
@@ -400,12 +436,13 @@ export default function FrontDoor({
   const menus = [
     ['Product', product],
     ['Solutions', solutions],
+    ['Platform', platform],
   ] as const
   const team = sub === 'teams',
     creative = sub === 'creative'
   const history = page === 'product'
   return (
-    <div className="front">
+    <div className={page === 'welcome' ? 'front alpineHome' : 'front'}>
       <header ref={mast} className="public-mast">
         <div className="mast front-inner">
           <button className="fbrand" aria-label="DonLoft home" onClick={() => jump('welcome')}>
@@ -427,12 +464,19 @@ export default function FrontDoor({
                   </button>
                   {dropdown === name && (
                     <div className="front-pop">
-                      {links.map(([name, url, I]) => (
-                        <button key={url} onClick={() => jump(url)}>
-                          <I />
-                          {name}
-                        </button>
-                      ))}
+                      {links.map(([name, url, I]) =>
+                        url.startsWith('/') ? (
+                          <a key={url} href={url}>
+                            <I />
+                            {name}
+                          </a>
+                        ) : (
+                          <button key={url} onClick={() => jump(url)}>
+                            <I />
+                            {name}
+                          </button>
+                        ),
+                      )}
                     </div>
                   )}
                 </div>
@@ -474,29 +518,7 @@ export default function FrontDoor({
       <main>
         {page === 'welcome' ? (
           <>
-            <section className="sky-hero">
-              <img className="sky-back" src="/loft.webp" alt="" fetchPriority="high" />
-              <div className="front-inner sky-copy">
-                <h1>
-                  Your files,
-                  <br />
-                  <span>in your hands.</span>
-                </h1>
-                <p>
-                  Keep your files private, share them with the right people, and choose exactly what goes
-                  public.
-                </p>
-                <div className="front-ctas">
-                  <button className="fbtn" onClick={start}>
-                    {signed ? 'Open workspace' : 'Get started free'}
-                  </button>
-                  <button className="fbtn line" onClick={() => jump('tour')}>
-                    <CirclePlay />
-                    Take a tour
-                  </button>
-                </div>
-              </div>
-            </section>
+            <Scenic {...{ read, start, signed }} go={jump} />
             <section className="front-inner benefits" aria-label="File controls">
               {highlights.map(({ title, body, icon: I, link }) => (
                 <button key={title} onClick={() => jump(link)}>
@@ -516,8 +538,8 @@ export default function FrontDoor({
                 <span className="kicker">Public collection</span>
                 <h2>See the view from the other side.</h2>
                 <p>
-                  Browse a sample photographer’s collection, preview the shoot, or download a file. No
-                  sign-in needed.
+                  Browse a sample photographer’s collection, preview the shoot, or download a file.
+                  No sign-in needed.
                 </p>
                 <button className="fbtn" onClick={() => jump('collection')}>
                   Explore the collection
@@ -535,6 +557,18 @@ export default function FrontDoor({
                 ))}
               </div>
             </section>
+            <nav className="front-inner guides3" aria-label="DonLoft guides">
+              <h2>Practical guides</h2>
+              <div>
+                {[...product.slice(4), ...platform].map(([label, href, Icon]) => (
+                  <a key={href} href={href}>
+                    <Icon size={19} aria-hidden="true" />
+                    {label}
+                    <ChevronRight size={15} aria-hidden="true" />
+                  </a>
+                ))}
+              </div>
+            </nav>
           </>
         ) : auth ? (
           <section className="entry">
@@ -584,8 +618,8 @@ export default function FrontDoor({
                   </div>
                 )}
                 <small className="privacy-note">
-                  This simulates sign-in. No account is created. Use test files only. They stay in this
-                  browser profile and can be lost if site data is cleared.
+                  This simulates sign-in. No account is created. Use test files only. They stay in
+                  this browser profile and can be lost if site data is cleared.
                 </small>
                 <button
                   className="plain-link"
@@ -625,7 +659,11 @@ export default function FrontDoor({
             <div className="gallery-grid">
               {sampleFiles.map((x) => (
                 <article key={x.id}>
-                  <button className="gallery-open" onClick={() => read(x)} aria-label={'Open ' + x.name}>
+                  <button
+                    className="gallery-open"
+                    onClick={() => read(x)}
+                    aria-label={'Open ' + x.name}
+                  >
                     <Thumb x={x} />
                   </button>
                   <div>
@@ -676,8 +714,8 @@ export default function FrontDoor({
             <span className="kicker">Connected apps</span>
             <h1>Choose what each app can use.</h1>
             <p>
-              Try a handoff for a single version. Each example asks for your permission. No files leave
-              this browser or use credits.
+              Try a handoff for a single version. Each example asks for your permission. No files
+              leave this browser or use credits.
             </p>
             <div className="peer-grid">
               {peers.map(({ icon: I, name, text }) => (
@@ -699,8 +737,8 @@ export default function FrontDoor({
             <span className="kicker">Plans</span>
             <h1>Start free with DonLoft.</h1>
             <p>
-              Explore a personal workspace or a team workspace. See how storage, sharing and recovery fit
-              the way you work.
+              Explore a personal workspace or a team workspace. See how storage, sharing and
+              recovery fit the way you work.
             </p>
             <div className="plan-preview">
               {[
@@ -719,7 +757,9 @@ export default function FrontDoor({
                   <p>{body}</p>
                   <button
                     className="fbtn"
-                    onClick={() => (signed ? go('billing') : enter(i ? 'cetech' : 'personal', 'home'))}
+                    onClick={() =>
+                      signed ? go('billing') : enter(i ? 'cetech' : 'personal', 'home')
+                    }
                   >
                     {signed ? 'View plan & billing' : i ? 'Try team demo' : 'Try personal demo'}
                   </button>
@@ -800,7 +840,7 @@ export default function FrontDoor({
           <button onClick={() => jump('welcome')}>
             <Logo />
           </button>
-          <span>Local preview · v0.2</span>
+          <span>Local preview · v0.3</span>
           <button onClick={() => jump('privacy')}>Privacy & access</button>
           <button onClick={() => jump('collection')}>Public collection</button>
           <button onClick={() => jump('help-center')}>Help center</button>

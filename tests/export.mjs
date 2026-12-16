@@ -12,7 +12,26 @@ for (const fixture of ['responsive.html', 'denied.html'])
   assert.ok(!fs.existsSync('out/' + fixture), 'Remove local test page ' + fixture)
 const html = fs.readFileSync('out/index.html', 'utf8')
 for (const [, path] of html.matchAll(/(?:src|href)="(\/[^"]+)"/g))
-  assert.ok(assets.includes(path), 'Missing from cache: ' + path)
+  if (path.startsWith('/guides/')) assert.ok(fs.existsSync('out' + path + 'index.html'))
+  else assert.ok(assets.includes(path), 'Missing from cache: ' + path)
+for (const topic of [
+  'access',
+  'collections',
+  'developers',
+  'media',
+  'migration',
+  'releases',
+  'requests',
+]) {
+  const path = '/guides/' + topic + '/'
+  assert.ok(html.includes('href="' + path + '"'), 'Guide missing from welcome page: ' + topic)
+  assert.ok(assets.includes(path), 'Guide missing from offline shell: ' + topic)
+  const guide = fs.readFileSync('out' + path + 'index.html', 'utf8')
+  assert.ok(guide.includes('<h1') && guide.includes('href="/#'), 'Incomplete guide: ' + topic)
+  for (const [, link] of guide.matchAll(/(?:src|href)="(\/[^"]+)"/g)) {
+    if (!link.startsWith('/#')) assert.ok(assets.includes(link), 'Uncached guide link ' + link)
+  }
+}
 const manifest = JSON.parse(fs.readFileSync('out/manifest.webmanifest', 'utf8'))
 assert.ok(assets.includes(manifest.start_url))
 for (const icon of manifest.icons) {
@@ -25,7 +44,7 @@ const worker = fs.readFileSync('scripts/worker.js', 'utf8')
 const hash = createHash('sha256').update(worker).update(JSON.stringify(names))
 for (const path of assets) {
   assert.ok(path.startsWith('/') && !path.includes('\\') && !path.includes('..'))
-  const data = fs.readFileSync('out' + (path === '/' ? '/index.html' : path))
+  const data = fs.readFileSync('out' + (path.endsWith('/') ? path + 'index.html' : path))
   assert.ok(data.byteLength > 0, path)
   hash.update(data)
 }

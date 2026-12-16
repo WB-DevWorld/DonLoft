@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { destination, isRecipient, saveSample, sampleFiles, audienceMatch } from '../lib/journeys'
 import { seed, capacity, lifecycle } from '../lib/model'
+import { handoffPatch } from '../lib/usage'
 import { latest } from '../lib/types'
 
 test('an unsigned visit or Back cannot open an owner page, including billing or searches', () => {
@@ -61,11 +62,24 @@ test('saving a sample obeys the receiving workspace capacity', () => {
   assert.equal(saveSample([full], sample.id, 'cetech').length, 2)
 })
 test('app uses are visible independently of grants and never return on restore', () => {
-  const owned = { ...sampleFiles[0], apps: ['MindMesh v1 · Draft a file summary'] }
+  const owned = { ...sampleFiles[0], ...handoffPatch(sampleFiles[0], 'MindMesh') }
   assert.equal(audienceMatch(owned, 'With apps', false), true)
   assert.equal(audienceMatch(owned, 'All', false), true)
   assert.equal(audienceMatch(owned, 'By me', false), false)
   const trash = lifecycle([owned], 'personal', [owned.id], 'trash')
   const restored = lifecycle(trash, 'personal', [owned.id], 'restore')[0]
   assert.equal(audienceMatch(restored, 'With apps', false), false)
+})
+
+test('historical, expired and missing versions never count as active sharing', () => {
+  const x = sampleFiles[0]
+  const valid = { ...x, ...handoffPatch(x, 'Matlao', 'test', 1, 100) }
+  const expires = valid.appUses![0].expires
+  for (const tab of ['All', 'With apps']) {
+    assert.equal(audienceMatch(valid, tab, false, expires - 1), true)
+    assert.equal(audienceMatch(valid, tab, false, expires), false)
+    assert.equal(audienceMatch({ ...valid, versions: [] }, tab, false, 100), false)
+    assert.equal(audienceMatch({ ...valid, appUses: [] }, tab, false, 100), false)
+  }
+  assert.equal(audienceMatch(valid, 'All', true, expires), true)
 })

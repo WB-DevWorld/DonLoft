@@ -52,6 +52,7 @@ function ExportDialog({
   // Freeze the set while the dialog is open, so each ZIP part uses the same paths.
   const [snapshot] = useState(items)
   const [includeTrash, include] = useState(false)
+  const [includePolicy, setPolicy] = useState(false)
   const [busy, setBusy] = useState(0)
   const [status, report] = useState('')
   const [error, fail] = useState('')
@@ -60,11 +61,11 @@ function ExportDialog({
   useEffect(() => () => abort.current?.abort(), [])
   const result = useMemo(() => {
     try {
-      return { plan: workspaceExport(snapshot, space, includeTrash) }
+      return { plan: workspaceExport(snapshot, space, includeTrash, includePolicy) }
     } catch (e) {
       return { message: e instanceof Error ? e.message : 'Could not read the local catalogue.' }
     }
-  }, [snapshot, space, includeTrash])
+  }, [snapshot, space, includeTrash, includePolicy])
   const plan = result.plan
   const entries = plan?.catalogue.entries || []
   const files = entries.filter((e) => e.kind === 'file')
@@ -74,7 +75,8 @@ function ExportDialog({
     label(space) +
     '-' +
     plan?.catalogue.createdAt.slice(0, 10) +
-    (includeTrash ? '-with-trash' : '')
+    (includeTrash ? '-with-trash' : '') +
+    (includePolicy ? '-private-policy' : '')
   const hasTrash = snapshot.some((x) => x.trash)
 
   function dismiss() {
@@ -133,7 +135,8 @@ function ExportDialog({
         <h3>{label(space)}</h3>
         <p>
           Keep a copy of your folders, files and earlier versions. Each ZIP includes a manifest with
-          names, tags and checksums.
+          names, tags and checksums. Repeated versions are written separately and may increase the
+          ZIP size.
         </p>
         <div className="dl-export-summary">
           <Archive size={22} />
@@ -163,9 +166,32 @@ function ExportDialog({
             Include items in Trash
           </label>
         )}
-        <p>
-          Files shared with you, access links and invitations stay out of the export. Anyone with the ZIP
-          can read its files.
+        <label className="dl-export-trash">
+          <input
+            type="checkbox"
+            checked={includePolicy}
+            disabled={!!busy}
+            aria-describedby="dl-policy-details"
+            onChange={(e) => {
+              setPolicy(e.target.checked)
+              report('')
+              fail('')
+              mark([])
+            }}
+          />
+          Include access details for migration
+        </label>
+        <p id="dl-policy-details" className={includePolicy ? 'dl-policy-enabled' : undefined}>
+          {includePolicy ? (
+            <>
+              <strong>Keep these downloads private.</strong> The ZIP and catalogue include recipient
+              emails, roles, app uses and publication settings for{' '}
+              {count(entries.filter((e) => e.policy).length, 'item')}. Verify permissions before
+              recreating access elsewhere. Collections, app records and link tokens stay out.
+            </>
+          ) : (
+            'Files shared with you and access details stay out. Anyone with the ZIP can read its files.'
+          )}
         </p>
         {plan && !entries.length && (
           <p className="hint">There’s nothing to export with this selection.</p>
@@ -299,8 +325,8 @@ function WorkspaceStorage({ items, space, go, notify, onOpen, billing }: Props) 
         <section className="dl-billing">
           <h2>Free preview</h2>
           <p>
-            This workspace uses your browser’s storage. There’s no payment method, renewal or automatic
-            charge.
+            This workspace uses your browser’s storage. There’s no payment method, renewal or
+            automatic charge.
           </p>
           <dl>
             <div>
@@ -320,10 +346,16 @@ function WorkspaceStorage({ items, space, go, notify, onOpen, billing }: Props) 
               <dd>None</dd>
             </div>
           </dl>
+          <h3>How space is counted</h3>
+          <p>
+            Restoring an earlier version adds a history entry without using more space. A new upload
+            or an independent copy uses storage. Sharing, publishing and app access do not duplicate
+            your file. Items in Trash count until permanently removed.
+          </p>
           <h3>Keeping your files</h3>
           <p>
-            Available device space can be lower than the workspace limit. Export a copy before clearing
-            site data, changing browsers or moving to another device.
+            Available device space can be lower than the workspace limit. Export a copy before
+            clearing site data, changing browsers or moving to another device.
           </p>
         </section>
       ) : (
@@ -335,7 +367,10 @@ function WorkspaceStorage({ items, space, go, notify, onOpen, billing }: Props) 
                 {groups.map((g) => (
                   <span
                     key={g.name}
-                    style={{ background: g.color, width: (g.total / (used - trash || 1)) * 100 + '%' }}
+                    style={{
+                      background: g.color,
+                      width: (g.total / (used - trash || 1)) * 100 + '%',
+                    }}
                   />
                 ))}
               </div>
@@ -360,8 +395,8 @@ function WorkspaceStorage({ items, space, go, notify, onOpen, billing }: Props) 
                 </button>
               ))}
               <p>
-                Type totals include earlier versions. Trash counts separately. Files shared with you use
-                no space here.
+                Each stored version counts once per file. Restoring it takes no extra space. Copies
+                use their own allowance. Trash counts separately. Incoming shares are free.
               </p>
             </section>
             <section aria-label="Largest files">
@@ -393,7 +428,11 @@ function WorkspaceStorage({ items, space, go, notify, onOpen, billing }: Props) 
                 )
               })}
               {largest.length > 5 && (
-                <button className="textbtn" aria-expanded={expanded} onClick={() => expand(!expanded)}>
+                <button
+                  className="textbtn"
+                  aria-expanded={expanded}
+                  onClick={() => expand(!expanded)}
+                >
                   {expanded ? 'Show fewer files' : 'Show all ' + count(largest.length, 'file')}
                 </button>
               )}

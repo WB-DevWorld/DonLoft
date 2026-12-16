@@ -282,3 +282,17 @@
     gap: 6px;
   }
 }
+.dl-export-trash input {
+  flex-shrink: 0;
+}
+.dl-export .dl-policy-enabled {
+  border-inline-start: 3px solid var(--blue);
+  background: var(--soft);
+  padding: 10px 14px;
+  border-radius: 0 8px 8px 0;
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+.dl-policy-enabled strong {
+  color: var(--ink);
+}

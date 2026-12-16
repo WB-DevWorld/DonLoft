@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs'
 
 const origin = 'https://donloft.test'
 const cacheName = 'dl-shell-next'
-const assets = ['/', '/media/test.mp4', '/app.js']
+const assets = ['/', '/media/test.mp4', '/app.js', '/guides/media/']
 const script = readFileSync('scripts/worker.js', 'utf8')
 function env() {
   let connected = true,
@@ -44,9 +44,15 @@ function env() {
   }
   const fetch = async (path: string) => {
     if (!connected) throw Error('Offline')
-    const type =
-      path === '/' ? 'text/html' : path.endsWith('mp4') ? 'video/mp4' : 'application/javascript'
-    return new Response(path === '/' ? 'DonLoft' : '0123456789', { headers: { 'Content-Type': type } })
+    const type = path.endsWith('/')
+      ? 'text/html'
+      : path.endsWith('mp4')
+        ? 'video/mp4'
+        : 'application/javascript'
+    return new Response(
+      path === '/' ? 'DonLoft' : path === '/guides/media/' ? 'Media delivery' : '0123456789',
+      { headers: { 'Content-Type': type } },
+    )
   }
   runInNewContext(script, { self, caches, fetch, URL, Response, assets, cacheName })
   const run = async (name: string) => {
@@ -142,4 +148,15 @@ test('unsatisfiable ranges return the representation length and multipart reques
     assert.equal(r.headers.get('Content-Range'), 'bytes */10')
   }
   assert.equal((await w.request(assets[1], 'bytes=1-2,4-5'))?.status, 200)
+})
+
+test('the offline guide uses its own HTML and never caches recipient or query routes', async () => {
+  const w = env()
+  await w.offline()
+  assert.equal(
+    await (await w.request('/guides/media/', undefined, 'GET', 'navigate'))!.text(),
+    'Media delivery',
+  )
+  assert.equal(w.request('/guides/media/?id=123', undefined, 'GET', 'navigate'), undefined)
+  assert.equal(w.request('/drop/123', undefined, 'GET', 'navigate'), undefined)
 })

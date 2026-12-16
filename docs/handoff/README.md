@@ -1,5 +1,16 @@
-# Continuing DonLoft 0.2.0
+# Continuing DonLoft 0.3.0
 
-Read the [review guide](../11-review-guide.md), [implementation status](IMPLEMENTATION_STATUS.md), [decision log](DECISIONS_LOG.md) and [registry notes](../10-ecosystem-and-journeys.md). The [build instructions](../../README.md) cover the new preview. The [QA record](../09-review.md) separates its checks from historical evidence.
+Start with the [current review](../12-review.md), [implementation status](IMPLEMENTATION_STATUS.md), [decision log](DECISIONS_LOG.md) and [build instructions](../../README.md). Keep the [registry findings](../10-ecosystem-and-journeys.md), [earlier QA](../09-review.md) and [0.2 comparison](../11-review-guide.md) as dated evidence. The 0.3 review rules supersede earlier defaults.
 
-Keep the previews independent. The earlier project contains 0.1 at `187668801c301dfd9d6e3ffe7960ff2ac714eb97` and 0.1.1 at `31d3e1030065ed10bc5f1940de67c7feae713aa8`. Do not publish a 0.2 update to that project. Capture owner feedback before starting connected work.
+## Preserve independent releases
+
+| Release | Source reference | Purpose |
+| --- | --- | --- |
+| 0.1 | `187668801c301dfd9d6e3ffe7960ff2ac714eb97` | Reconstructed baseline |
+| [0.1.1](https://donloft-review.elated-stone-6921.chatgpt.site) | `31d3e1030065ed10bc5f1940de67c7feae713aa8` | Private first |
+| [0.2.0](https://donloft-v02.elated-stone-6921.chatgpt.site) | `3acdfca77c064a9d1fd80328336e47ec658450de` | Signed-out entry and Home |
+| 0.3.0 | This separate source tree, derived from the 0.2.0 archive | Usage, collections and workspace tools |
+
+Keep releases on independent origins. Do not overwrite the earlier projects or assume that the new source tree contains their commit histories. The [16 December handover](https://chatgpt.com/library?file_id=libfile_fde3_f-c5b0e2bbc9508191bed3cc7a08fcb351_3735f07140e48191874e48091cc13b43&account_id=personal) records source recovery and risks before this release. Check the current repository state before considering a separately authorized import.
+
+Record feedback on file visibility, workspace switching, restoring and exporting. Keep these three handoff files current as decisions change. Await the owner's explicit backend approval before any connected implementation. See the [Matlao proposal](../13-matlao-pilot.md) for later staging criteria.

@@ -8,7 +8,7 @@ self.addEventListener('install', (event) =>
           if (
             !r.ok ||
             r.redirected ||
-            (path !== '/' && r.headers.get('content-type')?.includes('text/html'))
+            path.endsWith('/') !== Boolean(r.headers.get('content-type')?.includes('text/html'))
           )
             throw Error('Shell asset unavailable ' + path)
           await c.put(path, r)

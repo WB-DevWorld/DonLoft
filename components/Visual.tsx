@@ -1,3 +1,4 @@
+import { hasActiveUse } from '../lib/usage'
 import { sharedByMe } from '../lib/access'
 import { useEffect, useState, useRef, ReactNode } from 'react'
 import {
@@ -77,8 +78,17 @@ export function Modal({
 }
 export function FolderArt({ color = '#418bff' }: { color?: string }) {
   return (
-    <svg className="folder-art" style={{ color }} viewBox="0 0 60 50" fill="none" aria-hidden="true">
-      <path d="M2 8Q2 3 7 3h14c3 0 4 1 6 3l3 3h21q6 0 6 6v24q0 6-6 6H8q-6 0-6-6Z" fill="currentColor" />
+    <svg
+      className="folder-art"
+      style={{ color }}
+      viewBox="0 0 60 50"
+      fill="none"
+      aria-hidden="true"
+    >
+      <path
+        d="M2 8Q2 3 7 3h14c3 0 4 1 6 3l3 3h21q6 0 6 6v24q0 6-6 6H8q-6 0-6-6Z"
+        fill="currentColor"
+      />
       <path
         d="M2 8Q2 3 7 3h14c3 0 4 1 6 3l3 3h21q6 0 6 6v24q0 6-6 6H8q-6 0-6-6Z"
         fill="#000"
@@ -245,7 +255,7 @@ export function Tile({
   accessLabel?: string
 }) {
   const v = latest(x),
-    shared = !!(x.from || sharedByMe(x) || x.apps?.length)
+    shared = !!(x.from || sharedByMe(x) || hasActiveUse(x))
   const text = x.folder ? count + ' item' + (count === 1 ? '' : 's') : bytes(v!.size)
   return (
     <div

@@ -1,9 +1,10 @@
+import { hasActiveUse } from './usage'
 import { Item, Space } from './types'
 import { capacity, occupied, unique } from './model'
 import sizes from './sizes.json'
 
-export const sessionKey = 'donloft.v02.preview'
-export const workspaceKey = 'donloft.v02.space'
+export const sessionKey = 'donloft.v03.preview'
+export const workspaceKey = 'donloft.v03.space'
 export const publicPages = [
   'welcome',
   'signin',
@@ -19,7 +20,11 @@ export const publicPages = [
 ]
 export function isRecipient(route: string) {
   const [kind, token] = route.split('/')
-  return kind === 'review' || (kind === 'public' && Boolean(token))
+  return (
+    ((kind === 'gallery' || kind === 'drop') && Boolean(token)) ||
+    kind === 'review' ||
+    (kind === 'public' && Boolean(token))
+  )
 }
 export function destination(route: string, signed: boolean) {
   if (!route) return signed ? 'home' : 'welcome'
@@ -70,10 +75,10 @@ export function saveSample(all: Item[], sampleId: string, space: Space, now = Da
   return [...all, added]
 }
 
-export function audienceMatch(x: Item, tab: string, sharedByOwner: boolean) {
+export function audienceMatch(x: Item, tab: string, sharedByOwner: boolean, now = Date.now()) {
   if (x.trash) return false
-  if (tab === 'With apps') return !!x.apps?.length
+  if (tab === 'With apps') return hasActiveUse(x, now)
   if (tab === 'With me') return !!x.from
   if (tab === 'By me') return sharedByOwner
-  return !!x.from || sharedByOwner || !!x.apps?.length
+  return !!x.from || sharedByOwner || hasActiveUse(x, now)
 }

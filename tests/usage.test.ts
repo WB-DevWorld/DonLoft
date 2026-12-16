@@ -31,7 +31,10 @@ test('handoffs keep the app, purpose and revision and allow independent withdraw
   assert.match(added.apps![0], /ResearchFlow v1 · .*study/)
   assert.equal(hasHandoff(added, 'ResearchFlow'), true)
   assert.throws(() => handoffPatch(added, 'ResearchFlow'), /already/)
-  assert.throws(() => handoffPatch({ ...item, apps: ['ResearchFlow v1'] }, 'ResearchFlow'), /already/)
+  assert.throws(
+    () => handoffPatch({ ...item, apps: ['ResearchFlow v1'] }, 'ResearchFlow'),
+    /already/,
+  )
   const next = { ...added, versions: [first, { ...first, id: 'second' }] }
   assert.equal(hasHandoff(next, 'ResearchFlow'), false)
   const both = { ...next, ...handoffPatch(next, 'ResearchFlow') }
@@ -61,4 +64,61 @@ test('make private removes every access route without discarding original versio
   assert.equal(linkItem([after], 'review', true, 500), undefined)
   assert.equal(after.versions, before.versions)
   assert.equal(after.name, before.name)
+})
+
+import { appUses } from '../lib/usage'
+import { createReview } from '../lib/access'
+import { lifecycle } from '../lib/model'
+test('two Matlao destinations can use one revision with separate expiry and revocation', () => {
+  const first = { ...item, ...handoffPatch(item, 'Matlao', '  Accra   launch ', 1, 100) }
+  assert.throws(() => handoffPatch(first, 'Matlao', 'ACCRA launch', 7, 100))
+  const second = { ...first, ...handoffPatch(first, 'Matlao', 'Lookbook', 30, 100) }
+  const uses = appUses(second, 101)
+  assert.equal(uses[0].target, 'Accra launch')
+  assert.notEqual(uses[1].id, uses[0].id)
+  assert.equal(uses[1].purpose, 'Add media to a draft post')
+  assert.deepEqual(
+    appUses(second, uses[0].expires).map((a) => a.status),
+    ['Expired', 'Active'],
+  )
+  assert.deepEqual(
+    appUses({ ...second, versions: [] }, 101).map((a) => a.status),
+    ['Unavailable', 'Unavailable'],
+  )
+  assert.ok(!audience(second, uses[1].expires).some((s) => s.includes('app use')))
+  const revoked = { ...second, ...revokeHandoff(second, uses[0].entry) }
+  assert.deepEqual(appUses(revoked, 101), [uses[1]])
+  assert.equal(revoked.grants, second.grants)
+  assert.equal(revoked.publicId, second.publicId)
+  assert.throws(() => handoffPatch(second, 'Matlao', ' ', 1))
+  assert.throws(() => handoffPatch(second, 'Matlao', 'London', -7))
+})
+
+test('restoring from Trash cannot restore review or app-use rights', () => {
+  const linked = { ...item, ...handoffPatch(item, 'Records'), ...createReview(item, 7) }
+  const trashed = lifecycle([linked], item.space, [item.id], 'trash')
+  const restored = lifecycle(trashed, item.space, [item.id], 'restore')[0]
+  assert.deepEqual(appUses(restored), [])
+  assert.deepEqual(audience(restored), [])
+  assert.equal(restored.appUses, undefined)
+  assert.equal(restored.reviewVersion, undefined)
+  assert.equal(linkItem([restored], linked.link!, true), undefined)
+})
+
+test('an expired app use cannot revoke a fresh grant to the same destination by stale ID', () => {
+  const old = { ...item, ...handoffPatch(item, 'Matlao', 'Portrait', 1, 100) }
+  const expired = appUses(old, 100)[0]
+  const fresh = { ...old, ...handoffPatch(old, 'Matlao', 'Portrait', 7, expired.expires) }
+  const current = appUses(fresh, expired.expires)
+  assert.equal(current.length, 1)
+  assert.notEqual(current[0].id, expired.id)
+  assert.equal(current[0].status, 'Active')
+  assert.deepEqual(
+    appUses({ ...fresh, ...revokeHandoff(fresh, expired.id) }, expired.expires),
+    current,
+  )
+  assert.deepEqual(
+    appUses({ ...fresh, ...revokeHandoff(fresh, current[0].id) }, expired.expires),
+    [],
+  )
 })

@@ -2,6 +2,14 @@
 
 The [historical decision register](../01-product.md) records inherited requirements.
 
+## 0.3.0 · 16 December 2026
+
+- The owner requested a new frontend version. Preserve the older previews. Connected development remains on hold.
+- For this review, new links pin a revision by default. Follow edits and Follow published versions require deliberate selection. A withdrawn publication must never resolve to a draft.
+- Keep publication snapshots separate from private collection drafts. A file may have multiple independently removable application uses.
+- Count retained content once within each file. Copies have their own quota. Active tokens stay out of migration reports. These are proposed product rules, pending commercial and policy review.
+- Use Matlao as the first proposed media integration. Keep approval, ownership and access decisions with the appropriate peer. No provider switch or production migration has been approved.
+
 ## 0.2.0 · 14 December 2026
 
 - Preserve 0.1.1 at its own address. Give the new preview a separate project, origin and browser storage keys. No automatic migration or syncing occurs.

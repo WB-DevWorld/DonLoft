@@ -360,3 +360,41 @@
     gap: 6px;
   }
 }
+
+.dl-peer-target {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(126px, 0.44fr);
+  margin-top: 13px;
+  gap: 10px;
+}
+.dl-access .dl-review-pick {
+  margin-top: 10px;
+  padding: 10px;
+  border-radius: 12px;
+  background: var(--soft);
+}
+.dl-access .dl-review-pick .option,
+.dl-peer-target .option {
+  min-width: 0;
+  max-width: 100%;
+}
+.dl-access .dl-review-pick p {
+  font-size: 0.875rem;
+}
+.dl-used-app .grow {
+  min-width: min(185px, 100%);
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.dl-access .dl-grant-active {
+  color: var(--blue);
+  font-weight: 600;
+}
+@media (max-width: 440px) {
+  .dl-peer-target {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .dl-access .dl-review-pick {
+    padding: 8px;
+  }
+}

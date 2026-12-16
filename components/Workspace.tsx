@@ -1,3 +1,5 @@
+import { attention } from '../lib/views'
+import { appUses, hasActiveUse } from '../lib/usage'
 import { sharedByMe } from '../lib/access'
 import { useState } from 'react'
 import {
@@ -66,7 +68,13 @@ export function Overview({
   opened,
   create,
   upload,
+  hidden,
+  describe,
+  inspect,
 }: Handlers & {
+  hidden: string[]
+  describe: (x: Item) => string[]
+  inspect: (x: Item) => void
   menu: Options
   star: (x: Item) => void
   opened: string[]
@@ -74,6 +82,7 @@ export function Overview({
   upload: () => void
 }) {
   const [kind, filter] = useState('All files')
+  const pending = attention(items)
   const owned = items.filter((x) => !x.trash && !x.from)
   const dirs = owned
     .filter((x) => x.folder && !x.parent)
@@ -86,7 +95,9 @@ export function Overview({
   const recent = files.filter((x) => kind === 'All files' || category(x) === kind).slice(0, 8)
   return (
     <div className="overview">
-      {!owned.length && (
+      {(!owned.length ||
+        (!files.length && hidden.includes('Folders')) ||
+        (!dirs.length && hidden.includes('Recent files') && hidden.includes('Quick access'))) && (
         <div className="empty">
           <div>
             <FolderOpen />
@@ -101,7 +112,18 @@ export function Overview({
           </button>
         </div>
       )}
-      {!!quick.length && (
+      {!!pending.length && !hidden.includes('Access reminders') && (
+        <details className="attention3">
+          <summary>Access reminders · {pending.length}</summary>
+          {pending.map(({ file, note }) => (
+            <button key={file.id} onClick={() => inspect(file)}>
+              {file.name}
+              <small>{note}</small>
+            </button>
+          ))}
+        </details>
+      )}
+      {!!quick.length && !hidden.includes('Quick access') && (
         <section>
           <div className="desk-section">
             <h2>Quick access</h2>
@@ -113,7 +135,11 @@ export function Overview({
           <div className="quick-grid">
             {quick.map((x) => (
               <article key={x.id} className="quick-item">
-                <button className="quick-main" aria-label={'Open ' + x.name} onClick={() => open(x)}>
+                <button
+                  className="quick-main"
+                  aria-label={'Open ' + x.name}
+                  onClick={() => open(x)}
+                >
                   <span className="quick-art">
                     <Thumb x={x} />
                   </span>
@@ -142,7 +168,7 @@ export function Overview({
           </div>
         </section>
       )}
-      {!!dirs.length && (
+      {!!dirs.length && !hidden.includes('Folders') && (
         <section>
           <div className="desk-section">
             <h2>Folders</h2>
@@ -176,7 +202,7 @@ export function Overview({
           </div>
         </section>
       )}
-      {!!files.length && (
+      {!!files.length && !hidden.includes('Recent files') && (
         <section>
           <div className="desk-section recent-title">
             <h2>Recent files</h2>
@@ -216,14 +242,14 @@ export function Overview({
                 >
                   {x.publicId ? (
                     <Globe2 />
-                  ) : x.apps?.length ? (
+                  ) : hasActiveUse(x) ? (
                     <LayoutGrid />
                   ) : sharedByMe(x) ? (
                     <UsersRound />
                   ) : (
                     <LockKeyhole />
                   )}
-                  <span>{audience(x).join(' · ') || 'Private'}</span>
+                  <span>{describe(x).join(' · ') || 'Private'}</span>
                 </button>
                 <span className="changed" title={stamp(x.date)}>
                   {relative(x.date)}
@@ -277,8 +303,8 @@ export function AppsHub({
   return (
     <div className="hub">
       <p>
-        Choose a file and approve one version for a specific task. This preview sends no data and uses no
-        credits.
+        Choose a file and approve one version for a specific task. This preview sends no data and
+        uses no credits.
       </p>
       <div className="peer-grid">
         {peers.map(({ icon: I, name, text }) => (
@@ -296,7 +322,7 @@ export function AppsHub({
           </button>
         ))}
       </div>
-      <h2>Files used in apps</h2>
+      <h2>App access history</h2>
       {used.length ? (
         used.map((x) => (
           <div className="uses" key={x.id}>
@@ -304,7 +330,11 @@ export function AppsHub({
               <TypeIcon x={x} />
               {x.name}
             </button>
-            <small>{x.apps?.join(' · ')}</small>
+            <small>
+              {appUses(x)
+                .map((a) => a.app + ' · ' + a.target + ' · v' + a.revision + ' · ' + a.status)
+                .join(' / ')}
+            </small>
             <button className="textbtn" onClick={() => access(x)}>
               Manage access
             </button>

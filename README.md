@@ -1,25 +1,22 @@
-# DonLoft 0.2.0 · Frontend review
+# DonLoft 0.3.0 · Private frontend review
 
-**14 December 2026 · Private preview · Next.js, React, TypeScript and static PWA**
+**16 December 2026 · Next.js, React, TypeScript and static PWA**
 
-Start with the [0.2.0 review guide and browser results](docs/11-review-guide.md). Compare the [preserved 0.1.1 preview](https://donloft-review.elated-stone-6921.chatgpt.site) in another tab. Each version has its own browser data. Changes in one do not appear in the other.
+Read the [review and test results](docs/12-review.md). Compare the preserved [0.1.1 file manager](https://donloft-review.elated-stone-6921.chatgpt.site) and [0.2 workspace](https://donloft-v02.elated-stone-6921.chatgpt.site). Each preview uses its own origin. Changes stay within that browser profile and origin.
 
-## Try the new experience
+## Try the main decisions
 
-1. Open `/` signed out. Take the tour, visit the Coast Studio collection and save a sample to Personal or CETECH. Signed-in visitors return to **Home**. **Private** holds the originals.
-2. Open **Brand Guidelines.pdf** in Personal. Publish a version, create a temporary review link and restore an earlier revision. Compare the two local previews. The review follows edits while the publication stays pinned.
-3. From **Apps**, choose a destination, file and purpose. Review the requested version, simulate the handoff and revoke it under **Shared → With apps → Manage access**.
-4. In **Storage**, inspect used space and export a ZIP of owned files and versions with a checksum manifest. **Plan & billing** shows the current free preview terms. Use the account menu to sign out.
+1. Browse as a visitor and save a sample to Personal. Return to Home and find the original in Private. Compare the media views and a saved search with the file list.
+2. Share a fixed revision of Brand Guidelines.pdf and restore an earlier one. The link should stay pinned. Try following edits or published versions deliberately. Check which version a visitor can see.
+3. Publish a local collection. Edit the draft and inspect the previous visitor view. Withdraw the collection and confirm that Private still contains the originals.
+4. Simulate using the same image in two Matlao posts. Withdraw just one use. Explore the developer, team and operations simulations separately.
+5. Export a workspace and inspect its manifest. Consent to including access details only for a migration test. Such an archive can contain personal information and must be protected.
 
-Use disposable files. This frontend stores uploads in the browser profile. Sign-out retains local data and clearing site data can erase it. The sample limit is 1 GiB per workspace and 200 MiB per file, subject to device capacity. Identity, invitations, publication and peer handoffs are simulations. No cloud backup, payments or live integrations are enabled. The backend awaits owner review.
-
-## Verification
-
-The 0.2.0 suite passed 41 automated tests. Static checks verified 54 offline assets. See [QA scope and historical evidence](docs/09-review.md) for the distinction between versions.
+Use disposable samples. Local uploads can survive sign-out and disappear on clearing site data. Review links and galleries resolve within this browser profile. Image resizing, file downloads and ZIP creation run in your browser. Identity, application calls, permissions, remote processing, delivery and billing are simulations. No remote backup or cross-device access is provided. The NestJS and PostgreSQL backend remains on hold for owner review.
 
 ## Run from source
 
-Use Node 24 and npm. Run `npm ci`, `npm run check`, `npm test`, `npm run build` and `node tests/export.mjs`. Serve the generated output with `python3 -m http.server 4174 --bind 127.0.0.1 --directory out`. Open http://127.0.0.1:4174/. For interactive development run `npm run local`. The static export runs at the origin root. Use separate origins for side-by-side testing to keep the workers independent. No credentials or database are required.
+Use Node 24 and npm. Run `npm ci` and `npm run verify` for type checks, tests, the production build and static export verification. Serve the generated output with `python3 -m http.server 4176 --bind 127.0.0.1 --directory out`. Open http://127.0.0.1:4176/. For interactive development run `npm run local`. The static export runs at the origin root. Use separate origins for side-by-side testing to keep the workers independent. No credentials or database are required.
 
 ## Project map
 
@@ -28,12 +25,14 @@ Use Node 24 and npm. Run `npm ci`, `npm run check`, `npm test`, `npm run build` 
 | [Product](docs/01-product.md) | Intelligence report, evidence limits, decisions, vision, requirements, roadmap |
 | [Competition](docs/02-competition.md) | Research on six products and opportunities for DonLoft |
 | [Ecosystem](docs/03-ecosystem.md) | Ownership and evidence for possible integrations |
-| [Experience](docs/04-experience.md) | Navigation, journeys, responsive design and design tokens |
+| [Experience](docs/04-experience.md) | 0.2 navigation and design baseline |
 | [Technical architecture](docs/05-architecture.md) | Proposed backend boundaries and connected workflows |
 | [OpenAPI](docs/06-api.yaml) | Proposed contract for evaluation |
 | [Database](docs/07-data.md) | Planned PostgreSQL schema, operations and invariants |
 | [Operations](docs/08-operations.md) | Deployment, rollback, testing and production gates |
 | [QA history](docs/09-review.md) | Automated checks by version and archived 0.1.1 results |
 | [Registry and journeys](docs/10-ecosystem-and-journeys.md) | Ecosystem evidence and preview boundaries |
-| [0.2.0 review guide](docs/11-review-guide.md) | Current browser results and comparison steps |
+| [0.2.0 review guide](docs/11-review-guide.md) | Historical comparison steps |
+| [0.3.0 review](docs/12-review.md) | Current journeys and browser evidence |
+| [Matlao pilot](docs/13-matlao-pilot.md) | Proposed acceptance and rollback checks |
 | [Handoff](docs/handoff/README.md) | Current status and how to continue |

@@ -2,6 +2,17 @@
 import { useState, useRef, useEffect, ReactNode, useCallback } from 'react'
 import {
   House,
+  Images,
+  Library,
+  Inbox,
+  Terminal,
+  Shield,
+  Gauge,
+  Bookmark,
+  FolderSearch,
+  PanelRight,
+  Settings2,
+  Columns2,
   Plus,
   WalletCards,
   ShieldCheck,
@@ -89,7 +100,16 @@ import {
   saveSample,
   audienceMatch,
 } from '../lib/journeys'
-import { handoffPatch, audience, pinnedNumber } from '../lib/usage'
+import { Collections, Gallery } from '../components/Collections'
+import { collectionUses, reconcileCollections } from '../lib/collections'
+import { ConsoleView } from '../components/Console'
+import { Media, Inspector } from '../components/Media'
+import { Requests, Drop } from '../components/Requests'
+import { reconcileRequests, type FileRequest } from '../lib/requests'
+import { matchesExtra, startPage, type SavedView } from '../lib/views'
+import { HomeTools, ViewLibrary } from '../components/Tools3'
+import './release.css'
+import { appUses, audience, pinnedNumber } from '../lib/usage'
 
 const nav: [Page, typeof Star][] = [
   ['Private', FolderClosed],
@@ -104,8 +124,19 @@ const nav: [Page, typeof Star][] = [
   ['Storage', HardDrive],
   ['Home', House],
   ['Billing', WalletCards],
+  ['Media', Images],
+  ['Collections', Library],
+  ['Requests', Inbox],
+  ['Developers', Terminal],
+  ['Team', Shield],
+  ['Operations', Gauge],
 ]
-const groups = [[nav[10], ...nav.slice(0, 3)], nav.slice(3, 7), nav.slice(7, 9)]
+const groups = [
+  [nav[10], ...nav.slice(0, 3)],
+  [nav[12], nav[13], ...nav.slice(3, 7)],
+  [nav[7], nav[14], nav[8]],
+  nav.slice(15),
+]
 const sorts = ['Modified', 'Name', 'Size', 'Type']
 type MenuState = { kind: string; rect: DOMRect; opener: HTMLButtonElement; id?: string }
 const empty: Model = { items: [], events: [] }
@@ -155,7 +186,16 @@ export default function Home() {
   }, [])
   const items = model.items.filter((x) => x.space === space),
     events = model.events.filter((e) => e.space === space)
-  const resolved = destination(route, signed)
+  const [start, setStart] = useState('Home')
+  const [hidden, setHidden] = useState<string[]>([])
+  const mediaOrder = useRef<string[]>([])
+  const [inspectId, inspecting] = useState('')
+  const [extra, setExtra] = useState('Any access')
+  const [minSize, setMinSize] = useState('Any size')
+  const [viewName, nameView] = useState('')
+  const [compact, setCompact] = useState(false)
+  const collections = model.collections ?? []
+  const resolved = !route && signed ? startPage(start) : destination(route, signed)
   const [section, slug] = resolved.split('/'),
     page = nav.find(([n]) => n.toLowerCase() === section)?.[0] || 'Private'
   const folder =
@@ -167,9 +207,16 @@ export default function Home() {
     cur = file(menu?.id),
     picked = items.filter((x) => selected.includes(x.id))
   const searching = Boolean(
-    search.trim() || filter !== 'All types' || time !== 'Any time' || scope !== 'All files',
+    extra !== 'Any access' ||
+      minSize !== 'Any size' ||
+      search.trim() ||
+      filter !== 'All types' ||
+      time !== 'Any time' ||
+      scope !== 'All files',
   )
   const closed = () => {
+    inspecting('')
+    nameView('')
     prefer('')
     pop(undefined)
     sidebar(false)
@@ -185,6 +232,8 @@ export default function Home() {
     filterBy('All types')
     since('Any time')
     setScope('All files')
+    setExtra('Any access')
+    setMinSize('Any size')
   }
   function go(dest: string) {
     closed()
@@ -221,7 +270,7 @@ export default function Home() {
       notify((err as Error).message)
     }
   }
-  function enter(next: Space, dest = 'home') {
+  function enter(next: Space, dest = startPage(start)) {
     if (failed) {
       go('home')
       return
@@ -256,20 +305,27 @@ export default function Home() {
     }
     try {
       update()
+      setStart(localStorage.getItem('dl3-start') || 'Home')
+      const hide = localStorage.getItem('dl3-hide') || '[]'
+      try {
+        const h = JSON.parse(hide)
+        if (Array.isArray(h)) setHidden(h)
+      } catch {}
+      setCompact(localStorage.getItem('dl3-list') === 'compact')
       setSigned(localStorage.getItem(sessionKey) === 'active')
       try {
-        const seen = JSON.parse(localStorage.getItem('dl2-opened') || '[]')
+        const seen = JSON.parse(localStorage.getItem('dl3-opened') || '[]')
         if (Array.isArray(seen)) track(seen)
       } catch {}
-      const order = localStorage.getItem('dl2-sort')
+      const order = localStorage.getItem('dl3-sort')
       if (order && sorts.includes(order)) {
         sortBy(order)
-        direction(localStorage.getItem('dl2-asc') === 'yes')
+        direction(localStorage.getItem('dl3-asc') === 'yes')
       }
       changeSpace(localStorage.getItem(workspaceKey) === 'cetech' ? 'cetech' : 'personal')
-      layout(localStorage.getItem('dl2-list') === 'yes')
-      theme(localStorage.getItem('dl2-dark') === 'yes')
-      read(Number(localStorage.getItem('dl2-read')) || 0)
+      layout(['yes', 'compact'].includes(localStorage.getItem('dl3-list') || ''))
+      theme(localStorage.getItem('dl3-dark') === 'yes')
+      read(Number(localStorage.getItem('dl3-read')) || 0)
     } catch {
       fail(true)
       init(true)
@@ -369,14 +425,16 @@ export default function Home() {
   useEffect(() => {
     if (!ready || failed || !signed) return
     try {
-      localStorage.setItem('dl2-opened', JSON.stringify(opened))
-      localStorage.setItem('dl2-sort', sort)
-      localStorage.setItem('dl2-asc', asc ? 'yes' : 'no')
+      localStorage.setItem('dl3-opened', JSON.stringify(opened))
+      localStorage.setItem('dl3-sort', sort)
+      localStorage.setItem('dl3-asc', asc ? 'yes' : 'no')
     } catch {}
   }, [opened, ready, failed, signed, sort, asc])
   useEffect(() => {
     if (!view || !signed || isRecipient(route)) return
-    track((prev) => (prev[0] === view ? prev : [view, ...prev.filter((id) => id !== view)].slice(0, 30)))
+    track((prev) =>
+      prev[0] === view ? prev : [view, ...prev.filter((id) => id !== view)].slice(0, 30),
+    )
   }, [view, signed, route])
   useEffect(() => {
     if (!menu) return
@@ -403,7 +461,15 @@ export default function Home() {
       if (!document.querySelector('dialog[open]')) trigger?.focus({ preventScroll: true })
     }
   }, [side])
-  function save(next: Item[], msg: string, id?: string, s = space, quiet = false) {
+  function save(
+    next: Item[],
+    msg: string,
+    id?: string,
+    s = space,
+    quiet = false,
+    additions: Partial<Pick<Model, 'collections' | 'requests' | 'views'>> = {},
+    withdraw: string[] = [],
+  ) {
     const prev = state.current
     let stored: string | null
     try {
@@ -420,9 +486,20 @@ export default function Home() {
       notify(msg)
       return false
     }
-    const val = {
+    const val: Model = {
+      ...prev,
+      ...additions,
+      collections: reconcileCollections(
+        additions.collections ?? prev.collections ?? [],
+        next,
+        withdraw,
+      ),
+      requests: reconcileRequests(next, additions.requests ?? prev.requests ?? []),
       items: next,
-      events: [{ message: msg, date: Date.now(), fileId: id, space: s }, ...prev.events].slice(0, 300),
+      events: [{ message: msg, date: Date.now(), fileId: id, space: s }, ...prev.events].slice(
+        0,
+        300,
+      ),
     }
     try {
       localStorage.setItem(key, JSON.stringify(val))
@@ -442,6 +519,15 @@ export default function Home() {
       state.current.items.map((y) => (y.id === x.id ? { ...y, ...props } : y)),
       msg,
       x.id,
+      x.space,
+      false,
+      {},
+      props.apps?.length === 0 &&
+        props.grants?.length === 0 &&
+        'publicId' in props &&
+        'link' in props
+        ? [x.id]
+        : [],
     )
   }
   function commit(v: Version, path: string, s: Space, parent: string | null, replaceId?: string) {
@@ -485,7 +571,16 @@ export default function Home() {
           save(
             [
               ...all,
-              { name, id, parent, space, folder: true, color: extra, date: Date.now(), versions: [] },
+              {
+                name,
+                id,
+                parent,
+                space,
+                folder: true,
+                color: extra,
+                date: Date.now(),
+                versions: [],
+              },
             ],
             'Created ' + name,
             id,
@@ -502,7 +597,8 @@ export default function Home() {
       )
     if (mode === 'trash' || mode === 'purge') {
       const next = lifecycle(all, space, target, mode === 'purge' ? 'purge' : 'trash')
-      if (!save(next, mode === 'purge' ? 'Permanently deleted ' + t : 'Moved ' + t + ' to Trash')) return
+      if (!save(next, mode === 'purge' ? 'Permanently deleted ' + t : 'Moved ' + t + ' to Trash'))
+        return
       if (mode === 'purge') {
         const keep = new Set(next.flatMap((y) => y.versions.map((v) => v.src)))
         for (const src of new Set(all.flatMap((y) => y.versions.map((v) => v.src))))
@@ -510,15 +606,6 @@ export default function Home() {
             removeBlob(src).catch(() => notify('Could not clear local bytes.'))
       }
     }
-    if (
-      mode === 'peer' &&
-      !patch(
-        x,
-        handoffPatch(x, extra || ''),
-        'Simulated ' + extra + ' handoff for ' + t + ' · v' + x.versions.length,
-      )
-    )
-      throw Error('Could not record this handoff. Check local storage and try again.')
     if (mode === 'details')
       requireSave(
         patch(
@@ -577,7 +664,12 @@ export default function Home() {
   useEffect(() => {
     const now = Date.now()
     const next = model.items.reduce(
-      (n, x) => (x.link && x.expires && x.expires > now ? Math.min(n, x.expires) : n),
+      (n, x) =>
+        Math.min(
+          n,
+          x.link && x.expires && x.expires > now ? x.expires : Infinity,
+          ...(x.appUses || []).map((u) => u.expires).filter((t) => t > now),
+        ),
       Infinity,
     )
     if (!Number.isFinite(next)) return
@@ -585,18 +677,26 @@ export default function Home() {
     return () => clearTimeout(t)
   }, [model, tick])
   const now = Date.now()
+  const describe = (x: Item) => [
+    ...audience(x),
+    ...(collectionUses(collections, x.id).length ? ['In collection'] : []),
+  ]
   const publicView = searching ? scope === 'Public' : page === 'Public'
   const display = (x: Item): Item => (publicView ? (publication(x) ?? { ...x, versions: [] }) : x)
   function visible(x: Item) {
     if (publicView && !publication(x)) return false
     if (searching) {
-      if (x.trash) return false
+      if (
+        x.trash ||
+        !matchesExtra(display(x), extra, minSize, now, collectionUses(collections, x.id).length)
+      )
+        return false
       if (filter !== 'All types' && filter !== category(display(x))) return false
       if (time !== 'Any time' && now - display(x).date > parseInt(time) * 86400000) return false
       if (
         (scope === 'Starred' && !x.star) ||
         (scope === 'Offline' && !x.offline) ||
-        (scope === 'Shared' && !audienceMatch(x, 'All', sharedByMe(x, now))) ||
+        (scope === 'Shared' && !audienceMatch(x, 'All', sharedByMe(x, now), now)) ||
         (scope === 'Public' && !x.publicId)
       )
         return false
@@ -607,6 +707,10 @@ export default function Home() {
         .every((t) =>
           [
             x.name,
+            x.note || '',
+            latest(x)?.mime || '',
+            latest(x)?.by || '',
+            ...collectionUses(collections, x.id).map((c) => c.title),
             ...(x.tags || []),
             x.from || '',
             category(x),
@@ -627,7 +731,7 @@ export default function Home() {
       case 'Recent':
         return !x.folder
       case 'Shared':
-        return audienceMatch(x, tab, sharedByMe(x, now))
+        return audienceMatch(x, tab, sharedByMe(x, now), now)
       case 'Public':
         return !!x.publicId
       case 'Starred':
@@ -681,6 +785,17 @@ export default function Home() {
         collect={collect}
       />
     )
+  const requestProps = {
+    model,
+    space,
+    token: slug || '',
+    go,
+    save: (next: Item[], requests: FileRequest[], msg: string, org: Space) =>
+      model === state.current && save(next, msg, undefined, org, true, { requests }),
+  }
+  if (section === 'drop' && slug) return <Drop key={slug} {...requestProps} />
+  if (section === 'gallery' && slug)
+    return <Gallery key={slug} token={slug} items={model.items} collections={collections} go={go} />
   if (isRecipient(route)) {
     const review = section === 'review'
     const x = linkItem(model.items, slug || '', review, now)
@@ -760,8 +875,60 @@ export default function Home() {
     trash = page === 'Trash' && !searching
   const home = page === 'Home' && !searching
   const manage = (page === 'Private' || home) && !searching
-  const specialty = !searching && ['Home', 'Storage', 'Billing', 'Activity', 'Apps'].includes(page)
-  const hasFilters = time !== 'Any time' || filter !== 'All types' || scope !== 'All files'
+  const specialty =
+    !searching &&
+    [
+      'Media',
+      'Collections',
+      'Requests',
+      'Team',
+      'Developers',
+      'Operations',
+      'Home',
+      'Storage',
+      'Billing',
+      'Activity',
+      'Apps',
+    ].includes(page)
+  const inspected = file(inspectId)
+  const mediaProps = {
+    items,
+    events,
+    collections,
+    open,
+    notify,
+    go,
+    inspect: (x: Item) => inspecting(x.id),
+    access: (x: Item) => ask('share', [x.id]),
+    peer: (x: Item) => ask('peer', [x.id]),
+    versions: (x: Item) => {
+      see(x.id)
+      show('versions')
+    },
+  }
+  const saved = model.views ?? []
+  const useView = (v: SavedView) => {
+    closed()
+    query(v.search)
+    filterBy(v.filter)
+    setScope(v.scope)
+    since(v.time)
+    sortBy(v.sort)
+    direction(v.asc)
+    layout(v.list)
+    setCompact(v.compact)
+    setExtra(v.extra)
+    setMinSize(v.minSize)
+    expandSearch(true)
+    remember('dl3-list', v.compact ? 'compact' : v.list ? 'yes' : 'no')
+    window.scrollTo(0, 0)
+  }
+  const hasFilters =
+    extra !== 'Any access' ||
+    minSize !== 'Any size' ||
+    time !== 'Any time' ||
+    filter !== 'All types' ||
+    scope !== 'All files'
   const one = (x: Item) => (
     <Tile
       key={x.id}
@@ -771,7 +938,7 @@ export default function Home() {
           ? () => ask(publicView ? 'publish' : 'share', [x.id])
           : undefined
       }
-      audienceText={publicView ? 'Published v' + pinnedNumber(x) : audience(x).join(' · ')}
+      audienceText={publicView ? 'Published v' + pinnedNumber(x) : describe(x).join(' · ')}
       accessLabel={publicView ? 'Manage publication' : 'Manage access'}
       count={items.filter((y) => y.parent === x.id && !y.trash).length}
       selected={selected.includes(x.id)}
@@ -801,16 +968,26 @@ export default function Home() {
     </button>
   )
   const previewList = (
-    home ? items.filter((x) => !x.from && !x.folder).sort((a, b) => b.date - a.date) : files
+    page === 'Media' && !searching
+      ? mediaOrder.current.map(file).filter((x): x is Item => !!x)
+      : home
+        ? items.filter((x) => !x.from && !x.folder).sort((a, b) => b.date - a.date)
+        : files
   ).filter((x) => !x.trash)
   const markRead = () => {
     read(now)
-    remember('dl2-read', String(now))
+    remember('dl3-read', String(now))
     go('activity')
   }
   const menuWidth = 248,
     menuHeight =
-      menu?.kind === 'action' ? 525 : menu?.kind === 'sort' ? 285 : menu?.kind === 'account' ? 350 : 260
+      menu?.kind === 'action'
+        ? 525
+        : menu?.kind === 'sort'
+          ? 285
+          : menu?.kind === 'account'
+            ? 350
+            : 260
   const menuPos = menu && {
     left: Math.max(
       8,
@@ -832,7 +1009,8 @@ export default function Home() {
         <button
           onClick={() => {
             layout(false)
-            remember('dl2-list', 'no')
+            setCompact(false)
+            remember('dl3-list', 'no')
           }}
           aria-label="Grid view"
           aria-pressed={!list}
@@ -842,12 +1020,25 @@ export default function Home() {
         <button
           onClick={() => {
             layout(true)
-            remember('dl2-list', 'yes')
+            setCompact(false)
+            remember('dl3-list', 'yes')
           }}
           aria-label="List view"
-          aria-pressed={list}
+          aria-pressed={list && !compact}
         >
           <List />
+        </button>
+        <button
+          aria-label="Compact list"
+          title="Compact list"
+          aria-pressed={list && compact}
+          onClick={() => {
+            layout(true)
+            setCompact(true)
+            remember('dl3-list', 'compact')
+          }}
+        >
+          <Columns2 style={{ transform: 'rotate(90deg)' }} />
         </button>
       </div>
     </div>
@@ -892,7 +1083,11 @@ export default function Home() {
         <nav>
           {groups.map((g, i) => (
             <div key={i}>
-              {i !== 0 && <span className="nav-label">{i === 1 ? 'Library' : 'Workspace'}</span>}
+              {i !== 0 && (
+                <span className="nav-label">
+                  {i === 1 ? 'Library' : i === 2 ? 'Workspace' : 'Consoles'}
+                </span>
+              )}
               {g.map(([name, Icon]) => (
                 <button
                   key={name}
@@ -902,10 +1097,26 @@ export default function Home() {
                   <Icon />
                   {name}
                   {name === 'Shared' && (
-                    <span className="badge">{items.filter((x) => x.from && !x.trash).length || ''}</span>
+                    <span className="badge">
+                      {items.filter((x) => x.from && !x.trash).length || ''}
+                    </span>
                   )}
                 </button>
               ))}
+              {i === 1 && (
+                <button
+                  onClick={() => {
+                    sidebar(false)
+                    show('views')
+                  }}
+                >
+                  <Bookmark />
+                  Saved views
+                  {saved.some((v) => v.space === space) && (
+                    <span className="badge">{saved.filter((v) => v.space === space).length}</span>
+                  )}
+                </button>
+              )}
             </div>
           ))}
         </nav>
@@ -922,7 +1133,7 @@ export default function Home() {
           </button>
           <button className="previewNotice" onClick={() => show('settings')}>
             <Info size={16} />
-            Local preview · v0.2
+            Local preview · v0.3
           </button>
         </div>
       </aside>
@@ -1037,7 +1248,7 @@ export default function Home() {
         <main className="main">
           <div className={home ? 'title-row home-title' : 'title-row'}>
             <div className="title">
-              {here && (
+              {here && !searching && (
                 <button
                   className="icon"
                   onClick={() => go(folder?.parent ? 'private/' + folder.parent : 'private')}
@@ -1060,7 +1271,21 @@ export default function Home() {
             </div>
             {manage && (
               <div className="actions">
-                <button className="btn newfolder" onClick={() => ask('new', [])} aria-label="New folder">
+                {home && (
+                  <button
+                    className="icon homeTune"
+                    title="Customize Home"
+                    aria-label="Customize Home"
+                    onClick={() => show('custom')}
+                  >
+                    <Settings2 />
+                  </button>
+                )}
+                <button
+                  className="btn newfolder"
+                  onClick={() => ask('new', [])}
+                  aria-label="New folder"
+                >
                   <FolderPlus />
                   <span>New folder</span>
                 </button>
@@ -1082,6 +1307,18 @@ export default function Home() {
                 }
               >
                 Empty Trash
+              </button>
+            )}
+            {page === 'Public' && !searching && (
+              <button className="btn" onClick={() => go('collections')}>
+                <Library size={17} />
+                Collections
+              </button>
+            )}
+            {searching && (
+              <button className="btn" aria-label="Save view" onClick={() => show('saveview')}>
+                <Bookmark size={16} />
+                <span className="save-text">Save view</span>
               </button>
             )}
             {searching && (
@@ -1136,6 +1373,9 @@ export default function Home() {
           {specialty ? (
             home ? (
               <Overview
+                hidden={hidden}
+                describe={describe}
+                inspect={mediaProps.inspect}
                 key={space}
                 {...{ items, space, go, open, star, opened }}
                 create={() => ask('new', [])}
@@ -1143,6 +1383,21 @@ export default function Home() {
                 access={(x) => ask('share', [x.id])}
                 menu={(x, opener) =>
                   pop({ kind: 'action', id: x.id, opener, rect: opener.getBoundingClientRect() })
+                }
+              />
+            ) : page === 'Developers' || page === 'Operations' || page === 'Team' ? (
+              <ConsoleView key={space + page} {...{ page, space, items, go, notify }} />
+            ) : page === 'Media' ? (
+              <Media mediaOrder={mediaOrder} key={space} {...mediaProps} />
+            ) : page === 'Requests' ? (
+              <Requests key={space} {...requestProps} />
+            ) : page === 'Collections' ? (
+              <Collections
+                key={space}
+                {...{ space, items, collections, notify }}
+                save={(all, msg) =>
+                  model === state.current &&
+                  save(model.items, msg, undefined, space, false, { collections: all })
                 }
               />
             ) : page === 'Apps' ? (
@@ -1239,7 +1494,7 @@ export default function Home() {
                 </div>
               )}
               {results.length > 0 ? (
-                <div className={list ? 'rows' : 'tiles'}>
+                <div className={list ? (compact ? 'rows compact3' : 'rows') : 'tiles'}>
                   {folders.length > 0 && !list && (
                     <section className="folder-section">
                       <div className="section-head">
@@ -1260,7 +1515,11 @@ export default function Home() {
                     <section>
                       <div className="section-head">
                         <h2>
-                          {list ? 'All items' : searching ? 'Files (' + files.length + ')' : 'Files'}
+                          {list
+                            ? 'All items'
+                            : searching
+                              ? 'Files (' + files.length + ')'
+                              : 'Files'}
                         </h2>
                         {bar}
                       </div>
@@ -1325,7 +1584,12 @@ export default function Home() {
           ] as const
         ).map(([name, I]) =>
           name === 'Add' ? (
-            <button key="add" aria-label="Add to Private" className="dock-add" onClick={trigger('add')}>
+            <button
+              key="add"
+              aria-label="Add to Private"
+              className="dock-add"
+              onClick={trigger('add')}
+            >
               <I />
             </button>
           ) : (
@@ -1419,7 +1683,7 @@ export default function Home() {
                 {menuBtn(<Settings />, 'Settings', () => show('settings'))}
                 {menuBtn(<CloudUpload />, 'Transfers', () => transfers.current?.show())}
                 {menuBtn(<CircleHelp />, 'Help', () => show('help'))}
-                {menuBtn(<LogOut />, 'Sign out', exitWorkspace)}
+                {menuBtn(<LogOut />, 'Sign out', () => show('exit'))}
               </>
             )}
             {menu.kind === 'sort' && (
@@ -1452,6 +1716,10 @@ export default function Home() {
                   </>
                 ) : (
                   <>
+                    {!cur.folder &&
+                      !cur.from &&
+                      !publicView &&
+                      menuBtn(<PanelRight />, 'Inspect file', () => inspecting(cur.id))}
                     {menuBtn(<Download />, 'Download', () => dl([cur]))}
                     {menuBtn(<Star />, cur.star ? 'Remove from Starred' : 'Add to Starred', () =>
                       star(cur),
@@ -1483,11 +1751,13 @@ export default function Home() {
                           <>
                             {menuBtn(
                               <UsersRound />,
-                              audience(cur).length ? 'Manage access' : 'Share',
+                              describe(cur).length ? 'Manage access' : 'Share',
                               () => ask('share', [cur.id]),
                             )}
-                            {menuBtn(<Globe2 />, cur.publicId ? 'Manage publication' : 'Publish', () =>
-                              ask('publish', [cur.id]),
+                            {menuBtn(
+                              <Globe2 />,
+                              cur.publicId ? 'Manage publication' : 'Publish',
+                              () => ask('publish', [cur.id]),
                             )}
                             {menuBtn(<LayoutGrid />, 'Use in app', () => ask('peer', [cur.id]))}
                             {!publicView &&
@@ -1514,12 +1784,14 @@ export default function Home() {
       )}
       {mode && (mode === 'new' || acting.length > 0) && (
         <Actions
+          collections={collections}
           mode={mode}
           preferredApp={preferredApp}
           all={items}
           chosen={acting}
           close={() => {
             finish()
+            select([])
             if (page === 'Apps' && slug) go('apps')
           }}
           apply={apply}
@@ -1552,10 +1824,6 @@ export default function Home() {
             picker('files', active.id)
           }}
           onRestore={(v) => {
-            if (used + v.size > capacity) {
-              notify('Not enough workspace storage')
-              return
-            }
             patch(
               active,
               {
@@ -1579,12 +1847,124 @@ export default function Home() {
           }
         />
       )}
+      {inspected && !inspected.trash && (
+        <Inspector key={inspected.id} x={inspected} close={() => inspecting('')} {...mediaProps} />
+      )}
+      {modal === 'views' && (
+        <ViewLibrary
+          close={() => show('')}
+          views={saved.filter((v) => v.space === space)}
+          apply={useView}
+          remove={(id) =>
+            save(model.items, 'Removed saved view', undefined, space, false, {
+              views: saved.filter((v) => v.id !== id),
+            })
+          }
+          create={() => show('filters')}
+        />
+      )}
+      {modal === 'saveview' && (
+        <Modal title="Save view" close={() => show('')}>
+          <form
+            className="save3"
+            onSubmit={(e) => {
+              e.preventDefault()
+              const name = viewName.trim()
+              if (!name) return
+              const v = {
+                name,
+                id: uid(),
+                search,
+                filter,
+                scope,
+                time,
+                sort,
+                asc,
+                list,
+                compact,
+                extra,
+                minSize,
+                space,
+              }
+              if (
+                save(model.items, 'View saved in ' + label(space), undefined, space, false, {
+                  views: [v, ...saved],
+                })
+              ) {
+                nameView('')
+                show('')
+              }
+            }}
+          >
+            <p>
+              Reopen these search terms, filters, layout and sort order from Saved views in{' '}
+              {label(space)}. Matching files update automatically.
+            </p>
+            <input
+              aria-label="View name"
+              placeholder="Name"
+              value={viewName}
+              maxLength={56}
+              onChange={(e) => nameView(e.target.value)}
+              required
+            />
+            <footer>
+              <button type="button" className="btn" onClick={() => show('')}>
+                Cancel
+              </button>
+              <button disabled={!viewName.trim()} className="btn primary">
+                Save view
+              </button>
+            </footer>
+          </form>
+        </Modal>
+      )}
+      {modal === 'custom' && (
+        <HomeTools
+          {...{ start, hidden }}
+          close={() => show('')}
+          save={(dest, h) => {
+            setStart(dest)
+            setHidden(h)
+            remember('dl3-start', dest)
+            remember('dl3-hide', JSON.stringify(h))
+            show('')
+          }}
+        />
+      )}
       {modal === 'filters' && (
         <Modal title="Search filters" close={() => show('')}>
           <div className="filters">
             {(
               [
                 ['Type', filter, filterBy, ['All types', 'Folders', ...types]],
+                [
+                  'Size',
+                  minSize,
+                  setMinSize,
+                  ['Any size', 'Under 1 MB', '1 MB or more', '10 MB or more', '100 MB or more'],
+                ],
+                [
+                  'Access',
+                  extra,
+                  setExtra,
+                  [
+                    'Any access',
+                    'Only me',
+                    'Active link',
+                    'Expiring soon',
+                    'In collection',
+                    'In apps',
+                    'No app access',
+                    'Multiple versions',
+                    'Matlao',
+                    'AIM PIM',
+                    'MindMesh',
+                    'ResearchFlow',
+                    'Records',
+                    'POII',
+                  ],
+                ],
                 ['Modified in', time, since, ['Any time', '1 day', '7 days', '30 days']],
                 ['Show', scope, setScope, ['All files', 'Shared', 'Public', 'Starred', 'Offline']],
               ] as [string, string, (v: string) => void, string[]][]
@@ -1611,20 +1991,51 @@ export default function Home() {
           </footer>
         </Modal>
       )}
+
+      {modal === 'exit' && (
+        <Modal title="Sign out of this preview?" close={() => show('')}>
+          <p>
+            Your uploads and changes stay in this browser. Anyone using this browser profile can
+            reopen both sample workspaces.
+          </p>
+          <p>
+            On a shared device, save any files you need, then use <b>Reset local preview</b> in
+            Settings to remove local data.
+          </p>
+          <footer>
+            <button className="btn" onClick={() => show('settings')}>
+              Open Settings
+            </button>
+            <button className="btn primary" disabled={busy} onClick={exitWorkspace}>
+              Sign out
+            </button>
+          </footer>
+        </Modal>
+      )}
       {(modal === 'settings' || modal === 'help') && (
         <Modal title={modal === 'help' ? 'Help' : 'Settings'} close={() => show('')}>
+          {modal === 'settings' && (
+            <button className="textbtn" style={{ marginBottom: 15 }} onClick={() => show('custom')}>
+              <Settings2 size={17} />
+              Customize Home and start page
+            </button>
+          )}
           <SettingsContent
             {...{ modal, show, go, dark, install, shell, busy, notify }}
             change={() => {
               theme(!dark)
-              remember('dl2-dark', dark ? 'no' : 'yes')
+              remember('dl3-dark', dark ? 'no' : 'yes')
             }}
             reset={async () => {
               try {
                 await clearBlobs()
+                for (const k of Object.keys(localStorage))
+                  if (k.startsWith('dl3-')) localStorage.removeItem(k)
                 localStorage.removeItem(key)
-                sessionStorage.removeItem('donloft:transfers:v2')
-                location.hash = 'private'
+                sessionStorage.removeItem('donloft:transfers:v3')
+                localStorage.removeItem(workspaceKey)
+                localStorage.removeItem(sessionKey)
+                location.hash = 'welcome'
                 location.reload()
               } catch {
                 notify('Could not clear local data.')

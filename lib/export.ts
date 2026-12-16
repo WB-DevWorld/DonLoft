@@ -3,6 +3,8 @@ import { getBlob } from './blobs'
 import { clean, mediaType } from './model'
 import type { Item, Space } from './types'
 import samples from './sizes.json'
+import { appUses, isPeer, purposes } from './usage'
+import { linkItem } from './access'
 
 export const exportLimit = 200 * 1024 ** 2
 type Part = { bytes: number; versions: number }
@@ -11,7 +13,7 @@ type Options = { signal?: AbortSignal; progress?: (done: number, total: number) 
 
 // Windows and macOS can alias different source names. Keep exact names in the
 // catalogue, and assign unique, short, safe names to the unpacked files.
-function pathSegment(name: string) {
+export function pathSegment(name: string) {
   const base = clean(name)
     .replace(/[:*?"<>|\u007f\u202a-\u202e\u2066-\u2069]/g, '_')
     .replace(/[. ]+$/, '')
@@ -19,10 +21,62 @@ function pathSegment(name: string) {
     /^(?:(?:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])\s*(?:\.|$)|(?:__proto__|constructor|prototype)$)/i
   const safe = reserved.test(base) ? '_' + base : base || '_'
   const extension = safe.match(/\.[a-z0-9]{1,12}$/i)?.[0] ?? ''
-  return strToU8(safe).length > 150 ? Array.from(safe).slice(0, 32).join('') + '_' + extension : safe
+  return strToU8(safe).length > 150
+    ? Array.from(safe).slice(0, 32).join('') + '_' + extension
+    : safe
 }
 
-export function workspaceExport(items: Item[], space: Space, includeTrash = false) {
+// Strictly project known policy fields. Tokens, raw grant records, blob keys,
+// publication addresses and app credentials are never portable authorities.
+function policy(item: Item, now: number) {
+  if (item.trash) return undefined
+  const grants = item.grants?.map(({ email, role }) => ({ email, role })) ?? []
+  const links = item.link ? linkItem([item], item.link, true, now) : undefined
+  const release = item.publicId ? linkItem([item], item.publicId, false, now) : undefined
+  const uses = appUses(item, now).map(({ app, target, versionId, expires, status }) => ({
+    app: isPeer(app) ? app : 'Unmapped application',
+    purpose: isPeer(app) ? purposes[app] : undefined,
+    target:
+      /[:/?#=&]/.test(target) ||
+      target.includes(item.link || '\u0000') ||
+      target.includes(item.publicId || '\u0000')
+        ? 'Redacted'
+        : target,
+    versionId,
+    status,
+    expiresAt: iso(expires),
+  }))
+  if (!grants.length && !item.link && !item.publicId && !uses.length) return undefined
+  return {
+    grants,
+    appUses: uses,
+    review: item.link
+      ? {
+          mode: item.reviewMode ?? 'latest',
+          expiresAt: iso(item.expires),
+          currentVersionId: links?.versions[0]?.id,
+          status: links ? 'Active' : (item.expires ?? 0) <= now ? 'Expired' : 'Unavailable',
+        }
+      : undefined,
+    publication: item.publicId
+      ? {
+          currentVersionId: release?.versions[0]?.id,
+          status: release ? 'Active' : 'Unavailable',
+        }
+      : undefined,
+  }
+}
+function iso(t?: number) {
+  return t && Number.isFinite(new Date(t).getTime()) ? new Date(t).toISOString() : undefined
+}
+
+export function workspaceExport(
+  items: Item[],
+  space: Space,
+  includeTrash = false,
+  includePolicy = false,
+) {
+  const now = Date.now()
   const owned = items.filter(
     (x) => x.space === space && x.from === undefined && (includeTrash || !x.trash),
   )
@@ -55,7 +109,8 @@ export function workspaceExport(items: Item[], space: Space, includeTrash = fals
             ? 'Trash'
             : 'Files'
       const leaf = pathSegment(node.name)
-      if (strToU8(directory + '/' + leaf).length > 210) directory = 'Long paths/' + (allocated.size + 1)
+      if (strToU8(directory + '/' + leaf).length > 210)
+        directory = 'Long paths/' + (allocated.size + 1)
       let path = directory + '/' + leaf
       let n = 1
       while (used.has(path.toLowerCase())) path = directory + '/' + ++n + '-' + leaf
@@ -82,6 +137,7 @@ export function workspaceExport(items: Item[], space: Space, includeTrash = fals
       tags: x.tags?.filter((t) => typeof t === 'string'),
       starred: !!x.star,
       color: x.color,
+      policy: includePolicy ? policy(x, now) : undefined,
       versions: x.versions.map((v, i) => {
         if (!Number.isSafeInteger(v.size) || v.size < 0 || v.size > exportLimit)
           throw Error('A version exceeds the 200 MB preview limit or has an invalid size.')
@@ -117,7 +173,19 @@ export function workspaceExport(items: Item[], space: Space, includeTrash = fals
     source: 'DonLoft local preview',
     workspace: space,
     includeTrash,
-    createdAt: new Date().toISOString(),
+    createdAt: new Date(now).toISOString(),
+    policyReport: includePolicy
+      ? {
+          mode: 'Reference only. Verify each person and recreate approved access at the destination.',
+          omissions: [
+            'Files owned by others and their access policies',
+            'Invite and link tokens, publication addresses and login credentials',
+            'Private notes, owner identity verification and access history',
+            'Collection membership, records held by other apps and URL-like destination labels',
+            'Destination compatibility and automatic access transfer',
+          ],
+        }
+      : undefined,
     partCount: parts.length,
     entries,
   }
@@ -142,7 +210,8 @@ export function workspaceExport(items: Item[], space: Space, includeTrash = fals
     try {
       signal?.throwIfAborted()
       progress?.(done, parts[part - 1].versions)
-      for (const entry of entries) if (entry.kind === 'folder') add(entry.path + '/', new Uint8Array())
+      for (const entry of entries)
+        if (entry.kind === 'folder') add(entry.path + '/', new Uint8Array())
       for (const task of tasks) {
         if (task.part !== part) continue
         signal?.throwIfAborted()
@@ -161,7 +230,10 @@ export function workspaceExport(items: Item[], space: Space, includeTrash = fals
         progress?.(++done, parts[part - 1].versions)
       }
       signal?.throwIfAborted()
-      add('manifest.json', strToU8(JSON.stringify({ ...catalogue, part, sha256: checksums }, null, 2)))
+      add(
+        'manifest.json',
+        strToU8(JSON.stringify({ ...catalogue, part, sha256: checksums }, null, 2)),
+      )
       zip.end()
       return new Blob(output, { type: 'application/zip' })
     } catch (error) {

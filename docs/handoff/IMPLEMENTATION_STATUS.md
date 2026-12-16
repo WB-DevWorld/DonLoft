@@ -1,14 +1,16 @@
 # Implementation status
 
-**14 December 2026 · 0.2.0 · Phase 6 frontend review**
+**16 December 2026 · 0.3.0 · Frontend review**
 
-This separate preview preserves 0.1.1 for comparison. The owner requested frontend and QA first. Phase 7, including NestJS, PostgreSQL, AccessLobby authentication and remote storage, awaits review.
+| Experience | Where to continue | Boundary |
+| --- | --- | --- |
+| Entry and workspace | `app/page.tsx`, `components/FrontDoor.tsx`, `components/Workspace.tsx`, `lib/journeys.ts` | Demo profile, separate Personal and CETECH data, no identity verification |
+| Files and media | `lib/model.ts`, `lib/media.ts`, `lib/blobs.ts`, `components/Transfers.tsx` | Browser catalogue and IndexedDB, local transfers only |
+| Sharing and usage | `components/Actions.tsx`, `lib/access.ts`, `lib/usage.ts` | Per-use consent and expiry are simulated. No third party receives a file. |
+| Collections | `components/Collections.tsx`, `lib/collections.ts` | Editable drafts and pinned local editions. Check reconciliation after revocation. |
+| Export and quota | `lib/download.ts`, `lib/export.ts`, `components/StoragePlan.tsx` | Portable archive, optional inert access report and local quota estimates. No automatic migration. |
+| Consoles | `components/Console.tsx`, `lib/console.ts` | Policy, event and availability simulations. No credentials, team changes or live provider traffic. |
 
-| Area | Current implementation |
-| --- | --- |
-| Entry | `app/page.tsx`, `components/FrontDoor.tsx` and `lib/journeys.ts` handle public routes, sample sign-in, workspace selection and local recipient links. |
-| Workspace | `components/Workspace.tsx` provides Home and the app picker. `components/Actions.tsx`, `lib/usage.ts` and `lib/access.ts` cover audience, consent and revision selection. |
-| Files | `lib/model.ts` handles organization and versions. `lib/blobs.ts` stores bytes locally. `lib/download.ts` handles ordinary downloads. `lib/export.ts` and `components/StoragePlan.tsx` provide workspace export, storage and sample billing. |
-| Checks | 41 tests passed and 54 offline assets were verified. See the [current browser report](../11-review-guide.md) for demonstrated workflows and remaining coverage. Keep local test pages outside the release export. |
+See the [current checks](../12-review.md) for actual test scope. Keep temporary QA pages out of the final build. Test physical phones, keyboard, screen readers, offline expiry, shared devices, concurrent writes and interrupted cleanup before claiming broad support.
 
-Use a disposable profile. This frontend does not enforce production access control or provide cloud backup. Ask the owner to compare entry, Home versus Private, mobile navigation and revision visibility. Track physical device and assistive technology results separately.
+[Architecture](../05-architecture.md), [OpenAPI](../06-api.yaml), [PostgreSQL design](../07-data.md) and [operations](../08-operations.md) describe future work. No live service, schema, migrations, cloud data, SSO, remote deletion receipts or real payment processing are supplied. Before connection, settle guest rights, organization succession, retention, device cleanup, quota pricing and withdrawal targets.

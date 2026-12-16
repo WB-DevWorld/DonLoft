@@ -1,0 +1,194 @@
+.dl-requests {
+  max-width: 1030px;
+  container-type: inline-size;
+  margin: 22px 0 36px;
+}
+.dl-request-intro,
+.dl-requests article,
+.dl-request-empty {
+  padding: clamp(16px, 3cqw, 27px);
+  border-radius: 17px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.dl-request-intro {
+  display: flex;
+  gap: 18px;
+  align-items: center;
+  background: var(--panel);
+}
+.dl-request-intro > div {
+  flex: 1;
+}
+.dl-request-mark {
+  display: inline-grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 16px;
+  color: var(--blue);
+  background: var(--accent);
+}
+.dl-requests h2 {
+  font-size: 1.2rem;
+  letter-spacing: -0.035em;
+}
+.dl-requests h3 {
+  font-size: 1.03rem;
+}
+.dl-requests p,
+.dl-receive p,
+.dl-receive small {
+  color: var(--text);
+  font-size: 0.9rem;
+  margin-top: 5px;
+  line-height: 1.55;
+}
+.dl-request-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 15px 0 25px !important;
+}
+.dl-request-empty {
+  text-align: center;
+  padding-block: 48px;
+}
+.dl-requests article {
+  margin-top: 12px;
+}
+.dl-request-heading,
+.dl-request-actions,
+.dl-receive-file {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.dl-request-heading span {
+  padding: 3px 10px;
+  border-radius: 15px;
+  background: var(--soft);
+  font-size: 0.8rem;
+  font-weight: 540;
+}
+.dl-request-heading .is-open {
+  background: var(--accent);
+  color: var(--blue);
+}
+.dl-request-actions {
+  margin-top: 16px;
+}
+.dl-request-actions .textbtn {
+  min-height: 42px;
+  padding-inline: 4px;
+}
+.dl-request-form label {
+  font-size: 0.95rem;
+  font-weight: 530;
+  display: block;
+}
+.dl-request-form select,
+.dl-request-form input,
+.dl-request-url {
+  display: block;
+  background: var(--surface);
+  color: var(--ink);
+  font-weight: 420;
+  width: 100%;
+  margin-top: 6px;
+  min-height: 44px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 0 10px;
+}
+.dl-request-url {
+  margin-top: 16px;
+  font-size: 0.9rem;
+}
+.dl-receive {
+  padding: clamp(16px, 5vw, 48px) 14px;
+  min-height: 100dvh;
+  text-align: center;
+  background: linear-gradient(180deg, var(--accent), var(--surface) 80%);
+  overflow-wrap: anywhere;
+}
+.dl-receive section {
+  background: var(--surface);
+  max-width: 510px;
+  margin: 28px auto 0;
+  padding: clamp(19px, 5vw, 38px);
+  border-radius: 23px;
+  box-shadow: var(--shadow);
+  border: 1px solid var(--line);
+}
+.dl-receive section > svg {
+  color: var(--blue);
+  width: 36px;
+  height: 36px;
+}
+.dl-receive h1 {
+  font-size: clamp(1.45rem, 4vw, 1.9rem);
+  line-height: 1.25;
+  letter-spacing: -0.045em;
+  margin-top: 12px;
+}
+.dl-receive-choose {
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  padding: 25px 8px;
+  gap: 3px;
+  border: 1px dashed var(--blue);
+  background: var(--panel);
+  border-radius: 14px;
+  margin: 23px 0 11px;
+  color: var(--blue);
+}
+.dl-receive-choose:hover {
+  background: var(--accent);
+}
+.dl-receive-choose svg {
+  margin-bottom: 6px;
+}
+.dl-receive-choose span {
+  font-weight: 420;
+  color: var(--text);
+}
+.dl-receive .btn {
+  width: 100%;
+  margin: 20px 0 9px;
+  min-height: 46px;
+}
+.dl-receive small {
+  font-size: 0.84rem;
+}
+.dl-receive p.red {
+  color: var(--red);
+}
+.dl-receive-file {
+  border-bottom: 1px solid var(--line);
+  padding: 9px 0;
+  font-size: 0.9rem;
+}
+.dl-receive-file span {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+}
+.dl-receive-file .icon {
+  width: 42px;
+  height: 42px;
+}
+@container (max-width:610px) {
+  .dl-request-intro {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 13px;
+  }
+  .dl-request-actions button,
+  .dl-request-intro .btn {
+    width: 100%;
+  }
+}

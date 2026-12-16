@@ -1,0 +1,165 @@
+.shell .sidebar {
+  overflow: hidden;
+}
+.shell .sidebar nav {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+  flex: 1;
+}
+.shell .sidebar .sidebottom {
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.shell .sidebar .workspace {
+  flex-shrink: 0;
+  margin-bottom: 14px;
+}
+.shell .sidebar nav button {
+  height: 38px;
+  min-height: 36px;
+  margin: 1px 0;
+}
+.shell .sidebar nav > div {
+  padding: 8px 0;
+}
+.shell .sidebar nav .nav-label {
+  margin-bottom: 5px;
+}
+.shell .sidebottom small {
+  font-size: 0.83rem;
+}
+.shell .homeTune {
+  flex-shrink: 0;
+}
+.shell .compact3 .tile-main {
+  padding-top: 4px;
+  padding-bottom: 4px;
+  min-height: 45px;
+}
+.shell .compact3 .thumb {
+  height: 29px;
+  width: 32px;
+}
+.shell .compact3 .thumb svg {
+  max-height: 26px;
+}
+.shell .compact3 .tile-info {
+  min-height: 0;
+}
+.view3 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+.view3 button:first-child {
+  text-align: left;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.view3 small {
+  display: block;
+  color: var(--muted);
+  margin-top: 4px;
+}
+.check3 {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  cursor: pointer;
+  min-height: 40px;
+}
+.check3 input[type='checkbox'] {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--blue);
+}
+.save3 input {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--ink);
+  padding: 12px;
+  width: 100%;
+}
+.attention3 {
+  margin: 0 0 24px;
+  padding: 15px 18px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+.attention3 summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.attention3 button {
+  display: flex;
+  width: 100%;
+  justify-content: space-between;
+  text-align: left;
+  overflow-wrap: anywhere;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  font-size: 0.9rem;
+}
+.attention3 button small {
+  font-size: 0.86rem;
+  color: var(--blue);
+}
+.shell .popup {
+  max-height: min(82dvh, 610px);
+  overflow: auto;
+}
+@media (max-width: 700px) {
+  .shell .title-row {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .shell .home-title {
+    flex-wrap: nowrap;
+  }
+  .shell .home-title h1 {
+    font-size: 1.28rem;
+  }
+  .shell .home-title .actions {
+    gap: 3px;
+  }
+  .shell .home-title .btn {
+    padding: 0 11px;
+  }
+  .shell .title-row .save-text {
+    display: none;
+  }
+  .shell .searching .title-row .title {
+    flex: 1;
+  }
+  .shell .searching .title-row h1 {
+    font-size: 1.23rem;
+  }
+  .attention3 button {
+    display: block;
+  }
+  .attention3 button small {
+    display: block;
+    margin-top: 6px;
+  }
+  .shell .sidebar nav button {
+    height: 43px;
+  }
+}
+@media (max-height: 565px) {
+  .shell .sidebar {
+    overflow: auto;
+  }
+  .shell .sidebar nav {
+    overflow: visible;
+    flex: none;
+  }
+}

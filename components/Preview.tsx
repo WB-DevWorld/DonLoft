@@ -35,7 +35,7 @@ import {
   ZoomOut,
 } from 'lucide-react'
 import { bytes, latest, stamp, type Item, type Version } from '../lib/types'
-import { audience } from '../lib/usage'
+import { audience, appUses } from '../lib/usage'
 import { getBlob, saveAs } from '../lib/blobs'
 import './preview.css'
 
@@ -187,7 +187,9 @@ function Sheet({ text, limited }: { text: string; limited?: boolean }) {
   const { rows, truncated } = readRows(text)
   return (
     <div className="pv-sheet" tabIndex={0} role="region" aria-label="Spreadsheet preview">
-      {(limited || truncated) && <p>Showing a partial preview. Download for all rows and columns.</p>}
+      {(limited || truncated) && (
+        <p>Showing a partial preview. Download for all rows and columns.</p>
+      )}
       <table>
         <thead>
           <tr>
@@ -283,7 +285,15 @@ function Photo({ url, name, onError }: { url: string; name: string; onError: () 
   )
 }
 
-function SampleDocument({ src, pages, onError }: { src: string; pages: string[]; onError: () => void }) {
+function SampleDocument({
+  src,
+  pages,
+  onError,
+}: {
+  src: string
+  pages: string[]
+  onError: () => void
+}) {
   const [page, setPage] = useState(0)
   const url = src.replace(/\.pdf$/, page ? '-p2.png' : '.png')
   return (
@@ -397,7 +407,8 @@ function Viewer({
     // Show the packaged pages consistently on phones with no PDF plug-in.
     // Avoid rendering active uploaded documents inside the application.
     const pages = samplePages.get(version.src)
-    if (kind === 'pdf' && pages) return <SampleDocument src={version.src} pages={pages} onError={fail} />
+    if (kind === 'pdf' && pages)
+      return <SampleDocument src={version.src} pages={pages} onError={fail} />
   }
   return (
     <div className="pv-fallback">
@@ -448,7 +459,16 @@ function SidePanel({
     ['Workspace', item.space === 'personal' ? 'Personal' : 'CETECH'],
     ['Access', item.from ? 'Shared by ' + item.from : audience(item).join(' · ') || 'Private'],
     ...(item.tags?.length ? [['Tags', item.tags.join(', ')]] : []),
-    ...(item.apps?.length ? [['Connected apps', item.apps.join(', ')]] : []),
+    ...(item.apps?.length
+      ? [
+          [
+            'App access',
+            appUses(item)
+              .map((u) => u.app + ' · ' + u.target + ' · v' + u.revision + ' · ' + u.status)
+              .join(', '),
+          ],
+        ]
+      : []),
     ...(item.note ? [['Notes', item.note]] : []),
   ]
   return (
@@ -457,7 +477,12 @@ function SidePanel({
         {(['Details', 'Versions'] as const).map(
           (p) =>
             (!item.from || p !== 'Versions') && (
-              <button className="pv-tab" key={p} aria-pressed={panel === p} onClick={() => change(p)}>
+              <button
+                className="pv-tab"
+                key={p}
+                aria-pressed={panel === p}
+                onClick={() => change(p)}
+              >
                 {p}
               </button>
             ),
@@ -539,7 +564,8 @@ function FileDialog({
   const [panel, setPanel] = useState<Panel>(initialVersions ? 'Versions' : null)
   const [selectedId, setSelectedId] = useState('')
   const current = latest(item)
-  const selected = (!readOnly && !item.from && item.versions.find((v) => v.id === selectedId)) || current
+  const selected =
+    (!readOnly && !item.from && item.versions.find((v) => v.id === selectedId)) || current
   const previous = selected !== current
   const allowManage = !readOnly && !item.from
   const [loaded, setLoaded] = useState<{ id: string; blob: Blob } | null>(null)
@@ -625,7 +651,11 @@ function FileDialog({
             </Tool>
           )}
           {!readOnly && (
-            <Tool label="File details" action={() => toggle('Details')} active={panel === 'Details'}>
+            <Tool
+              label="File details"
+              action={() => toggle('Details')}
+              active={panel === 'Details'}
+            >
               <Info />
             </Tool>
           )}
