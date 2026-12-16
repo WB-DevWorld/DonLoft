@@ -1,16 +1,16 @@
 # DonLoft versions
 
-Every reviewed release is tagged. Each one is a static Next.js PWA that keeps its data in the browser. None of them includes a running backend.
+Every reviewed release has a tag name below. The tags still need to be created on GitHub, at the listed commits. Each one is a static Next.js PWA that keeps its data in the browser. None of them includes a running backend.
 
 | Tag | Commit here | Original commit | What it added |
 | --- | --- | --- | --- |
 | `v0.1.0` | `1876688` | same | Reconstructed baseline that opens in Private |
 | `v0.1.1` | `31d3e10` | same | Version selection and recipient fixes |
 | `v0.2.0` | `3acdfca` | same (separate root, joined by a merge) | Signed-out entry, Home, app handoff, export |
-| `v0.3.0` | snapshot | `f8df7b3` | Media, Collections, Requests, consoles, pinned review links |
-| `v0.3.1` | snapshot | `af833fc` | Side-by-side version comparison |
-| `v0.3.2` | snapshot | `f38a2ef` | Annotations, version comments, price list, cost calculator |
-| `v0.3.3` | snapshot | never committed | Profitability dashboard, 20 providers, inventory utility |
+| `v0.3.0` | `bc0602f` (snapshot) | `f8df7b3` | Media, Collections, Requests, consoles, pinned review links |
+| `v0.3.1` | `52d615e` (snapshot) | `af833fc` | Side-by-side version comparison |
+| `v0.3.2` | `1c991eb` (snapshot) | `f38a2ef` | Annotations, version comments, price list, cost calculator |
+| `v0.3.3` | `fea6ba8` (snapshot) | never committed | Profitability dashboard, 20 providers, inventory utility |
 
 ## Where the history comes from
 
