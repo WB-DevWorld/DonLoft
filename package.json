@@ -1,28 +1,30 @@
 {
-  "name": "donloft-review",
+  "name": "donloft-next-review",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.3.3",
   "scripts": {
-    "build": "next build --webpack && node scripts/build-sw.mjs",
+    "build": "node scripts/prepare-pdf.mjs && next build --webpack && node scripts/build-sw.mjs",
     "check": "tsc --noEmit",
-    "local": "next dev --webpack",
+    "verify": "npm run check && npm test && npm run build && node tests/export.mjs",
+    "local": "node scripts/prepare-pdf.mjs && next dev --webpack",
     "test": "node --import tsx --test tests/*.test.ts"
   },
   "dependencies": {
-    "next": "16.3.4",
-    "react": "19.2.6",
-    "react-dom": "19.2.6",
-    "lucide-react": "1.31.0",
     "@fontsource-variable/inter": "5.2.8",
-    "fflate": "0.8.2"
+    "fflate": "0.8.4",
+    "lucide-react": "1.31.0",
+    "next": "16.5.2",
+    "pdfjs-dist": "6.5.438",
+    "react": "19.2.6",
+    "react-dom": "19.2.6"
   },
   "devDependencies": {
-    "typescript": "5.9.3",
+    "@types/node": "22.19.19",
     "@types/react": "19.2.14",
     "@types/react-dom": "19.2.3",
-    "@types/node": "22.19.19",
     "fake-indexeddb": "^6.2.4",
+    "prettier": "3.6.2",
     "tsx": "^4.20.6",
-    "prettier": "3.6.2"
+    "typescript": "5.9.3"
   }
 }

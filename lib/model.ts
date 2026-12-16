@@ -3,20 +3,39 @@ import sizes from './sizes.json'
 export const capacity = 1024 ** 3
 export const colors = ['#418bff', '#f5a635', '#8973ee', '#23b59e', '#ed7287']
 export const label = (s: Space) => (s === 'personal' ? 'Personal' : 'CETECH')
-export const key = 'donloft.review.v1'
+export const key = 'donloft.review.v33'
 export const types = ['Images', 'Documents', 'Video', 'Audio', 'Other']
+// Browsers may attach transport parameters such as charset to the same media type.
+export function mediaType(value = '') {
+  return value.split(';', 1)[0].trim().toLowerCase()
+}
 export function category(x: Item) {
-  const mime = latest(x)?.mime || ''
+  const mime = mediaType(latest(x)?.mime)
   if (x.folder) return 'Folders'
   if (mime.startsWith('image/')) return 'Images'
   if (mime.startsWith('video/')) return 'Video'
   if (mime.startsWith('audio/')) return 'Audio'
-  if (mime.startsWith('text/') || /pdf|spreadsheet|document|office|presentation|word|excel/.test(mime))
+  if (
+    mime.startsWith('text/') ||
+    /pdf|spreadsheet|document|office|presentation|word|excel/.test(mime)
+  )
     return 'Documents'
   return 'Other'
 }
-export const occupied = (items: Item[]) =>
-  items.filter((x) => !x.from).reduce((sum, x) => sum + x.versions.reduce((s, v) => s + v.size, 0), 0)
+// The browser's immutable blob key identifies retained content. A restore reuses
+// that key. Another logical file (including a copy) has its own allowance.
+export function retainedBytes(item: Item) {
+  if (item.from !== undefined) return 0
+  const retained = new Set<string>()
+  let size = 0
+  for (const version of item.versions) {
+    if (retained.has(version.src)) continue
+    retained.add(version.src)
+    size += version.size
+  }
+  return size
+}
+export const occupied = (items: Item[]) => items.reduce((sum, item) => sum + retainedBytes(item), 0)
 export function seed(): Model {
   let now = Date.now(),
     n = 0
@@ -60,14 +79,22 @@ export function seed(): Model {
     grants: [{ email: 'ama@example.com', role: 'Viewer' }],
   })
   forma.versions.unshift(v('brief.pdf', 8))
+  const campaign = add('Coastal campaign.pdf', 'campaign3.pdf', {
+    tags: ['campaign', 'coast', 'lookbook'],
+  })
+  campaign.versions.unshift(v('campaign1.pdf', 10), v('campaign2.pdf', 4))
   add('Highlands.mp4', 'journey.mp4', { tags: ['travel'] })
   add('Studio Arch.jpg', 'studio.jpg', { publicId: uid() })
   items.at(-1)!.publishedVersion = latest(items.at(-1)!)!.id
+  items.at(-1)!.publishedName = items.at(-1)!.name
   add('Product shoot.jpg', 'baobab.jpg', { star: true })
   add('Drift.mp3', 'drift.mp3', { offline: true })
-  add('Campaign budget.csv', 'budget.csv')
+  add('Campaign budget.csv', 'budget.csv').versions.unshift(v('budget1.csv', 5))
   add('Ama portrait.jpg', 'ama.jpg')
-  add('Location notes.txt', 'notes.txt', { offline: true })
+  add('Location notes.txt', 'notes.txt', { offline: true }).versions.unshift(
+    v('notes1.txt', 9),
+    v('notes2.txt', 5),
+  )
   add('Creative brief.pdf', 'brief.pdf')
   add('Morning light.jpg', 'hills.jpg')
   add('Profile.jpg', 'emmanuel.jpg')
@@ -85,7 +112,7 @@ export function seed(): Model {
   add('Earlier draft.txt', 'notes.txt', { trash: now - 86400000 })
   const ff = add('Product library', undefined, { space: 'cetech', folder: true, color: colors[0] })
   add('Collection.jpg', 'baobab.jpg', { space: 'cetech', parent: ff.id })
-  add('Budget.csv', 'budget.csv', { space: 'cetech' })
+  add('Budget.csv', 'budget.csv', { space: 'cetech' }).versions.unshift(v('budget1.csv', 7))
   add('Campaign.pdf', 'brief.pdf', { space: 'cetech' })
   return {
     items,
@@ -103,7 +130,13 @@ export function seed(): Model {
 }
 export function clean(name: string) {
   name = name.trim().normalize('NFC')
-  if (!name || name === '.' || name === '..' || /[\/\\\u0000-\u001f]/.test(name) || name.length > 255)
+  if (
+    !name ||
+    name === '.' ||
+    name === '..' ||
+    /[\/\\\u0000-\u001f]/.test(name) ||
+    name.length > 255
+  )
     throw Error('Choose a name of 1–255 characters without slashes or control characters.')
   return name
 }
@@ -159,13 +192,18 @@ export function upload(
   replaceId?: string,
 ) {
   const list = items.filter((x) => x.space === space)
-  if (occupied(list) + version.size > capacity)
-    throw Error('Workspace full. Empty Trash or upload a smaller file.')
   const out = items.slice()
+  const original =
+    replaceId && list.find((i) => i.id === replaceId && !i.folder && !i.trash && !i.from)
+  const retained = original && original.versions.find((v) => v.src === version.src)
+  if (retained && retained.size !== version.size) throw Error('Stored version size has changed.')
+  if (!retained && occupied(list) + version.size > capacity)
+    throw Error('Workspace full. Empty Trash or upload a smaller file.')
   if (replaceId) {
-    const x = list.find((i) => i.id === replaceId && !i.folder && !i.trash && !i.from)
+    const x = original
     if (!x) throw Error('Original file unavailable.')
-    if (latest(x)?.mime !== version.mime) throw Error('Choose a new version of the same file type.')
+    if (mediaType(latest(x)?.mime) !== mediaType(version.mime))
+      throw Error('Choose a new version of the same file type.')
     out[out.indexOf(x)] = { ...x, versions: [...x.versions, version], date: version.date }
     return { items: out, name: x.name }
   }
@@ -183,7 +221,8 @@ export function upload(
         x.name.toLowerCase() === part.toLowerCase(),
     )
     if (!folder) {
-      if (unique(out, space, parent, part) !== part) throw Error('A file already uses this folder name.')
+      if (unique(out, space, parent, part) !== part)
+        throw Error('A file already uses this folder name.')
       folder = {
         id: uid(),
         name: part,
@@ -218,7 +257,8 @@ export function relocate(
     !group.length ||
     group.some((x) => x.trash || x.from) ||
     (dest &&
-      (!list.some((x) => x.id === dest && x.folder && !x.trash) || group.some((x) => x.id === dest)))
+      (!list.some((x) => x.id === dest && x.folder && !x.trash) ||
+        group.some((x) => x.id === dest)))
   )
     throw Error('Choose a folder outside this selection.')
   const roots = group.filter((x) => !group.some((y) => y.id === x.parent))
@@ -263,7 +303,9 @@ export function lifecycle(
     throw Error('This selection is unavailable.')
   if (action === 'purge') return items.filter((x) => !group.includes(x))
   const out = items.map((x) =>
-    action === 'trash' && x.trash && group.some((y) => y.id === x.parent) ? { ...x, parent: null } : x,
+    action === 'trash' && x.trash && group.some((y) => y.id === x.parent)
+      ? { ...x, parent: null }
+      : x,
   )
   for (const x of group) {
     if (action === 'trash')
@@ -272,9 +314,17 @@ export function lifecycle(
         trash: Date.now(),
         publicId: undefined,
         publishedVersion: undefined,
+        publishedName: undefined,
+        reviewName: undefined,
+        reviewRoom: undefined,
         link: undefined,
         expires: undefined,
         grants: [],
+        apps: [],
+        appUses: undefined,
+        reviewMode: undefined,
+        reviewVersion: undefined,
+        reviewPublication: undefined,
         offline: false,
       }
     else {

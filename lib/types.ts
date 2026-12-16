@@ -1,6 +1,24 @@
 export type Space = 'personal' | 'cetech'
-export type Version = { id: string; src: string; mime: string; size: number; date: number; by: string }
+export type Version = {
+  id: string
+  src: string
+  mime: string
+  size: number
+  date: number
+  by: string
+}
 export type Grant = { email: string; role: 'Viewer' | 'Editor' }
+export type ReviewMode = 'pinned' | 'latest' | 'approved'
+export type AppUse = {
+  id: string
+  entry: string
+  app: string
+  target: string
+  purpose: string
+  revision: number
+  versionId: string
+  expires: number
+}
 export type Item = {
   id: string
   space: Space
@@ -15,17 +33,40 @@ export type Item = {
   trash?: number
   grants?: Grant[]
   link?: string
+  reviewRoom?: string
+  reviewMode?: ReviewMode
+  reviewVersion?: string
+  reviewName?: string
+  reviewPublication?: string
+  reviewLabel?: string
   expires?: number
   publicId?: string
   publishedVersion?: string
+  publishedName?: string
   from?: string
   tags?: string[]
   apps?: string[]
+  appUses?: AppUse[]
   note?: string
 }
 export type Activity = { space: Space; message: string; date: number; fileId?: string }
-export type Model = { items: Item[]; events: Activity[] }
+export type Model = {
+  threads?: import('./annotations').Thread[]
+  items: Item[]
+  events: Activity[]
+  collections?: import('./collections').Collection[]
+  requests?: import('./requests').FileRequest[]
+  views?: import('./views').SavedView[]
+}
 export type Page =
+  | 'Media'
+  | 'Collections'
+  | 'Requests'
+  | 'Developers'
+  | 'Team'
+  | 'Operations'
+  | 'Home'
+  | 'Billing'
   | 'Private'
   | 'Shared'
   | 'Public'

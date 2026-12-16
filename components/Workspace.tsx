@@ -1,0 +1,386 @@
+import { attention } from '../lib/views'
+import { appUses, hasActiveUse } from '../lib/usage'
+import { sharedByMe } from '../lib/access'
+import { useState } from 'react'
+import {
+  ArrowDownToLine,
+  ChevronRight,
+  Ellipsis,
+  FolderOpen,
+  Globe2,
+  History,
+  LayoutGrid,
+  LockKeyhole,
+  Search,
+  Star,
+  UsersRound,
+  X,
+  Clock3,
+  File,
+  Image,
+  FileText,
+  Video,
+  Music,
+  FileBadge,
+  Check,
+  CircleHelp,
+} from 'lucide-react'
+import { Item, bytes, latest, Space, stamp } from '../lib/types'
+import { label, category, ancestry } from '../lib/model'
+import { audience, pinnedNumber } from '../lib/usage'
+import { Thumb, TypeIcon, FolderArt, Modal } from './Visual'
+import { peers } from './Actions'
+import './workspace.css'
+
+type Handlers = {
+  items: Item[]
+  go: (dest: string) => void
+  open: (x: Item) => void
+  access: (x: Item) => void
+  space: Space
+}
+type Options = (x: Item, btn: HTMLButtonElement) => void
+const kinds = [
+  ['All files', File],
+  ['Images', Image],
+  ['Documents', FileText],
+  ['Video', Video],
+  ['Audio', Music],
+] as const
+function relative(date: number) {
+  const ago = Math.floor(Math.max(0, Date.now() - date) / 60000)
+  return ago < 1
+    ? 'Just now'
+    : ago < 60
+      ? ago + ' min ago'
+      : ago < 1440
+        ? Math.floor(ago / 60) + 'h ago'
+        : stamp(date).slice(0, -5)
+}
+export function Overview({
+  items,
+  space,
+  go,
+  open,
+  menu,
+  access,
+  star,
+  opened,
+  create,
+  upload,
+  hidden,
+  describe,
+  inspect,
+}: Handlers & {
+  hidden: string[]
+  describe: (x: Item) => string[]
+  inspect: (x: Item) => void
+  menu: Options
+  star: (x: Item) => void
+  opened: string[]
+  create: () => void
+  upload: () => void
+}) {
+  const [kind, filter] = useState('All files')
+  const pending = attention(items)
+  const owned = items.filter((x) => !x.trash && !x.from)
+  const dirs = owned
+    .filter((x) => x.folder && !x.parent)
+    .sort((a, b) => b.date - a.date)
+    .slice(0, 4)
+  const files = owned.filter((x) => !x.folder).sort((a, b) => b.date - a.date)
+  const quick = [...new Set([...opened.map((id) => files.find((x) => x.id === id)), ...files])]
+    .filter((x): x is Item => !!x)
+    .slice(0, 4)
+  const recent = files.filter((x) => kind === 'All files' || category(x) === kind).slice(0, 8)
+  return (
+    <div className="overview">
+      {(!owned.length ||
+        (!files.length && hidden.includes('Folders')) ||
+        (!dirs.length && hidden.includes('Recent files') && hidden.includes('Quick access'))) && (
+        <div className="empty">
+          <div>
+            <FolderOpen />
+          </div>
+          <h2>Make this space yours</h2>
+          <p>Add a test file to Private or start with a folder.</p>
+          <button className="btn primary" onClick={upload}>
+            Upload files
+          </button>
+          <button className="btn" onClick={create}>
+            Create folder
+          </button>
+        </div>
+      )}
+      {!!pending.length && !hidden.includes('Access reminders') && (
+        <details className="attention3">
+          <summary>Access reminders · {pending.length}</summary>
+          {pending.map(({ file, note }) => (
+            <button key={file.id} onClick={() => inspect(file)}>
+              {file.name}
+              <small>{note}</small>
+            </button>
+          ))}
+        </details>
+      )}
+      {!!quick.length && !hidden.includes('Quick access') && (
+        <section>
+          <div className="desk-section">
+            <h2>Quick access</h2>
+            <button onClick={() => go('recent')}>
+              View recent
+              <ChevronRight />
+            </button>
+          </div>
+          <div className="quick-grid">
+            {quick.map((x) => (
+              <article key={x.id} className="quick-item">
+                <button
+                  className="quick-main"
+                  aria-label={'Open ' + x.name}
+                  onClick={() => open(x)}
+                >
+                  <span className="quick-art">
+                    <Thumb x={x} />
+                  </span>
+                  <span className="quick-line">
+                    <TypeIcon x={x} />
+                    <b>{x.name}</b>
+                  </span>
+                </button>
+                <button
+                  className={'quick-star' + (x.star ? ' favorite' : '')}
+                  aria-label={(x.star ? 'Unstar ' : 'Star ') + x.name}
+                  aria-pressed={!!x.star}
+                  onClick={() => star(x)}
+                >
+                  <Star fill={x.star ? 'currentColor' : 'none'} />
+                </button>
+                <button
+                  className="icon quick-menu"
+                  aria-label={'Actions for ' + x.name}
+                  onClick={(e) => menu(x, e.currentTarget)}
+                >
+                  <Ellipsis />
+                </button>
+              </article>
+            ))}
+          </div>
+        </section>
+      )}
+      {!!dirs.length && !hidden.includes('Folders') && (
+        <section>
+          <div className="desk-section">
+            <h2>Folders</h2>
+            <button onClick={() => go('private')}>
+              View all
+              <ChevronRight />
+            </button>
+          </div>
+          <div className="home-folders">
+            {dirs.map((x) => (
+              <article
+                key={x.id}
+                style={{ '--folder-color': x.color || '#488ff8' } as React.CSSProperties}
+              >
+                <button className="open-dir" onClick={() => open(x)}>
+                  <FolderArt color={x.color} />
+                  <span>
+                    <b>{x.name}</b>
+                    <small>{items.filter((y) => y.parent === x.id && !y.trash).length} items</small>
+                  </span>
+                </button>
+                <button
+                  className="icon"
+                  aria-label={'Actions for ' + x.name}
+                  onClick={(e) => menu(x, e.currentTarget)}
+                >
+                  <Ellipsis />
+                </button>
+              </article>
+            ))}
+          </div>
+        </section>
+      )}
+      {!!files.length && !hidden.includes('Recent files') && (
+        <section>
+          <div className="desk-section recent-title">
+            <h2>Recent files</h2>
+            <div className="quick-types" aria-label="Filter recent files">
+              {kinds.map(([k, I]) => (
+                <button key={k} aria-pressed={kind === k} onClick={() => filter(k)}>
+                  {k !== 'All files' && <I />}
+                  {k}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="desk-table">
+            <div className="dt-labels">
+              <span>Name</span>
+              <span>Access</span>
+              <span>Modified</span>
+              <span>Size</span>
+            </div>
+            {recent.map((x) => (
+              <div className="recent-row" key={x.id}>
+                <button className="file-named" onClick={() => open(x)}>
+                  <span>
+                    <TypeIcon x={x} />
+                  </span>
+                  <span>
+                    <b>{x.name}</b>
+                    <small>
+                      {items.find((f) => f.id === x.parent)?.name || 'Private'} · {label(space)}
+                    </small>
+                  </span>
+                </button>
+                <button
+                  className="access-cell"
+                  title={'Manage access to ' + x.name}
+                  onClick={() => access(x)}
+                >
+                  {x.publicId ? (
+                    <Globe2 />
+                  ) : hasActiveUse(x) ? (
+                    <LayoutGrid />
+                  ) : sharedByMe(x) ? (
+                    <UsersRound />
+                  ) : (
+                    <LockKeyhole />
+                  )}
+                  <span>{describe(x).join(' · ') || 'Private'}</span>
+                </button>
+                <span className="changed" title={stamp(x.date)}>
+                  {relative(x.date)}
+                </span>
+                <span className="file-size">{bytes(latest(x)?.size || 0)}</span>
+                <button
+                  aria-label={'More options for ' + x.name}
+                  className="icon"
+                  onClick={(e) => menu(x, e.currentTarget)}
+                >
+                  <Ellipsis />
+                </button>
+              </div>
+            ))}
+            {!recent.length && (
+              <div className="none">
+                No recent {kind.toLowerCase()} in this workspace.{' '}
+                <button className="textbtn" onClick={() => filter('All files')}>
+                  Show all files
+                </button>
+              </div>
+            )}
+          </div>
+        </section>
+      )}
+    </div>
+  )
+}
+
+export function AppsHub({
+  items,
+  space,
+  open,
+  access,
+  go,
+  preferred,
+  choose,
+}: { preferred?: string; choose: (x: Item, app: string) => void } & Handlers) {
+  const [query, search] = useState('')
+  const peer = peers.find((x) => encodeURIComponent(x.name) === preferred)
+  const used = items.filter((x) => !x.trash && x.apps?.length)
+  const eligible = items.filter(
+    (x) =>
+      !x.trash &&
+      !x.folder &&
+      !x.from &&
+      [x.name, category(x), ...(x.tags || [])].some((s) =>
+        s.toLowerCase().includes(query.trim().toLowerCase()),
+      ),
+  )
+  return (
+    <div className="hub">
+      <p>
+        Choose a file and approve one version for a specific task. This preview sends no data and
+        uses no credits.
+      </p>
+      <div className="peer-grid">
+        {peers.map(({ icon: I, name, text }) => (
+          <button
+            key={name}
+            onClick={() => {
+              search('')
+              go('apps/' + encodeURIComponent(name))
+            }}
+          >
+            <I />
+            <b>{name}</b>
+            <span>{text}</span>
+            <strong>Choose a file</strong>
+          </button>
+        ))}
+      </div>
+      <h2>App access history</h2>
+      {used.length ? (
+        used.map((x) => (
+          <div className="uses" key={x.id}>
+            <button onClick={() => open(x)}>
+              <TypeIcon x={x} />
+              {x.name}
+            </button>
+            <small>
+              {appUses(x)
+                .map((a) => a.app + ' · ' + a.target + ' · v' + a.revision + ' · ' + a.status)
+                .join(' / ')}
+            </small>
+            <button className="textbtn" onClick={() => access(x)}>
+              Manage access
+            </button>
+          </div>
+        ))
+      ) : (
+        <p>No files are in use by another app in {label(space)}.</p>
+      )}
+      {peer && (
+        <Modal title={'Choose a file for ' + peer.name} close={() => go('apps')}>
+          <p>
+            {label(space)} · {peer.text}
+          </p>
+          <label className="picker-search">
+            <Search />
+            <input
+              aria-label="Find a file"
+              value={query}
+              onChange={(e) => search(e.target.value)}
+              placeholder="Search by name, tag or type"
+            />
+          </label>
+          <div className="picker-files">
+            {eligible.map((x) => (
+              <button key={x.id} onClick={() => choose(x, peer.name)}>
+                <TypeIcon x={x} />
+                <span>
+                  {x.name}
+                  <small>
+                    {['Private', ...ancestry(items, x.parent).map((y) => y.name)].join(' / ')}
+                  </small>
+                </span>
+                <small>v{x.versions.length}</small>
+              </button>
+            ))}
+            {!eligible.length && (
+              <p>No matching files you own. Try a different name or add a file to Private.</p>
+            )}
+          </div>
+          <footer>
+            <button className="btn" onClick={() => go('apps')}>
+              Cancel
+            </button>
+          </footer>
+        </Modal>
+      )}
+    </div>
+  )
+}

@@ -1936,3 +1936,23 @@ select {
     display: inline;
   }
 }
+
+.loading-help {
+  max-width: 33ch;
+  color: var(--muted);
+  animation: show-help 0s 6s backwards;
+}
+.loading-help a {
+  display: inline-block;
+  padding: 12px;
+  color: var(--blue);
+  font-weight: 600;
+}
+@keyframes show-help {
+  from {
+    visibility: hidden;
+  }
+  to {
+    visibility: visible;
+  }
+}

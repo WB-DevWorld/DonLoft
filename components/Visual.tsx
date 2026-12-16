@@ -1,3 +1,5 @@
+import { hasActiveUse } from '../lib/usage'
+import { sharedByMe } from '../lib/access'
 import { useEffect, useState, useRef, ReactNode } from 'react'
 import {
   File,
@@ -19,7 +21,7 @@ import {
   FileType2,
 } from 'lucide-react'
 import { Item, latest, stamp, bytes } from '../lib/types'
-import { category } from '../lib/model'
+import { category, mediaType } from '../lib/model'
 import { getBlob } from '../lib/blobs'
 export function Logo() {
   return (
@@ -76,8 +78,17 @@ export function Modal({
 }
 export function FolderArt({ color = '#418bff' }: { color?: string }) {
   return (
-    <svg className="folder-art" style={{ color }} viewBox="0 0 60 50" fill="none" aria-hidden="true">
-      <path d="M2 8Q2 3 7 3h14c3 0 4 1 6 3l3 3h21q6 0 6 6v24q0 6-6 6H8q-6 0-6-6Z" fill="currentColor" />
+    <svg
+      className="folder-art"
+      style={{ color }}
+      viewBox="0 0 60 50"
+      fill="none"
+      aria-hidden="true"
+    >
+      <path
+        d="M2 8Q2 3 7 3h14c3 0 4 1 6 3l3 3h21q6 0 6 6v24q0 6-6 6H8q-6 0-6-6Z"
+        fill="currentColor"
+      />
       <path
         d="M2 8Q2 3 7 3h14c3 0 4 1 6 3l3 3h21q6 0 6 6v24q0 6-6 6H8q-6 0-6-6Z"
         fill="#000"
@@ -102,7 +113,7 @@ export function IconDefs() {
   )
 }
 export function TypeIcon({ x }: { x: Item }) {
-  const m = latest(x)?.mime,
+  const m = mediaType(latest(x)?.mime),
     c = category(x)
   const [I, color] = x.folder
     ? [Folder, x.color]
@@ -156,7 +167,11 @@ export function Thumb({ x }: { x: Item }) {
     c = category(x)
   if (x.folder) return <FolderArt color={x.color} />
   if (c === 'Images') return <Photo key={src} src={src} />
-  if (src === '/media/forma.pdf' || src === '/media/brief.pdf')
+  if (
+    src === '/media/forma.pdf' ||
+    src === '/media/brief.pdf' ||
+    /^\/media\/campaign[123]\.pdf$/.test(src)
+  )
     return <Photo key={src} src={src.replace('.pdf', '.png')} />
   if (c === 'Video')
     return (
@@ -226,6 +241,9 @@ export function Tile({
   open,
   menu,
   star,
+  onAccess,
+  audienceText,
+  accessLabel,
 }: {
   x: Item
   selected: boolean
@@ -234,23 +252,30 @@ export function Tile({
   list: boolean
   choose: (range: boolean) => void
   open: () => void
-  menu: (r: DOMRect) => void
+  menu: (r: DOMRect, opener: HTMLButtonElement) => void
   star: () => void
+  onAccess?: () => void
+  audienceText?: string
+  accessLabel?: string
 }) {
   const v = latest(x),
-    shared = !!(x.from || x.grants?.length || x.link)
+    shared = !!(x.from || sharedByMe(x) || hasActiveUse(x))
   const text = x.folder ? count + ' item' + (count === 1 ? '' : 's') : bytes(v!.size)
   return (
     <div
       className={
         'tile ' +
+        (onAccess ? 'has-access ' : '') +
         (x.folder ? 'folder ' : 'file ') +
         (selected ? 'selected ' : '') +
         (selecting ? 'selecting' : '')
       }
       onContextMenu={(e) => {
         e.preventDefault()
-        menu(new DOMRect(e.clientX, e.clientY, 1, 1))
+        menu(
+          new DOMRect(e.clientX, e.clientY, 1, 1),
+          e.currentTarget.querySelector<HTMLButtonElement>('.more')!,
+        )
       }}
     >
       <button
@@ -299,13 +324,19 @@ export function Tile({
         {list && (
           <>
             <span className="listmeta access">
-              {x.from ? 'From ' + x.from : x.publicId ? 'Public' : shared ? 'Shared' : 'Private'}
+              {x.from ? 'From ' + x.from : audienceText || 'Private'}
             </span>
             <span className="listmeta">{stamp(x.date)}</span>
             <span className="listmeta">{text}</span>
           </>
         )}
       </button>
+      {onAccess && (
+        <button className="audience-action" onClick={onAccess}>
+          <span>{audienceText}</span>
+          <b>{accessLabel}</b>
+        </button>
+      )}
       <button
         aria-pressed={selected}
         title={'Select ' + x.name}
@@ -328,7 +359,7 @@ export function Tile({
       <button
         className="more icon"
         aria-label={'Actions for ' + x.name}
-        onClick={(e) => menu(e.currentTarget.getBoundingClientRect())}
+        onClick={(e) => menu(e.currentTarget.getBoundingClientRect(), e.currentTarget)}
       >
         <Ellipsis size={20} />
       </button>

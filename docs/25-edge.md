@@ -1,0 +1,45 @@
+# Five additional object storage providers
+
+**16 December 2026 · USD planning rates · Recheck before procurement**
+
+## What matters for DonLoft
+
+Tigris offers the clearest example of how a storage partner can support customer-level margin reporting. Akamai is useful for comparing the cost of a shared subscription. Both merit a pilot. For Storj, validate geographic placement and minimum duration before moving frequently edited versions. For bunny.net, estimate delivery to the actual audience. For Vultr, check utilization of the included capacity in each subscription.
+
+A price list alone cannot identify which customer consumed a byte. Maintain separate facts for each invoice line, its allocation and the associated customer revenue. Associate an internal reference with each provider account, subscription, project or zone. Within those scopes keep customer, workspace, file version and application identifiers for usage. Never expose the provider mapping to customer-facing file links.
+
+## Rates, units and billing scope
+
+All amounts below are public planning rates before tax. A GB is decimal and a GiB is 1,073,741,824 bytes. Where a provider publishes a GB without a byte definition, this estimate assumes decimal units. Verify the meter against a one-month usage report. The prices represent selected offers and do not imply procurement approval or identical resilience.
+
+| Selected offer | Storage and requests | Transfer and other constraints |
+| --- | --- | --- |
+| [Akamai Linode](https://www.akamai.com/cloud/pricing/object-storage) · Frankfurt E3 | $5 for a full active month including 250 GiB. Extra storage costs $0.02/GiB. No separate [request charges](https://techdocs.akamai.com/cloud-computing/docs/object-storage-pricing) today. Check again before October 2027. | Adds 1,024 GiB to the global transfer pool for a full month. Excess traffic in Frankfurt costs $0.005/GiB. The provider uses [binary units](https://techdocs.akamai.com/cloud-computing/docs/understanding-how-billing-works) and prorates partial service. Reconcile other services sharing that pool. |
+| [Vultr Standard](https://docs.vultr.com/support/platform/billing/how-is-object-storage-billed) · Amsterdam | $18 per subscription per month includes 1,000 GB. Additional capacity costs $0.018/GB. No separate per-request line appears on the published rate card. | First 1,000 GB of outbound data included, then $0.01/GB. [Standard limits](https://docs.vultr.com/products/storage/object-storage/limits) include up to 800 operations per second and 600 Mbps. Check the selected tier in [Amsterdam](https://docs.vultr.com/support/products/storage/object-storage/what-are-the-available-vultr-object-storage-locations) before quoting. |
+| [Storj Standard](https://storj.dev/dcs/pricing/simplified) · Global | $7/TB, decimal. Apply a 50 kB minimum per object, then aggregate usage within the tier and round up to whole GB. Most early deletions pay the balance of 30 days. | $7/TB outbound, rounded up to whole GB independently. The $5 minimum applies to the eligible account’s aggregate bill. Check [exceptions and regional options](https://www.storj.io/pricing/change-FAQs/). Advanced regional storage costs $10/TB and has separate placement controls. |
+| [Tigris Standard](https://www.tigrisdata.com/pricing/) · Global | Average daily peak storage at $0.02/GiB. First 5 GiB free. Class A costs $5 per million after 10,000 requests, Class B $0.50 per million after 100,000 requests. | Standard retrieval and egress carry no extra charge. Contact the vendor for unusually high throughput. Charge $10 per million notification events separately when applicable. Webhook batching can combine many billable events. |
+| [bunny.net Standard HDD](https://bunny.net/docs/storage/pricing) · Frankfurt | $0.01/GB for one region, $0.02 for two, then another $0.005 per region up to nine. The model assumes one $1 monthly minimum. Confirm how the account aggregates services. | Storage-to-CDN transfer, API management traffic and API requests are free. [Standard CDN delivery](https://bunny.net/pricing/cdn/) in the Middle East and Africa costs $0.06/GB. Apply that to viewer bytes including hits. [Acceptable use](https://bunny.net/acceptable-use/) restricts using storage APIs for public distribution to avoid CDN charges. |
+
+## Worked check from the calculator
+
+Using the launch scenario of 603 GB stored, 326.4 GB of origin outbound, 330 GB delivered to viewers, 100,000 writes, 800,000 reads and a full month of unused allowances gives the following results. No other service uses the account. Assume no early deletions, optional notifications or separate operational charges.
+
+| Route | Computation | Modeled cost |
+| --- | --- | ---: |
+| Akamai | $5 + (561.5875 GiB − 250 GiB) × $0.02. Outbound fits the pool. | $11.23 |
+| Vultr | Capacity and outbound fit one subscription. | $18.00 |
+| Storj | (603 stored GB + 327 outbound GB) × $0.007 exceeds the $5 floor. | $6.51 |
+| Tigris | (561.5875 − 5) × $0.02 + 0.09 × $5 + 0.7 × $0.50. | $11.93 |
+| bunny.net | 603 × $0.01 + 330 × $0.06 using the African CDN rate. | $25.83 |
+
+**The last row includes viewer delivery.** For the other four rows the calculator prices origin usage with no added CDN fee in this scenario. Add the appropriate downstream cost to compare complete routes. A paid CDN can change the ranking. On the Matlao example, 18,000 GB of viewer traffic at $0.06/GB costs $1,080 before the $2 storage charge. Counting only the 1,440 GB of public cache misses would understate delivery by $993.60. Any volume discount or alternative routing needs a new quote and measured performance in Accra and Lagos.
+
+## Integration and reconciliation
+
+- **Akamai.** The public [Object Storage types](https://api.linode.com/v4/object-storage/types) request returned $5 as the base monthly price, with no separate [Frankfurt E3](https://techdocs.akamai.com/cloud-computing/docs/endpoint-types) override. The included lookup proposes only that monthly fee. The catalog presents overage under an hourly field and a transfer value of 1,000 whose unit is insufficient to reconcile the published 1 TiB allowance. Keep those other meters under manual review. For a connected integration, use [account transfer data](https://techdocs.akamai.com/linode-api/reference/get-object-storage-transfer) and paginated [invoice items](https://techdocs.akamai.com/linode-api/reference/get-invoice-items) to reconcile the pool before allocating account spend.
+- **Vultr.** Use S3-compatible object access. [Billing history](https://docs.vultr.com/platform/billing/view-payment-history) provides current charges and invoice exports in CSV or PDF. Match the full subscription to its billing month once. Allocate unused included capacity explicitly or retain it as unallocated cost. An invoice import should supersede the matching provisional estimate for that month.
+- **Storj.** Reconcile [project and bucket usage](https://storj.dev/support/dashboard) with the account invoice. A console GB-hour counter requires time normalization before comparing it with GB-months. Track early deletion by version and age. The [S3 gateway](https://storj.dev/dcs/api/s3/s3-compatibility) supports object versions and lock operations. Verify the specific policy and recovery operations required for an independent archive.
+- **Tigris.** The [Partner Integrations program](https://www.tigrisdata.com/docs/partner-integrations.md) supports custom domains, consolidated provider invoices, tenant invoices and [daily organization usage](https://www.tigrisdata.com/docs/partner-integrations/api/tigris-get-usage/). The free quotas apply once to consolidated provider usage. Use the parent invoice as the control total and child detail for allocation. For example, two organizations with 8,000 writes each consume 16,000 Class A requests. Only 10,000 are free. Charging the remaining 6,000 at $5 per million costs $0.03 across both. Giving each organization an independent allowance would erase that cost.
+- **bunny.net.** [Usage summaries](https://bunny.net/docs/billing/billing-history) separate storage from traffic by region. Use the monthly usage invoice to measure service cost. Funding the prepaid wallet is a cash movement. Counting both top-ups and the invoice would double-count the expense. [S3 compatibility](https://bunny.net/docs/storage/s3) is in public preview and must be enabled when creating a new zone. Verify tagging, versioning, ACLs and object-lock requirements before onboarding originals. Retain a DonLoft-controlled version and permission manifest.
+
+The Akamai check is an anonymous public catalog read, tested without customer information. The private billing interfaces above are integration paths for later authorized connection. No customer invoices, contracts, credentials, storage endpoints or production traffic were used. A live provider service should keep credentials server-side, validate each bill's scope and currency, and flag differences between allocated charges and the invoice.

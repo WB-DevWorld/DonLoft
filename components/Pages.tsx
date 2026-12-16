@@ -3,83 +3,7 @@ import { Activity as Event, Item, bytes, stamp } from '../lib/types'
 import { capacity, category, types, occupied } from '../lib/model'
 import { Info, History, LockKeyhole, Globe2, ChevronRight, CloudCheck } from 'lucide-react'
 import { Logo, TypeIcon, Modal } from './Visual'
-import { peers } from './Actions'
-import { saveAs } from '../lib/blobs'
-export function Welcome({ enter }: { enter: () => void }) {
-  const [login, show] = useState(false)
-  return (
-    <div className="welcome">
-      <header>
-        <Logo />
-        <a
-          href="#learn"
-          onClick={(e) => {
-            e.preventDefault()
-            document.getElementById('learn')?.scrollIntoView()
-          }}
-        >
-          How it works
-        </a>
-        <button className="btn" onClick={() => show(true)}>
-          Sign in
-        </button>
-      </header>
-      <main>
-        <article>
-          <h1>One home for every version.</h1>
-          <p>
-            Keep originals private, share work in progress and choose exactly which version to publish.
-          </p>
-          <button className="btn primary" onClick={enter}>
-            Explore DonLoft
-          </button>
-          <small>Local preview · Your files stay in this browser.</small>
-        </article>
-        <div className="collage">
-          <img src="/media/studio.jpg" alt="Arched courtyard" />
-          <img src="/media/coast.jpg" alt="Blue shoreline" />
-          <div>
-            <CloudCheck />
-            Coastline.jpg
-          </div>
-        </div>
-      </main>
-      <section id="learn">
-        <article>
-          <LockKeyhole />
-          <h2>Start in Private</h2>
-          <p>Organize work by folder, search by tag and keep a separate company workspace.</p>
-        </article>
-        <article>
-          <History />
-          <h2>Keep your edits</h2>
-          <p>
-            Add a version to an existing file and restore an earlier one without losing the latest edit.
-          </p>
-        </article>
-        <article>
-          <Globe2 />
-          <h2>Choose what to share</h2>
-          <p>
-            Try a temporary review link or pin a specific version to a public page. Both are simulated
-            here.
-          </p>
-        </article>
-      </section>
-      {login && (
-        <Modal title="Open your workspace" close={() => show(false)}>
-          <p>
-            AccessLobby sign-in is simulated. Use a sample profile to try DonLoft without entering
-            credentials.
-          </p>
-          <button className="btn primary" onClick={enter}>
-            Continue as Emmanuel
-          </button>
-        </Modal>
-      )}
-    </div>
-  )
-}
+
 type SettingsProps = {
   modal: string
   show: (s: string) => void
@@ -174,6 +98,9 @@ export function SettingsContent({
         <button className="textbtn" onClick={() => go('storage')}>
           View storage
         </button>
+        <button className="textbtn" onClick={() => go('billing')}>
+          Plan & billing
+        </button>
         <button className="textbtn push" onClick={() => show('help')}>
           Help
         </button>
@@ -202,141 +129,31 @@ export function SettingsContent({
     </>
   )
 }
-export function InfoPages({
-  page,
+export function ActivityPage({
   events,
   items,
-  go,
   open,
-  used,
-  notify,
 }: {
-  page: string
   events: Event[]
   items: Item[]
-  go: (s: string) => void
   open: (x: Item) => void
-  used: number
-  notify: (s: string) => void
 }) {
-  if (page === 'Apps')
-    return (
-      <>
-        <p className="banner">
-          <Info />
-          Handoffs are simulations. No data leaves your browser.
-        </p>
-        <div className="appgrid">
-          {peers.map(({ name, text, icon: I }) => (
-            <article key={name}>
-              <I />
-              <h2>{name}</h2>
-              <p>{text}</p>
-              <button
-                className="textbtn"
-                onClick={() => {
-                  go('private')
-                  notify('Choose a file, then select “Use in app” from its menu.')
-                }}
-              >
-                Browse files
-              </button>
-            </article>
-          ))}
-        </div>
-        <h2>Recent handoffs</h2>
-        <div className="activitylog">
-          {items.some((x) => x.apps?.length && !x.trash) ? (
-            items
-              .filter((x) => x.apps?.length && !x.trash)
-              .map((x) => (
-                <button className="row" key={x.id} onClick={() => open(x)}>
-                  <TypeIcon x={x} />
-                  <span className="grow">{x.name}</span>
-                  <small>{x.apps?.join(', ')}</small>
-                </button>
-              ))
-          ) : (
-            <p>No handoffs in this workspace yet.</p>
-          )}
-        </div>
-      </>
-    )
-  if (page === 'Activity')
-    return (
-      <div className="activitylog">
-        {events.map((e, i) => {
-          const x = items.find((x) => x.id === e.fileId && !x.trash)
-          return (
-            <button key={i} className="row" disabled={!x} onClick={() => x && open(x)}>
-              {x ? <TypeIcon x={x} /> : <History />}
-              <span className="grow">{e.message}</span>
-              <small>
-                {stamp(e.date)} ·{' '}
-                {new Date(e.date).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-              </small>
-              {x && <ChevronRight />}
-            </button>
-          )
-        })}
-      </div>
-    )
   return (
-    <div className="storagepage">
-      <h2>{bytes(used)} of 1 GB used</h2>
-      <div className="meter">
-        <i style={{ width: (100 * used) / capacity + '%' }} />
-      </div>
-      <p>
-        Preview allowance per workspace. All saved versions and items in Trash count. Browser limits may
-        be lower.
-      </p>
-      {types.map((t) => (
-        <div className="row" key={t}>
-          {t}
-          <span className="push">{bytes(occupied(items.filter((x) => category(x) === t)))}</span>
-        </div>
-      ))}
-      <button className="row" onClick={() => go('trash')}>
-        Included in Trash <span className="push">{bytes(occupied(items.filter((x) => x.trash)))}</span>
-        <ChevronRight />
-      </button>
-      <p>
-        Save a catalogue of your files, folders, versions and tags. This JSON file does not include file
-        contents or share links.
-      </p>
-      <button
-        className="btn"
-        onClick={() =>
-          saveAs(
-            new Blob(
-              [
-                JSON.stringify(
-                  items
-                    .filter((x) => !x.from)
-                    .map(({ name, parent, id, space, versions, tags, trash, folder, date }) => ({
-                      id,
-                      name,
-                      folder,
-                      parent,
-                      space,
-                      versions: versions.map(({ id, size, date, mime }) => ({ id, size, date, mime })),
-                      tags,
-                      trash,
-                      date,
-                    })),
-                  null,
-                  2,
-                ),
-              ],
-              { type: 'application/json' },
-            ),
-            'DonLoft-catalogue.json',
-          )
-        }
-      >
-        Export catalogue
-      </button>
+    <div className="activitylog">
+      {events.map((e, i) => {
+        const x = items.find((x) => x.id === e.fileId && !x.trash)
+        return (
+          <button key={i} className="row" disabled={!x} onClick={() => x && open(x)}>
+            {x ? <TypeIcon x={x} /> : <History />}
+            <span className="grow">{e.message}</span>
+            <small>
+              {stamp(e.date)} ·{' '}
+              {new Date(e.date).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+            </small>
+            {x && <ChevronRight />}
+          </button>
+        )
+      })}
     </div>
   )
 }

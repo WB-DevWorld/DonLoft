@@ -1,0 +1,400 @@
+.modal.wide:has(.dl-access-file) {
+  width: min(542px, calc(100vw - 24px));
+  max-width: calc(100vw - 24px);
+}
+.dl-access-file,
+.dl-access-note,
+.dl-access-row,
+.dl-link-controls,
+.dl-person,
+.dl-access h3,
+.dl-link-controls a,
+.dl-invite {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.dl-access-file {
+  margin: -2px 0 12px;
+  font-size: 0.935rem;
+  line-height: 1.45;
+}
+.dl-access-file > span {
+  display: grid;
+  place-items: center;
+  border-radius: 11px;
+  width: 42px;
+  height: 46px;
+  flex: none;
+  background: var(--soft);
+}
+.dl-access-file > span .typeIcon {
+  display: block;
+  width: 23px;
+  height: 23px;
+  margin: 0;
+}
+.dl-access-file > div,
+.dl-access .dl-peer-grid span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.dl-access-file strong,
+.dl-access strong {
+  font-weight: 610;
+  color: var(--ink);
+}
+.dl-access-file small,
+.dl-access small {
+  display: block;
+  margin-top: 2px;
+  color: var(--text);
+  line-height: 1.38;
+}
+.dl-access,
+.dl-access-impact {
+  font-size: 0.92rem;
+  line-height: 1.5;
+}
+.dl-access-note {
+  align-items: flex-start;
+  color: var(--text);
+  background: var(--soft);
+  padding: 10px 12px;
+  font-size: 0.875rem;
+  line-height: 1.42;
+  border-radius: 10px;
+  gap: 8px;
+}
+.dl-access-note svg {
+  color: var(--blue);
+  margin-top: 1px;
+}
+.dl-access section {
+  padding: 16px 0;
+  border-bottom: 1px solid var(--line);
+}
+.dl-access h3 {
+  color: var(--ink);
+  font-size: 1rem;
+  font-weight: 625;
+  gap: 8px;
+}
+.dl-access h3 svg {
+  width: 18px;
+  height: 18px;
+  color: var(--blue);
+}
+.dl-access section p,
+.dl-grant-scope p,
+.dl-privacy-check p,
+.dl-access-impact p {
+  color: var(--text);
+}
+.dl-access section p,
+.dl-grant-scope p,
+.dl-privacy-check p {
+  line-height: 1.48;
+  margin: 5px 0 0;
+}
+.dl-access section p.error {
+  color: var(--red);
+}
+.dl-access .dl-keep {
+  font-size: 0.875rem;
+  color: var(--text);
+  margin: 12px 0;
+}
+.dl-access .dl-access-feedback {
+  color: var(--ink);
+  background: var(--accent);
+  padding: 9px 12px;
+  border-radius: 10px;
+  line-height: 1.42;
+  margin: 10px 0 0;
+}
+.dl-invite {
+  margin: 12px 0 8px;
+  gap: 8px;
+}
+.dl-invite input {
+  flex: 1;
+}
+.dl-access .option {
+  font-size: 0.875rem;
+}
+.dl-person {
+  font-size: 0.905rem;
+  line-height: 1.4;
+  margin-top: 8px;
+}
+.dl-person .avatar,
+.dl-initial {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  flex: none;
+}
+.dl-initial {
+  display: grid;
+  place-items: center;
+  font-size: 0.85rem;
+  color: var(--blue);
+  background: var(--accent);
+  font-weight: 630;
+}
+.dl-owner {
+  min-height: 38px;
+}
+.dl-owner .muted {
+  font-size: 0.875rem;
+  color: var(--text);
+}
+.dl-access .dl-person .option {
+  border-color: transparent;
+}
+.dl-access .dl-person .option:hover {
+  background: var(--soft);
+}
+.dl-access-row,
+.dl-link-controls {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.dl-access .dl-revoke,
+.dl-access .dl-private {
+  min-height: 38px;
+  color: var(--red);
+  gap: 6px;
+  font-size: 0.875rem;
+  padding: 0 5px;
+  border-radius: 7px;
+}
+.dl-access .dl-private {
+  margin-right: auto;
+  color: var(--text);
+}
+.dl-access .dl-private:hover,
+.dl-access .dl-revoke:hover {
+  background: var(--soft);
+  text-decoration: underline;
+}
+.dl-access-row:has(.dl-revoke) {
+  margin-block: -6px;
+}
+.dl-create-link,
+.dl-link-controls {
+  margin-top: 12px;
+}
+.dl-link-controls a {
+  min-height: 40px;
+  font-size: 0.91rem;
+  font-weight: 550;
+  gap: 6px;
+}
+.dl-expires {
+  color: var(--ink);
+  font-size: 0.875rem;
+  font-weight: 520;
+  margin-top: 8px;
+}
+.dl-manual-link {
+  margin-top: 10px;
+}
+.dl-used-app {
+  font-size: 0.91rem;
+}
+.dl-access .dl-access-row.dl-used-app {
+  margin: 14px 0 0;
+}
+.dl-privacy-check,
+.dl-grant-scope {
+  padding: 13px;
+  border-radius: 11px;
+  background: var(--soft);
+}
+.dl-grant-scope {
+  background: var(--accent);
+  margin-top: 12px;
+}
+.modal .dl-access footer {
+  margin-top: 15px;
+  flex-wrap: wrap;
+}
+.dl-access .confirm {
+  cursor: pointer;
+  color: var(--ink);
+}
+.dl-access .confirm input {
+  accent-color: var(--blue);
+  margin: 0;
+}
+.dl-peer-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin: 12px 0 15px;
+  gap: 8px;
+}
+.dl-peer-grid button {
+  text-align: left;
+  display: flex;
+  justify-content: flex-start;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 12px 11px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  line-height: 1.45;
+}
+.dl-peer-grid span {
+  flex: 1;
+}
+.dl-peer-grid svg {
+  color: var(--blue);
+  margin-top: 1px;
+}
+.dl-peer-grid small {
+  font-weight: 430;
+}
+.dl-peer-grid button:hover {
+  background: var(--soft);
+}
+.dl-peer-grid button[aria-pressed='true'] {
+  background: var(--accent);
+  border-color: var(--blue);
+}
+.dl-peer-grid button[aria-pressed='true'] strong {
+  color: var(--blue);
+}
+.dl-access-details.details > div {
+  grid-template-columns: 106px minmax(0, 1fr);
+  gap: 5px;
+}
+.dl-access-details.details span {
+  color: var(--text);
+}
+.modal:has(.dl-access-impact, .dl-access-peer) footer {
+  flex-wrap: wrap;
+}
+@media (max-width: 510px) {
+  .dl-invite {
+    flex-wrap: wrap;
+  }
+  .dl-invite input {
+    flex: 1 0 100%;
+  }
+  .dl-invite .option {
+    flex: 1;
+  }
+  .dl-person:not(.dl-owner) {
+    display: grid;
+    grid-template-columns: 30px 1fr auto;
+    gap: 4px 9px;
+    padding-top: 6px;
+  }
+  .dl-person:not(.dl-owner) .grow {
+    grid-column: 2/-1;
+  }
+  .dl-person:not(.dl-owner) .option {
+    grid-column: 2;
+    justify-self: start;
+  }
+  .dl-person:not(.dl-owner) .dl-revoke {
+    grid-column: 3;
+  }
+  .dl-peer-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .dl-peer-grid button {
+    padding: 10px 12px;
+  }
+  .dl-access .dl-revoke,
+  .dl-access .dl-private {
+    min-height: 42px;
+  }
+  .dl-access-row,
+  .dl-link-controls {
+    gap: 5px;
+  }
+  .dl-access .btn,
+  .modal:has(.dl-access-impact, .dl-access-peer) footer .btn {
+    padding-inline: 11px;
+  }
+  .dl-access .option select {
+    font-size: 1rem;
+  }
+}
+@media (max-width: 370px) {
+  .modal.wide:has(.dl-access-file) .modal-inner {
+    padding-inline: 14px;
+  }
+  .dl-access .option select {
+    padding-left: 8px;
+    padding-right: 25px;
+  }
+  .dl-access .option svg {
+    right: 6px;
+  }
+  .dl-link-controls a,
+  .dl-create-link .btn,
+  .dl-link-controls .btn {
+    font-size: 0.875rem;
+    gap: 5px;
+  }
+  .dl-access-details.details > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1px;
+  }
+  .dl-access-details.details span {
+    font-size: 0.875rem;
+  }
+  .dl-access .dl-revoke svg {
+    display: none;
+  }
+  .dl-access .dl-person .option select {
+    padding-left: 0;
+  }
+  .modal:has(.dl-access-peer, .dl-access-impact) footer {
+    gap: 6px;
+  }
+}
+
+.dl-peer-target {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(126px, 0.44fr);
+  margin-top: 13px;
+  gap: 10px;
+}
+.dl-access .dl-review-pick {
+  margin-top: 10px;
+  padding: 10px;
+  border-radius: 12px;
+  background: var(--soft);
+}
+.dl-access .dl-review-pick .option,
+.dl-peer-target .option {
+  min-width: 0;
+  max-width: 100%;
+}
+.dl-access .dl-review-pick p {
+  font-size: 0.875rem;
+}
+.dl-used-app .grow {
+  min-width: min(185px, 100%);
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.dl-access .dl-grant-active {
+  color: var(--blue);
+  font-weight: 600;
+}
+@media (max-width: 440px) {
+  .dl-peer-target {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .dl-access .dl-review-pick {
+    padding: 8px;
+  }
+}

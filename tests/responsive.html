@@ -29,9 +29,22 @@
   <iframe title="Small phone" width="320" height="720" src="/"></iframe>
   <section>
     <button id="fixture">Drop a local file</button><button id="verify">Check downloaded blob</button
-    ><button id="tablet">Tablet width</button><output></output>
+    ><button id="tablet">Tablet width</button><button id="desktop">Desktop width</button>
+    <button id="blocked">Deny storage</button>
+    <button id="restrict">Restrict frame</button>
+    <button id="folder">Load folder fixture</button>
+    <button id="revision">Load text revision</button>
+    <button id="compare">Compare versions</button>
+    <button id="profit">Profitability</button><button id="costs">Operator costs</button>
+    <button id="inventory">Load inventory example</button>
+    <button id="measure">Check widths</button>
+    <button id="offline">Check offline files</button>
+    <output></output>
   </section>
   <script>
+    document.querySelector("#compare").onclick = () => document.querySelectorAll("iframe").forEach(frame => frame.src = "/#compare")
+    document.querySelector("#profit").onclick = () => document.querySelectorAll("iframe").forEach(frame => frame.src = "/#profit")
+    document.querySelector("#costs").onclick = () => document.querySelectorAll("iframe").forEach(frame => frame.src = "/#costs")
     const phone = document.querySelector('iframe'),
       out = document.querySelector('output'),
       name = 'DonLoft QA • Long filename across devices and folders 2026.txt'
@@ -75,9 +88,117 @@
         200,
       )
     }
-    document.querySelector('#tablet').onclick = () => {
-      document.querySelectorAll('iframe')[1].remove()
-      phone.width = 768
+    const single = (width) => {
+      document.querySelectorAll('iframe')[1]?.remove()
+      phone.width = width
+      phone.style.zoom = width === 1440 ? '0.72' : '1'
+      phone.height = width === 1440 ? 1140 : 845
+    }
+    document.querySelector('#tablet').onclick = () => single(768)
+    document.querySelector('#desktop').onclick = () => single(1440)
+    document.querySelector('#blocked').onclick = () => {
+      single(390)
+      phone.removeAttribute('sandbox')
+      phone.src = '/denied.html'
+    }
+    document.querySelector('#folder').onclick = async () => {
+      const doc = phone.contentDocument
+      const dt = new DataTransfer()
+      for (const [src, path] of [
+        ['brief.pdf', 'Design/First.pdf'],
+        ['notes.txt', 'Readme.txt'],
+        ['budget.csv', 'Budget/December.csv'],
+      ]) {
+        const blob = await (await fetch('/media/' + src)).blob()
+        const data = new File([blob], path.split('/').pop(), { type: blob.type })
+        Object.defineProperty(data, 'webkitRelativePath', { value: 'DonLoft-Folder/' + path })
+        dt.items.add(data)
+      }
+      const input = doc.querySelector('input[webkitdirectory]')
+      const count = dt.files.length
+      input.files = dt.files
+      input.dispatchEvent(new Event('change', { bubbles: true }))
+      out.textContent = 'Submitted ' + count + ' relative paths'
+    }
+    document.querySelector('#inventory').onclick = () => {
+      const input = phone.contentDocument.querySelector('dialog[open] input[type=file][accept=".json"]')
+      if(!input){out.textContent = 'Open the B2 provider card on the phone first.';return}
+      const item={schema:'donloft.inventory.1',plan:'b2',bytes:135500000000,objects:1234,measuredAt:new Date().toISOString()}
+      const dt=new DataTransfer()
+      dt.items.add(new File([JSON.stringify(item)],'b2-demo.json',{type:'application/json'}))
+      input.files=dt.files
+      input.dispatchEvent(new Event('change',{bubbles:true}))
+      out.textContent='Loaded aggregate fixture'
+    }
+    document.querySelector('#revision').onclick = () => {
+      const doc = phone.contentDocument
+      const dt = new DataTransfer()
+      dt.items.add(new File(['QA revision 2'], 'edit.txt', { type: 'text/plain' }))
+      const btn =
+        doc.querySelector('button[aria-label="Upload new version"]') ||
+        [...doc.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Upload new version')
+      if (!btn) {
+        out.textContent = 'Open Versions for a test text file first.'
+        return
+      }
+      const input = doc.querySelector('input[aria-label="Upload files"]')
+      input.addEventListener('click', (e) => e.preventDefault(), { once: true })
+      btn.click()
+      input.files = dt.files
+      input.dispatchEvent(new Event('change', { bubbles: true }))
+      out.textContent = 'Submitted text revision'
+    }
+    document.querySelector('#restrict').onclick = () => {
+      single(390)
+      phone.setAttribute('sandbox', 'allow-scripts')
+      phone.src = '/'
+    }
+    document.querySelector('#measure').onclick = () => {
+      out.textContent = Array.from(document.querySelectorAll('iframe'))
+        .map((f) => {
+          const doc = f.contentDocument
+          const width = doc.documentElement.clientWidth
+          const boxes = Array.from(
+            doc.querySelectorAll(
+              '.filename,.tile-info,.popup,.selection,.list-head,.quick-line,.open-dir,.recent-row,.banner,.front-inner,.entry-copy,.storage-plan',
+            ),
+          )
+          const overflow = boxes.filter((x) => x.scrollWidth > x.clientWidth + 1)
+          return (
+            width +
+            'px • scroll width ' +
+            doc.documentElement.scrollWidth +
+            'px • overflowing labels or controls ' +
+            overflow.length +
+            ' of ' +
+            boxes.length
+          )
+        })
+        .join('\n')
+    }
+    document.querySelector('#offline').onclick = async () => {
+      try {
+        const worker = await navigator.serviceWorker.getRegistration('/')
+        if (!worker?.active || !navigator.serviceWorker.controller)
+          throw Error('Load the app first and reload this test page.')
+        const names = (await caches.keys()).filter((k) => k.startsWith('dl-shell-'))
+        const c = await caches.open(names[0])
+        const requests = await c.keys()
+        const r = await fetch('/media/journey.mp4', { headers: { Range: 'bytes=-8' } })
+        out.textContent =
+          names.join(', ') +
+          ' • ' +
+          requests.length +
+          ' assets • media suffix ' +
+          r.status +
+          ' ' +
+          r.headers.get('Content-Range') +
+          ' • ' +
+          (await r.arrayBuffer()).byteLength +
+          ' bytes'
+      } catch (e) {
+        out.textContent = e.message
+      }
     }
   </script>
 </html>

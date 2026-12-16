@@ -13,6 +13,7 @@ import {
   AlertCircle,
   AppWindow,
   Check,
+  Columns2,
   ChevronLeft,
   ChevronRight,
   Download,
@@ -25,6 +26,7 @@ import {
   Info,
   Maximize,
   Music2,
+  MessageSquareText,
   RefreshCcw,
   RotateCcw,
   Share2,
@@ -35,10 +37,21 @@ import {
   ZoomOut,
 } from 'lucide-react'
 import { bytes, latest, stamp, type Item, type Version } from '../lib/types'
+import { audience, appUses } from '../lib/usage'
 import { getBlob, saveAs } from '../lib/blobs'
 import './preview.css'
+import Annotations from './Annotations'
+import type { AnnotationAccess } from '../lib/annotations'
+import './annotations.css'
+import Comparison from './Compare'
+import PdfPage from './PdfPage'
+import { initialPair, canCompare, type Pair, type CommitComparison } from '../lib/compare'
 
+const ignoreBlob = () => {}
 type Props = {
+  annotations?: AnnotationAccess
+  initialCompare?: boolean
+  onCompareAction?: CommitComparison
   initialVersions?: boolean
   item: Item
   onClose: () => void
@@ -186,7 +199,9 @@ function Sheet({ text, limited }: { text: string; limited?: boolean }) {
   const { rows, truncated } = readRows(text)
   return (
     <div className="pv-sheet" tabIndex={0} role="region" aria-label="Spreadsheet preview">
-      {(limited || truncated) && <p>Showing a partial preview. Download for all rows and columns.</p>}
+      {(limited || truncated) && (
+        <p>Showing a partial preview. Download for all rows and columns.</p>
+      )}
       <table>
         <thead>
           <tr>
@@ -282,7 +297,15 @@ function Photo({ url, name, onError }: { url: string; name: string; onError: () 
   )
 }
 
-function SampleDocument({ src, pages, onError }: { src: string; pages: string[]; onError: () => void }) {
+function SampleDocument({
+  src,
+  pages,
+  onError,
+}: {
+  src: string
+  pages: string[]
+  onError: () => void
+}) {
   const [page, setPage] = useState(0)
   const url = src.replace(/\.pdf$/, page ? '-p2.png' : '.png')
   return (
@@ -299,6 +322,30 @@ function SampleDocument({ src, pages, onError }: { src: string; pages: string[];
   )
 }
 
+function LocalPDF({ blob, name }: { blob: Blob; name: string }) {
+  const [page, setPage] = useState(1)
+  const [pages, setPages] = useState(0)
+  return (
+    <div className="pv-pdf-local">
+      <div>
+        <PdfPage page={page} label={name} blob={blob} onPages={setPages} />
+      </div>
+      {pages > 1 && (
+        <div>
+          <Tool label="Previous page" disabled={page <= 1} action={() => setPage(page - 1)}>
+            <ChevronLeft />
+          </Tool>
+          <span>
+            {page} / {pages}
+          </span>
+          <Tool label="Next page" disabled={page >= pages} action={() => setPage(page + 1)}>
+            <ChevronRight />
+          </Tool>
+        </div>
+      )}
+    </div>
+  )
+}
 function Viewer({
   version,
   name,
@@ -394,9 +441,11 @@ function Viewer({
       )
     if (kind === 'csv') return <Sheet text={text ?? ''} limited={limited} />
     // Show the packaged pages consistently on phones with no PDF plug-in.
-    // Avoid rendering active uploaded documents inside the application.
+    // Other PDFs are parsed as local bytes and drawn to inert canvases.
     const pages = samplePages.get(version.src)
-    if (kind === 'pdf' && pages) return <SampleDocument src={version.src} pages={pages} onError={fail} />
+    if (kind === 'pdf' && pages)
+      return <SampleDocument src={version.src} pages={pages} onError={fail} />
+    if (kind === 'pdf') return <LocalPDF blob={blob} name={name} />
   }
   return (
     <div className="pv-fallback">
@@ -416,22 +465,26 @@ function Viewer({
 }
 
 function SidePanel({
+  annotations,
   item,
   selected,
   panel,
   close,
   change,
   pick,
+  compare,
   onUpload,
   onPeer,
   onRestore,
 }: {
   item: Item
   selected: Version
+  annotations?: AnnotationAccess
   panel: NonNullable<Panel>
   close: () => void
   change: (p: Panel) => void
   pick: (v: Version) => void
+  compare?: () => void
   onUpload: Props['onUpload']
   onPeer: Props['onPeer']
   onRestore: Props['onRestore']
@@ -445,18 +498,18 @@ function SidePanel({
     ['Modified', stamp(selected.date) + ' · ' + atTime(selected.date)],
     ['Added by', selected.by],
     ['Workspace', item.space === 'personal' ? 'Personal' : 'CETECH'],
-    [
-      'Access',
-      item.from
-        ? 'Shared by ' + item.from
-        : item.publicId
-          ? 'Published'
-          : item.grants?.length || (item.link && (!item.expires || item.expires > Date.now()))
-            ? 'Shared'
-            : 'Private',
-    ],
+    ['Access', item.from ? 'Shared by ' + item.from : audience(item).join(' · ') || 'Private'],
     ...(item.tags?.length ? [['Tags', item.tags.join(', ')]] : []),
-    ...(item.apps?.length ? [['Connected apps', item.apps.join(', ')]] : []),
+    ...(item.apps?.length
+      ? [
+          [
+            'App access',
+            appUses(item)
+              .map((u) => u.app + ' · ' + u.target + ' · v' + u.revision + ' · ' + u.status)
+              .join(', '),
+          ],
+        ]
+      : []),
     ...(item.note ? [['Notes', item.note]] : []),
   ]
   return (
@@ -465,7 +518,12 @@ function SidePanel({
         {(['Details', 'Versions'] as const).map(
           (p) =>
             (!item.from || p !== 'Versions') && (
-              <button className="pv-tab" key={p} aria-pressed={panel === p} onClick={() => change(p)}>
+              <button
+                className="pv-tab"
+                key={p}
+                aria-pressed={panel === p}
+                onClick={() => change(p)}
+              >
                 {p}
               </button>
             ),
@@ -497,9 +555,17 @@ function SidePanel({
             <UploadCloud />
             Upload new version
           </button>
+          {compare && (
+            <button className="pv-secondary pv-pair" onClick={compare}>
+              <Columns2 />
+              Compare versions
+            </button>
+          )}
           <p className="pv-caption">
-            Choose a version to preview or download it. Restoring adds a new version and keeps your
-            history.
+            {compare
+              ? 'Compare two revisions or choose a version'
+              : 'Upload a second revision to compare. Choose a version'}{' '}
+            to preview or download it. Restoring adds a new version and keeps your history.
           </p>
           <div className="pv-versions">
             {[...versions].reverse().map((v, i) => (
@@ -514,6 +580,12 @@ function SidePanel({
                 </span>
                 <span>
                   {v.by} · {bytes(v.size)}
+                  {annotations?.threads.some((t) => t.versionId === v.id) && (
+                    <em>
+                      <MessageSquareText aria-label="Threads" />{' '}
+                      {annotations.threads.filter((t) => t.versionId === v.id).length}
+                    </em>
+                  )}
                 </span>
               </button>
             ))}
@@ -531,6 +603,9 @@ function SidePanel({
 }
 
 function FileDialog({
+  annotations,
+  initialCompare,
+  onCompareAction,
   initialVersions,
   item,
   onClose,
@@ -544,10 +619,34 @@ function FileDialog({
   readOnly,
 }: Props) {
   const dialog = useRef<HTMLDialogElement>(null)
+  const [reviewId, openReview] = useState('')
+  const reviewing = item.versions.find((v) => v.id === reviewId)
+  const annotate = annotations
+    ? (v: Version) => {
+        dialog.current
+          ?.querySelectorAll<HTMLMediaElement>('video,audio')
+          .forEach((media) => media.pause())
+        openReview(v.id)
+      }
+    : undefined
   const [panel, setPanel] = useState<Panel>(initialVersions ? 'Versions' : null)
   const [selectedId, setSelectedId] = useState('')
+  const enabled = !!onCompareAction && canCompare(item, readOnly)
+  const [pair, choosePair] = useState<Pair | undefined>(() =>
+    initialCompare && enabled ? initialPair(item) : undefined,
+  )
+  const compare = enabled ? () => choosePair(initialPair(item, selectedId)) : undefined
+  const back = (id: string) => {
+    choosePair(undefined)
+    setPanel(null)
+    setSelectedId(id)
+    requestAnimationFrame(() =>
+      dialog.current?.querySelector<HTMLButtonElement>('.pv-compare')?.focus(),
+    )
+  }
   const current = latest(item)
-  const selected = (!readOnly && !item.from && item.versions.find((v) => v.id === selectedId)) || current
+  const selected =
+    (!readOnly && !item.from && item.versions.find((v) => v.id === selectedId)) || current
   const previous = selected !== current
   const allowManage = !readOnly && !item.from
   const [loaded, setLoaded] = useState<{ id: string; blob: Blob } | null>(null)
@@ -561,6 +660,10 @@ function FileDialog({
   const canNavigate = !readOnly && !!onNavigate
   const toggle = (next: Panel) => setPanel(panel === next ? null : next)
   const dismiss = () => {
+    if (pair) {
+      back(pair[0])
+      return
+    }
     if (panel) setPanel(null)
     else if (previous) setSelectedId('')
     else onClose()
@@ -577,6 +680,7 @@ function FileDialog({
       dismiss()
       return
     }
+    if (pair) return
     if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return
     const target = e.target as HTMLElement
     if (target.closest('audio,video,object,.pv-panel,.pv-can-drag,.pv-sheet,.pv-paper')) return
@@ -606,108 +710,163 @@ function FileDialog({
       aria-labelledby="pv-name"
       onKeyDown={keyDown}
       onCancel={(e) => {
+        if (e.target !== e.currentTarget) return
         e.preventDefault()
         dismiss()
       }}
       onClick={(e) => e.stopPropagation()}
     >
-      <header className="pv-header">
-        <Tool label="Close preview" action={onClose}>
-          <X />
-        </Tool>
-        <div className="pv-identity">
-          <Icon className={'pv-icon pv-icon-' + fileKind} />
-          <h1 id="pv-name" title={item.name}>
-            {item.name}
-          </h1>
-        </div>
-        <div className="pv-actions">
-          {!readOnly && (
-            <Tool
-              label={item.star ? 'Remove from starred' : 'Add to starred'}
-              action={onStar}
-              active={!!item.star}
-              extra="pv-star"
-            >
-              <Star fill={item.star ? 'currentColor' : 'none'} />
+      {pair && !readOnly && !item.from && onCompareAction ? (
+        <Comparison
+          initial={pair}
+          onAnnotate={annotate}
+          item={item}
+          commit={onCompareAction}
+          exit={back}
+          close={onClose}
+        />
+      ) : (
+        <>
+          <header className="pv-header">
+            <Tool label="Close preview" action={onClose}>
+              <X />
             </Tool>
-          )}
-          {!readOnly && (
-            <Tool label="File details" action={() => toggle('Details')} active={panel === 'Details'}>
-              <Info />
-            </Tool>
-          )}
-          {allowManage && (
-            <Tool
-              label="Version history"
-              action={() => toggle('Versions')}
-              active={panel === 'Versions'}
-            >
-              <History />
-            </Tool>
-          )}
-          {!readOnly && <span className="pv-rule" />}
-          <Tool
-            label="Download"
-            action={download}
-            disabled={!selected || loaded?.id !== selected.id}
-            extra="pv-download"
-          >
-            <Download />
-            <span>Download</span>
-          </Tool>
-          {allowManage && !previous && (
-            <button className="pv-primary pv-share" aria-label="Share" onClick={onShare}>
-              <Share2 />
-              <span>Share</span>
-            </button>
-          )}
-        </div>
-      </header>
-      <div className="pv-body">
-        <div className="pv-main">
-          {previous && selected && (
-            <div className="pv-past">
-              <span>Version {item.versions.indexOf(selected) + 1}</span>
-              <button onClick={() => setSelectedId('')}>View current</button>
-              <button onClick={() => restore(selected)}>Restore</button>
+            <div className="pv-identity">
+              <Icon className={'pv-icon pv-icon-' + fileKind} />
+              <h1 id="pv-name" title={item.name}>
+                {item.name}
+              </h1>
             </div>
-          )}
-          <div className="pv-stage">
-            {selected ? (
-              <Viewer key={selected.id} version={selected} name={item.name} report={report} />
-            ) : (
-              <p role="alert">This file has no saved version.</p>
-            )}
-            {canNavigate && (
-              <>
-                <Tool extra="pv-nav pv-prev" label="Previous file" action={() => onNavigate?.(-1)}>
-                  <ChevronLeft />
+            <div className="pv-actions">
+              {!readOnly && (
+                <Tool
+                  label={item.star ? 'Remove from starred' : 'Add to starred'}
+                  action={onStar}
+                  active={!!item.star}
+                  extra="pv-star"
+                >
+                  <Star fill={item.star ? 'currentColor' : 'none'} />
                 </Tool>
-                <Tool extra="pv-nav pv-next" label="Next file" action={() => onNavigate?.(1)}>
-                  <ChevronRight />
+              )}
+              {!readOnly && (
+                <Tool
+                  label="File details"
+                  action={() => toggle('Details')}
+                  active={panel === 'Details'}
+                >
+                  <Info />
                 </Tool>
-              </>
+              )}
+              {allowManage && (
+                <Tool
+                  label="Version history"
+                  action={() => toggle('Versions')}
+                  active={panel === 'Versions'}
+                >
+                  <History />
+                </Tool>
+              )}
+              {compare && (
+                <Tool extra="pv-compare" label="Compare versions" action={compare}>
+                  <Columns2 />
+                  <span>Compare</span>
+                </Tool>
+              )}
+              {annotate && selected && (
+                <Tool
+                  extra="rv-open"
+                  label="Annotate and comment"
+                  action={() => annotate(selected)}
+                >
+                  <MessageSquareText />
+                  <span>{readOnly ? 'Comment' : 'Annotate'}</span>
+                  {annotations?.threads.some((t) => t.versionId === selected.id) && (
+                    <b>{annotations.threads.filter((t) => t.versionId === selected.id).length}</b>
+                  )}
+                </Tool>
+              )}
+              {!readOnly && <span className="pv-rule" />}
+              <Tool
+                label="Download"
+                action={download}
+                disabled={!selected || loaded?.id !== selected.id}
+                extra="pv-download"
+              >
+                <Download />
+                <span>Download</span>
+              </Tool>
+              {allowManage && !previous && (
+                <button className="pv-primary pv-share" aria-label="Share" onClick={onShare}>
+                  <Share2 />
+                  <span>Share</span>
+                </button>
+              )}
+            </div>
+          </header>
+          <div className="pv-body">
+            <div className="pv-main">
+              {previous && selected && (
+                <div className="pv-past">
+                  <span>Version {item.versions.indexOf(selected) + 1}</span>
+                  <button onClick={() => setSelectedId('')}>View current</button>
+                  <button onClick={() => restore(selected)}>Restore</button>
+                </div>
+              )}
+              <div className="pv-stage">
+                {selected ? (
+                  <Viewer key={selected.id} version={selected} name={item.name} report={report} />
+                ) : (
+                  <p role="alert">This file has no saved version.</p>
+                )}
+                {canNavigate && (
+                  <>
+                    <Tool
+                      extra="pv-nav pv-prev"
+                      label="Previous file"
+                      action={() => onNavigate?.(-1)}
+                    >
+                      <ChevronLeft />
+                    </Tool>
+                    <Tool extra="pv-nav pv-next" label="Next file" action={() => onNavigate?.(1)}>
+                      <ChevronRight />
+                    </Tool>
+                  </>
+                )}
+              </div>
+            </div>
+            {panel && !readOnly && selected && (
+              <SidePanel
+                annotations={annotations}
+                item={item}
+                selected={selected}
+                panel={panel}
+                compare={compare}
+                close={() => setPanel(null)}
+                change={setPanel}
+                pick={(v) => {
+                  setSelectedId(v.id)
+                  if (window.matchMedia('(max-width: 860px)').matches) setPanel(null)
+                }}
+                onUpload={onUpload}
+                onPeer={onPeer}
+                onRestore={restore}
+              />
             )}
           </div>
-        </div>
-        {panel && !readOnly && selected && (
-          <SidePanel
-            item={item}
-            selected={selected}
-            panel={panel}
-            close={() => setPanel(null)}
-            change={setPanel}
-            pick={(v) => {
-              setSelectedId(v.id)
-              if (window.matchMedia('(max-width: 860px)').matches) setPanel(null)
-            }}
-            onUpload={onUpload}
-            onPeer={onPeer}
-            onRestore={restore}
-          />
-        )}
-      </div>
+        </>
+      )}
+      {annotations && reviewing && (
+        <Annotations
+          key={reviewing.id}
+          item={item}
+          version={reviewing}
+          access={annotations}
+          close={() => openReview('')}
+          backTo={pair ? 'comparison' : 'preview'}
+        >
+          <Viewer version={reviewing} name={item.name} report={ignoreBlob} />
+        </Annotations>
+      )}
     </dialog>
   )
 }

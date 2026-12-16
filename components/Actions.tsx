@@ -1,4 +1,21 @@
-import { useState } from 'react'
+import ReviewPermission from './ReviewPermission'
+import { createReview, endReview, liveReview, reviewLabel } from '../lib/access'
+import { type Collection, collectionUses } from '../lib/collections'
+import {
+  audience,
+  appUses,
+  handoffPatch,
+  targets,
+  clearAccess,
+  hasHandoff,
+  isPeer,
+  pinnedNumber,
+  purposes,
+  revokeHandoff,
+} from '../lib/usage'
+import type { Peer } from '../lib/usage'
+import './access-v2.css'
+import { useEffect, useRef, useState } from 'react'
 import {
   Check,
   Copy,
@@ -6,14 +23,19 @@ import {
   Link2,
   LockKeyhole,
   Trash2,
-  UserRound,
+  UsersRound,
+  LayoutGrid,
+  FolderOpen,
+  ImagePlus,
+  ShieldCheck,
+  Info,
   ExternalLink,
   Box,
   BookOpen,
   ScanText,
   Layers3,
 } from 'lucide-react'
-import { Modal, Choice, FolderArt } from './Visual'
+import { Modal, Choice, FolderArt, TypeIcon } from './Visual'
 import { Item, latest, uid, bytes, stamp, Grant } from '../lib/types'
 import { ancestry, colors, descendants, label } from '../lib/model'
 export type Action =
@@ -33,32 +55,56 @@ type Props = {
   chosen: Item[]
   close: () => void
   apply: (value: string, extra?: string) => void
-  patch: (props: Partial<Item>, msg: string) => void
+  patch: (props: Partial<Item>, msg: string) => boolean | void
+  preferredApp?: string
+  collections?: Collection[]
 }
-export const peers = [
-  { name: 'MindMesh', text: 'Suggest a summary with AI', icon: ScanText },
-  { name: 'ResearchFlow', text: 'Add as a source for a project', icon: BookOpen },
-  { name: 'POII', text: 'Reference evidence for a decision', icon: Layers3 },
-  { name: 'AIM PIM', text: 'Attach to a product record', icon: Box },
-]
-export function Actions({ mode, all, chosen, close, apply, patch }: Props) {
+const icons = {
+  MindMesh: ScanText,
+  ResearchFlow: BookOpen,
+  POII: Layers3,
+  'AIM PIM': Box,
+  Records: FolderOpen,
+  Matlao: ImagePlus,
+}
+export const peers = (Object.keys(purposes) as Peer[]).map((name) => ({
+  name,
+  text: purposes[name],
+  icon: icons[name],
+}))
+export function Actions({
+  mode,
+  all,
+  chosen,
+  close,
+  apply,
+  patch,
+  preferredApp,
+  collections = [],
+}: Props) {
   const x = chosen[0],
     v = x && latest(x)
   const [value, set] = useState(
     mode === 'rename' ? x.name : mode === 'details' ? x.tags?.join(', ') || '' : '',
   )
   const [color, setColor] = useState(x?.color || colors[0]),
-    [role, setRole] = useState('Viewer'),
-    [expiry, setExpiry] = useState('7 days'),
-    [app, setApp] = useState(''),
+    [app, setApp] = useState(isPeer(preferredApp) ? preferredApp : ''),
+    [target, setTarget] = useState(isPeer(preferredApp) ? targets[preferredApp] : ''),
+    [term, setTerm] = useState('7 days'),
+    [consent, approve] = useState(''),
     [msg, say] = useState('')
+  const appScope =
+    isPeer(app) && v && x && target.trim()
+      ? JSON.stringify([x.space, x.id, v.id, app, target.trim(), term, purposes[app]])
+      : ''
+  const alreadyUsed = !!(app && x && hasHandoff(x, app, target))
   const text = chosen.length === 1 ? x.name : chosen.length + ' items'
   const heading = {
     new: 'New folder',
     rename: 'Rename',
     move: 'Move to',
     copy: 'Copy to',
-    share: 'Share',
+    share: 'Manage access',
     publish: 'Public access',
     peer: 'Use in another app',
     purge: 'Delete forever?',
@@ -70,7 +116,28 @@ export function Actions({ mode, all, chosen, close, apply, patch }: Props) {
       onSubmit={(e) => {
         e.preventDefault()
         try {
-          apply(value, mode === 'peer' ? app : color)
+          if (mode === 'peer') {
+            if (!appScope || appScope !== consent || alreadyUsed) return
+            if (
+              patch(
+                handoffPatch(x, app, target, parseInt(term)),
+                'Simulated ' +
+                  app +
+                  ' handoff · ' +
+                  target.trim() +
+                  ' · ' +
+                  x.name +
+                  ' v' +
+                  x.versions.length,
+              ) === false
+            ) {
+              say('Could not save this handoff. Check local storage and try again.')
+              return
+            }
+            close()
+            return
+          }
+          apply(value, color)
         } catch (e) {
           say((e as Error).message)
         }
@@ -92,32 +159,30 @@ export function Actions({ mode, all, chosen, close, apply, patch }: Props) {
       </footer>
     </form>
   )
-  const share = (id: string, pub = false) => {
-    const url = location.origin + location.pathname + (pub ? '#public/' : '#review/') + id
+  const accessMode = mode === 'share' || mode === 'publish' || mode === 'peer'
+  if (accessMode && (!x || x.trash || x.from || !v || x.folder)) {
     return (
-      <div className="link-actions">
-        <a target="_blank" href={url} rel="noreferrer">
-          <ExternalLink size={17} />
-          Open preview
-        </a>
-        <button
-          className="btn"
-          onClick={async () => {
-            try {
-              await navigator.clipboard.writeText(url)
-              say('Local link copied')
-            } catch {
-              say(url)
-            }
-          }}
-        >
-          <Copy />
-          Copy link
-        </button>
-      </div>
+      <Modal title="File unavailable" close={close}>
+        <p>Open an available file you own in Private to manage access.</p>
+        <footer>
+          <button className="btn" onClick={close}>
+            Close
+          </button>
+        </footer>
+      </Modal>
     )
   }
-  const shared = x?.grants || []
+  const affected =
+    mode === 'trash' || mode === 'purge'
+      ? descendants(
+          all.filter((item) => !!item.trash === (mode === 'purge')),
+          chosen.map((item) => item.id),
+        )
+      : []
+  const affectedVersions = affected.reduce((sum, item) => sum + item.versions.length, 0)
+  const affectedAccess = affected.filter(
+    (item) => audience(item).length > 0 || collectionUses(collections, item.id).length > 0,
+  ).length
   const block =
     mode === 'move' || mode === 'copy'
       ? descendants(
@@ -127,8 +192,22 @@ export function Actions({ mode, all, chosen, close, apply, patch }: Props) {
       : []
   const dest = block.length ? all.filter((y) => y.folder && !y.trash && !block.includes(y.id)) : []
   return (
-    <Modal title={heading} close={close}>
-      {mode !== 'new' && <p className="context">{text}</p>}
+    <Modal title={heading} close={close} wide={accessMode}>
+      {accessMode ? (
+        <div className="dl-access-file">
+          <span>
+            <TypeIcon x={x} />
+          </span>
+          <div>
+            <strong>{x.name}</strong>
+            <small>
+              {label(x.space)} · Version {x.versions.length} · {bytes(v!.size)}
+            </small>
+          </div>
+        </div>
+      ) : (
+        mode !== 'new' && <p className="context">{text}</p>
+      )}
       {(mode === 'new' || mode === 'rename') &&
         form(
           <>
@@ -142,7 +221,9 @@ export function Actions({ mode, all, chosen, close, apply, patch }: Props) {
                 onFocus={(e) =>
                   e.target.setSelectionRange(
                     0,
-                    !x?.folder && value.lastIndexOf('.') > 0 ? value.lastIndexOf('.') : value.length,
+                    !x?.folder && value.lastIndexOf('.') > 0
+                      ? value.lastIndexOf('.')
+                      : value.length,
                   )
                 }
                 onChange={(e) => {
@@ -178,6 +259,7 @@ export function Actions({ mode, all, chosen, close, apply, patch }: Props) {
               <button
                 key={y?.id || 'root'}
                 type="button"
+                aria-pressed={value === (y?.id || '')}
                 className={value === (y?.id || '') ? 'picked' : ''}
                 onClick={() => set(y?.id || '')}
               >
@@ -198,214 +280,162 @@ export function Actions({ mode, all, chosen, close, apply, patch }: Props) {
         )}
       {mode === 'trash' &&
         form(
-          <p>
-            All links and sharing permissions will be removed. You can restore the contents from Trash.
-          </p>,
+          <div className="dl-access-impact">
+            {affected.length > chosen.length && (
+              <p>
+                Includes {affected.length - chosen.length} nested{' '}
+                {affected.length - chosen.length === 1 ? 'item' : 'items'}.
+              </p>
+            )}
+            {affectedAccess > 0 && (
+              <p>
+                <strong>
+                  {affectedAccess} {affectedAccess === 1 ? 'file has' : 'files have'} active access.
+                </strong>{' '}
+                Moving to Trash removes invitations, links, publications, collection entries and app
+                previews. People keep any copies they downloaded.
+              </p>
+            )}
+            <p>
+              You can restore these items from Trash. Restored files stay private. You’ll need to
+              pin them again for offline access.
+            </p>
+          </div>,
           'Move to Trash',
           false,
           true,
         )}
       {mode === 'purge' &&
         form(
-          <p>
-            The selected contents and all their versions will be permanently removed from this browser.
-          </p>,
+          <div className="dl-access-impact">
+            <p>
+              This permanently removes {affected.length} {affected.length === 1 ? 'item' : 'items'}
+              {affectedVersions
+                ? ' and ' +
+                  affectedVersions +
+                  (affectedVersions === 1 ? ' saved version' : ' saved versions')
+                : ''}{' '}
+              from this browser, including any files inside selected folders. You cannot undo this.
+            </p>
+            <p>Separate copies and previous downloads remain.</p>
+          </div>,
           'Delete forever',
           false,
           true,
         )}
-      {mode === 'share' && (
-        <>
-          <p className="hint">
-            Local preview only. Invitations stay here and links work only in this browser profile.
-          </p>
-          <form
-            className="grant"
-            onSubmit={(e) => {
-              e.preventDefault()
-              const email = value.trim().toLowerCase()
-              if (shared.some((g) => g.email === email)) {
-                say('Already added. Change their role below.')
-                return
-              }
-              patch({ grants: [...shared, { email, role: role as Grant['role'] }] }, 'Added ' + email)
-              set('')
-              say('')
-            }}
-          >
-            <input
-              required
-              type="email"
-              placeholder="Email address"
-              aria-label="Email address"
-              value={value}
-              onChange={(e) => set(e.target.value)}
-            />
-            <Choice value={role} onChange={setRole} label="Permission" options={['Viewer', 'Editor']} />
-            <button className="btn primary">Add</button>
-          </form>
-          <h3>People with access</h3>
-          <div className="row">
-            <img className="avatar" src="/media/emmanuel.jpg" alt="" />
-            Emmanuel (you)<span className="push muted">Owner</span>
-          </div>
-          {shared.map((g) => (
-            <div className="row" key={g.email}>
-              <UserRound />
-              <span className="grow">{g.email}</span>
-              <Choice
-                label={'Role for ' + g.email}
-                value={g.role}
-                onChange={(r) =>
-                  patch(
-                    { grants: shared.map((y) => (y === g ? { ...y, role: r as Grant['role'] } : y)) },
-                    'Updated access',
-                  )
-                }
-                options={['Viewer', 'Editor']}
-              />
-              <button
-                className="icon"
-                aria-label={'Remove ' + g.email}
-                onClick={() => patch({ grants: shared.filter((y) => y !== g) }, 'Removed access')}
-              >
-                <Trash2 />
-              </button>
-            </div>
-          ))}
-          <hr />
-          <h3>Review link</h3>
-          <p>View and download the latest version.</p>
-          {x.link && x.expires && x.expires > Date.now() ? (
-            <>
-              <div className="row">
-                <Link2 />
-                Expires {stamp(x.expires)}
-                <button
-                  className="textbtn push"
-                  onClick={() => {
-                    patch({ link: undefined, expires: undefined }, 'Revoked link')
-                    say('Link revoked')
-                  }}
-                >
-                  Revoke link
-                </button>
-              </div>
-              {share(x.link)}
-            </>
-          ) : (
-            <div className="row">
-              <Choice
-                value={expiry}
-                label="Expires in"
-                options={['1 day', '7 days', '30 days']}
-                onChange={setExpiry}
-              />
-              <button
-                className="btn primary push"
-                onClick={() => {
-                  patch(
-                    { link: uid(), expires: Date.now() + parseInt(expiry) * 86400000 },
-                    'Created review link',
-                  )
-                  say('')
-                }}
-              >
-                <Link2 />
-                Create link
-              </button>
-            </div>
-          )}
-          {msg && <p aria-live="polite">{msg}</p>}
-          <footer>
-            <button className="btn" onClick={close}>
-              Done
-            </button>
-          </footer>
-        </>
-      )}
-      {mode === 'publish' && (
-        <>
-          <p className="hint">Public access is simulated in this browser. No file leaves this device.</p>
-          <p>
-            Pin a specific version to a download page. Future edits stay private until you publish them.
-          </p>
-          {x.publicId ? (
-            <>
-              <div className="row">
-                <Globe2 />
-                Published version {x.versions.findIndex((y) => y.id === x.publishedVersion) + 1}
-                <button
-                  className="textbtn push"
-                  onClick={() => {
-                    patch({ publicId: undefined, publishedVersion: undefined }, 'Unpublished ' + x.name)
-                    say('')
-                  }}
-                >
-                  Unpublish
-                </button>
-              </div>
-              {share(x.publicId, true)}
-            </>
-          ) : (
-            <p>Currently unpublished</p>
-          )}
-          {msg && <p>{msg}</p>}
-          <footer>
-            <button className="btn" onClick={close}>
-              Done
-            </button>
-            {x.publishedVersion !== v?.id && (
-              <button
-                className="btn primary"
-                onClick={() =>
-                  patch(
-                    { publicId: x.publicId || uid(), publishedVersion: v?.id },
-                    'Published version of ' + x.name,
-                  )
-                }
-              >
-                Publish v{x.versions.length}
-              </button>
-            )}
-          </footer>
-        </>
+      {(mode === 'share' || mode === 'publish') && (
+        <AccessInspector
+          key={mode + x.id}
+          item={x}
+          collections={collections}
+          publishOnly={mode === 'publish'}
+          patch={patch}
+          close={close}
+        />
       )}
       {mode === 'peer' &&
         form(
-          <>
-            <p className="hint">
-              Simulate a handoff of version {x.versions.length}. No data is sent, no AI runs and no
-              credits are used.
-            </p>
-            <div className="picker">
+          <div className="dl-access dl-access-peer">
+            <h3>Choose a destination</h3>
+            <div className="dl-peer-grid">
               {peers.map(({ name, text, icon: I }) => (
                 <button
                   key={name}
                   type="button"
-                  className={app === name ? 'picked' : ''}
-                  onClick={() => setApp(name)}
+                  aria-pressed={app === name}
+                  onClick={() => {
+                    if (app !== name) {
+                      approve('')
+                      setTarget(targets[name])
+                    }
+                    setApp(name)
+                    say('')
+                  }}
                 >
-                  <I />
+                  <I size={20} />
                   <span>
-                    <b>{name}</b>
+                    <strong>{name}</strong>
                     <small>{text}</small>
                   </span>
-                  {name === app && <Check />}
+                  {name === app && <Check size={16} />}
                 </button>
               ))}
             </div>
-            <label className="confirm">
-              <input type="checkbox" required />I agree to use this version for the selected purpose.
-            </label>
-          </>,
+            <div className="dl-access-note">
+              <Info size={17} />
+              <span>Local preview. No file is sent, no AI runs and no credits are used.</span>
+            </div>
+            {isPeer(app) && (
+              <div className="dl-peer-target">
+                <label className="field">
+                  Destination name
+                  <input
+                    type="text"
+                    required
+                    autoComplete="off"
+                    maxLength={80}
+                    placeholder={targets[app]}
+                    value={target}
+                    onChange={(e) => {
+                      setTarget(e.target.value)
+                      approve('')
+                      say('')
+                    }}
+                  />
+                </label>
+                <div className="field">
+                  Expires in
+                  <Choice
+                    label="App access expires in"
+                    value={term}
+                    onChange={(choice) => {
+                      setTerm(choice)
+                      approve('')
+                    }}
+                    options={['1 day', '7 days', '30 days', '90 days']}
+                  />
+                </div>
+              </div>
+            )}
+            {alreadyUsed ? (
+              <p role="status">
+                This destination already uses version {x.versions.length}. Choose another
+                destination or revoke the current use in Manage access.
+              </p>
+            ) : (
+              isPeer(app) && (
+                <>
+                  <div className="dl-grant-scope">
+                    <strong>
+                      {app} · {purposes[app]}
+                    </strong>
+                    <p>
+                      {target.trim() || 'Enter a destination'} · {label(x.space)} · v
+                      {x.versions.length} only · {term}. Future edits are excluded. Revoke in Manage
+                      access.
+                    </p>
+                  </div>
+                  <label className="confirm">
+                    <input
+                      type="checkbox"
+                      required
+                      disabled={!appScope}
+                      checked={!!appScope && consent === appScope}
+                      onChange={(e) => approve(e.target.checked ? appScope : '')}
+                    />
+                    <span>Allow {app} to use this version for this purpose.</span>
+                  </label>
+                </>
+              )
+            )}
+          </div>,
           'Simulate handoff',
-          !app,
+          !appScope || appScope !== consent || alreadyUsed,
         )}
       {mode === 'details' &&
         form(
           <>
-            <div className="details">
+            <div className="details dl-access-details">
               {[
                 [
                   'Location',
@@ -413,18 +443,46 @@ export function Actions({ mode, all, chosen, close, apply, patch }: Props) {
                 ],
                 ['Modified', stamp(x.date)],
                 ['Size', v ? bytes(v.size) : descendants(all, [x.id]).length - 1 + ' items'],
-                [
-                  'Access',
-                  x.from
-                    ? 'From ' + x.from
-                    : x.publicId
-                      ? 'Public'
-                      : x.link || x.grants?.length
-                        ? 'Shared'
-                        : 'Private',
-                ],
-                ['Versions', String(x.versions.length)],
-                ['App previews', x.apps?.join(', ') || 'None'],
+                ['Owner', x.from || (x.space === 'personal' ? 'You' : label(x.space))],
+                ...(!x.folder && !x.from
+                  ? [
+                      [
+                        'People',
+                        x.grants?.map((g) => g.email + ' · ' + g.role).join(', ') || 'Owner only',
+                      ],
+                      [
+                        'Review link',
+                        liveReview(x)
+                          ? reviewLabel(x) + ' until ' + dateTime(x.expires!)
+                          : x.link
+                            ? Number(x.expires) <= Date.now()
+                              ? 'Expired'
+                              : 'Unavailable'
+                            : 'Off',
+                      ],
+                      [
+                        'Publication',
+                        pinnedNumber(x)
+                          ? 'Pinned to v' + pinnedNumber(x) + ' · Latest v' + x.versions.length
+                          : x.publicId
+                            ? 'Unavailable'
+                            : 'Off',
+                      ],
+                      [
+                        'App previews',
+                        appUses(x)
+                          .map((a) => a.entry + ' · ' + a.status)
+                          .join(' / ') || 'None',
+                      ],
+                      [
+                        'Collections',
+                        collectionUses(collections, x.id)
+                          .map((a) => a.title)
+                          .join(', ') || 'None',
+                      ],
+                      ['Versions', String(x.versions.length)],
+                    ]
+                  : []),
               ].map(([k, t]) => (
                 <div key={k}>
                   <span>{k}</span>
@@ -444,5 +502,535 @@ export function Actions({ mode, all, chosen, close, apply, patch }: Props) {
           'Save tags',
         )}
     </Modal>
+  )
+}
+function dateTime(t: number) {
+  return new Date(t).toLocaleString('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZoneName: 'short',
+  })
+}
+
+export function LocalLink({ token, published = false }: { token: string; published?: boolean }) {
+  const [state, setState] = useState<'idle' | 'copied' | 'manual'>('idle')
+  useEffect(() => {
+    if (state !== 'copied') return
+    const timer = setTimeout(() => setState('idle'), 2500)
+    return () => clearTimeout(timer)
+  }, [state])
+  const url = location.origin + location.pathname + (published ? '#public/' : '#review/') + token
+  return (
+    <>
+      <div className="dl-link-controls">
+        <a target="_blank" href={url} rel="noreferrer">
+          <ExternalLink size={16} />
+          Open preview
+        </a>
+        <button
+          className="btn"
+          onClick={async () => {
+            try {
+              await navigator.clipboard.writeText(url)
+              setState('copied')
+            } catch {
+              setState('manual')
+            }
+          }}
+        >
+          {state === 'copied' ? <Check /> : <Copy />}
+          <span aria-live="polite">{state === 'copied' ? 'Copied' : 'Copy link'}</span>
+        </button>
+      </div>
+      {state === 'manual' && (
+        <label className="field dl-manual-link">
+          Select and copy the local link
+          <input readOnly autoFocus value={url} onFocus={(e) => e.target.select()} />
+        </label>
+      )}
+    </>
+  )
+}
+
+const reviewChoices = {
+  'Only this version': 'pinned',
+  'Follow edits': 'latest',
+  'Follow published versions': 'approved',
+} as const
+
+function AccessInspector({
+  collections,
+  item: x,
+  publishOnly,
+  patch,
+  close,
+}: Pick<Props, 'patch' | 'close'> & {
+  item: Item
+  publishOnly: boolean
+  collections: Collection[]
+}) {
+  const shared = x.grants || []
+  const current = x.versions.length
+  const pinned = pinnedNumber(x)
+  const renamed = Boolean(x.publicId && x.publishedName && x.publishedName !== x.name)
+  const [address, setAddress] = useState('')
+  const [role, setRole] = useState('Viewer')
+  const [expiry, setExpiry] = useState('7 days')
+  const [comments, allowComments] = useState(false)
+  const [policy, changePolicy] = useState('Only this version')
+  const selectedMode = reviewChoices[policy as keyof typeof reviewChoices]
+  const publishedUses = collectionUses(
+    collections.filter((c) => c.space === x.space),
+    x.id,
+  )
+  const grants = appUses(x)
+  const pinnedReview = x.versions.findIndex((v) => v.id === x.reviewVersion) + 1
+  const [error, fail] = useState('')
+  const [feedback, say] = useState('')
+  const [confirm, setConfirm] = useState('')
+  const scope = JSON.stringify([
+    x.id,
+    x.grants,
+    x.link,
+    x.publicId,
+    x.publishedVersion,
+    x.apps,
+    publishedUses,
+  ])
+  const routes = audience(x)
+  if (publishedUses.length)
+    routes.push(
+      publishedUses.length + (publishedUses.length === 1 ? ' collection' : ' collections'),
+    )
+  const review = liveReview(x)
+  const done = useRef<HTMLButtonElement>(null)
+  const makePrivate = useRef<HTMLButtonElement>(null)
+  const cancel = useRef<HTMLButtonElement>(null)
+  const openCheck = !publishOnly && routes.length > 0 && confirm === scope
+  useEffect(() => {
+    if (openCheck) cancel.current?.focus()
+  }, [openCheck])
+  function update(next: Partial<Item>, message: string) {
+    setConfirm('')
+    fail('')
+    if (patch(next, message) === false) {
+      say('Unable to save. Reopen the file and try again.')
+      return false
+    }
+    say(message)
+    // Revocation and publication can remove the control the keyboard user just activated.
+    requestAnimationFrame(() => {
+      if (done.current && !done.current.closest('dialog')?.contains(document.activeElement))
+        done.current.focus()
+    })
+    return true
+  }
+  function addPerson(e: React.FormEvent) {
+    e.preventDefault()
+    const email = address.trim().toLowerCase()
+    if (shared.some((g) => g.email.toLowerCase() === email)) {
+      fail('Already added. Change their role below.')
+      return
+    }
+    if (
+      update(
+        { grants: [...shared, { email, role: role as Grant['role'] }] },
+        'Added ' + email + ' as ' + role.toLowerCase(),
+      )
+    )
+      setAddress('')
+  }
+  return (
+    <div className="dl-access">
+      <div className="dl-access-note">
+        <ShieldCheck size={18} />
+        <span>
+          Local preview. No invitations are sent. Links work only in this browser profile.
+        </span>
+      </div>
+      {!publishOnly && (
+        <>
+          <section aria-label="People with access">
+            <h3>
+              <UsersRound /> People with access
+            </h3>
+            <p>Viewers can read and download. Editors can also add versions.</p>
+            <form className="dl-invite" onSubmit={addPerson}>
+              <input
+                type="email"
+                required
+                placeholder="Email address"
+                aria-label="Email address"
+                value={address}
+                onChange={(e) => {
+                  setAddress(e.target.value)
+                  fail('')
+                }}
+              />
+              <Choice
+                value={role}
+                onChange={setRole}
+                label="Permission"
+                options={['Viewer', 'Editor']}
+              />
+              <button className="btn primary" disabled={!address.trim()}>
+                Add
+              </button>
+            </form>
+            {error && (
+              <p role="alert" className="error">
+                {error}
+              </p>
+            )}
+            <div className="dl-person dl-owner">
+              <img className="avatar" src="/media/emmanuel.jpg" alt="" />
+              <span className="grow">{x.space === 'personal' ? 'Emmanuel (you)' : 'CETECH'}</span>
+              <span className="muted">Owner</span>
+            </div>
+            {shared.map((g) => (
+              <div className="dl-person" key={g.email}>
+                <span className="dl-initial" aria-hidden="true">
+                  {g.email.slice(0, 1).toUpperCase()}
+                </span>
+                <span className="grow">{g.email}</span>
+                <Choice
+                  label={'Role for ' + g.email}
+                  value={g.role}
+                  onChange={(r) =>
+                    update(
+                      {
+                        grants: shared.map((y) =>
+                          y === g ? { ...y, role: r as Grant['role'] } : y,
+                        ),
+                      },
+                      'Updated access for ' + g.email,
+                    )
+                  }
+                  options={['Viewer', 'Editor']}
+                />
+                <button
+                  className="dl-revoke"
+                  aria-label={'Remove ' + g.email}
+                  title={'Remove ' + g.email}
+                  onClick={() =>
+                    update(
+                      { grants: shared.filter((y) => y !== g) },
+                      'Removed access for ' + g.email,
+                    )
+                  }
+                >
+                  <Trash2 size={16} />
+                  Remove
+                </button>
+              </div>
+            ))}
+          </section>
+
+          <section aria-label="Review link">
+            <div className="dl-access-row">
+              <h3>
+                <Link2 /> Review link
+              </h3>
+              {!!x.link && (
+                <button
+                  className="dl-revoke"
+                  onClick={() => update(endReview(), 'Revoked review link')}
+                >
+                  {review ? 'Revoke link' : 'Clear link'}
+                </button>
+              )}
+            </div>
+            {review ? (
+              <>
+                <p>
+                  <strong>{reviewLabel(x)}</strong> ·{' '}
+                  {x.reviewMode === 'pinned'
+                    ? 'Version ' + pinnedReview + ' only. Future edits stay private.'
+                    : x.reviewMode === 'approved'
+                      ? 'Currently v' +
+                        pinned +
+                        '. Changes when you update the publication. Unpublishing ends this review.'
+                      : 'Currently v' +
+                        current +
+                        '. All future edits, including drafts, are visible.'}
+                </p>
+                {x.reviewMode !== 'approved' && x.reviewName && x.reviewName !== x.name && (
+                  <p>Reviewers see “{x.reviewName}”.</p>
+                )}
+                <p>
+                  {x.reviewRoom && x.reviewMode === 'pinned'
+                    ? 'Comments enabled. Each new link starts a separate discussion.'
+                    : 'Viewing and download only.'}
+                </p>
+                <div className="dl-expires">Expires {dateTime(x.expires!)}</div>
+                <LocalLink key={x.link} token={x.link!} />
+              </>
+            ) : (
+              <>
+                {x.link && (
+                  <p>
+                    {Number(x.expires) <= Date.now()
+                      ? 'The previous link expired.'
+                      : 'The shared revision is unavailable.'}{' '}
+                    Creating a link replaces it.
+                  </p>
+                )}
+                <div className="dl-review-pick">
+                  <Choice
+                    label="Review version"
+                    value={policy}
+                    onChange={(policy) => {
+                      changePolicy(policy)
+                      allowComments(false)
+                    }}
+                    options={Object.keys(reviewChoices)}
+                  />
+                  <p aria-live="polite">
+                    {selectedMode === 'pinned'
+                      ? 'Share v' + current + ' for viewing or download. Future edits stay private.'
+                      : selectedMode === 'latest'
+                        ? 'Share v' +
+                          current +
+                          ' and all future edits, including unpublished drafts.'
+                        : pinned
+                          ? 'Share the published version (v' +
+                            pinned +
+                            '). Updates follow your public page. Unpublishing ends this review.'
+                          : 'Publish a version first. Only updates to that public page will reach reviewers.'}
+                  </p>
+                </div>
+                {selectedMode === 'pinned' && (
+                  <ReviewPermission checked={comments} change={allowComments} />
+                )}
+                <div className="dl-access-row dl-create-link">
+                  <Choice
+                    value={expiry}
+                    onChange={setExpiry}
+                    options={['1 day', '7 days', '30 days']}
+                    label="Expires in"
+                  />
+                  <button
+                    className="btn primary"
+                    disabled={selectedMode === 'approved' && !pinned}
+                    onClick={() => {
+                      try {
+                        update(
+                          createReview(x, parseInt(expiry), selectedMode, Date.now(), comments),
+                          'Created review link · ' + policy,
+                        )
+                      } catch (err) {
+                        say((err as Error).message)
+                      }
+                    }}
+                  >
+                    <Link2 />
+                    Create link
+                  </button>
+                </div>
+              </>
+            )}
+          </section>
+        </>
+      )}
+      <section aria-label="Public page">
+        <div className="dl-access-row">
+          <h3>
+            <Globe2 />
+            Public page
+          </h3>
+          {x.publicId && (
+            <button
+              className="dl-revoke"
+              onClick={() =>
+                update(
+                  {
+                    publicId: undefined,
+                    publishedVersion: undefined,
+                    publishedName: undefined,
+                    ...(x.reviewMode === 'approved' ? endReview() : {}),
+                  },
+                  'Unpublished ' +
+                    x.name +
+                    (x.reviewMode === 'approved' ? ' and ended the linked review' : ''),
+                )
+              }
+            >
+              Unpublish
+            </button>
+          )}
+        </div>
+        {review && x.reviewMode === 'approved' && (
+          <p>
+            <strong>Unpublishing will also end the linked review.</strong>
+          </p>
+        )}
+        {x.publicId ? (
+          pinned ? (
+            <>
+              <p>
+                <strong>Pinned to version {pinned}.</strong>{' '}
+                {renamed && <span>Public name is “{x.publishedName}”.</span>}{' '}
+                {pinned === current
+                  ? 'Future edits stay off this page until you publish them.'
+                  : 'The latest version is ' +
+                    current +
+                    '. This link still opens version ' +
+                    pinned +
+                    '.'}
+              </p>
+              <LocalLink key={x.publicId} published token={x.publicId} />
+            </>
+          ) : (
+            <p>The pinned version is missing. The page is unavailable.</p>
+          )
+        ) : (
+          <p>
+            {publishOnly
+              ? 'Publish version ' +
+                current +
+                ' to a fixed download page. Future edits stay off the page until you publish them.'
+              : 'Unpublished. Use Publish in the file menu to pin one version.'}
+          </p>
+        )}
+        {publishOnly && !!x.publicId && (pinned !== current || renamed) && (
+          <p>Publishing again will update this same page for everyone with the link.</p>
+        )}
+      </section>
+
+      {!!publishedUses.length && (
+        <section aria-label="Published collections">
+          <h3>
+            <Layers3 /> Published collections
+          </h3>
+          {publishedUses.map((use) => {
+            const revision = x.versions.findIndex((v) => v.id === use.versionId) + 1
+            return (
+              <p key={use.id}>
+                <strong>{use.title}</strong> · {revision ? 'v' + revision : 'Unavailable'}
+              </p>
+            )
+          })}
+          <p>
+            Each collection has its own link. Edit it in Collections to remove this file from one
+            collection.
+          </p>
+        </section>
+      )}
+      {!publishOnly && !!grants.length && (
+        <section aria-label="App access">
+          <h3>
+            <LayoutGrid /> App access
+          </h3>
+          {grants.map((use) => {
+            const active = use.status === 'Active'
+            const action = active ? 'Revoke' : 'Remove'
+            return (
+              <div key={use.id} className="dl-access-row dl-used-app">
+                <div className="grow">
+                  <strong>
+                    {use.app} · {use.target}
+                  </strong>
+                  <small>
+                    {use.purpose} · v{use.revision}
+                  </small>
+                  <small>
+                    <b className={active ? 'dl-grant-active' : ''}>{use.status}</b>
+                    {use.expires > 0
+                      ? ' · ' + (active ? 'Expires ' : '') + dateTime(use.expires)
+                      : ''}
+                  </small>
+                </div>
+                <button
+                  className="dl-revoke"
+                  aria-label={action + ' ' + use.app + ' v' + use.revision + ' · ' + use.target}
+                  onClick={() =>
+                    update(
+                      revokeHandoff(x, use.id),
+                      (active ? 'Revoked ' : 'Removed ') +
+                        use.app +
+                        ' v' +
+                        use.revision +
+                        ' · ' +
+                        use.target,
+                    )
+                  }
+                >
+                  {action}
+                </button>
+              </div>
+            )
+          })}
+        </section>
+      )}
+      <p className="dl-keep">Removing access does not delete copies already downloaded.</p>
+      {feedback && (
+        <p className="dl-access-feedback" role="status">
+          {feedback}
+        </p>
+      )}
+      {openCheck ? (
+        <div className="dl-privacy-check">
+          <strong>Remove all access?</strong>
+          <p>{routes.join(' · ')}</p>
+          <p>
+            This revokes invitations, links, publications and app previews for this file.
+            {publishedUses.length ? ' It also removes it from published collections.' : ''} Your
+            versions stay in Private.
+          </p>
+          <footer>
+            <button
+              ref={cancel}
+              className="btn"
+              onClick={() => {
+                setConfirm('')
+                requestAnimationFrame(() => makePrivate.current?.focus())
+              }}
+            >
+              Cancel
+            </button>
+            <button
+              className="btn danger"
+              onClick={() => update(clearAccess(), 'Removed all access to ' + x.name)}
+            >
+              Remove all
+            </button>
+          </footer>
+        </div>
+      ) : (
+        <footer>
+          {!publishOnly && routes.length > 0 && (
+            <button ref={makePrivate} className="dl-private" onClick={() => setConfirm(scope)}>
+              <LockKeyhole size={16} />
+              Make private
+            </button>
+          )}
+          <button ref={done} className="btn" onClick={close}>
+            Done
+          </button>
+          {publishOnly && (pinned !== current || renamed) && (
+            <button
+              className="btn primary"
+              onClick={() =>
+                update(
+                  {
+                    publicId: x.publicId || uid(),
+                    publishedVersion: latest(x)!.id,
+                    publishedName: x.name,
+                  },
+                  pinned === current
+                    ? 'Updated public name to ' + x.name
+                    : 'Published version ' + current + ' of ' + x.name,
+                )
+              }
+            >
+              {pinned === current ? 'Update public name' : 'Publish v' + current}
+            </button>
+          )}
+        </footer>
+      )}
+    </div>
   )
 }

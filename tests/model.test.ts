@@ -69,7 +69,7 @@ test('a change of current version cannot repoint a publication', () => {
   assert.equal(latest(next)?.id, 'second')
   assert.throws(() => upload(items, version, 'unrelated.pdf', 'personal', null, published.id))
 })
-test('quota counts every retained version including trash but excludes incoming files', () => {
+test('quota counts retained content including trash but excludes incoming files', () => {
   const personal = owned.filter((x) => !x.from)
   assert.equal(occupied(owned), occupied(personal))
   assert.equal(occupied(owned), occupied(lifecycle(owned, 'personal', [doc.id], 'trash')))
@@ -104,4 +104,87 @@ test('display category follows MIME and new browser fixtures keep distinct IDs',
   assert.equal(category(coastline), 'Images')
   assert.equal(category(folder), 'Folders')
   assert.equal(new Set(items.map((x) => x.id)).size, items.length)
+})
+
+test('file revisions accept MIME parameters but require the same underlying media type', () => {
+  const first = { ...version, mime: 'text/plain; charset=utf-8' }
+  const next = { ...version, id: 'revision-two', mime: 'Text/Plain' }
+  const group = upload([], first, 'Text.txt', 'personal', null).items
+  const added = upload(group, next, 'Updated.txt', 'personal', null, group[0].id)
+  assert.deepEqual(added.items[0].versions, [first, next])
+  assert.equal(category(added.items[0]), 'Documents')
+  assert.throws(
+    () =>
+      upload(group, { ...next, mime: 'text/html' }, 'Updated.txt', 'personal', null, group[0].id),
+    /same file type/,
+  )
+})
+
+test('a restore at full capacity adds a revision while only distinct bytes count toward storage', () => {
+  const start = { ...version, id: 'v1', src: 'key-1', size: capacity - 1 }
+  const next = { ...version, id: 'v2', src: 'key-2', size: 1 }
+  const history = { ...doc, versions: [start, next] }
+  const restored = upload(
+    [history],
+    { ...start, id: 'v3' },
+    history.name,
+    'personal',
+    null,
+    history.id,
+  ).items
+  assert.equal(occupied(restored), capacity)
+  assert.equal(restored[0].versions.length, 3)
+  assert.throws(
+    () =>
+      upload(
+        restored,
+        { ...next, id: 'v4', src: 'key-3' },
+        history.name,
+        'personal',
+        null,
+        history.id,
+      ),
+    /full/,
+  )
+  assert.throws(
+    () => upload(restored, { ...next, size: 23 }, history.name, 'personal', null, history.id),
+    /changed/,
+  )
+  assert.throws(() => relocate(restored, 'personal', [history.id], null, true), /space/)
+  const tiny = { ...history, versions: [next, { ...next, id: 'v5' }] }
+  assert.equal(occupied([tiny]), 1)
+  assert.equal(occupied(relocate([tiny], 'personal', [tiny.id], null, true)), 2)
+})
+
+test('trash, recover and copy do not reissue app uses or review pins', () => {
+  const item = {
+    ...doc,
+    apps: ['Matlao'],
+    appUses: [
+      {
+        app: 'Matlao',
+        entry: 'Matlao',
+        purpose: 'Draft',
+        id: 'demo',
+        versionId: doc.versions[0].id,
+        expires: 99,
+        target: 'Post',
+        revision: 1,
+      },
+    ],
+    link: 'grant',
+    reviewVersion: doc.versions[0].id,
+    reviewPublication: 'old',
+    reviewMode: 'approved' as const,
+  }
+  const trashed = lifecycle([item], 'personal', [item.id], 'trash')
+  const recovered = lifecycle(trashed, 'personal', [item.id], 'restore')
+  const copy = relocate([item], 'personal', [item.id], null, true).at(-1)!
+  for (const entry of [...trashed, ...recovered, copy]) {
+    assert.equal(entry.reviewMode, undefined)
+    assert.equal(entry.reviewPublication, undefined)
+    assert.equal(entry.reviewVersion, undefined)
+    assert.equal(entry.appUses, undefined)
+    assert.equal(entry.link, undefined)
+  }
 })

@@ -1,0 +1,5 @@
+"As of","View","Group","Context","GB","Origin GB","Net revenue USD","Provider USD","Other direct USD","Shared USD","Cost USD","Gross profit USD","Gross margin pct","Internal recovery excluded USD","Gap USD","Target pct","Status"
+"2026-12-16","plan","Cloudflare R2","Primary","372.0000","2270.0000","97.00","14.61","43.00","1.84","59.45","37.55","38.7113","0.00","35.12","55","Estimate"
+"2026-12-16","plan","Backblaze B2","Primary","6242.0000","7076.0000","351.00","43.31","57.00","30.90","131.21","219.79","62.6182","0.00","0.00","55","Estimate"
+"2026-12-16","plan","Amazon S3","Primary","415.0000","1300.0000","97.00","116.25","24.00","2.06","142.31","-45.31","-46.7113","0.00","219.25","55","Estimate"
+"2026-12-16","plan","OVHcloud","Primary","2060.0000","1768.0000","225.00","30.19","35.00","10.20","75.39","149.61","66.4933","26.00","0.00","55","Estimate"
