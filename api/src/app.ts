@@ -5,6 +5,7 @@ import { authenticate, type Actor } from './auth.ts'
 import type { Config } from './config.ts'
 import type { Db } from './db.ts'
 import { ApiError, badRequest } from './errors.ts'
+import { oidcRoutes } from './oidc.ts'
 import { itemRoutes } from './routes/items.ts'
 import { lifecycleRoutes } from './routes/lifecycle.ts'
 import { scopeRoutes } from './routes/scopes.ts'
@@ -54,7 +55,7 @@ export function buildApp(deps: Deps, opts: { logger?: boolean } = {}): FastifyIn
       reply.header('Access-Control-Allow-Methods', 'GET, HEAD, POST, PUT, PATCH, DELETE')
       reply.header(
         'Access-Control-Allow-Headers',
-        'Content-Type, Idempotency-Key, If-Match, Range, Request-ID, X-Part-SHA256, X-Dev-Person, X-Dev-Name',
+        'Content-Type, Idempotency-Key, If-Match, Range, Request-ID, X-Part-SHA256, X-CSRF-Token, X-Dev-Person, X-Dev-Name',
       )
       reply.header('Access-Control-Max-Age', '600')
       return reply.code(204).send()
@@ -93,6 +94,7 @@ export function buildApp(deps: Deps, opts: { logger?: boolean } = {}): FastifyIn
     return { status: 'ok' }
   })
 
+  app.register(async (auth) => oidcRoutes(auth, deps.db, deps.config))
   app.register(
     async (v1) => {
       v1.addHook('onRequest', async (req) => {

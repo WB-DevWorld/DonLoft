@@ -21,6 +21,9 @@
 		}
 		reverse_proxy api:8787
 	}
+	handle /auth/* {
+		reverse_proxy api:8787
+	}
 	handle /health {
 		reverse_proxy api:8787
 	}
