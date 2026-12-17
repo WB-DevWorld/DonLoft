@@ -1,6 +1,8 @@
 import { createHash, randomBytes } from 'node:crypto'
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
+import { createRemoteJWKSet, jwtVerify } from 'jose'
 import * as client from 'openid-client'
+import { checkEntry, resolvePerson, SignInRefused } from './accesslobby.ts'
 import type { Actor } from './auth.ts'
 import type { Config, OidcConfig } from './config.ts'
 import type { Db } from './db.ts'
@@ -55,13 +57,26 @@ export async function oidcRoutes(app: FastifyInstance, db: Db, config: Config) {
   let discovered: Promise<client.Configuration> | null = null
   const provider = (cfg: OidcConfig) =>
     (discovered ??= client
-      .discovery(new URL(cfg.issuer), cfg.clientId, cfg.clientSecret, undefined, {
-        ...(cfg.allowHttp ? { execute: [client.allowInsecureRequests] } : {}),
-      })
+      .discovery(
+        new URL(cfg.issuer),
+        cfg.clientId,
+        cfg.clientSecret || undefined,
+        cfg.clientSecret ? undefined : client.None(),
+        {
+          ...(cfg.allowHttp ? { execute: [client.allowInsecureRequests] } : {}),
+        },
+      )
       .catch((e) => {
         discovered = null
         throw e
       }))
+  let keys: ReturnType<typeof createRemoteJWKSet> | null = null
+  const jwks = async (cfg: OidcConfig) => {
+    if (keys) return keys
+    const uri = (await provider(cfg)).serverMetadata().jwks_uri
+    if (!uri) throw new Error('The issuer publishes no signing keys')
+    return (keys = createRemoteJWKSet(new URL(uri)))
+  }
 
   app.get('/auth/session', async (req) => {
     if (config.authMode === 'dev') return { mode: 'dev', signedIn: false }
@@ -80,7 +95,7 @@ export async function oidcRoutes(app: FastifyInstance, db: Db, config: Config) {
     }
   })
 
-  app.get<{ Querystring: { returnTo?: string } }>('/auth/login', async (req, reply) => {
+  app.get<{ Querystring: { returnTo?: string; intent?: string } }>('/auth/login', async (req, reply) => {
     if (config.authMode !== 'oidc' || !o) throw new ApiError(404, 'not_found', 'Sign-in is not set up on this server.')
     const cfg = await provider(o)
     const verifier = client.randomPKCECodeVerifier()
@@ -99,6 +114,8 @@ export async function oidcRoutes(app: FastifyInstance, db: Db, config: Config) {
       code_challenge_method: 'S256',
       state,
       nonce,
+      // "Join" opens AccessLobby's sign-up form instead of sign-in.
+      ...(req.query.intent === 'join' ? { prompt: 'create' } : {}),
     })
     return reply.redirect(url.href, 302)
   })
@@ -117,46 +134,141 @@ export async function oidcRoutes(app: FastifyInstance, db: Db, config: Config) {
     const cfg = await provider(o)
     const current = new URL(o.redirectUri)
     current.search = new URL(req.url, 'http://local').search
-    let claims: client.IDToken | undefined
+    let tokens: Awaited<ReturnType<typeof client.authorizationCodeGrant>>
     try {
-      const tokens = await client.authorizationCodeGrant(cfg, current, {
+      tokens = await client.authorizationCodeGrant(cfg, current, {
         pkceCodeVerifier: a.code_verifier,
         expectedState: state,
         expectedNonce: a.nonce,
         idTokenExpected: true,
       })
-      claims = tokens.claims()
     } catch (e) {
       req.log.warn({ err: (e as Error).message }, 'sign-in failed')
       throw new ApiError(401, 'sign_in_failed', 'Sign-in did not complete. Try again.')
     }
+    const claims = tokens.claims()
     if (!claims) throw new ApiError(401, 'sign_in_failed', 'Sign-in did not complete. Try again.')
-    const person = claims[o.personClaim]
-    if (typeof person !== 'string' || !person) throw new ApiError(401, 'sign_in_failed', 'Your account has no person ID.')
     const name = [claims.name, claims.preferred_username, claims.email].find((v) => typeof v === 'string') as string | undefined
+
+    let person: string
+    let sid = typeof claims.sid === 'string' ? claims.sid : null
+    if (o.accessLobbyApi) {
+      // The access token must be AccessLobby's, for its API, issued to DonLoft, for this person.
+      try {
+        const { payload } = await jwtVerify(tokens.access_token, await jwks(o), {
+          issuer: o.issuer,
+          audience: o.apiAudience,
+          algorithms: ['RS256'],
+        })
+        if (payload.azp !== o.clientId || payload.sub !== claims.sub) throw new Error('token for another client or person')
+        if (!sid && typeof payload.sid === 'string') sid = payload.sid
+      } catch (e) {
+        req.log.warn({ err: (e as Error).message }, 'access token refused')
+        throw new ApiError(401, 'sign_in_failed', 'Sign-in did not complete. Try again.')
+      }
+      try {
+        person = (await resolvePerson(o.accessLobbyApi, tokens.access_token)).id
+        await checkEntry(o.accessLobbyApi, tokens.access_token, o.clientId)
+      } catch (e) {
+        if (!(e instanceof SignInRefused)) throw e
+        // No DonLoft account or session is created; the page explains what happened.
+        req.log.warn({ reason: e.reason, detail: e.detail }, 'AccessLobby refused sign-in')
+        return reply.redirect(`/server/?signin=${e.reason}`, 302)
+      }
+    } else {
+      const p = claims[o.personClaim]
+      if (typeof p !== 'string' || !p) throw new ApiError(401, 'sign_in_failed', 'Your account has no person ID.')
+      person = p
+    }
     const principalId = await linkIdentity(db, config, claims.iss, claims.sub, person, name ?? '')
 
     const raw = token()
     const csrf = token()
     await db.query(
-      `INSERT INTO browser_session (token_digest, principal_id, issuer, subject, csrf_token, expires_at)
-       VALUES ($1, $2, $3, $4, $5, now() + make_interval(hours => $6))`,
-      [digest(raw), principalId, claims.iss, claims.sub, csrf, o.sessionHours],
+      `INSERT INTO browser_session (token_digest, principal_id, issuer, subject, csrf_token, expires_at, sid, id_token)
+       VALUES ($1, $2, $3, $4, $5, now() + make_interval(hours => $6), $7, $8)`,
+      [digest(raw), principalId, claims.iss, claims.sub, csrf, o.sessionHours, sid, tokens.id_token ?? null],
     )
     setSessionCookie(reply, raw, o.sessionHours * 3600)
     return reply.redirect(a.return_to, 302)
   })
 
-  app.post('/auth/logout', async (req, reply) => {
+  /**
+   * Sign out. {"everywhere": false} ends only DonLoft's session; {"everywhere": true} also returns
+   * the issuer's logout address, which ends the browser's AccessLobby session and, through
+   * back-channel logout, every connected app's session for it.
+   */
+  app.post<{ Body: { everywhere?: unknown } | undefined }>('/auth/logout', async (req, reply) => {
     const raw = readCookie(req, SESSION_COOKIE)
+    let idToken: string | null = null
     if (raw) {
-      const s = await db.query<{ csrf_token: string }>('SELECT csrf_token FROM browser_session WHERE token_digest = $1', [digest(raw)])
+      const s = await db.query<{ csrf_token: string; id_token: string | null }>(
+        'SELECT csrf_token, id_token FROM browser_session WHERE token_digest = $1',
+        [digest(raw)],
+      )
       if (s.rows[0] && req.headers['x-csrf-token'] !== s.rows[0].csrf_token)
         throw new ApiError(403, 'csrf', 'Reload the page and try again.')
+      idToken = s.rows[0]?.id_token ?? null
       await db.query('DELETE FROM browser_session WHERE token_digest = $1', [digest(raw)])
     }
     setSessionCookie(reply, '', 0)
-    return reply.code(204).send()
+    let redirect: string | null = null
+    if (req.body?.everywhere === true && o && config.authMode === 'oidc') {
+      const cfg = await provider(o)
+      if (cfg.serverMetadata().end_session_endpoint)
+        redirect = client.buildEndSessionUrl(cfg, {
+          post_logout_redirect_uri: o.postLogoutRedirectUri,
+          ...(idToken ? { id_token_hint: idToken } : {}),
+        }).href
+    }
+    return reply.header('cache-control', 'no-store').send({ signedOut: true, redirect })
+  })
+
+  /**
+   * OpenID Connect back-channel logout: the issuer posts a signed logout token when a person
+   * signs out of all apps or their session ends there. Only a valid, fresh, unseen token for
+   * DonLoft ends sessions, and only those of its session (sid) or, without one, its subject.
+   */
+  app.addContentTypeParser('application/x-www-form-urlencoded', { parseAs: 'string', bodyLimit: 16_384 }, (_req, body, done) =>
+    done(null, Object.fromEntries(new URLSearchParams(body as string))),
+  )
+  app.post<{ Body: { logout_token?: unknown } | undefined }>('/auth/backchannel-logout', async (req, reply) => {
+    reply.header('cache-control', 'no-store')
+    if (config.authMode !== 'oidc' || !o) throw new ApiError(404, 'not_found', 'Sign-in is not set up on this server.')
+    const logoutToken = req.body?.logout_token
+    if (typeof logoutToken !== 'string' || !logoutToken) return reply.code(400).send({ error: 'invalid_request' })
+    let claims: Record<string, unknown>
+    try {
+      const { payload, protectedHeader } = await jwtVerify(logoutToken, await jwks(o), {
+        issuer: o.issuer,
+        audience: o.clientId,
+        algorithms: ['RS256'],
+        maxTokenAge: '5 minutes',
+        requiredClaims: ['iat', 'jti'],
+      })
+      if (protectedHeader.typ && protectedHeader.typ !== 'logout+jwt' && protectedHeader.typ !== 'JWT')
+        throw new Error('not a logout token')
+      const events = payload.events as Record<string, unknown> | undefined
+      if (!events || typeof events !== 'object' || !('http://schemas.openid.net/event/backchannel-logout' in events))
+        throw new Error('no logout event')
+      if ('nonce' in payload) throw new Error('a logout token has no nonce')
+      if (typeof payload.sid !== 'string' && typeof payload.sub !== 'string') throw new Error('no sid or sub')
+      claims = payload
+    } catch (e) {
+      req.log.warn({ err: (e as Error).message }, 'logout token refused')
+      return reply.code(400).send({ error: 'invalid_request' })
+    }
+    const seen = await db.query(
+      `INSERT INTO logout_token_seen (jti_digest, expires_at) VALUES ($1, now() + interval '1 day') ON CONFLICT DO NOTHING`,
+      [digest(String(claims.jti))],
+    )
+    if (seen.rowCount === 0) return reply.code(200).send()
+    const ended =
+      typeof claims.sid === 'string'
+        ? await db.query('DELETE FROM browser_session WHERE issuer = $1 AND sid = $2', [o.issuer, claims.sid])
+        : await db.query('DELETE FROM browser_session WHERE issuer = $1 AND subject = $2', [o.issuer, claims.sub])
+    req.log.info({ ended: ended.rowCount }, 'back-channel logout')
+    return reply.code(200).send()
   })
 }
 

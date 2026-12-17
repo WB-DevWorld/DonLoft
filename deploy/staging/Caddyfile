@@ -4,7 +4,10 @@
 
 	# Closed staging: one shared password in front of everything, including the API,
 	# because the API uses test sign-in until AccessLobby is connected.
-	basic_auth {
+	# AccessLobby's server posts signed logout tokens here; it cannot know the gate password,
+	# and the API itself verifies each token.
+	@gated not path /auth/backchannel-logout
+	basic_auth @gated {
 		{$STAGING_USER} {$STAGING_PASSWORD_HASH}
 	}
 

@@ -14,11 +14,21 @@ export interface Config {
 export interface OidcConfig {
   issuer: string
   clientId: string
+  /** Empty for a public client (PKCE only); set for a confidential client. */
   clientSecret: string
   /** The public URL of /auth/callback, registered with the provider. */
   redirectUri: string
+  /** Where the issuer sends the browser after "sign out of all apps"; registered too. */
+  postLogoutRedirectUri: string
   scope: string
-  /** Claim that holds the durable person ID (AccessLobby person.id); 'sub' until confirmed. */
+  /**
+   * AccessLobby's API (https://stagingapi.accesslobby.com). When set, sign-in resolves the
+   * durable person with GET /v1/me and checks GET /v1/application-entry; the access token
+   * must be for apiAudience and this client. When empty, personClaim from the ID token is used.
+   */
+  accessLobbyApi: string
+  apiAudience: string
+  /** Claim that holds the durable person ID when no AccessLobby API is configured. */
   personClaim: string
   sessionHours: number
   /** Only for local tests against an http:// provider. */
@@ -57,11 +67,15 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       ? {
           issuer: env.DONLOFT_OIDC_ISSUER,
           clientId: need(env, 'DONLOFT_OIDC_CLIENT_ID'),
-          clientSecret: need(env, 'DONLOFT_OIDC_CLIENT_SECRET'),
+          clientSecret: env.DONLOFT_OIDC_CLIENT_SECRET ?? '',
           redirectUri: need(env, 'DONLOFT_OIDC_REDIRECT_URI'),
+          postLogoutRedirectUri:
+            env.DONLOFT_OIDC_POST_LOGOUT_URI || new URL('/server/', need(env, 'DONLOFT_OIDC_REDIRECT_URI')).href,
+          accessLobbyApi: (env.DONLOFT_ACCESSLOBBY_API ?? '').replace(/\/+$/, ''),
+          apiAudience: env.DONLOFT_ACCESSLOBBY_AUDIENCE || 'accesslobby-api',
           scope: env.DONLOFT_OIDC_SCOPE ?? 'openid profile email',
           personClaim: env.DONLOFT_OIDC_PERSON_CLAIM ?? 'sub',
-          sessionHours: int(env.DONLOFT_SESSION_HOURS, 12),
+          sessionHours: int(env.DONLOFT_SESSION_HOURS, 8),
           allowHttp: env.DONLOFT_OIDC_ALLOW_HTTP === '1' && env.NODE_ENV !== 'production',
         }
       : null,

@@ -274,12 +274,36 @@ export async function authSession(base: string, f: typeof fetch = fetch): Promis
   if (!r.ok) throw new ApiProblem(r.status, 'unavailable', 'The server is not reachable.')
   return r.json()
 }
-export const signInUrl = (base: string, returnTo = '/server/') =>
-  `${base}/auth/login?returnTo=${encodeURIComponent(returnTo)}`
-export async function signOut(base: string, csrf: string, f: typeof fetch = fetch) {
-  await f(base + '/auth/logout', {
+export const signInUrl = (base: string, returnTo = '/server/', join = false) =>
+  `${base}/auth/login?returnTo=${encodeURIComponent(returnTo)}${join ? '&intent=join' : ''}`
+/**
+ * Sign out of DonLoft only, or (everywhere) also end the AccessLobby browser session, which
+ * signs this browser out of every connected app. Returns where to send the browser, if anywhere.
+ */
+export async function signOut(
+  base: string,
+  csrf: string,
+  everywhere = false,
+  f: typeof fetch = fetch,
+): Promise<string | null> {
+  const r = await f(base + '/auth/logout', {
     method: 'POST',
     credentials: 'include',
-    headers: { 'X-CSRF-Token': csrf },
+    headers: { 'X-CSRF-Token': csrf, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ everywhere }),
   })
+  if (!r.ok) return null
+  const body = (await r.json().catch(() => ({}))) as { redirect?: string | null }
+  return body.redirect ?? null
+}
+
+/** Why AccessLobby refused a sign-in (the callback adds ?signin=<reason>). */
+export const SIGN_IN_REFUSALS: Record<string, string> = {
+  denied:
+    'Your AccessLobby account does not have access to DonLoft yet. Ask the DonLoft owner for access.',
+  closed: 'DonLoft is not taking new sign-ups right now.',
+  suspended: 'This AccessLobby account is suspended. Contact AccessLobby support.',
+  retry: 'Your sign-in ended before it finished. Please sign in again.',
+  wait: 'Too many sign-in attempts. Wait a minute, then try again.',
+  unavailable: 'AccessLobby could not be reached. Try again in a few minutes.',
 }
