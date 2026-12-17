@@ -1,6 +1,7 @@
 import { buildApp } from './app.ts'
 import { loadConfig } from './config.ts'
 import { embedded, migrate, postgres } from './db.ts'
+import { removeRetired } from './routes/lifecycle.ts'
 import { expireUploads } from './routes/uploads.ts'
 import { diskStore } from './storage.ts'
 
@@ -14,6 +15,7 @@ const store = diskStore(process.env.DONLOFT_STORAGE_DIR ?? './.data/objects')
 const app = buildApp({ db, config, store }, { logger: true })
 const sweep = setInterval(() => {
   expireUploads(db, store).catch((e) => app.log.error(e))
+  removeRetired(db, store).catch((e) => app.log.error(e))
 }, 60_000)
 sweep.unref()
 const close = async () => {

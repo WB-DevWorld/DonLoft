@@ -1,0 +1,335 @@
+import { randomUUID } from 'node:crypto'
+import type { FastifyPluginAsync, FastifyRequest } from 'fastify'
+import { z } from 'zod'
+import { actorOf, parse, type Deps } from '../app.ts'
+import { requireRole, type Actor, type Role } from '../auth.ts'
+import type { Queryable } from '../db.ts'
+import { ENTRY_COLUMNS, ENTRY_FROM, liveEntry, lockTree, requireFolder, toEntry, type EntryRow } from '../entries.ts'
+import { ApiError, badRequest, conflict, notFound } from '../errors.ts'
+import { once, type Outcome } from '../idempotency.ts'
+import { cleanName } from '../names.ts'
+import { commit } from '../quota.ts'
+import { assertNameFree } from './items.ts'
+
+const Change = z
+  .object({ name: z.string().min(1).max(255).optional(), parentId: z.uuid().nullable().optional(), tags: z.array(z.string()).optional() })
+  .strict()
+  .refine((c) => Object.keys(c).length > 0, 'Send at least one change.')
+
+const RestoreBody = z.object({ name: z.string().min(1).max(255).optional() }).strict()
+
+type ItemParams = { scopeId: string; itemId: string }
+
+/** If-Match carries the quoted revision the client last saw, for example "7". */
+function ifMatch(req: FastifyRequest): number {
+  const h = req.headers['if-match']
+  if (h === undefined) throw new ApiError(428, 'revision_required', 'Send If-Match with the revision you last saw.')
+  const m = typeof h === 'string' ? /^"([1-9][0-9]*)"$/.exec(h) : null
+  if (!m) throw badRequest('invalid_revision', 'If-Match must be a quoted revision, for example "7".')
+  return Number(m[1])
+}
+function checkRevision(e: EntryRow, expected: number) {
+  if (e.revision !== expected) throw new ApiError(412, 'stale_revision', 'This item changed since you opened it.')
+}
+
+async function reload(q: Queryable, scopeId: string, id: string) {
+  const r = await q.query<EntryRow>(`SELECT ${ENTRY_COLUMNS} FROM ${ENTRY_FROM} WHERE e.scope_id = $1 AND e.id = $2`, [scopeId, id])
+  return r.rows[0]!
+}
+
+/** A trashed item whose ancestors are all still active, so it can be restored or purged. */
+async function trashedRoot(q: Queryable, scopeId: string, id: string): Promise<EntryRow> {
+  if (!/^[0-9a-f-]{36}$/i.test(id)) throw notFound()
+  const r = await q.query<EntryRow & { dead: number }>(
+    `WITH RECURSIVE up AS (
+       SELECT scope_id, parent_id FROM entry WHERE scope_id = $1 AND id = $2
+       UNION ALL
+       SELECT p.scope_id, p.parent_id FROM entry p JOIN up ON p.scope_id = up.scope_id AND p.id = up.parent_id
+     )
+     SELECT ${ENTRY_COLUMNS},
+       (SELECT count(*)::int FROM up JOIN entry a ON a.scope_id = up.scope_id AND a.id = up.parent_id WHERE a.state <> 'active') AS dead
+     FROM ${ENTRY_FROM} WHERE e.scope_id = $1 AND e.id = $2 AND e.state = 'trashed'`,
+    [scopeId, id],
+  )
+  const row = r.rows[0]
+  if (!row || row.dead > 0) throw notFound()
+  return row
+}
+
+/** Suggest a free sibling name such as "Report (2).pdf". */
+async function freeName(q: Queryable, scopeId: string, parentId: string | null, display: string) {
+  const dot = display.lastIndexOf('.')
+  const [stem, ext] = dot > 0 ? [display.slice(0, dot), display.slice(dot)] : [display, '']
+  for (let n = 2; n < 1000; n++) {
+    const candidate = `${stem} (${n})${ext}`
+    const r = await q.query(
+      `SELECT 1 FROM entry WHERE scope_id = $1 AND parent_id IS NOT DISTINCT FROM $2::uuid AND normalized_name = $3 AND state = 'active'`,
+      [scopeId, parentId, candidate.toLowerCase()],
+    )
+    if (r.rowCount === 0) return candidate
+  }
+  return `${stem} (${randomUUID().slice(0, 8)})${ext}`
+}
+
+export const lifecycleRoutes =
+  ({ db, store }: Deps): FastifyPluginAsync =>
+  async (app) => {
+    /** Shared shape of the revision-checked commands below. */
+    const command = (
+      op: string,
+      need: Role,
+      run: (q: Queryable, actor: Actor, req: FastifyRequest<{ Params: ItemParams }>, expected: number) => Promise<Outcome>,
+    ) =>
+      async (req: FastifyRequest<{ Params: ItemParams }>, reply: import('fastify').FastifyReply) => {
+        const actor = actorOf(req)
+        const expected = ifMatch(req)
+        const { scopeId, itemId } = req.params
+        const out = await db.tx(async (q) => {
+          await requireRole(q, actor, scopeId, need)
+          return once(q, actor, scopeId, op, req.headers['idempotency-key'], { itemId, expected, body: req.body ?? null }, async () => {
+            await lockTree(q, scopeId)
+            return run(q, actor, req, expected)
+          })
+        })
+        const body = out.body as { revision?: number }
+        if (body?.revision) reply.header('ETag', `"${body.revision}"`)
+        return reply.code(out.status).send(out.body)
+      }
+
+    app.patch<{ Params: ItemParams }>(
+      '/scopes/:scopeId/items/:itemId',
+      command('updateItem', 'editor', async (q, _actor, req, expected) => {
+        const change = parse(Change, req.body)
+        if (change.tags) throw badRequest('tags_unsupported', 'Tags are not available yet.')
+        const { scopeId, itemId } = req.params
+        const item = await liveEntry(q, scopeId, itemId)
+        checkRevision(item, expected)
+        const name = change.name === undefined ? { display: item.display_name, normalized: item.normalized_name } : cleanName(change.name)
+        let parentId = item.parent_id
+        if (change.parentId !== undefined) {
+          parentId = await requireFolder(q, scopeId, change.parentId)
+          if (parentId) {
+            // Refuse moving a folder into itself or anything below it.
+            const cycle = await q.query(
+              `WITH RECURSIVE up AS (
+                 SELECT id, parent_id FROM entry WHERE scope_id = $1 AND id = $2
+                 UNION ALL
+                 SELECT p.id, p.parent_id FROM entry p JOIN up ON p.scope_id = $1 AND p.id = up.parent_id
+               ) SELECT 1 FROM up WHERE id = $3`,
+              [scopeId, parentId, item.id],
+            )
+            if (cycle.rowCount > 0) throw conflict('cycle', 'A folder cannot move inside itself.')
+          }
+        }
+        if (name.normalized !== item.normalized_name || parentId !== item.parent_id)
+          await assertNameFree(q, scopeId, parentId, name.normalized, item.id)
+        await q.query(
+          `UPDATE entry SET display_name = $3, normalized_name = $4, parent_id = $5, revision = revision + 1, modified_at = now()
+           WHERE scope_id = $1 AND id = $2`,
+          [scopeId, item.id, name.display, name.normalized, parentId],
+        )
+        const e = await reload(q, scopeId, item.id)
+        await q.query(`INSERT INTO outbox (scope_id, resource_id, resource_revision, event_type) VALUES ($1, $2, $3, 'entry.updated')`, [
+          scopeId,
+          e.id,
+          e.revision,
+        ])
+        return { status: 200, body: toEntry(e, 'editor') }
+      }),
+    )
+
+    app.post<{ Params: ItemParams }>(
+      '/scopes/:scopeId/items/:itemId/trash',
+      command('trashItem', 'editor', async (q, _actor, req, expected) => {
+        const { scopeId, itemId } = req.params
+        const item = await liveEntry(q, scopeId, itemId)
+        checkRevision(item, expected)
+        // Marking the root hides the whole subtree at once; nothing below needs touching.
+        await q.query(
+          `UPDATE entry SET state = 'trashed', trashed_at = now(), revision = revision + 1, modified_at = now()
+           WHERE scope_id = $1 AND id = $2`,
+          [scopeId, item.id],
+        )
+        await q.query('UPDATE storage_scope SET policy_generation = policy_generation + 1 WHERE id = $1', [scopeId])
+        const e = await reload(q, scopeId, item.id)
+        await q.query(`INSERT INTO outbox (scope_id, resource_id, resource_revision, event_type) VALUES ($1, $2, $3, 'entry.trashed')`, [
+          scopeId,
+          e.id,
+          e.revision,
+        ])
+        return { status: 200, body: toEntry(e, 'editor') }
+      }),
+    )
+
+    app.post<{ Params: ItemParams }>(
+      '/scopes/:scopeId/items/:itemId/restore',
+      command('restoreItem', 'editor', async (q, _actor, req, expected) => {
+        const { scopeId, itemId } = req.params
+        const item = await trashedRoot(q, scopeId, itemId)
+        checkRevision(item, expected)
+        // An optional new name lets an item come back next to a newer one with its old name.
+        const body = parse(RestoreBody, req.body ?? {})
+        const name = body.name ? cleanName(body.name) : { display: item.display_name, normalized: item.normalized_name }
+        const taken = await q.query(
+          `SELECT 1 FROM entry WHERE scope_id = $1 AND parent_id IS NOT DISTINCT FROM $2::uuid AND normalized_name = $3 AND state = 'active'`,
+          [scopeId, item.parent_id, name.normalized],
+        )
+        if (taken.rowCount > 0) {
+          const suggestion = await freeName(q, scopeId, item.parent_id, name.display)
+          throw conflict('name_taken', `An item with this name is already here. Restore it with another name, such as "${suggestion}".`)
+        }
+        await q.query(
+          `UPDATE entry SET state = 'active', trashed_at = NULL, display_name = $3, normalized_name = $4,
+             revision = revision + 1, modified_at = now()
+           WHERE scope_id = $1 AND id = $2`,
+          [scopeId, item.id, name.display, name.normalized],
+        )
+        const e = await reload(q, scopeId, item.id)
+        await q.query(`INSERT INTO outbox (scope_id, resource_id, resource_revision, event_type) VALUES ($1, $2, $3, 'entry.restored')`, [
+          scopeId,
+          e.id,
+          e.revision,
+        ])
+        return { status: 200, body: toEntry(e, 'editor') }
+      }),
+    )
+
+    app.delete<{ Params: ItemParams }>('/scopes/:scopeId/items/:itemId', async (req, reply) => {
+      const actor = actorOf(req)
+      const expected = ifMatch(req)
+      const { scopeId, itemId } = req.params
+      const out = await db.tx(async (q) => {
+        await requireRole(q, actor, scopeId, 'owner')
+        return once(q, actor, scopeId, 'purgeItem', req.headers['idempotency-key'], { itemId, expected }, async () => {
+          await lockTree(q, scopeId)
+          const item = await trashedRoot(q, scopeId, itemId)
+          checkRevision(item, expected)
+          const opId = randomUUID()
+          // Everything below the trashed root goes with it.
+          const subtree = (
+            await q.query<{ id: string }>(
+              `WITH RECURSIVE down AS (
+                 SELECT id FROM entry WHERE scope_id = $1 AND id = $2
+                 UNION ALL
+                 SELECT c.id FROM entry c JOIN down ON c.scope_id = $1 AND c.parent_id = down.id WHERE c.state <> 'purged'
+               ) SELECT id FROM down`,
+              [scopeId, item.id],
+            )
+          ).rows.map((r) => r.id)
+          // Release each retained content once per file, then retire its placements.
+          const freed = await q.query<{ bytes: number }>(
+            `UPDATE file_content_ref r SET ref_count = 0 FROM content c
+             WHERE r.scope_id = $1 AND r.file_id = ANY($2::uuid[]) AND r.ref_count > 0
+               AND c.scope_id = r.scope_id AND c.id = r.content_id
+             RETURNING c.byte_length AS bytes`,
+            [scopeId, subtree],
+          )
+          const bytes = freed.rows.reduce((n, r) => n + r.bytes, 0)
+          await q.query(
+            `INSERT INTO usage_entry (scope_id, action, operation_id, logical_delta) VALUES ($1, 'purge', $2, $3)`,
+            [scopeId, opId, -bytes],
+          )
+          await q.query(`UPDATE quota SET committed_bytes = committed_bytes - $2, updated_at = now() WHERE scope_id = $1`, [scopeId, bytes])
+          await q.query(
+            `UPDATE placement p SET status = 'retired', preferred = false FROM file_version v
+             WHERE v.scope_id = $1 AND v.file_id = ANY($2::uuid[]) AND p.scope_id = v.scope_id AND p.content_id = v.content_id
+               AND p.status <> 'retired'`,
+            [scopeId, subtree],
+          )
+          await q.query(
+            `UPDATE entry SET state = 'purged', trashed_at = NULL, revision = revision + 1, modified_at = now()
+             WHERE scope_id = $1 AND id = ANY($2::uuid[])`,
+            [scopeId, subtree],
+          )
+          await q.query(`INSERT INTO outbox (scope_id, resource_id, event_type, payload) VALUES ($1, $2, 'entry.purged', $3)`, [
+            scopeId,
+            item.id,
+            JSON.stringify({ entries: subtree.length, bytes }),
+          ])
+          return { status: 202, body: toEntry(await reload(q, scopeId, item.id), 'owner') }
+        })
+      })
+      // Remove the bytes after the commit. A failure leaves a retired placement for the sweep.
+      await removeRetired(db, store, scopeId).catch((e) => req.log.error(e))
+      const body = out.body as { revision?: number }
+      if (body?.revision) reply.header('ETag', `"${body.revision}"`)
+      return reply.code(out.status).send(out.body)
+    })
+
+    app.post<{ Params: ItemParams & { versionId: string } }>(
+      '/scopes/:scopeId/items/:itemId/versions/:versionId/restore',
+      async (req, reply) => {
+        const actor = actorOf(req)
+        const expected = ifMatch(req)
+        const { scopeId, itemId, versionId } = req.params
+        const out = await db.tx(async (q) => {
+          await requireRole(q, actor, scopeId, 'editor')
+          return once(q, actor, scopeId, 'restoreVersion', req.headers['idempotency-key'], { itemId, versionId, expected }, async () => {
+            const file = await liveEntry(q, scopeId, itemId, true)
+            if (file.kind !== 'file' || !/^[0-9a-f-]{36}$/i.test(versionId)) throw notFound()
+            checkRevision(file, expected)
+            const old = await q.query<{ content_id: string; byte_length: number }>(
+              `SELECT v.content_id, c.byte_length FROM file_version v JOIN content c ON c.scope_id = v.scope_id AND c.id = v.content_id
+               WHERE v.scope_id = $1 AND v.file_id = $2 AND v.id = $3`,
+              [scopeId, file.id, versionId],
+            )
+            if (!old.rows[0]) throw notFound()
+            const v = await q.query<{ id: string; created_at: Date }>(
+              `INSERT INTO file_version (scope_id, file_id, sequence, content_id, created_by, restored_from)
+               VALUES ($1, $2, (SELECT max(sequence) + 1 FROM file_version WHERE scope_id = $1 AND file_id = $2), $3, $4, $5)
+               RETURNING id, created_at`,
+              [scopeId, file.id, old.rows[0].content_id, actor.principalId, versionId],
+            )
+            // The content is already retained in this file, so this charges nothing.
+            await commit(q, scopeId, file.id, old.rows[0].content_id, old.rows[0].byte_length, 0, randomUUID())
+            await q.query(
+              `UPDATE entry SET current_version_id = $3, revision = revision + 1, modified_at = now() WHERE scope_id = $1 AND id = $2`,
+              [scopeId, file.id, v.rows[0]!.id],
+            )
+            await q.query(`INSERT INTO outbox (scope_id, resource_id, event_type, payload) VALUES ($1, $2, 'version.restored', $3)`, [
+              scopeId,
+              file.id,
+              JSON.stringify({ versionId: v.rows[0]!.id, from: versionId }),
+            ])
+            const r = await q.query<{ id: string; file_id: string; created_at: Date; restored_from: string; byte_length: number; sha256: Uint8Array; media_type: string; revision: number }>(
+              `SELECT v.id, v.file_id, v.created_at, v.restored_from, c.byte_length, c.sha256, c.media_type, e.revision
+               FROM file_version v JOIN content c ON c.scope_id = v.scope_id AND c.id = v.content_id
+               JOIN entry e ON e.scope_id = v.scope_id AND e.id = v.file_id
+               WHERE v.scope_id = $1 AND v.id = $2`,
+              [scopeId, v.rows[0]!.id],
+            )
+            const row = r.rows[0]!
+            return {
+              status: 201,
+              body: {
+                id: row.id,
+                fileId: row.file_id,
+                bytes: row.byte_length,
+                sha256: Buffer.from(row.sha256).toString('hex'),
+                mediaType: row.media_type,
+                createdAt: new Date(row.created_at).toISOString(),
+                restoredFrom: row.restored_from,
+              },
+            }
+          })
+        })
+        const rev = await db.query<{ revision: number }>('SELECT revision FROM entry WHERE scope_id = $1 AND id = $2', [scopeId, itemId])
+        if (rev.rows[0]) reply.header('ETag', `"${rev.rows[0].revision}"`)
+        return reply.code(out.status).send(out.body)
+      },
+    )
+  }
+
+/** Delete the bytes of retired placements in a scope. Safe to repeat. */
+export async function removeRetired(db: import('../db.ts').Db, store: import('../storage.ts').BlobStore, scopeId?: string) {
+  const r = await db.query<{ scope_id: string; id: string; locator: string }>(
+    `SELECT scope_id, id, locator FROM placement WHERE status = 'retired' AND account_id = $1 AND ($2::uuid IS NULL OR scope_id = $2::uuid)
+     LIMIT 500`,
+    [store.account, scopeId ?? null],
+  )
+  for (const p of r.rows) {
+    await store.remove(p.locator)
+    await db.query(`DELETE FROM placement WHERE scope_id = $1 AND id = $2 AND status = 'retired'`, [p.scope_id, p.id])
+  }
+  return r.rows.length
+}

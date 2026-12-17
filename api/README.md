@@ -31,6 +31,7 @@ TEST_DATABASE_URL=postgres://... npm test  # the same tests on a real server (CI
 | Sign-in | `dev` mode only (an `X-Dev-Person` header), refused in production unless `DONLOFT_ALLOW_DEV_AUTH=1`. AccessLobby OIDC comes next; `oidc` mode rejects everything until then. |
 | Routes | `GET /health`, `GET /v1/scopes`, `GET /v1/scopes/{id}/usage`, `GET /v1/scopes/{id}/items` (browse, search, trash, cursor pages), `POST /v1/scopes/{id}/folders`, `GET /v1/scopes/{id}/items/{itemId}` |
 | Files | Start an upload (reserves quota), `PUT` numbered parts with `X-Part-SHA256`, seal, verify the whole SHA-256, commit the version; abort; expiry sweep every minute. List versions; download whole or by `Range`. |
+| Changes | Rename and move with `If-Match` (no cycles, no name clashes), trash (hides the whole subtree at once), restore (optionally under a new name; a clash suggests one), restore an old version as a new current version at no extra charge, and purge from trash (frees the space and deletes the bytes; owner only). |
 | Storage | `src/storage.ts`: local disk (atomic writes) and in-memory for tests. Keys are opaque and never leave the API. S3-compatible providers plug into the same interface. |
 | Rules | Composite scope keys, case-insensitive sibling names, trashed ancestors hide their subtree, 404 for anything not yours, `Idempotency-Key` replay, `Request-ID` on every answer |
 
