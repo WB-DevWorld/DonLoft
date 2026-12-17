@@ -21,3 +21,15 @@ volumes and survives updates. Back them up with `docker compose exec db pg_dump 
 - The API uses **test sign-in** until AccessLobby is connected, so the staging site must stay
   behind the password. It is marked `noindex`.
 - Files stay on the server's disk unless `DONLOFT_S3_BUCKET` is set.
+
+## Behind Dokploy (Traefik already on 80 and 443)
+
+Add the Dokploy override so Caddy publishes no ports and Traefik routes `SITE_HOST` to it:
+
+```sh
+docker compose -f docker-compose.yml -f docker-compose.dokploy.yml up -d --build
+```
+
+The override expects Dokploy's defaults: network `dokploy-network`, entry points `web` and
+`websecure`, resolver `letsencrypt`, middleware `redirect-to-https@file`. Check them in
+`/etc/dokploy/traefik/traefik.yml` and adjust the labels if they differ.

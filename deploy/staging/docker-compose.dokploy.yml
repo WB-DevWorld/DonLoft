@@ -1,0 +1,27 @@
+# For a server where Dokploy (Traefik) already owns ports 80 and 443.
+# Caddy stops publishing ports and serves plain HTTP inside dokploy-network; Traefik routes
+# SITE_HOST to it and gets the certificate. The password gate stays in Caddy.
+#
+#   docker compose -f docker-compose.yml -f docker-compose.dokploy.yml up -d --build
+#
+# Check the entry point, resolver and middleware names in /etc/dokploy/traefik/traefik.yml.
+services:
+  web:
+    ports: !reset []
+    environment:
+      SITE_ADDRESS: ':80'
+    networks: [default, dokploy-network]
+    labels:
+      traefik.enable: 'true'
+      traefik.docker.network: dokploy-network
+      traefik.http.routers.donloft-staging-web.rule: Host(`${SITE_HOST}`)
+      traefik.http.routers.donloft-staging-web.entrypoints: web
+      traefik.http.routers.donloft-staging-web.middlewares: redirect-to-https@file
+      traefik.http.routers.donloft-staging.rule: Host(`${SITE_HOST}`)
+      traefik.http.routers.donloft-staging.entrypoints: websecure
+      traefik.http.routers.donloft-staging.tls.certresolver: letsencrypt
+      traefik.http.services.donloft-staging.loadbalancer.server.port: '80'
+
+networks:
+  dokploy-network:
+    external: true
