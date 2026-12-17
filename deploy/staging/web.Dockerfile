@@ -9,5 +9,7 @@ COPY . .
 RUN npm run build
 
 FROM caddy:2
-COPY deploy/staging/Caddyfile /etc/caddy/Caddyfile
+# Staging (password gate) by default; production passes deploy/production/Caddyfile.
+ARG CADDYFILE=deploy/staging/Caddyfile
+COPY ${CADDYFILE} /etc/caddy/Caddyfile
 COPY --from=build /app/out /srv
