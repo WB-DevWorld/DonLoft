@@ -2,6 +2,7 @@ name: CI
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, labeled]
   push:
     branches: [main]
   # Weekly health check: catches breakage from new advisories or the platform even when nothing merged.
@@ -11,6 +12,11 @@ on:
 
 permissions:
   contents: read
+
+# A new push to the same PR cancels the run still going for the older commit.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   verify:
@@ -68,6 +74,8 @@ jobs:
 
   # The built frontend's Server page against the built API, in Chromium.
   e2e:
+    # Slow job: on PRs it runs only with the "full-ci" label; always on main, weekly and by hand.
+    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-ci')
     runs-on: ubuntu-latest
     env:
       NEXT_TELEMETRY_DISABLED: "1"
@@ -91,6 +99,8 @@ jobs:
 
   # Builds the staging stack (deploy/staging) and checks it answers through Caddy with HTTPS.
   staging-kit:
+    # Slow job: on PRs it runs only with the "full-ci" label; always on main, weekly and by hand.
+    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-ci')
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -147,10 +157,11 @@ jobs:
       - if: failure()
         run: docker compose logs --no-color | tail -200
 
-  # Open an issue when the weekly health check fails, so it does not go unnoticed.
+  # Open an issue when main or the weekly health check fails, so it does not go unnoticed
+  # (the slow jobs are skipped on most PRs, so main is where they first run).
   report:
     needs: [verify, api, e2e, staging-kit]
-    if: failure() && github.event_name == 'schedule'
+    if: failure() && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     permissions:
       issues: write
@@ -160,5 +171,5 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           gh api repos/${{ github.repository }}/issues \
-            -f title="Weekly health check failed" \
-            -f body="The scheduled CI run on main failed: $RUN_URL"
+            -f title="CI failed on main (${{ github.event_name }})" \
+            -f body="The CI run on main failed: $RUN_URL"
