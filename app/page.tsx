@@ -121,6 +121,10 @@ import {
   loadWorkspace,
   openSession,
   plan,
+  planExtras,
+  loadGallery,
+  loadDrop,
+  sendToDrop,
   run,
   signInMode,
   DEV_PERSON_KEY,
@@ -184,7 +188,12 @@ export default function Home() {
     ])
     if (u) setQuota({ used: u.usedBytes, limit: u.limitBytes })
     entries.current = r.entries
-    const val = { ...state.current, items: r.items }
+    const val = {
+      ...state.current,
+      items: r.items,
+      collections: r.collections,
+      requests: r.requests,
+    }
     state.current = val
     setModel(val)
   }
@@ -276,6 +285,22 @@ export default function Home() {
       () => setLinked({ token: slug, done: true }),
     )
   }, [section, slug, linked])
+  // Connected mode: galleries and file requests also come from the server.
+  const [outside, setOutside] = useState<{
+    key: string
+    done: boolean
+    gallery?: Awaited<ReturnType<typeof loadGallery>>
+    drop?: Model | null
+  }>()
+  useEffect(() => {
+    if (!connected || (section !== 'gallery' && section !== 'drop') || !slug) return
+    const key = section + '/' + slug
+    if (outside?.key === key) return
+    setOutside({ key, done: false })
+    if (section === 'gallery')
+      loadGallery(slug).then((gallery) => setOutside({ key, done: true, gallery }))
+    else loadDrop(slug).then((drop) => setOutside({ key, done: true, drop }))
+  }, [section, slug, outside])
   // An invitation link: once signed in, turn it into access and show it under Shared.
   const claiming = useRef('')
   useEffect(() => {
@@ -728,9 +753,10 @@ export default function Home() {
     state.current = val
     setModel(val)
     const session = remote.current
-    if (connected && session && ops.length) {
+    const all = connected ? [...ops, ...planExtras(prev, val)] : []
+    if (connected && session && all.length) {
       // Show the change at once, then settle on what the server holds.
-      run(session, entries.current, ops)
+      run(session, entries.current, all)
         .then(
           () => !quiet && notify(msg),
           (e) => notify((e as Error).message),
@@ -1076,6 +1102,32 @@ export default function Home() {
     go,
     save: (next: Item[], requests: FileRequest[], msg: string, org: Space) =>
       model === state.current && save(next, msg, undefined, org, true, { requests }),
+  }
+  if (connected && (section === 'drop' || section === 'gallery') && slug) {
+    if (!outside?.done || outside.key !== section + '/' + slug)
+      return (
+        <main className="center" aria-busy="true">
+          <p>Opening link…</p>
+        </main>
+      )
+    if (section === 'gallery')
+      return (
+        <Gallery
+          key={slug}
+          token={slug}
+          items={outside.gallery?.items ?? []}
+          collections={outside.gallery?.collections ?? []}
+          go={go}
+        />
+      )
+    return (
+      <Drop
+        key={slug}
+        {...requestProps}
+        model={outside.drop ?? empty}
+        send={(files, signal) => sendToDrop(slug, files, signal)}
+      />
+    )
   }
   if (section === 'drop' && slug) return <Drop key={slug} {...requestProps} />
   if (section === 'gallery' && slug)

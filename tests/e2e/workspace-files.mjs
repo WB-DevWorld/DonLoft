@@ -209,6 +209,28 @@ try {
   await page.waitForSelector(`dialog[open] a[href$="#public/${publication.id}"]`)
   await page.click('dialog[open] >> text=Done')
 
+  // A collection of the original file, published as a gallery link.
+  const list = async (what) =>
+    (await (await fetch(`${API}/v1/scopes/${scope}/${what}`, { headers: H })).json()).items
+  await page.evaluate("location.hash = 'collections'")
+  await page.click('button:has-text("New collection")')
+  await page.fill('input[placeholder="Summer lookbook"]', 'Lookbook')
+  await page.click('button[aria-label="Select note.txt"]')
+  await page.click('button:has-text("Review & publish")')
+  await page.click('button:has-text("Publish collection")')
+  await until(async () => (await list('collections')).some((c) => c.published), 'the gallery')
+  const galleryUrl = WEB + '/#gallery/' + (await list('collections'))[0].published.token
+
+  // A file request: an upload-only link into a new folder.
+  await page.evaluate("location.hash = 'requests'")
+  await page.click('button:has-text("New request")')
+  await page.fill('dialog[open] input[placeholder="Campaign photos"]', 'Campaign photos')
+  await page.click('dialog[open] button:has-text("Create request")')
+  await until(async () => (await list('requests')).some((r) => r.token), 'the request')
+  const request = (await list('requests'))[0]
+  const dropUrl = WEB + '/#drop/' + request.token
+  await until(async () => (await server()).some((x) => x.id === request.folderId), 'its folder')
+
   // Sign out returns to the website and the next visit asks to sign in.
   await page.click('button[aria-label="Account menu"]')
   await page.click('.popup >> text=Sign out')
@@ -224,6 +246,23 @@ try {
     await page.waitForSelector('text=Hello DonLoft v1')
   }
 
+  // The gallery opens without signing in.
+  await page.goto(galleryUrl)
+  await page.waitForSelector('text=Lookbook')
+  await page.waitForSelector('text=note.txt')
+
+  // Anyone with the request link can send a file; it lands in the owner's folder.
+  await page.goto(dropUrl)
+  await page.waitForSelector('text=Campaign photos')
+  await page.setInputFiles('input[aria-label="Select request files"]', join(work, 'note2.txt'))
+  await page.click('button:has-text("Send file")')
+  await page.waitForSelector('text=Files received')
+  await until(
+    async () =>
+      (await server()).some((x) => x.parentId === request.folderId && x.name === 'note2.txt'),
+    'the received file',
+  )
+
   // The friend opens the link, signs in and finds the file under Shared.
   await page.goto(link.replace(/^https?:\/\/[^/]+/, WEB))
   await page.fill('input', 'friend')
@@ -235,7 +274,7 @@ try {
 
   assert.deepEqual(errors, [])
   console.log(
-    'Workspace journey passed: sign in, folder, upload, star, rename, move, trash, restore, preview, versions, download, delete forever, copy, invitation link, review link, public page, shared download, sign out.',
+    'Workspace journey passed: sign in, folder, upload, star, rename, move, trash, restore, preview, versions, download, delete forever, copy, invitation link, review link, public page, gallery, file request, shared download, sign out.',
   )
 } finally {
   await browser?.close()

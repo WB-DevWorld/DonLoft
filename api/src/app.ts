@@ -13,6 +13,7 @@ import { scopeRoutes } from './routes/scopes.ts'
 import { sharingRoutes } from './routes/sharing.ts'
 import { inviteRoutes } from './routes/invites.ts'
 import { linkRoutes } from './routes/links.ts'
+import { collectionRoutes } from './routes/collections.ts'
 import { uploadRoutes } from './routes/uploads.ts'
 import { versionRoutes } from './routes/versions.ts'
 import type { BlobStore } from './storage.ts'
@@ -60,7 +61,7 @@ export function buildApp(deps: Deps, opts: { logger?: boolean } = {}): FastifyIn
       reply.header('Access-Control-Allow-Methods', 'GET, HEAD, POST, PUT, PATCH, DELETE')
       reply.header(
         'Access-Control-Allow-Headers',
-        'Content-Type, Idempotency-Key, If-Match, Range, Request-ID, X-Part-SHA256, X-CSRF-Token, X-Dev-Person, X-Dev-Name',
+        'Content-Type, Idempotency-Key, If-Match, Range, Request-ID, X-Part-SHA256, X-CSRF-Token, X-Dev-Person, X-Dev-Name, X-File-Name',
       )
       reply.header('Access-Control-Max-Age', '600')
       return reply.code(204).send()
@@ -132,6 +133,7 @@ export function buildApp(deps: Deps, opts: { logger?: boolean } = {}): FastifyIn
       await v1.register(sharingRoutes(deps))
       await v1.register(inviteRoutes(deps))
       await v1.register(linkRoutes(deps))
+      await v1.register(collectionRoutes(deps))
     },
     { prefix: '/v1' },
   )

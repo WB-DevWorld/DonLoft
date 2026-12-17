@@ -92,6 +92,25 @@ export type Invite = {
   expiresAt: string
   claimedBy?: string
 }
+type Edition = {
+  title: string
+  description: string
+  pins: { itemId: string; versionId: string; name: string }[]
+}
+export type ServerCollection = {
+  id: string
+  updatedAt: string
+  draft?: Edition
+  published?: Edition & { token: string; date: string }
+}
+export type ServerRequest = {
+  id: string
+  title: string
+  folderId: string
+  expiresAt: string
+  received: number
+  token?: string
+}
 export type Usage = { usedBytes: number; reservedBytes: number; limitBytes: number }
 export type Scope = { id: string; label: string; kind: string }
 type Upload = {
@@ -230,6 +249,22 @@ export function apiClient({ base, person, csrf, fetch: f = fetch }: ApiOptions) 
         body: { versionId, ...(name ? { name } : {}) },
       }),
     unpublish: (s: string, id: string) => call('DELETE', `/scopes/${s}/items/${id}/publication`),
+    collections: async (s: string) =>
+      (await json<{ items: ServerCollection[] }>('GET', `/scopes/${s}/collections`)).items,
+    saveCollection: (
+      s: string,
+      id: string,
+      body: { draft: Edition | null; published: Edition | null },
+    ) => json<ServerCollection>('PUT', `/scopes/${s}/collections/${id}`, { body }),
+    deleteCollection: (s: string, id: string) => call('DELETE', `/scopes/${s}/collections/${id}`),
+    requests: async (s: string) =>
+      (await json<{ items: ServerRequest[] }>('GET', `/scopes/${s}/requests`)).items,
+    saveRequest: (
+      s: string,
+      id: string,
+      body: { title: string; folderId: string; expiresAt: string; open: boolean },
+    ) => json<ServerRequest>('PUT', `/scopes/${s}/requests/${id}`, { body }),
+    deleteRequest: (s: string, id: string) => call('DELETE', `/scopes/${s}/requests/${id}`),
     me: () => json<{ principalId: string; name: string }>('GET', '/me'),
     marks: (s: string, id: string, marks: Marks) =>
       json<Entry>('PUT', `/scopes/${s}/items/${id}/marks`, { body: marks }),
