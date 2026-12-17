@@ -56,6 +56,23 @@ services:
       interval: 10s
       retries: 10
 
+  # Nightly database dumps into the `backups` volume (deploy/backup/backup.sh), newest 14 kept.
+  backup:
+    build: ../backup
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PGHOST: db
+      PGDATABASE: donloft
+      PGUSER: donloft
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      BACKUP_INTERVAL_SECONDS: ${BACKUP_INTERVAL_SECONDS:-86400}
+      BACKUP_KEEP: ${BACKUP_KEEP:-14}
+    volumes:
+      - backups:/backups
+
   web:
     build:
       context: ../..
@@ -80,6 +97,7 @@ services:
 volumes:
   db:
   objects:
+  backups:
 
 networks:
   dokploy-network:

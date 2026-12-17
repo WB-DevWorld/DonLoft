@@ -154,6 +154,11 @@ jobs:
             -d "{\"parts\":[{\"index\":1,\"bytes\":6,\"sha256\":\"$SHA\"}]}" \
             https://localhost/v1/scopes/$S/uploads/$ID/complete | jq -r .versionId)
           test "$(api https://localhost/v1/scopes/$S/items/$F/versions/$V/content)" = hello
+      - name: Back up the database and restore the backup into a scratch database
+        run: |
+          docker compose exec -T backup backup.sh once
+          docker compose exec -T -e VERIFY_COMPARE_LIVE=1 backup backup.sh verify
+          docker compose exec -T backup backup.sh fresh
       - if: failure()
         run: docker compose logs --no-color | tail -200
 
