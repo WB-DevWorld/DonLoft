@@ -5,6 +5,8 @@ export interface Config {
   maxUploadBytes: number
   partSize: number
   uploadTtlSeconds: number
+  /** Web origins allowed to call the API from a browser, e.g. https://donloft.example. */
+  corsOrigins: string[]
 }
 
 const int = (v: string | undefined, fallback: number) => {
@@ -25,5 +27,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     maxUploadBytes: int(env.DONLOFT_MAX_UPLOAD_BYTES, 5 * 1024 ** 3),
     partSize: int(env.DONLOFT_PART_SIZE, 8 * 1024 ** 2),
     uploadTtlSeconds: int(env.DONLOFT_UPLOAD_TTL_SECONDS, 24 * 3600),
+    corsOrigins: (env.DONLOFT_CORS_ORIGINS ?? '')
+      .split(',')
+      .map((o) => o.trim().replace(/\/+$/, ''))
+      .filter(Boolean),
   }
 }

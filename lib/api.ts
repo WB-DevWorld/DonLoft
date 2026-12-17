@@ -1,0 +1,177 @@
+// Client for the DonLoft API (api/ in this repository, contract in docs/06-api.yaml).
+// Used by the Server page. The local review workspace keeps working without it.
+
+export type Entry = {
+  id: string
+  parentId: string | null
+  name: string
+  kind: 'file' | 'folder'
+  revision: number
+  state: 'ready' | 'trashed' | 'purging'
+  updatedAt: string
+  versionId?: string
+  bytes?: number
+  mediaType?: string
+  actions?: string[]
+}
+export type Revision = {
+  id: string
+  fileId: string
+  bytes: number
+  sha256: string
+  mediaType: string
+  createdAt: string
+  restoredFrom?: string
+}
+export type Usage = { usedBytes: number; reservedBytes: number; limitBytes: number }
+export type Scope = { id: string; label: string; kind: string }
+type Upload = {
+  id: string
+  fileId: string
+  stage: string
+  partSize: number
+  partCount: number
+  parts: { index: number; bytes: number; sha256: string }[]
+  versionId?: string
+  reasonCode?: string
+}
+
+export class ApiProblem extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: string,
+    message: string,
+  ) {
+    super(message)
+  }
+}
+
+/** The API address baked in at build time; empty means the Server page shows setup help. */
+export const configuredApi = (process.env.NEXT_PUBLIC_API_URL ?? '').replace(/\/+$/, '')
+
+const hex = (b: ArrayBuffer) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('')
+export async function sha256(data: ArrayBuffer | Uint8Array) {
+  return hex(await crypto.subtle.digest('SHA-256', data as BufferSource))
+}
+
+export interface ApiOptions {
+  base: string
+  /** Test sign-in name, sent as X-Dev-Person while AccessLobby sign-in is not connected. */
+  person?: string
+  fetch?: typeof fetch
+}
+
+export function apiClient({ base, person, fetch: f = fetch }: ApiOptions) {
+  const key = () => crypto.randomUUID()
+  async function call(method: string, path: string, init: { body?: unknown; headers?: Record<string, string>; raw?: BodyInit } = {}) {
+    const headers: Record<string, string> = { ...(init.headers ?? {}) }
+    if (person) headers['X-Dev-Person'] = person
+    if (init.body !== undefined) headers['Content-Type'] = 'application/json'
+    const r = await f(base + '/v1' + path, {
+      method,
+      headers,
+      body: init.raw ?? (init.body === undefined ? undefined : JSON.stringify(init.body)),
+      credentials: 'include',
+    })
+    if (!r.ok) {
+      let code = 'error',
+        message = `The server answered ${r.status}.`
+      try {
+        const p = await r.json()
+        code = p.code ?? code
+        message = p.message ?? message
+      } catch {}
+      throw new ApiProblem(r.status, code, message)
+    }
+    return r
+  }
+  const json = async <T>(method: string, path: string, init?: Parameters<typeof call>[2]) =>
+    (await (await call(method, path, init)).json()) as T
+  const cmd = (revision?: number) => ({
+    'Idempotency-Key': key(),
+    ...(revision ? { 'If-Match': `"${revision}"` } : {}),
+  })
+
+  return {
+    scopes: () => json<Scope[]>('GET', '/scopes'),
+    usage: (s: string) => json<Usage>('GET', `/scopes/${s}/usage`),
+    async list(s: string, opts: { parentId?: string | null; view?: 'private' | 'trash'; query?: string } = {}) {
+      const items: Entry[] = []
+      let cursor: string | undefined
+      do {
+        const q = new URLSearchParams({ limit: '200' })
+        if (opts.parentId) q.set('parentId', opts.parentId)
+        if (opts.view) q.set('view', opts.view)
+        if (opts.query) q.set('query', opts.query)
+        if (cursor) q.set('cursor', cursor)
+        const page = await json<{ items: Entry[]; nextCursor?: string }>('GET', `/scopes/${s}/items?${q}`)
+        items.push(...page.items)
+        cursor = page.nextCursor
+      } while (cursor)
+      return items
+    },
+    item: (s: string, id: string) => json<Entry>('GET', `/scopes/${s}/items/${id}`),
+    createFolder: (s: string, name: string, parentId: string | null) =>
+      json<Entry>('POST', `/scopes/${s}/folders`, { body: { name, parentId }, headers: cmd() }),
+    rename: (s: string, e: Entry, name: string) =>
+      json<Entry>('PATCH', `/scopes/${s}/items/${e.id}`, { body: { name }, headers: cmd(e.revision) }),
+    move: (s: string, e: Entry, parentId: string | null) =>
+      json<Entry>('PATCH', `/scopes/${s}/items/${e.id}`, { body: { parentId }, headers: cmd(e.revision) }),
+    trash: (s: string, e: Entry) => json<Entry>('POST', `/scopes/${s}/items/${e.id}/trash`, { headers: cmd(e.revision) }),
+    restore: (s: string, e: Entry, name?: string) =>
+      json<Entry>('POST', `/scopes/${s}/items/${e.id}/restore`, {
+        ...(name ? { body: { name } } : {}),
+        headers: cmd(e.revision),
+      }),
+    purge: (s: string, e: Entry) => json<Entry>('DELETE', `/scopes/${s}/items/${e.id}`, { headers: cmd(e.revision) }),
+    versions: async (s: string, fileId: string) =>
+      (await json<{ items: Revision[] }>('GET', `/scopes/${s}/items/${fileId}/versions?limit=200`)).items,
+    restoreVersion: (s: string, e: Entry, versionId: string) =>
+      json<Revision>('POST', `/scopes/${s}/items/${e.id}/versions/${versionId}/restore`, { headers: cmd(e.revision) }),
+    async download(s: string, fileId: string, versionId: string) {
+      return (await call('GET', `/scopes/${s}/items/${fileId}/versions/${versionId}/content`)).blob()
+    },
+
+    /**
+     * Upload a file in the server's part size. Each part is hashed in the browser and checked by
+     * the server; only one part is in memory at a time. Pass `replace` to add a new version.
+     */
+    async upload(
+      s: string,
+      file: Blob & { name?: string },
+      target: { name: string; parentId: string | null } | { replace: Entry },
+      onProgress?: (sent: number, total: number) => void,
+      signal?: AbortSignal,
+    ) {
+      const intent =
+        'replace' in target
+          ? { fileId: target.replace.id, expectedRevision: target.replace.revision, bytes: file.size }
+          : { name: target.name, parentId: target.parentId, bytes: file.size }
+      const up = await json<Upload>('POST', `/scopes/${s}/uploads`, { body: intent, headers: cmd() })
+      const parts: Upload['parts'] = []
+      try {
+        let sent = 0
+        onProgress?.(0, file.size)
+        for (let i = 0; i < up.partCount; i++) {
+          if (signal?.aborted) throw new DOMException('Upload cancelled', 'AbortError')
+          const bytes = new Uint8Array(await file.slice(i * up.partSize, (i + 1) * up.partSize).arrayBuffer())
+          const digest = await sha256(bytes)
+          const part = await json<Upload['parts'][number]>('PUT', `/scopes/${s}/uploads/${up.id}/parts/${i + 1}`, {
+            raw: bytes as BodyInit,
+            headers: { 'Content-Type': 'application/octet-stream', 'X-Part-SHA256': digest },
+          })
+          parts.push(part)
+          sent += bytes.length
+          onProgress?.(sent, file.size)
+        }
+        const done = await json<Upload>('POST', `/scopes/${s}/uploads/${up.id}/complete`, { body: { parts }, headers: cmd() })
+        if (done.stage !== 'ready') throw new ApiProblem(409, done.reasonCode ?? done.stage, 'The upload could not be finished.')
+        return done
+      } catch (e) {
+        await call('DELETE', `/scopes/${s}/uploads/${up.id}`).catch(() => {})
+        throw e
+      }
+    },
+  }
+}
+export type Api = ReturnType<typeof apiClient>
