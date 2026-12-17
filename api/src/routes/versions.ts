@@ -1,0 +1,126 @@
+import type { FastifyPluginAsync } from 'fastify'
+import { z } from 'zod'
+import { actorOf, parse, type Deps } from '../app.ts'
+import { requireRole } from '../auth.ts'
+import type { Queryable } from '../db.ts'
+import { decodeCursor, encodeCursor, liveEntry } from '../entries.ts'
+import { ApiError, notFound } from '../errors.ts'
+import { attachment } from '../media.ts'
+import type { ByteRange } from '../storage.ts'
+
+interface VersionRow {
+  id: string
+  file_id: string
+  sequence: number
+  created_at: Date | string
+  restored_from: string | null
+  byte_length: number
+  sha256: Uint8Array
+  media_type: string
+}
+const VERSION_SELECT = `SELECT v.id, v.file_id, v.sequence, v.created_at, v.restored_from, c.byte_length, c.sha256, c.media_type
+  FROM file_version v JOIN content c ON c.scope_id = v.scope_id AND c.id = v.content_id`
+
+const toRevision = (v: VersionRow) => ({
+  id: v.id,
+  fileId: v.file_id,
+  bytes: v.byte_length,
+  sha256: Buffer.from(v.sha256).toString('hex'),
+  mediaType: v.media_type,
+  createdAt: new Date(v.created_at).toISOString(),
+  ...(v.restored_from ? { restoredFrom: v.restored_from } : {}),
+})
+
+const ListQuery = z.object({
+  cursor: z.string().min(1).max(4096).optional(),
+  limit: z.coerce.number().int().min(1).max(200).default(50),
+})
+
+/** Parse a single HTTP byte range. Multiple ranges are answered with the whole file. */
+export function parseRange(header: string | undefined, size: number): ByteRange | 'unsatisfiable' | null {
+  if (!header) return null
+  const m = /^bytes=(\d*)-(\d*)$/.exec(header.trim())
+  if (!m || (m[1] === '' && m[2] === '')) return null
+  if (m[1] === '') {
+    const suffix = Number(m[2])
+    if (suffix === 0 || size === 0) return 'unsatisfiable'
+    return { start: Math.max(0, size - suffix), end: size - 1 }
+  }
+  const start = Number(m[1])
+  const end = m[2] === '' ? size - 1 : Math.min(Number(m[2]), size - 1)
+  if (start >= size || end < start) return 'unsatisfiable'
+  return { start, end }
+}
+
+/** A version is readable only while its file and every folder above it are live. */
+async function liveVersion(q: Queryable, scopeId: string, itemId: string, versionId: string) {
+  const file = await liveEntry(q, scopeId, itemId)
+  if (file.kind !== 'file' || !/^[0-9a-f-]{36}$/i.test(versionId)) throw notFound()
+  const r = await q.query<VersionRow & { locator: string }>(
+    `${VERSION_SELECT.replace('SELECT', 'SELECT p.locator,')}
+     JOIN placement p ON p.scope_id = c.scope_id AND p.content_id = c.id AND p.preferred AND p.status = 'verified'
+     WHERE v.scope_id = $1 AND v.file_id = $2 AND v.id = $3 AND c.verified_at IS NOT NULL`,
+    [scopeId, file.id, versionId],
+  )
+  if (!r.rows[0]) throw notFound()
+  return { file, version: r.rows[0] }
+}
+
+export const versionRoutes =
+  ({ db, store }: Deps): FastifyPluginAsync =>
+  async (app) => {
+    app.get<{ Params: { scopeId: string; itemId: string }; Querystring: Record<string, string> }>(
+      '/scopes/:scopeId/items/:itemId/versions',
+      async (req) => {
+        const actor = actorOf(req)
+        const p = parse(ListQuery, req.query)
+        return db.tx(async (q) => {
+          await requireRole(q, actor, req.params.scopeId, 'viewer')
+          const file = await liveEntry(q, req.params.scopeId, req.params.itemId)
+          if (file.kind !== 'file') throw notFound()
+          const after = decodeCursor(p.cursor)
+          const r = await q.query<VersionRow>(
+            `${VERSION_SELECT} WHERE v.scope_id = $1 AND v.file_id = $2 AND ($3::bigint IS NULL OR v.sequence < $3::bigint)
+             ORDER BY v.sequence DESC LIMIT $4`,
+            [file.scope_id, file.id, after ? Number(after[0]) : null, p.limit + 1],
+          )
+          const rows = r.rows.slice(0, p.limit)
+          const last = rows.at(-1)
+          return {
+            items: rows.map(toRevision),
+            ...(r.rows.length > p.limit && last ? { nextCursor: encodeCursor([last.sequence]) } : {}),
+          }
+        })
+      },
+    )
+
+    app.get<{ Params: { scopeId: string; itemId: string; versionId: string } }>(
+      '/scopes/:scopeId/items/:itemId/versions/:versionId/content',
+      async (req, reply) => {
+        const actor = actorOf(req)
+        const { file, version } = await db.tx(async (q) => {
+          await requireRole(q, actor, req.params.scopeId, 'viewer')
+          return liveVersion(q, req.params.scopeId, req.params.itemId, req.params.versionId)
+        })
+        const size = version.byte_length
+        const sha = Buffer.from(version.sha256)
+        const range = parseRange(req.headers.range, size)
+        reply.header('Accept-Ranges', 'bytes')
+        reply.header('ETag', `"${sha.toString('hex')}"`)
+        reply.header('Repr-Digest', `sha-256=:${sha.toString('base64')}:`)
+        reply.header('Content-Type', version.media_type)
+        reply.header('Content-Disposition', attachment(file.display_name))
+        if (range === 'unsatisfiable')
+          throw new ApiError(416, 'range_not_satisfiable', 'That part of the file does not exist.', {
+            'Content-Range': `bytes */${size}`,
+          })
+        if (range) {
+          reply.code(206)
+          reply.header('Content-Range', `bytes ${range.start}-${range.end}/${size}`)
+          reply.header('Content-Length', String(range.end - range.start + 1))
+        } else reply.header('Content-Length', String(size))
+        if (size === 0) return reply.send(Buffer.alloc(0))
+        return reply.send(await store.read(version.locator, range ?? undefined))
+      },
+    )
+  }

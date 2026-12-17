@@ -1,14 +1,23 @@
 import { buildApp } from './app.ts'
 import { loadConfig } from './config.ts'
 import { embedded, migrate, postgres } from './db.ts'
+import { expireUploads } from './routes/uploads.ts'
+import { diskStore } from './storage.ts'
 
 const config = loadConfig()
 const url = process.env.DATABASE_URL
 // Without DATABASE_URL the API keeps its data in an embedded PostgreSQL under .data/ (trials only).
 const db = url ? postgres(url) : await embedded(process.env.DONLOFT_DATA_DIR ?? './.data/pg')
 if (process.env.DONLOFT_MIGRATE_ON_START !== '0') await migrate(db)
-const app = buildApp({ db, config }, { logger: true })
+// Local disk until an S3-compatible provider is configured.
+const store = diskStore(process.env.DONLOFT_STORAGE_DIR ?? './.data/objects')
+const app = buildApp({ db, config, store }, { logger: true })
+const sweep = setInterval(() => {
+  expireUploads(db, store).catch((e) => app.log.error(e))
+}, 60_000)
+sweep.unref()
 const close = async () => {
+  clearInterval(sweep)
   await app.close()
   await db.close()
   process.exit(0)
