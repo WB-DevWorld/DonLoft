@@ -27,7 +27,19 @@ export const saveBlob = (key: string, data: Blob) =>
   transaction('readwrite', (s) => s.put(data, key))
 export const removeBlob = (key: string) => transaction('readwrite', (s) => s.delete(key))
 export const clearBlobs = () => transaction('readwrite', (s) => s.clear())
-export async function getBlob(src: string): Promise<Blob> {
+type RemoteBlobs = (src: string, thumb: boolean) => Promise<Blob>
+let remote: RemoteBlobs | undefined
+/** Connected mode: contents named api:… or shared:… come from the DonLoft API. */
+export function setRemoteBlobs(f: RemoteBlobs | undefined) {
+  remote = f
+}
+export const isRemoteSrc = (src: string) => src.startsWith('api:') || src.startsWith('shared:')
+/** Read a version's bytes. Pass thumb for a picture in a list, which may be refused if large. */
+export async function getBlob(src: string, thumb = false): Promise<Blob> {
+  if (isRemoteSrc(src)) {
+    if (!remote) throw Error('Sign in to open this file')
+    return remote(src, thumb)
+  }
   if (src.startsWith('/')) {
     const r = await fetch(src)
     if (!r.ok) throw Error('Missing sample')

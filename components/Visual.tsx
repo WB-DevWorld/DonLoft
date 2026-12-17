@@ -138,7 +138,7 @@ function Photo({ src }: { src: string }) {
     if (src.startsWith('/')) return
     let dead = false,
       u = ''
-    getBlob(src)
+    getBlob(src, true)
       .then((b) => {
         if (!dead) {
           u = URL.createObjectURL(b)

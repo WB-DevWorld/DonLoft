@@ -1,3 +1,4 @@
+import { SIGN_IN_REFUSALS } from '../lib/api'
 import type { AnnotationAccess } from '../lib/annotations'
 import { Scenic } from './Scenic'
 import { CodeXml, BookOpen, Inbox, Library, HardDriveDownload } from 'lucide-react'
@@ -46,6 +47,101 @@ export type DoorProps = {
   collect: (id: string, space: Space) => void
   pending?: string
   blocked?: boolean
+  /** Connected mode: sign in with AccessLobby, or with a test name on test servers. */
+  signIn?: (dest: string, options: { join: boolean; testName?: string }) => Promise<void>
+  /** Connected mode: how the server signs people in. */
+  signInMode?: 'oidc' | 'dev' | ''
+}
+
+function ConnectedEntry({
+  signup,
+  title,
+  pending,
+  mode,
+  signIn,
+  go,
+}: {
+  signup: boolean
+  title: string
+  pending?: string
+  mode: 'oidc' | 'dev' | ''
+  signIn: NonNullable<DoorProps['signIn']>
+  go: (path: string) => void
+}) {
+  const [name, setName] = useState(''),
+    [busy, setBusy] = useState(false),
+    [error, setError] = useState('')
+  const refusal = (() => {
+    try {
+      return new URLSearchParams(location.search).get('signin') ?? ''
+    } catch {
+      return ''
+    }
+  })()
+  const start = async () => {
+    setBusy(true)
+    setError('')
+    try {
+      await signIn(pending || 'home', { join: signup, testName: name })
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <section className="entry">
+      <div className="entry-copy">
+        <form
+          onSubmit={(e) => {
+            e.preventDefault()
+            void start()
+          }}
+        >
+          <span className="kicker">{signup ? 'Create your account' : 'Secure sign-in'}</span>
+          <h1>{title}</h1>
+          <p>
+            {signup
+              ? 'DonLoft uses AccessLobby for accounts. Create one, then come straight back to your files.'
+              : 'Sign in with your AccessLobby account to reach your files.'}
+          </p>
+          {refusal && SIGN_IN_REFUSALS[refusal] && <p role="alert">{SIGN_IN_REFUSALS[refusal]}</p>}
+          {mode === 'dev' && (
+            <label className="test-name">
+              Test name
+              <input
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                autoComplete="off"
+                maxLength={64}
+                required
+              />
+              <small>This test server uses names instead of AccessLobby.</small>
+            </label>
+          )}
+          {error && <p role="alert">{error}</p>}
+          <button className="fbtn entry-main" disabled={busy || !mode}>
+            <ShieldCheck />
+            {mode === 'dev'
+              ? 'Continue'
+              : signup
+                ? 'Create account with AccessLobby'
+                : 'Continue with AccessLobby'}
+          </button>
+          <button
+            type="button"
+            className="plain-link"
+            onClick={() =>
+              go(signup ? pending || 'signin' : pending ? 'start/' + pending : 'start')
+            }
+          >
+            {signup ? 'Already have an account? Sign in' : 'New to DonLoft? Create an account'}
+          </button>
+        </form>
+      </div>
+      <div className="entry-scene" aria-hidden="true" />
+    </section>
+  )
 }
 const product = [
   ['How it works', 'tour', CirclePlay],
@@ -414,6 +510,8 @@ export default function FrontDoor({
   collect,
   pending,
   blocked,
+  signIn,
+  signInMode = '',
 }: DoorProps) {
   const [page, sub] = route.split('/')
   const [drawer, toggle] = useState(false),
@@ -598,6 +696,15 @@ export default function FrontDoor({
               </div>
             </nav>
           </>
+        ) : auth && signIn ? (
+          <ConnectedEntry
+            signup={signup}
+            title={title}
+            pending={pending}
+            mode={signInMode}
+            signIn={signIn}
+            go={jump}
+          />
         ) : auth ? (
           <section className="entry">
             <div className="entry-copy">

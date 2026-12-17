@@ -80,7 +80,7 @@ import {
   capacity,
   clean,
 } from '../lib/model'
-import { removeBlob, clearBlobs, getBlob } from '../lib/blobs'
+import { removeBlob, clearBlobs, getBlob, isRemoteSrc } from '../lib/blobs'
 import { publication, linkItem, sharedByMe } from '../lib/access'
 import { download } from '../lib/download'
 import { Tile, Modal, Logo, Thumb, Choice, IconDefs } from '../components/Visual'
@@ -113,6 +113,18 @@ import { matchesExtra, startPage, type SavedView } from '../lib/views'
 import { HomeTools, ViewLibrary } from '../components/Tools3'
 import './release.css'
 import { appUses, audience, pinnedNumber } from '../lib/usage'
+import {
+  connected,
+  itemOf,
+  loadWorkspace,
+  openSession,
+  plan,
+  run,
+  signInMode,
+  DEV_PERSON_KEY,
+  type RemoteSession,
+} from '../lib/remote'
+import { configuredApi, signInUrl, signOut, type Entry, type Revision } from '../lib/api'
 
 const nav: [Page, typeof Star][] = [
   ['Private', FolderClosed],
@@ -143,6 +155,8 @@ const groups = [
 const sorts = ['Modified', 'Name', 'Size', 'Type']
 type MenuState = { kind: string; rect: DOMRect; opener: HTMLButtonElement; id?: string }
 const empty: Model = { items: [], events: [] }
+/** Connected mode keeps only what the server does not hold yet (views, drafts) in the browser. */
+const connectedKey = key + '.connected'
 export default function Home() {
   const [model, setModel] = useState<Model>(empty),
     state = useRef<Model>(empty)
@@ -151,6 +165,27 @@ export default function Home() {
     [ready, init] = useState(false),
     [failed, fail] = useState(false)
   const [signed, setSigned] = useState(false)
+  // Connected mode: the signed-in session, the server's entries and loaded version histories.
+  const remote = useRef<RemoteSession | null>(null),
+    entries = useRef(new Map<string, Entry>()),
+    history = useRef(new Map<string, Revision[]>())
+  const [who, setWho] = useState(''),
+    [syncing, setSyncing] = useState(connected),
+    [authMode, setAuthMode] = useState<'oidc' | 'dev' | ''>(''),
+    [quota, setQuota] = useState<{ used: number; limit: number }>()
+  async function reload() {
+    const s = remote.current
+    if (!s) return
+    const [r, u] = await Promise.all([
+      loadWorkspace(s, history.current),
+      s.api.usage(s.scope).catch(() => undefined),
+    ])
+    if (u) setQuota({ used: u.usedBytes, limit: u.limitBytes })
+    entries.current = r.entries
+    const val = { ...state.current, items: r.items }
+    state.current = val
+    setModel(val)
+  }
   const [preferredApp, prefer] = useState('')
   const [opened, track] = useState<string[]>([])
   const [menu, pop] = useState<MenuState>(),
@@ -198,6 +233,29 @@ export default function Home() {
   const [minSize, setMinSize] = useState('Any size')
   const [viewName, nameView] = useState('')
   const [compact, setCompact] = useState(false)
+  // Connected mode lists only each file's current version; load its history when it is opened.
+  useEffect(() => {
+    const s = remote.current,
+      e = view ? entries.current.get(view) : undefined
+    if (!s || !e || e.kind !== 'file' || history.current.has(e.id)) return
+    let live = true
+    s.api
+      .versions(s.scope, e.id)
+      .then((h) => {
+        history.current.set(e.id, h)
+        if (!live) return
+        const val = {
+          ...state.current,
+          items: state.current.items.map((x) => (x.id === e.id ? itemOf(e, h) : x)),
+        }
+        state.current = val
+        setModel(val)
+      })
+      .catch(() => {})
+    return () => {
+      live = false
+    }
+  }, [view, model])
   const collections = model.collections ?? []
   const resolved = !route && signed ? startPage(start) : destination(route, signed)
   const [section, slug] = resolved.split('/'),
@@ -294,6 +352,10 @@ export default function Home() {
     }
   }
   function enter(next: Space, dest = startPage(start)) {
+    if (connected) {
+      void connect(dest)
+      return
+    }
     if (failed) {
       go('home')
       return
@@ -305,9 +367,52 @@ export default function Home() {
     if (dest.startsWith('save/')) collect(dest.slice(5), next)
     else go(dest)
   }
-  function exitWorkspace() {
+  /** Connected sign-in: AccessLobby, or a test name on servers without it. */
+  async function connect(dest: string, testName?: string, join = false) {
+    try {
+      const mode = await signInMode()
+      if (mode === 'oidc') {
+        location.href = signInUrl(configuredApi, '/#' + (dest || 'home'), join)
+        return
+      }
+      const name = (testName ?? '').trim()
+      if (!name) throw Error('Enter a test name to continue.')
+      localStorage.setItem(DEV_PERSON_KEY, name)
+      const s = await openSession()
+      if (!s) throw Error('Could not sign in. Try again.')
+      remote.current = s
+      setWho(s.name || name)
+      await reload()
+      setSigned(true)
+      changeSpace('personal')
+      go(dest || 'home')
+    } catch (e) {
+      notify((e as Error).message)
+      throw e
+    }
+  }
+  function exitWorkspace(everywhere = false) {
     if (busy) {
       notify('Finish or cancel active transfers before signing out.')
+      return
+    }
+    if (connected) {
+      const s = remote.current
+      remote.current = null
+      setSigned(false)
+      state.current = { ...state.current, items: [] }
+      setModel(state.current)
+      if (s?.mode === 'oidc' && s.csrf)
+        signOut(configuredApi, s.csrf, everywhere).then((to) => {
+          if (to) location.href = to
+          else go('welcome')
+        })
+      else {
+        try {
+          localStorage.removeItem(DEV_PERSON_KEY)
+        } catch {}
+        go('welcome')
+      }
       return
     }
     if (!remember(sessionKey, 'out')) {
@@ -320,6 +425,13 @@ export default function Home() {
 
   useEffect(() => {
     function update() {
+      if (connected) {
+        const data = localStorage.getItem(connectedKey)
+        const value: Model = { ...(data ? JSON.parse(data) : empty), items: state.current.items }
+        state.current = value
+        setModel(value)
+        return
+      }
       const data = localStorage.getItem(key)
       const value: Model = data ? JSON.parse(data) : seed()
       if (!data) localStorage.setItem(key, JSON.stringify(value))
@@ -335,7 +447,22 @@ export default function Home() {
         if (Array.isArray(h)) setHidden(h)
       } catch {}
       setCompact(localStorage.getItem('dl33-list') === 'compact')
-      setSigned(localStorage.getItem(sessionKey) === 'active')
+      if (!connected) setSigned(localStorage.getItem(sessionKey) === 'active')
+      else {
+        signInMode()
+          .then(setAuthMode)
+          .catch(() => {})
+        openSession()
+          .then(async (s) => {
+            remote.current = s
+            if (!s) return
+            setWho(s.name)
+            await reload()
+            setSigned(true)
+          })
+          .catch(() => notify('DonLoft could not reach its server. Try again in a few minutes.'))
+          .finally(() => setSyncing(false))
+      }
       try {
         const seen = JSON.parse(localStorage.getItem('dl33-opened') || '[]')
         if (Array.isArray(seen)) track(seen)
@@ -370,6 +497,7 @@ export default function Home() {
       setInstall(e)
     }
     const sync = (e: StorageEvent) => {
+      if (connected) return
       if (e.key === sessionKey || e.key === null) {
         setSigned(e.newValue === 'active')
         if (e.newValue !== 'active') closed()
@@ -515,16 +643,22 @@ export default function Home() {
     withdraw: string[] = [],
   ) {
     const prev = state.current
+    const ops = connected ? plan(prev.items, next) : []
+    if (typeof ops === 'string') {
+      if (quiet) throw Error(ops)
+      notify(ops)
+      return false
+    }
     let stored: string | null
     try {
-      stored = localStorage.getItem(key)
+      stored = localStorage.getItem(connected ? connectedKey : key)
     } catch {
       const msg = 'Storage is unavailable. No change was saved.'
       if (quiet) throw Error(msg)
       notify(msg)
       return false
     }
-    if (JSON.stringify(prev) !== stored) {
+    if (!connected && JSON.stringify(prev) !== stored) {
       const msg = 'Workspace changed in another tab. Reload and try again.'
       if (quiet) throw Error(msg)
       notify(msg)
@@ -554,7 +688,8 @@ export default function Home() {
       ),
     }
     try {
-      localStorage.setItem(key, JSON.stringify(val))
+      if (connected) localStorage.setItem(connectedKey, JSON.stringify({ ...val, items: [] }))
+      else localStorage.setItem(key, JSON.stringify(val))
     } catch {
       const err = 'Browser storage full. Changes were not saved.'
       if (quiet) throw Error(err)
@@ -563,6 +698,17 @@ export default function Home() {
     }
     state.current = val
     setModel(val)
+    const session = remote.current
+    if (connected && session && ops.length) {
+      // Show the change at once, then settle on what the server holds.
+      run(session, entries.current, ops)
+        .then(
+          () => !quiet && notify(msg),
+          (e) => notify((e as Error).message),
+        )
+        .finally(() => reload().catch(() => notify('Could not refresh. Reload the page.')))
+      return true
+    }
     if (!quiet) notify(msg)
     return true
   }
@@ -581,6 +727,49 @@ export default function Home() {
         ? [x.id]
         : [],
     )
+  }
+  /** Connected upload: make any folders in the path, then send the file to the server. */
+  async function sendFile(
+    file: File,
+    target: { parent: string | null; replaceId?: string; path: string },
+    onProgress: (sent: number) => void,
+    signal: AbortSignal,
+  ) {
+    const s = remote.current
+    if (!s) throw Error('Sign in again to upload.')
+    let name: string
+    if (target.replaceId) {
+      const e = entries.current.get(target.replaceId)
+      if (!e) throw Error('Original file unavailable.')
+      name = e.name
+      await s.api.upload(s.scope, file, { replace: e }, onProgress, signal)
+      history.current.delete(e.id)
+    } else {
+      const parts = target.path.split('/').map(clean),
+        leaf = parts.pop()!
+      let parent = target.parent
+      for (const part of parts) {
+        const found = state.current.items.find(
+          (x) =>
+            x.folder &&
+            !x.trash &&
+            x.parent === parent &&
+            x.name.toLowerCase() === part.toLowerCase(),
+        )
+        if (found) {
+          parent = found.id
+          continue
+        }
+        const e = await s.api.createFolder(s.scope, part, parent)
+        entries.current.set(e.id, e)
+        state.current = { ...state.current, items: [...state.current.items, itemOf(e)] }
+        parent = e.id
+      }
+      name = unique(state.current.items, 'personal', parent, leaf)
+      await s.api.upload(s.scope, file, { name, parentId: parent }, onProgress, signal)
+    }
+    await reload()
+    notify((target.replaceId ? 'Updated ' : 'Uploaded ') + name)
   }
   function commit(v: Version, path: string, s: Space, parent: string | null, replaceId?: string) {
     const r = upload(state.current.items, v, path, s, parent, replaceId)
@@ -654,7 +843,7 @@ export default function Home() {
       if (mode === 'purge') {
         const keep = new Set(next.flatMap((y) => y.versions.map((v) => v.src)))
         for (const src of new Set(all.flatMap((y) => y.versions.map((v) => v.src))))
-          if (!src.startsWith('/') && !keep.has(src))
+          if (!src.startsWith('/') && !isRemoteSrc(src) && !keep.has(src))
             removeBlob(src).catch(() => notify('Could not clear local bytes.'))
       }
     }
@@ -826,6 +1015,19 @@ export default function Home() {
           : [...selected, x.id],
     )
   }
+  const doorSignIn = connected
+    ? {
+        signInMode: authMode,
+        signIn: (dest: string, o: { join: boolean; testName?: string }) =>
+          connect(dest, o.testName, o.join),
+      }
+    : {}
+  if (ready && syncing && !publicPages.includes(section))
+    return (
+      <main className="center" aria-busy="true">
+        <p>Opening your files…</p>
+      </main>
+    )
   if (!ready)
     return (
       <FrontDoor
@@ -835,6 +1037,7 @@ export default function Home() {
         go={go}
         enter={enter}
         collect={collect}
+        {...doorSignIn}
       />
     )
   const requestProps = {
@@ -908,6 +1111,7 @@ export default function Home() {
         go={go}
         enter={enter}
         collect={collect}
+        {...doorSignIn}
         pending={
           section === 'signin' && route !== 'signin'
             ? route
@@ -933,7 +1137,8 @@ export default function Home() {
     )
   const trigger = (kind: string) => (e: React.MouseEvent<HTMLButtonElement>) =>
     pop({ kind, rect: e.currentTarget.getBoundingClientRect(), opener: e.currentTarget })
-  const used = occupied(items)
+  const used = quota ? quota.used : occupied(items),
+    limit = quota ? quota.limit : capacity
   const shared = page === 'Shared' && !searching,
     trash = page === 'Trash' && !searching
   const home = page === 'Home' && !searching
@@ -1190,13 +1395,15 @@ export default function Home() {
               Storage
             </span>
             <span className="meter">
-              <i style={{ width: (100 * used) / capacity + '%' }} />
+              <i style={{ width: Math.min(100, (100 * used) / limit) + '%' }} />
             </span>
-            <small>{bytes(used)} of 1 GB used</small>
+            <small>
+              {bytes(used)} of {bytes(limit)} used
+            </small>
           </button>
           <button className="previewNotice" onClick={() => show('settings')}>
             <Info size={16} />
-            Local preview · v0.3.3
+            {connected ? 'DonLoft · Settings' : 'Local preview · v0.3.3'}
           </button>
         </div>
       </aside>
@@ -1304,7 +1511,13 @@ export default function Home() {
               aria-label="Account menu"
               onClick={trigger('account')}
             >
-              <img src="/media/emmanuel.jpg" alt="Emmanuel" />
+              {connected ? (
+                <span className="avatar initials" aria-hidden="true">
+                  {(who || '?').slice(0, 1).toUpperCase()}
+                </span>
+              ) : (
+                <img src="/media/emmanuel.jpg" alt="Emmanuel" />
+              )}
             </button>
           </div>
         </header>
@@ -1325,7 +1538,7 @@ export default function Home() {
                   ? 'Search results'
                   : home
                     ? space === 'personal'
-                      ? 'Welcome back, Emmanuel'
+                      ? 'Welcome back' + (connected ? (who ? ', ' + who : '') : ', Emmanuel')
                       : 'CETECH workspace'
                     : page === 'Billing'
                       ? 'Plan & billing'
@@ -1424,7 +1637,9 @@ export default function Home() {
               {shared
                 ? 'Sharing is simulated in this browser. No invitations are sent.'
                 : trash
-                  ? 'Restore items without old permissions, or delete them permanently.'
+                  ? connected
+                    ? 'Items here are deleted for good after 30 days. Restore them or delete them now.'
+                    : 'Restore items without old permissions, or delete them permanently.'
                   : page === 'Public'
                     ? 'Published versions are local previews. No file is public on the internet.'
                     : 'Pinned files are stored in this browser. ' +
@@ -1719,28 +1934,37 @@ export default function Home() {
                 {menuBtn(<FolderUp />, 'Upload folder', () => picker('folder'))}
                 {menuBtn(<CloudUpload />, 'Transfers', () => transfers.current?.show())}
                 <hr />
-                <small>Local preview · 200 MB per file</small>
+                {!connected && <small>Local preview · 200 MB per file</small>}
               </>
             )}
             {menu.kind === 'space' && (
               <>
                 <small>Switch workspace</small>
-                {(['personal', 'cetech'] as Space[]).map((s) =>
-                  menuBtn(
-                    s === space ? <Check /> : s === 'personal' ? <UserRound /> : <Building2 />,
-                    label(s),
-                    () => switchTo(s),
-                  ),
+                {(connected ? (['personal'] as Space[]) : (['personal', 'cetech'] as Space[])).map(
+                  (s) =>
+                    menuBtn(
+                      s === space ? <Check /> : s === 'personal' ? <UserRound /> : <Building2 />,
+                      label(s),
+                      () => switchTo(s),
+                    ),
                 )}
               </>
             )}
             {menu.kind === 'account' && (
               <>
                 <div className="profile">
-                  <img className="avatar" src="/media/emmanuel.jpg" alt="" />
+                  {connected ? (
+                    <span className="avatar initials" aria-hidden="true">
+                      {(who || '?').slice(0, 1).toUpperCase()}
+                    </span>
+                  ) : (
+                    <img className="avatar" src="/media/emmanuel.jpg" alt="" />
+                  )}
                   <div>
-                    <b>Emmanuel</b>
-                    <small>{label(space)} · Local preview</small>
+                    <b>{connected ? who : 'Emmanuel'}</b>
+                    <small>
+                      {label(space)} · {connected ? 'AccessLobby account' : 'Local preview'}
+                    </small>
                   </div>
                 </div>
                 <hr />
@@ -2084,26 +2308,43 @@ export default function Home() {
         </Modal>
       )}
 
-      {modal === 'exit' && (
-        <Modal title="Sign out of this preview?" close={() => show('')}>
-          <p>
-            Your uploads and changes stay in this browser. Anyone using this browser profile can
-            reopen both sample workspaces.
-          </p>
-          <p>
-            On a shared device, save any files you need, then use <b>Reset local preview</b> in
-            Settings to remove local data.
-          </p>
-          <footer>
-            <button className="btn" onClick={() => show('settings')}>
-              Open Settings
-            </button>
-            <button className="btn primary" disabled={busy} onClick={exitWorkspace}>
-              Sign out
-            </button>
-          </footer>
-        </Modal>
-      )}
+      {modal === 'exit' &&
+        (connected ? (
+          <Modal title="Sign out of DonLoft?" close={() => show('')}>
+            <p>Your files stay safe on DonLoft. Sign in again with AccessLobby to reach them.</p>
+            <p>
+              On a shared computer, also sign out of AccessLobby so nobody else can use your account
+              in this browser.
+            </p>
+            <footer>
+              <button className="btn" disabled={busy} onClick={() => exitWorkspace(true)}>
+                Sign out everywhere
+              </button>
+              <button className="btn primary" disabled={busy} onClick={() => exitWorkspace()}>
+                Sign out of DonLoft
+              </button>
+            </footer>
+          </Modal>
+        ) : (
+          <Modal title="Sign out of this preview?" close={() => show('')}>
+            <p>
+              Your uploads and changes stay in this browser. Anyone using this browser profile can
+              reopen both sample workspaces.
+            </p>
+            <p>
+              On a shared device, save any files you need, then use <b>Reset local preview</b> in
+              Settings to remove local data.
+            </p>
+            <footer>
+              <button className="btn" onClick={() => show('settings')}>
+                Open Settings
+              </button>
+              <button className="btn primary" disabled={busy} onClick={() => exitWorkspace()}>
+                Sign out
+              </button>
+            </footer>
+          </Modal>
+        ))}
       {(modal === 'settings' || modal === 'help') && (
         <Modal title={modal === 'help' ? 'Help' : 'Settings'} close={() => show('')}>
           {modal === 'settings' && (
@@ -2114,6 +2355,7 @@ export default function Home() {
           )}
           <SettingsContent
             {...{ modal, show, go, dark, install, shell, busy, notify }}
+            account={connected ? who : undefined}
             change={() => {
               theme(!dark)
               remember('dl33-dark', dark ? 'no' : 'yes')
@@ -2124,6 +2366,7 @@ export default function Home() {
                 for (const k of Object.keys(localStorage))
                   if (k.startsWith('dl33-')) localStorage.removeItem(k)
                 localStorage.removeItem(key)
+                localStorage.removeItem(connectedKey)
                 sessionStorage.removeItem('donloft:transfers:v33')
                 localStorage.removeItem(workspaceKey)
                 localStorage.removeItem(sessionKey)
@@ -2141,6 +2384,7 @@ export default function Home() {
         space={space}
         parent={here}
         commit={commit}
+        send={connected ? sendFile : undefined}
         notify={notify}
         onBusy={loading}
       />

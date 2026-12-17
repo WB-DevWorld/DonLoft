@@ -96,6 +96,7 @@ jobs:
           NEXT_PUBLIC_API_URL: http://127.0.0.1:8797
       - run: npm install --no-save --no-audit --no-fund playwright@1.63.0 && npx playwright install --with-deps chromium
       - run: node tests/e2e/server-files.mjs
+      - run: node tests/e2e/workspace-files.mjs
 
   # Builds the staging stack (deploy/staging) and checks it answers through Caddy with HTTPS.
   staging-kit:
