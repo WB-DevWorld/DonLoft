@@ -20,13 +20,13 @@
 		request_body {
 			max_size 64MB
 		}
-		reverse_proxy api:8787
+		reverse_proxy {$API_UPSTREAM:api:8787}
 	}
 	handle /auth/* {
-		reverse_proxy api:8787
+		reverse_proxy {$API_UPSTREAM:api:8787}
 	}
 	handle /health {
-		reverse_proxy api:8787
+		reverse_proxy {$API_UPSTREAM:api:8787}
 	}
 	handle {
 		root * /srv
