@@ -1,4 +1,5 @@
-{$SITE_HOST} {
+# SITE_ADDRESS is the host name (Caddy gets HTTPS itself) or :80 behind another proxy.
+{$SITE_ADDRESS} {
 	encode zstd gzip
 
 	# Closed staging: one shared password in front of everything, including the API,

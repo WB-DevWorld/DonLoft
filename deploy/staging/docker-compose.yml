@@ -59,6 +59,7 @@ services:
       - "443:443/udp"
     environment:
       SITE_HOST: ${SITE_HOST}
+      SITE_ADDRESS: ${SITE_ADDRESS:-${SITE_HOST}}
       STAGING_USER: ${STAGING_USER:?set STAGING_USER in .env}
       STAGING_PASSWORD_HASH: ${STAGING_PASSWORD_HASH:?set STAGING_PASSWORD_HASH in .env}
     volumes:
