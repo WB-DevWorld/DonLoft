@@ -80,9 +80,19 @@ try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } })
   const errors = []
   page.on('pageerror', (e) => errors.push(String(e)))
+  // The list re-renders when the server answers, which can close an open menu: retry.
   const menu = async (name, item) => {
-    await page.click(`button[aria-label="Actions for ${name}"]`)
-    await page.click(`.popup >> text="${item}"`)
+    for (let attempt = 0; ; attempt++) {
+      try {
+        await page.click(`button[aria-label="Actions for ${name}"]`, { timeout: 10000 })
+        await page.click(`.popup >> text="${item}"`, { timeout: 3000 })
+        return
+      } catch (e) {
+        if (attempt === 3) throw e
+        await page.keyboard.press('Escape')
+        await page.waitForTimeout(500)
+      }
+    }
   }
 
   // Sign in (test names on this server), then make a folder and upload a file.
@@ -166,6 +176,39 @@ try {
   await until(async () => (await server('trash')).length === 0, 'delete forever')
   assert.deepEqual(await server(), [])
 
+  // Copy a file, then share the copy with an invitation link.
+  await page.evaluate("location.hash = 'private'")
+  await page
+    .locator('input[type=file]:not([webkitdirectory])')
+    .first()
+    .setInputFiles(join(work, 'note.txt'))
+  await page.waitForSelector('text=Uploaded note.txt')
+  await menu('note.txt', 'Copy')
+  await page.click('dialog[open] button.primary')
+  await until(async () => (await server()).some((x) => x.name === 'note (1).txt'), 'the copy')
+  await menu('note (1).txt', 'Share')
+  await page.fill('dialog[open] input[aria-label="Who the link is for"]', 'Friend')
+  await page.click('dialog[open] >> text=Create link')
+  const link = await page.inputValue('dialog[open] input[aria-label="Invitation link"]')
+  assert.match(link, /#invite\/[A-Za-z0-9_-]{30,}$/)
+  await page.waitForSelector('dialog[open] >> text=link not used yet')
+  // A review link for this version, readable without signing in.
+  await page.click('dialog[open] section[aria-label="Review link"] >> text=Create link')
+  await until(async () => (await server()).some((x) => x.review), 'the review link')
+  const review = (await server()).find((x) => x.review).review
+  const reviewUrl = WEB + '/#review/' + review.token
+  // The panel shows the server's link once it settles.
+  await page.waitForSelector(`dialog[open] a[href$="#review/${review.token}"]`)
+  await page.click('dialog[open] >> text=Done')
+  // Publish the file's public page.
+  await menu('note (1).txt', 'Publish')
+  await page.click('dialog[open] button:has-text("Publish v1")')
+  await until(async () => (await server()).some((x) => x.publication), 'the public page')
+  const publication = (await server()).find((x) => x.publication).publication
+  const publicUrl = WEB + '/#public/' + publication.id
+  await page.waitForSelector(`dialog[open] a[href$="#public/${publication.id}"]`)
+  await page.click('dialog[open] >> text=Done')
+
   // Sign out returns to the website and the next visit asks to sign in.
   await page.click('button[aria-label="Account menu"]')
   await page.click('.popup >> text=Sign out')
@@ -173,9 +216,26 @@ try {
   await page.goto(WEB + '/#private')
   await page.waitForSelector('text=Test name')
 
+  // Anyone can open the review link and the public page without signing in.
+  for (const url of [reviewUrl, publicUrl]) {
+    await page.goto(url)
+    await page.waitForSelector('text=note (1).txt')
+    await page.click('button:has-text("View file")')
+    await page.waitForSelector('text=Hello DonLoft v1')
+  }
+
+  // The friend opens the link, signs in and finds the file under Shared.
+  await page.goto(link.replace(/^https?:\/\/[^/]+/, WEB))
+  await page.fill('input', 'friend')
+  await page.click('button:has-text("Continue")')
+  await page.waitForSelector('text=The file shared with you is ready under Shared')
+  await page.waitForSelector('text=note (1).txt')
+  await page.click('text=note (1).txt')
+  await page.waitForSelector('text=Hello DonLoft v1')
+
   assert.deepEqual(errors, [])
   console.log(
-    'Workspace journey passed: sign in, folder, upload, star, rename, move, trash, restore, preview, versions, download, delete forever, sign out.',
+    'Workspace journey passed: sign in, folder, upload, star, rename, move, trash, restore, preview, versions, download, delete forever, copy, invitation link, review link, public page, shared download, sign out.',
   )
 } finally {
   await browser?.close()
