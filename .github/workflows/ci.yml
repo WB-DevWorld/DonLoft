@@ -97,6 +97,14 @@ jobs:
         working-directory: deploy/staging
     steps:
       - uses: actions/checkout@v7
+      - name: Check the Dokploy compose file
+        working-directory: deploy/dokploy
+        run: |
+          cp .env.example .env
+          sed -i "s/^STAGING_PASSWORD_HASH=.*/STAGING_PASSWORD_HASH='x'/; s/^POSTGRES_PASSWORD=.*/POSTGRES_PASSWORD=x/" .env
+          docker compose config --quiet
+          test "$(docker compose config | grep -c published || true)" = 0
+          rm .env
       - name: Start the stack on localhost
         run: |
           PASS=$(openssl rand -hex 12)
