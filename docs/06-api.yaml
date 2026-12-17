@@ -60,6 +60,7 @@ paths:
           type: string
           enum:
           - private
+          - all
           - shared
           - public
           - starred
@@ -142,6 +143,41 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/NewFolder'
+  /scopes/{scopeId}/items/{itemId}/marks:
+    put:
+      operationId: setMarks
+      summary: Set the caller's own star, colour and tags on an item (fields left out keep their value)
+      parameters:
+      - $ref: '#/components/parameters/scopeId'
+      - name: itemId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                starred:
+                  type: boolean
+                color:
+                  type: string
+                  nullable: true
+                  maxLength: 32
+                tags:
+                  type: array
+                  maxItems: 15
+                  items:
+                    type: string
+                    maxLength: 64
+      responses:
+        '200':
+          description: The item with the caller's marks
   /scopes/{scopeId}/items/{itemId}:
     get:
       operationId: readItem
