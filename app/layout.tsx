@@ -1,8 +1,11 @@
 import type { Metadata, Viewport } from 'next'
 import '@fontsource-variable/inter'
 import './globals.css'
+// The public address comes from the deploy environment, so the same build works on
+// any preview, staging or production host. Without it, links stay relative.
+const siteUrl = process.env.NEXT_PUBLIC_SITE_URL?.trim()
 export const metadata: Metadata = {
-  metadataBase: new URL('https://donloft-v033.elated-stone-6921.chatgpt.site'),
+  ...(siteUrl ? { metadataBase: new URL(siteUrl) } : {}),
   title: 'DonLoft · Store, share and publish files',
   description:
     'Keep originals private, share work in progress and publish one approved version. Explore a local DonLoft workspace with sample files.',
