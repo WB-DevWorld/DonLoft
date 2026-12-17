@@ -1,0 +1,64 @@
+.legal {
+  width: min(92%, 760px);
+  margin: auto;
+  padding-bottom: 80px;
+  line-height: 1.6;
+}
+.legal header {
+  display: flex;
+  gap: 24px;
+  align-items: center;
+  padding: 24px 0;
+  font-weight: 570;
+}
+.legal header .logo {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-right: auto;
+  color: var(--ink);
+}
+.legal header .logo img {
+  width: 28px;
+}
+.legal h1 {
+  margin: 24px 0 4px;
+  font-size: clamp(2rem, 5vw, 2.8rem);
+  letter-spacing: -0.03em;
+}
+.legal h2 {
+  margin-top: 40px;
+  font-size: 1.3rem;
+}
+.legal .meta {
+  color: var(--muted, #667);
+  margin-top: 0;
+}
+.legal .intro {
+  font-size: 1.1rem;
+}
+.legal .draft {
+  border: 1px solid #e0b100;
+  border-radius: 12px;
+  background: #fff8db;
+  padding: 12px 16px;
+  color: #4a3b00;
+}
+.legal nav ol {
+  columns: 2 240px;
+  padding-left: 1.2em;
+}
+.legal ul {
+  padding-left: 1.2em;
+}
+.legal li + li {
+  margin-top: 4px;
+}
+.legal section p,
+.legal .intro {
+  margin: 0 0 12px;
+  color: var(--ink);
+}
+.legal h2 {
+  margin-bottom: 8px;
+}

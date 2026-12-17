@@ -1,0 +1,146 @@
+import type { Metadata } from 'next'
+import { LEGAL, type Section } from '../details'
+import { LegalPage } from '../LegalPage'
+
+export const metadata: Metadata = {
+  title: 'Privacy notice · DonLoft',
+  description:
+    'What DonLoft collects, why, who helps run the service, how long data is kept and your rights.',
+  alternates: { canonical: '/legal/privacy/' },
+}
+
+const sections: Section[] = [
+  {
+    id: 'who',
+    heading: 'Who we are',
+    body: [
+      `DonLoft is run by ${LEGAL.company}, registered in ${LEGAL.country} at ${LEGAL.address} ("we", "us"). We are the controller of the personal data described in this notice.`,
+      `For anything about your data, write to ${LEGAL.privacyEmail}. We answer within 30 days, sooner where the law requires.`,
+    ],
+  },
+  {
+    id: 'what',
+    heading: 'What we collect',
+    body: [
+      'We collect only what we need to run your storage:',
+      [
+        'Your account identifier from AccessLobby, the sign-in service DonLoft uses. With your permission AccessLobby can also share your name and email address. We never see your AccessLobby password.',
+        'The files you upload and their details: names, folders, sizes, file types, checksums, versions and the times you changed them.',
+        'Sharing records: who you shared an item with, what they may do and when the access ends.',
+        'Storage usage, so we can apply your storage limit.',
+        'Security and service records: sign-in sessions, the IP address and browser of each request, errors and an audit trail of important actions, such as deleting a file or changing access.',
+        'What you tell us when you contact support.',
+      ],
+      'We do not sell your data, show advertising or use third-party analytics or tracking.',
+    ],
+  },
+  {
+    id: 'files',
+    heading: 'Your files',
+    body: [
+      'Your files belong to you. We store them to keep them available to you and to the people you share them with. We do not look at their contents, except where you ask us to (for example in a support request), where automated checks need to process them to keep the service safe (for example scanning for malware or making a preview you asked for), or where the law requires it.',
+      'People you share files with can see and download them within the access you give, and can keep copies they downloaded. Withdrawing access stops new access; it cannot recall earlier downloads.',
+    ],
+  },
+  {
+    id: 'why',
+    heading: 'Why we use it, and on what basis',
+    body: [
+      [
+        'To provide DonLoft under our Terms: storing, versioning, sharing and deleting your files, and applying storage limits (necessary for our contract with you).',
+        'To keep DonLoft secure and working: preventing abuse, investigating problems and keeping backups (our legitimate interest in a safe, reliable service).',
+        'To meet legal obligations, such as answering lawful requests or keeping records the law requires.',
+        'To contact you about your account or important changes to the service (contract and legitimate interest). We send marketing only if you agree, and you can stop it at any time.',
+      ],
+    ],
+  },
+  {
+    id: 'cookies',
+    heading: 'Cookies and storage in your browser',
+    body: [
+      'DonLoft uses one essential cookie to keep you signed in, plus a matching anti-forgery check. They are needed for the service to work, so they do not require consent. The sign-in cookie ends when you sign out or after a few hours without use.',
+      'The DonLoft app also keeps a local copy of the app itself in your browser so it opens quickly and offline. The local preview stores sample files in your browser only; clearing your browser data removes them.',
+    ],
+  },
+  {
+    id: 'who-helps',
+    heading: 'Who helps us run DonLoft',
+    body: [
+      'We use a few service providers. They process data only on our instructions and under data-protection terms:',
+      [
+        'AccessLobby, for sign-in and your account identity.',
+        'Hetzner Online GmbH (Germany), which hosts our servers and database.',
+        'Cloudflare, which delivers the website and protects it from attacks.',
+        '[STORAGE PROVIDER], which stores the files you upload (encrypted at rest).',
+      ],
+      'We may also disclose data when the law requires it, to protect people from harm, or as part of a merger or sale of the business, in which case this notice continues to protect your data.',
+    ],
+  },
+  {
+    id: 'transfers',
+    heading: 'Where your data is processed',
+    body: [
+      `Our servers are in the European Union. Some providers may process data in other countries. Where data leaves ${LEGAL.country} or the European Economic Area, we rely on the safeguards the law requires, such as adequacy decisions or standard contractual clauses.`,
+    ],
+  },
+  {
+    id: 'retention',
+    heading: 'How long we keep data',
+    body: [
+      [
+        'Files and their versions: until you delete them. Items in Trash are deleted for good 30 days after you trash them, or sooner if you empty Trash.',
+        'Database backups: up to 14 days, then they are overwritten.',
+        'Sign-in sessions: until you sign out or they expire.',
+        'Security logs: up to [90] days, longer only while we investigate an incident.',
+        'Account records: while your account is open, then up to [90] days so you can export your files, unless the law requires us to keep something longer.',
+      ],
+    ],
+  },
+  {
+    id: 'security',
+    heading: 'How we protect it',
+    body: [
+      'Connections use HTTPS. Every uploaded part is checked against its fingerprint (SHA-256), files are kept with a storage provider that encrypts them at rest, access is checked on every request, and staff access is limited to what their work needs. No system is perfectly secure; if a breach affects your data we will tell you and the authorities as the law requires.',
+    ],
+  },
+  {
+    id: 'rights',
+    heading: 'Your rights',
+    body: [
+      'Depending on where you live (for example under the EU and UK GDPR or the Ghana Data Protection Act, 2012), you can:',
+      [
+        'get a copy of your personal data, and export your files;',
+        'correct data that is wrong;',
+        'ask us to delete your data;',
+        'object to, or ask us to limit, some uses;',
+        'receive data you gave us in a portable format;',
+        'withdraw consent you gave, without affecting earlier use.',
+      ],
+      `Write to ${LEGAL.privacyEmail}. We may need to confirm your identity first. You can also complain to ${LEGAL.regulator} or the data protection authority where you live.`,
+    ],
+  },
+  {
+    id: 'children',
+    heading: 'Children',
+    body: [
+      `DonLoft is not meant for children under ${LEGAL.minimumAge}. If you think a child has given us data, contact us and we will delete it.`,
+    ],
+  },
+  {
+    id: 'changes',
+    heading: 'Changes to this notice',
+    body: [
+      'If we change this notice, we will update the date above. For important changes we will tell you in DonLoft or by email before they take effect.',
+    ],
+  },
+]
+
+export default function Privacy() {
+  return (
+    <LegalPage
+      title="Privacy notice"
+      intro="This notice explains what personal data DonLoft collects when you store, share and publish files, why we use it, who helps us and the choices you have."
+      sections={sections}
+    />
+  )
+}

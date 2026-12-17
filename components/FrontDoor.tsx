@@ -874,6 +874,8 @@ export default function FrontDoor({
           <button onClick={() => jump('privacy')}>Privacy & access</button>
           <button onClick={() => jump('collection')}>Public collection</button>
           <button onClick={() => jump('help-center')}>Help center</button>
+          <a href="/legal/terms/">Terms</a>
+          <a href="/legal/privacy/">Privacy notice</a>
         </footer>
       )}
       {preview && <Reader item={preview} close={() => read(undefined)} />}
