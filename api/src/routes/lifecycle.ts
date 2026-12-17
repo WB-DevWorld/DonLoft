@@ -3,12 +3,13 @@ import type { FastifyPluginAsync, FastifyRequest } from 'fastify'
 import { z } from 'zod'
 import { actorOf, parse, type Deps } from '../app.ts'
 import { requireRole, type Actor, type Role } from '../auth.ts'
-import type { Queryable } from '../db.ts'
+import type { Db, Queryable } from '../db.ts'
 import { ENTRY_COLUMNS, ENTRY_FROM, liveEntry, lockTree, requireFolder, toEntry, type EntryRow } from '../entries.ts'
 import { ApiError, badRequest, conflict, notFound } from '../errors.ts'
 import { once, type Outcome } from '../idempotency.ts'
 import { cleanName } from '../names.ts'
 import { commit } from '../quota.ts'
+import type { BlobStore } from '../storage.ts'
 import { assertNameFree } from './items.ts'
 
 const Change = z
@@ -204,48 +205,7 @@ export const lifecycleRoutes =
           await lockTree(q, scopeId)
           const item = await trashedRoot(q, scopeId, itemId)
           checkRevision(item, expected)
-          const opId = randomUUID()
-          // Everything below the trashed root goes with it.
-          const subtree = (
-            await q.query<{ id: string }>(
-              `WITH RECURSIVE down AS (
-                 SELECT id FROM entry WHERE scope_id = $1 AND id = $2
-                 UNION ALL
-                 SELECT c.id FROM entry c JOIN down ON c.scope_id = $1 AND c.parent_id = down.id WHERE c.state <> 'purged'
-               ) SELECT id FROM down`,
-              [scopeId, item.id],
-            )
-          ).rows.map((r) => r.id)
-          // Release each retained content once per file, then retire its placements.
-          const freed = await q.query<{ bytes: number }>(
-            `UPDATE file_content_ref r SET ref_count = 0 FROM content c
-             WHERE r.scope_id = $1 AND r.file_id = ANY($2::uuid[]) AND r.ref_count > 0
-               AND c.scope_id = r.scope_id AND c.id = r.content_id
-             RETURNING c.byte_length AS bytes`,
-            [scopeId, subtree],
-          )
-          const bytes = freed.rows.reduce((n, r) => n + r.bytes, 0)
-          await q.query(
-            `INSERT INTO usage_entry (scope_id, action, operation_id, logical_delta) VALUES ($1, 'purge', $2, $3)`,
-            [scopeId, opId, -bytes],
-          )
-          await q.query(`UPDATE quota SET committed_bytes = committed_bytes - $2, updated_at = now() WHERE scope_id = $1`, [scopeId, bytes])
-          await q.query(
-            `UPDATE placement p SET status = 'retired', preferred = false FROM file_version v
-             WHERE v.scope_id = $1 AND v.file_id = ANY($2::uuid[]) AND p.scope_id = v.scope_id AND p.content_id = v.content_id
-               AND p.status <> 'retired'`,
-            [scopeId, subtree],
-          )
-          await q.query(
-            `UPDATE entry SET state = 'purged', trashed_at = NULL, revision = revision + 1, modified_at = now()
-             WHERE scope_id = $1 AND id = ANY($2::uuid[])`,
-            [scopeId, subtree],
-          )
-          await q.query(`INSERT INTO outbox (scope_id, resource_id, event_type, payload) VALUES ($1, $2, 'entry.purged', $3)`, [
-            scopeId,
-            item.id,
-            JSON.stringify({ entries: subtree.length, bytes }),
-          ])
+          await purgeTree(q, scopeId, item.id, 'owner')
           return { status: 202, body: toEntry(await reload(q, scopeId, item.id), 'owner') }
         })
       })
@@ -321,7 +281,99 @@ export const lifecycleRoutes =
   }
 
 /** Delete the bytes of retired placements in a scope. Safe to repeat. */
-export async function removeRetired(db: import('../db.ts').Db, store: import('../storage.ts').BlobStore, scopeId?: string) {
+/**
+ * Purge a trashed root and everything below it, inside the caller's transaction (tree locked):
+ * free its space once per retained content, retire its placements and mark the entries purged.
+ * The bytes go after commit (removeRetired).
+ */
+async function purgeTree(q: Queryable, scopeId: string, rootId: string, reason: 'owner' | 'retention') {
+  const opId = randomUUID()
+  // Everything below the trashed root goes with it.
+  const subtree = (
+    await q.query<{ id: string }>(
+      `WITH RECURSIVE down AS (
+         SELECT id FROM entry WHERE scope_id = $1 AND id = $2
+         UNION ALL
+         SELECT c.id FROM entry c JOIN down ON c.scope_id = $1 AND c.parent_id = down.id WHERE c.state <> 'purged'
+       ) SELECT id FROM down`,
+      [scopeId, rootId],
+    )
+  ).rows.map((r) => r.id)
+  // Release each retained content once per file, then retire its placements.
+  const freed = await q.query<{ bytes: number }>(
+    `UPDATE file_content_ref r SET ref_count = 0 FROM content c
+     WHERE r.scope_id = $1 AND r.file_id = ANY($2::uuid[]) AND r.ref_count > 0
+       AND c.scope_id = r.scope_id AND c.id = r.content_id
+     RETURNING c.byte_length AS bytes`,
+    [scopeId, subtree],
+  )
+  const bytes = freed.rows.reduce((n, r) => n + r.bytes, 0)
+  await q.query(
+    `INSERT INTO usage_entry (scope_id, action, operation_id, logical_delta) VALUES ($1, 'purge', $2, $3)`,
+    [scopeId, opId, -bytes],
+  )
+  await q.query(`UPDATE quota SET committed_bytes = committed_bytes - $2, updated_at = now() WHERE scope_id = $1`, [scopeId, bytes])
+  await q.query(
+    `UPDATE placement p SET status = 'retired', preferred = false FROM file_version v
+     WHERE v.scope_id = $1 AND v.file_id = ANY($2::uuid[]) AND p.scope_id = v.scope_id AND p.content_id = v.content_id
+       AND p.status <> 'retired'`,
+    [scopeId, subtree],
+  )
+  await q.query(
+    `UPDATE entry SET state = 'purged', trashed_at = NULL, revision = revision + 1, modified_at = now()
+     WHERE scope_id = $1 AND id = ANY($2::uuid[])`,
+    [scopeId, subtree],
+  )
+  await q.query(`INSERT INTO outbox (scope_id, resource_id, event_type, payload) VALUES ($1, $2, 'entry.purged', $3)`, [
+    scopeId,
+    rootId,
+    JSON.stringify({ entries: subtree.length, bytes, reason }),
+  ])
+}
+
+/**
+ * Empty trash automatically: purge trashed roots (items trashed directly, under live folders)
+ * that have been in trash longer than `days`. Each runs in its own transaction and rechecks
+ * the item under the tree lock, so a restore that wins the race keeps the item.
+ */
+export async function emptyExpiredTrash(db: Db, store: BlobStore, days: number, limit = 50) {
+  if (days <= 0) return 0
+  const due = await db.query<{ scope_id: string; id: string }>(
+    `SELECT e.scope_id, e.id FROM entry e
+     WHERE e.state = 'trashed' AND e.trashed_at < now() - $1::int * interval '1 day'
+       AND NOT EXISTS (
+         WITH RECURSIVE up AS (
+           SELECT p.scope_id, p.parent_id, p.state FROM entry p WHERE p.scope_id = e.scope_id AND p.id = e.parent_id
+           UNION ALL
+           SELECT p.scope_id, p.parent_id, p.state FROM entry p JOIN up ON p.scope_id = up.scope_id AND p.id = up.parent_id
+         ) SELECT 1 FROM up WHERE up.state <> 'active')
+     ORDER BY e.trashed_at LIMIT $2`,
+    [days, limit],
+  )
+  let purged = 0
+  for (const { scope_id: scopeId, id } of due.rows) {
+    const done = await db.tx(async (q) => {
+      await lockTree(q, scopeId)
+      const still = await q.query(
+        `SELECT 1 FROM entry WHERE scope_id = $1 AND id = $2 AND state = 'trashed' AND trashed_at < now() - $3::int * interval '1 day'`,
+        [scopeId, id, days],
+      )
+      if (still.rowCount === 0) return false
+      try {
+        await trashedRoot(q, scopeId, id)
+      } catch {
+        return false
+      }
+      await purgeTree(q, scopeId, id, 'retention')
+      return true
+    })
+    if (done) purged++
+  }
+  if (purged) await removeRetired(db, store)
+  return purged
+}
+
+export async function removeRetired(db: Db, store: BlobStore, scopeId?: string) {
   const r = await db.query<{ scope_id: string; id: string; locator: string }>(
     `SELECT scope_id, id, locator FROM placement WHERE status = 'retired' AND account_id = $1 AND ($2::uuid IS NULL OR scope_id = $2::uuid)
      LIMIT 500`,

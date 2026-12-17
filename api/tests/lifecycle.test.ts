@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { createHash, randomUUID } from 'node:crypto'
 import { after, before, describe, test } from 'node:test'
+import { emptyExpiredTrash } from '../src/routes/lifecycle.ts'
 import { setup } from './helpers.ts'
 
 const sha = (b: Buffer | string) => createHash('sha256').update(b).digest('hex')
@@ -185,6 +186,50 @@ describe('versions and purge', () => {
     assert.deepEqual(await me.list('?view=trash'), [])
     assert.equal((await me.get(keep.id)).statusCode, 200)
     assert.equal((await me.call('DELETE', `/items/${folder.id}`, undefined, me.rev(3))).statusCode, 404, 'already gone')
+  })
+})
+
+describe('automatic trash emptying', () => {
+  const age = (id: string, days: number) =>
+    t.db.query(`UPDATE entry SET trashed_at = now() - $2::int * interval '1 day' WHERE id = $1`, [id, days])
+
+  test('empties items trashed longer ago than the retention period, and only those', async () => {
+    const me = client('retention')
+    const old = await me.folder('Old')
+    await me.file('inside.txt', 'aaaa', old.id)
+    const recent = await me.file('recent.txt', 'bb')
+    const live = await me.folder('Live')
+    const nested = await me.file('nested.txt', 'ccc', live.id)
+    const parent = await me.folder('Parent')
+    const child = await me.file('child.txt', 'd', parent.id)
+    const keep = await me.file('keep.txt', 'eeeee')
+    assert.equal((await me.usage()).usedBytes, 15)
+
+    await me.call('POST', `/items/${old.id}/trash`, undefined, me.rev(1))
+    await me.call('POST', `/items/${recent.id}/trash`, undefined, me.rev(1))
+    await me.call('POST', `/items/${nested.id}/trash`, undefined, me.rev(1))
+    await me.call('POST', `/items/${child.id}/trash`, undefined, me.rev(1))
+    await me.call('POST', `/items/${parent.id}/trash`, undefined, me.rev(1))
+    await age(old.id, 31)
+    await age(nested.id, 31)
+    await age(recent.id, 29)
+    // The child has been in trash for long, but its folder was trashed recently: it waits for the folder.
+    await age(child.id, 40)
+    await age(parent.id, 2)
+
+    const keys = t.store.keys().length
+    assert.equal(await emptyExpiredTrash(t.db, t.store, 0), 0, '0 days turns it off')
+    assert.equal(await emptyExpiredTrash(t.db, t.store, 30), 2)
+    assert.deepEqual((await me.list('?view=trash')).sort(), ['Parent', 'child.txt', 'recent.txt'])
+    assert.equal((await me.usage()).usedBytes, 15 - 4 - 3)
+    assert.equal(t.store.keys().length, keys - 2, 'the purged files’ bytes are removed')
+    assert.equal((await me.get(keep.id)).statusCode, 200)
+    assert.equal(await emptyExpiredTrash(t.db, t.store, 30), 0, 'nothing left that is due')
+
+    // Restoring before the deadline keeps the item.
+    assert.equal((await me.call('POST', `/items/${recent.id}/restore`, {}, me.rev(2))).statusCode, 200)
+    assert.equal(await emptyExpiredTrash(t.db, t.store, 30), 0)
+    assert.equal((await me.get(recent.id)).statusCode, 200)
   })
 })
 
