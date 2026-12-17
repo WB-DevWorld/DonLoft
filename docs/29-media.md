@@ -16,7 +16,7 @@
 
 | Piece | Where |
 | --- | --- |
-| Tables `rendition`, `processing_job` | api/migrations/0005_renditions.sql |
+| Tables `rendition`, `processing_job` | api/migrations/0008_renditions.sql |
 | Photo ladder: WebP at 360, 720, 1080, 1600 px, never enlarged | api/src/renditions.ts `makePhotoRenditions` |
 | Job queue at commit, leased with SKIP LOCKED, 3 attempts | `queueMedia`, `processMediaJobs` |
 | `media` block on items | `mediaFor`, api/src/routes/items.ts |

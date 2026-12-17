@@ -60,6 +60,7 @@ paths:
           type: string
           enum:
           - private
+          - all
           - shared
           - public
           - starred
@@ -142,6 +143,117 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/NewFolder'
+  /scopes/{scopeId}/items/{itemId}/copy:
+    post:
+      operationId: copyFile
+      summary: Copy a file's current version into a folder (charges storage like an upload; no history or access is copied)
+      responses:
+        '201':
+          description: The new file
+  /scopes/{scopeId}/items/{itemId}/invites:
+    post:
+      operationId: createInvite
+      summary: Make a one-person invitation link for one version (the token is returned once)
+      responses:
+        '201':
+          description: The invitation, with its token
+    get:
+      operationId: listInvites
+      summary: Invitations for a file and their state (pending, claimed, expired, revoked)
+      responses:
+        '200':
+          description: Invitations
+  /scopes/{scopeId}/items/{itemId}/invites/{inviteId}:
+    delete:
+      operationId: withdrawInvite
+      summary: Withdraw an unused invitation
+      responses:
+        '204':
+          description: Withdrawn
+  /invites/claim:
+    post:
+      operationId: claimInvite
+      summary: Turn an invitation token into a grant for the signed-in person
+      responses:
+        '200':
+          description: The new access ID and file ID
+  /scopes/{scopeId}/items/{itemId}/review-link:
+    put:
+      operationId: setReviewLink
+      summary: Create or replace the file's review link (mode pinned, latest or approved; 1, 7 or 30 days)
+      responses:
+        '200':
+          description: The review link
+    delete:
+      operationId: endReviewLink
+      summary: End the file's review link
+      responses:
+        '204':
+          description: Ended
+  /scopes/{scopeId}/items/{itemId}/publication:
+    put:
+      operationId: publish
+      summary: Publish one version as the file's public page (republishing keeps the address)
+      responses:
+        '200':
+          description: The publication
+    delete:
+      operationId: unpublish
+      summary: Withdraw the public page and any review link that follows it
+      responses:
+        '204':
+          description: Withdrawn
+  /links/{token}:
+    get:
+      operationId: readLink
+      summary: What a review link or public page shows (no sign-in)
+      security: []
+      responses:
+        '200':
+          description: Name, kind and the one version it resolves to
+  /links/{token}/content:
+    get:
+      operationId: readLinkContent
+      summary: The bytes of the version a link shows (no sign-in; Range supported)
+      security: []
+      responses:
+        '200':
+          description: The file
+  /scopes/{scopeId}/items/{itemId}/marks:
+    put:
+      operationId: setMarks
+      summary: Set the caller's own star, colour and tags on an item (fields left out keep their value)
+      parameters:
+      - $ref: '#/components/parameters/scopeId'
+      - name: itemId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                starred:
+                  type: boolean
+                color:
+                  type: string
+                  nullable: true
+                  maxLength: 32
+                tags:
+                  type: array
+                  maxItems: 15
+                  items:
+                    type: string
+                    maxLength: 64
+      responses:
+        '200':
+          description: The item with the caller's marks
   /scopes/{scopeId}/items/{itemId}:
     get:
       operationId: readItem

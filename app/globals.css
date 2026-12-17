@@ -473,6 +473,14 @@ hr {
   object-position: 50% 40%;
   border: 1px solid var(--line);
 }
+.avatar.initials {
+  display: inline-grid;
+  place-items: center;
+  background: var(--blue, #2563eb);
+  color: #fff;
+  font-weight: 700;
+  font-size: 15px;
+}
 .main {
   padding: 33px var(--space) 80px;
   max-width: 1680px;

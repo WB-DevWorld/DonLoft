@@ -15,12 +15,26 @@ export interface EntryRow {
   modified_at: Date | string
   byte_length?: number | null
   media_type?: string | null
+  trashed_at?: Date | string | null
   content_id?: string | null
+}
+
+/** One person's marks on an entry (migration 0005). */
+export interface Mark {
+  starred: boolean
+  color: string | null
+  tags: string[]
+  /** Names of people with a live grant on the file (filled by marksFor). */
+  sharedWith?: string[]
+  /** Live review link and publication (filled by the listing from routes/links.ts). */
+  review?: object
+  publication?: object
 }
 
 /** Columns for an entry plus its current content's size and type. */
 export const ENTRY_COLUMNS = `e.scope_id, e.id, e.kind, e.parent_id, e.display_name, e.normalized_name, e.state,
-  e.revision, e.current_version_id, e.modified_at, c.byte_length, c.media_type, c.id AS content_id`
+  e.revision, e.current_version_id, e.modified_at, e.trashed_at, c.byte_length, c.media_type,
+  c.id AS content_id`
 export const ENTRY_FROM = `entry e
   LEFT JOIN file_version v ON v.scope_id = e.scope_id AND v.id = e.current_version_id
   LEFT JOIN content c ON c.scope_id = v.scope_id AND c.id = v.content_id`
@@ -28,7 +42,12 @@ export const ENTRY_FROM = `entry e
 const iso = (d: Date | string) => (d instanceof Date ? d : new Date(d)).toISOString()
 
 /** The API's Entry shape (docs/06-api.yaml). */
-export function toEntry(e: EntryRow, role: 'owner' | 'editor' | 'viewer', media?: MediaBlock) {
+export function toEntry(
+  e: EntryRow,
+  role: 'owner' | 'editor' | 'viewer',
+  mark?: Mark,
+  media?: MediaBlock,
+) {
   const write = role !== 'viewer'
   const actions =
     e.kind === 'file' && e.current_version_id
@@ -44,14 +63,44 @@ export function toEntry(e: EntryRow, role: 'owner' | 'editor' | 'viewer', media?
     revision: e.revision,
     state: e.state === 'active' ? 'ready' : e.state === 'trashed' ? 'trashed' : 'purging',
     updatedAt: iso(e.modified_at),
-    starred: false,
+    starred: mark?.starred ?? false,
+    ...(e.trashed_at ? { trashedAt: iso(e.trashed_at) } : {}),
+    ...(mark?.color ? { color: mark.color } : {}),
+    ...(mark?.sharedWith?.length ? { sharedWith: mark.sharedWith } : {}),
+    ...(mark?.review ? { review: mark.review } : {}),
+    ...(mark?.publication ? { publication: mark.publication } : {}),
     ...(e.current_version_id ? { versionId: e.current_version_id } : {}),
     ...(e.byte_length != null ? { bytes: e.byte_length } : {}),
     ...(e.media_type ? { mediaType: e.media_type } : {}),
-    tags: [] as string[],
+    tags: mark?.tags ?? ([] as string[]),
     actions,
     ...(media ? { media } : {}),
   }
+}
+
+/** The marks one person has put on these entries, by entry id. */
+export async function marksFor(q: Queryable, scopeId: string, principalId: string, ids: string[]) {
+  const out = new Map<string, Mark>()
+  if (!ids.length) return out
+  const r = await q.query<Mark & { entry_id: string }>(
+    `SELECT entry_id, starred, color, tags FROM entry_mark
+     WHERE scope_id = $1 AND principal_id = $2 AND entry_id = ANY($3::uuid[])`,
+    [scopeId, principalId, ids],
+  )
+  for (const m of r.rows) out.set(m.entry_id, { starred: m.starred, color: m.color, tags: m.tags })
+  const g = await q.query<{ file_id: string; name: string }>(
+    `SELECT DISTINCT g.file_id, coalesce(p.display_name, '') AS name FROM access_grant g
+     JOIN principal p ON p.id = g.principal_id
+     WHERE g.scope_id = $1 AND g.file_id = ANY($2::uuid[]) AND g.revoked_at IS NULL
+       AND (g.expires_at IS NULL OR g.expires_at > now())`,
+    [scopeId, ids],
+  )
+  for (const row of g.rows) {
+    const m = out.get(row.file_id) ?? { starred: false, color: null, tags: [] }
+    m.sharedWith = [...(m.sharedWith ?? []), row.name || 'Someone']
+    out.set(row.file_id, m)
+  }
+  return out
 }
 
 /**

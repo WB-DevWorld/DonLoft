@@ -49,6 +49,8 @@ type Props = {
   patch: (props: Partial<Item>, msg: string) => boolean | void
   preferredApp?: string
   collections?: Collection[]
+  /** Connected mode: the server's people panel, in place of the local one. */
+  people?: React.ReactNode
 }
 const icons = {
   MindMesh: ScanText,
@@ -72,6 +74,7 @@ export function Actions({
   patch,
   preferredApp,
   collections = [],
+  people,
 }: Props) {
   const x = chosen[0],
     v = x && latest(x)
@@ -322,6 +325,7 @@ export function Actions({
           publishOnly={mode === 'publish'}
           patch={patch}
           close={close}
+          people={people}
         />
       )}
       {mode === 'peer' &&
@@ -558,7 +562,8 @@ function AccessInspector({
   publishOnly,
   patch,
   close,
-}: Pick<Props, 'patch' | 'close'> & {
+  people,
+}: Pick<Props, 'patch' | 'close' | 'people'> & {
   item: Item
   publishOnly: boolean
   collections: Collection[]
@@ -636,89 +641,94 @@ function AccessInspector({
   }
   return (
     <div className="dl-access">
-      <div className="dl-access-note">
-        <ShieldCheck size={18} />
-        <span>
-          Local preview. No invitations are sent. Links work only in this browser profile.
-        </span>
-      </div>
+      {people === undefined && (
+        <div className="dl-access-note">
+          <ShieldCheck size={18} />
+          <span>
+            Local preview. No invitations are sent. Links work only in this browser profile.
+          </span>
+        </div>
+      )}
       {!publishOnly && (
         <>
-          <section aria-label="People with access">
-            <h3>
-              <UsersRound /> People with access
-            </h3>
-            <p>Viewers can read and download. Editors can also add versions.</p>
-            <form className="dl-invite" onSubmit={addPerson}>
-              <input
-                type="email"
-                required
-                placeholder="Email address"
-                aria-label="Email address"
-                value={address}
-                onChange={(e) => {
-                  setAddress(e.target.value)
-                  fail('')
-                }}
-              />
-              <Choice
-                value={role}
-                onChange={setRole}
-                label="Permission"
-                options={['Viewer', 'Editor']}
-              />
-              <button className="btn primary" disabled={!address.trim()}>
-                Add
-              </button>
-            </form>
-            {error && (
-              <p role="alert" className="error">
-                {error}
-              </p>
-            )}
-            <div className="dl-person dl-owner">
-              <img className="avatar" src="/media/emmanuel.jpg" alt="" />
-              <span className="grow">{x.space === 'personal' ? 'Emmanuel (you)' : 'CETECH'}</span>
-              <span className="muted">Owner</span>
-            </div>
-            {shared.map((g) => (
-              <div className="dl-person" key={g.email}>
-                <span className="dl-initial" aria-hidden="true">
-                  {g.email.slice(0, 1).toUpperCase()}
-                </span>
-                <span className="grow">{g.email}</span>
+          {people}
+          {people === undefined && (
+            <section aria-label="People with access">
+              <h3>
+                <UsersRound /> People with access
+              </h3>
+              <p>Viewers can read and download. Editors can also add versions.</p>
+              <form className="dl-invite" onSubmit={addPerson}>
+                <input
+                  type="email"
+                  required
+                  placeholder="Email address"
+                  aria-label="Email address"
+                  value={address}
+                  onChange={(e) => {
+                    setAddress(e.target.value)
+                    fail('')
+                  }}
+                />
                 <Choice
-                  label={'Role for ' + g.email}
-                  value={g.role}
-                  onChange={(r) =>
-                    update(
-                      {
-                        grants: shared.map((y) =>
-                          y === g ? { ...y, role: r as Grant['role'] } : y,
-                        ),
-                      },
-                      'Updated access for ' + g.email,
-                    )
-                  }
+                  value={role}
+                  onChange={setRole}
+                  label="Permission"
                   options={['Viewer', 'Editor']}
                 />
-                <button
-                  className="dl-revoke"
-                  aria-label={'Remove ' + g.email}
-                  title={'Remove ' + g.email}
-                  onClick={() =>
-                    update(
-                      { grants: shared.filter((y) => y !== g) },
-                      'Removed access for ' + g.email,
-                    )
-                  }
-                >
-                  <Trash2 size={16} />
-                  Remove
+                <button className="btn primary" disabled={!address.trim()}>
+                  Add
                 </button>
+              </form>
+              {error && (
+                <p role="alert" className="error">
+                  {error}
+                </p>
+              )}
+              <div className="dl-person dl-owner">
+                <img className="avatar" src="/media/emmanuel.jpg" alt="" />
+                <span className="grow">{x.space === 'personal' ? 'Emmanuel (you)' : 'CETECH'}</span>
+                <span className="muted">Owner</span>
               </div>
-            ))}
-          </section>
+              {shared.map((g) => (
+                <div className="dl-person" key={g.email}>
+                  <span className="dl-initial" aria-hidden="true">
+                    {g.email.slice(0, 1).toUpperCase()}
+                  </span>
+                  <span className="grow">{g.email}</span>
+                  <Choice
+                    label={'Role for ' + g.email}
+                    value={g.role}
+                    onChange={(r) =>
+                      update(
+                        {
+                          grants: shared.map((y) =>
+                            y === g ? { ...y, role: r as Grant['role'] } : y,
+                          ),
+                        },
+                        'Updated access for ' + g.email,
+                      )
+                    }
+                    options={['Viewer', 'Editor']}
+                  />
+                  <button
+                    className="dl-revoke"
+                    aria-label={'Remove ' + g.email}
+                    title={'Remove ' + g.email}
+                    onClick={() =>
+                      update(
+                        { grants: shared.filter((y) => y !== g) },
+                        'Removed access for ' + g.email,
+                      )
+                    }
+                  >
+                    <Trash2 size={16} />
+                    Remove
+                  </button>
+                </div>
+              ))}
+            </section>
+          )}
 
           <section aria-label="Review link">
             <div className="dl-access-row">

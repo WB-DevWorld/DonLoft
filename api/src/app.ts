@@ -11,6 +11,8 @@ import { itemRoutes } from './routes/items.ts'
 import { lifecycleRoutes } from './routes/lifecycle.ts'
 import { scopeRoutes } from './routes/scopes.ts'
 import { sharingRoutes } from './routes/sharing.ts'
+import { inviteRoutes } from './routes/invites.ts'
+import { linkRoutes } from './routes/links.ts'
 import { uploadRoutes } from './routes/uploads.ts'
 import { versionRoutes } from './routes/versions.ts'
 import type { BlobStore } from './storage.ts'
@@ -117,6 +119,8 @@ export function buildApp(deps: Deps, opts: { logger?: boolean } = {}): FastifyIn
   app.register(
     async (v1) => {
       v1.addHook('onRequest', async (req) => {
+        // Review links and public pages work without signing in.
+        if (req.url.startsWith('/v1/links/')) return
         req.actor = await authenticate(req, deps.db, deps.config)
         if (req.actor) enforce(perPerson, req.actor.principalId)
       })
@@ -126,6 +130,8 @@ export function buildApp(deps: Deps, opts: { logger?: boolean } = {}): FastifyIn
       await v1.register(versionRoutes(deps))
       await v1.register(lifecycleRoutes(deps))
       await v1.register(sharingRoutes(deps))
+      await v1.register(inviteRoutes(deps))
+      await v1.register(linkRoutes(deps))
     },
     { prefix: '/v1' },
   )

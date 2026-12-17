@@ -11,6 +11,7 @@ import { cleanName } from '../names.ts'
 import { commit } from '../quota.ts'
 import type { BlobStore } from '../storage.ts'
 import { assertNameFree } from './items.ts'
+import { revokeLinks } from './links.ts'
 
 const Change = z
   .object({ name: z.string().min(1).max(255).optional(), parentId: z.uuid().nullable().optional(), tags: z.array(z.string()).optional() })
@@ -145,7 +146,17 @@ export const lifecycleRoutes =
         const { scopeId, itemId } = req.params
         const item = await liveEntry(q, scopeId, itemId)
         checkRevision(item, expected)
-        // Marking the root hides the whole subtree at once; nothing below needs touching.
+        // Marking the root hides the whole subtree at once. Its public pages and review links end:
+        // restoring brings the files back without them.
+        const below = await q.query<{ id: string }>(
+          `WITH RECURSIVE down AS (
+             SELECT id FROM entry WHERE scope_id = $1 AND id = $2
+             UNION ALL
+             SELECT c.id FROM entry c JOIN down ON c.scope_id = $1 AND c.parent_id = down.id WHERE c.state = 'active'
+           ) SELECT id FROM down`,
+          [scopeId, item.id],
+        )
+        await revokeLinks(q, scopeId, below.rows.map((r) => r.id))
         await q.query(
           `UPDATE entry SET state = 'trashed', trashed_at = now(), revision = revision + 1, modified_at = now()
            WHERE scope_id = $1 AND id = $2`,
@@ -316,7 +327,10 @@ async function purgeTree(q: Queryable, scopeId: string, rootId: string, reason: 
   await q.query(
     `UPDATE placement p SET status = 'retired', preferred = false FROM file_version v
      WHERE v.scope_id = $1 AND v.file_id = ANY($2::uuid[]) AND p.scope_id = v.scope_id AND p.content_id = v.content_id
-       AND p.status <> 'retired'`,
+       AND p.status <> 'retired'
+       -- A copy elsewhere still uses these bytes.
+       AND NOT EXISTS (SELECT 1 FROM file_content_ref r WHERE r.scope_id = p.scope_id AND r.content_id = p.content_id
+         AND r.ref_count > 0 AND NOT (r.file_id = ANY($2::uuid[])))`,
     [scopeId, subtree],
   )
   await q.query(

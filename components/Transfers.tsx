@@ -35,6 +35,16 @@ type Props = Target & {
   ) => void
   notify: (message: string) => void
   onBusy: (busy: boolean) => void
+  /**
+   * Connected mode: send the file to the server instead of keeping it in this browser.
+   * onProgress reports bytes sent; stop the upload when signal aborts.
+   */
+  send?: (
+    file: File,
+    target: Target & { path: string },
+    onProgress: (sent: number) => void,
+    signal: AbortSignal,
+  ) => Promise<void>
 }
 type Ticket = Target & { id: string; path: string; size: number; modified: number }
 type Status =
@@ -106,18 +116,26 @@ function reason(error: unknown) {
     : 'Could not save this file. Please retry.'
 }
 
-function stateLabel(j: Job) {
+function stateLabel(j: Job, remoteSaved = false) {
   switch (j.status) {
     case 'queued':
       return 'Queued'
     case 'reading':
-      return 'Reading ' + Math.floor((100 * j.read) / Math.max(j.size, 1)) + '%'
+      return (
+        (remoteSaved ? 'Uploading ' : 'Reading ') +
+        Math.floor((100 * j.read) / Math.max(j.size, 1)) +
+        '%'
+      )
     case 'paused':
       return 'Paused at ' + Math.floor((100 * j.read) / Math.max(j.size, 1)) + '%'
     case 'saving':
       return 'Saving on this device…'
     case 'done':
-      return j.replaceId ? 'Version saved' : 'Saved on this device'
+      return j.replaceId
+        ? 'Version saved'
+        : remoteSaved
+          ? 'Saved to DonLoft'
+          : 'Saved on this device'
     case 'cancelled':
       return 'Cancelled'
     case 'interrupted':
@@ -256,6 +274,39 @@ const Transfers = forwardRef<TransferRef, Props>(function Transfers(props, ref) 
         if (!j || !j.file) break
         const file = j.file
         let saved: string | undefined
+        const send = latest.current.send
+        if (send) {
+          // The server checks each part, so a paused or failed upload starts again cleanly.
+          const stop = new AbortController()
+          try {
+            j.status = 'reading'
+            j.read = 0
+            publish(false)
+            await send(
+              file,
+              { space: j.space, parent: j.parent, replaceId: j.replaceId, path: j.path },
+              (sent) => {
+                if (j.status !== 'reading' || !mounted.current) stop.abort()
+                j.read = sent
+                publish(false)
+              },
+              stop.signal,
+            )
+            if (j.status === 'reading') {
+              j.status = 'done'
+              j.file = undefined
+            }
+          } catch (error) {
+            if (running(j)) {
+              j.status = 'failed'
+              j.error = reason(error)
+            }
+            j.read = 0
+          } finally {
+            publish()
+          }
+          continue
+        }
         try {
           j.status = 'reading'
           publish(false)
@@ -484,7 +535,7 @@ const Transfers = forwardRef<TransferRef, Props>(function Transfers(props, ref) 
                               {j.path}
                             </div>
                             <div className={'trf-status' + (error ? ' trf-error' : '')}>
-                              {bytes(j.size)} · {stateLabel(j)}
+                              {bytes(j.size)} · {stateLabel(j, !!props.send)}
                             </div>
                             {(j.status === 'reading' ||
                               j.status === 'paused' ||
@@ -510,7 +561,11 @@ const Transfers = forwardRef<TransferRef, Props>(function Transfers(props, ref) 
                     })}
                   </ul>
                   <div className="trf-footer">
-                    <span>Browser storage · 200 MB per file</span>
+                    <span>
+                      {props.send
+                        ? 'Checked part by part as it uploads'
+                        : 'Browser storage · 200 MB per file'}
+                    </span>
                     {own.some(finished) && (
                       <button type="button" onClick={clear}>
                         Clear finished

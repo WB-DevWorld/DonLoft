@@ -70,8 +70,12 @@ describe('named sharing', () => {
     const range = await kofi.req('GET', `/v1/shared/${access.id}/content`, undefined, { range: 'bytes=0-5' })
     assert.equal(range.rawPayload.toString(), 'signed')
 
-    // The grant does not open the owner's workspace.
+    // The owner's listing names who has the file.
     const s = await ama.scope()
+    const mine = await ama.req('GET', `/v1/scopes/${s}/items/${file.id}`)
+    assert.deepEqual(mine.json().sharedWith, ['kofi'])
+
+    // The grant does not open the owner's workspace.
     for (const url of [`/v1/scopes/${s}/items`, `/v1/scopes/${s}/items/${file.id}`, `/v1/scopes/${s}/items/${file.id}/versions/${file.versionId}/content`])
       assert.equal((await kofi.req('GET', url)).statusCode, 404, url)
     // Somebody else cannot use the grant's ID.
@@ -155,5 +159,84 @@ describe('named sharing', () => {
     assert.equal((await kofi.req('GET', `/v1/shared/${first.id}/content`)).statusCode, 404)
     assert.equal((await kofi.req('GET', `/v1/shared/${second.id}/content`)).statusCode, 200)
     assert.equal((await kofi.shared()).length, 1)
+  })
+})
+
+describe('invitation links', () => {
+  test('a link turns into a grant for whoever signs in with it, once', async () => {
+    const owner = as('inviter')
+    const file = await owner.file('brief.pdf', 'the brief')
+    const s = await owner.scope()
+    const make = (body: object) => owner.req('POST', `/v1/scopes/${s}/items/${file.id}/invites`, body)
+    assert.equal((await make({ versionId: file.versionId, label: 'x', role: 'viewer' })).statusCode, 400)
+    const r = await make({ versionId: file.versionId, label: 'akosua@example.com' })
+    assert.equal(r.statusCode, 201, r.body)
+    const { token, id } = r.json()
+    assert.ok(token.length >= 30)
+
+    // The owner cannot claim their own link; a stranger's guess finds nothing.
+    assert.equal((await owner.req('POST', '/v1/invites/claim', { token })).statusCode, 400)
+    assert.equal((await as('guess').req('POST', '/v1/invites/claim', { token: 'x'.repeat(32) })).statusCode, 404)
+
+    const akosua = as('akosua')
+    const c = await akosua.req('POST', '/v1/invites/claim', { token })
+    assert.equal(c.statusCode, 200, c.body)
+    assert.deepEqual((await akosua.shared()).map((x) => x.name), ['brief.pdf'])
+    // Claiming again is harmless for the same person and refused for anyone else.
+    assert.equal((await akosua.req('POST', '/v1/invites/claim', { token })).json().accessId, c.json().accessId)
+    assert.equal((await as('kweku').req('POST', '/v1/invites/claim', { token })).statusCode, 409)
+
+    const list = (await owner.req('GET', `/v1/scopes/${s}/items/${file.id}/invites`)).json().items
+    assert.deepEqual([list[0].id, list[0].state, list[0].claimedBy], [id, 'claimed', 'akosua'])
+    assert.equal((await owner.req('DELETE', `/v1/scopes/${s}/items/${file.id}/invites/${id}`)).statusCode, 404, 'claimed links stay')
+
+    // A withdrawn link stops working.
+    const second = (await make({ versionId: file.versionId, label: 'Yaw' })).json()
+    assert.equal((await owner.req('DELETE', `/v1/scopes/${s}/items/${file.id}/invites/${second.id}`)).statusCode, 204)
+    assert.equal((await as('yaw').req('POST', '/v1/invites/claim', { token: second.token })).statusCode, 404)
+  })
+})
+
+describe('review links and publications', () => {
+  test('links resolve without sign-in to the right version and end cleanly', async () => {
+    const owner = as('publisher')
+    const file = await owner.file('poster.txt', 'draft one')
+    const s = await owner.scope()
+    const base = `/v1/scopes/${s}/items/${file.id}`
+    const anon = (url: string) => t.app.inject({ method: 'GET', url })
+
+    // Approved mode needs a publication first.
+    assert.equal((await owner.req('PUT', base + '/review-link', { mode: 'approved', days: 7 })).statusCode, 400)
+    const pinned = await owner.req('PUT', base + '/review-link', { mode: 'pinned', days: 7, comments: true })
+    assert.equal(pinned.statusCode, 200, pinned.body)
+    const review = pinned.json()
+    assert.deepEqual([review.mode, review.versionId, review.comments], ['pinned', file.versionId, true])
+
+    let info = await anon(`/v1/links/${review.token}`)
+    assert.equal(info.statusCode, 200, info.body)
+    assert.deepEqual([info.json().name, info.json().version.id, info.json().kind], ['poster.txt', file.versionId, 'review'])
+    assert.equal((await anon(`/v1/links/${review.token}/content`)).body, 'draft one')
+
+    const pub = (await owner.req('PUT', base + '/publication', { versionId: file.versionId, name: 'Poster.txt' })).json()
+    assert.equal((await anon(`/v1/links/${pub.id}`)).json().name, 'Poster.txt')
+    // Republishing keeps the address.
+    assert.equal((await owner.req('PUT', base + '/publication', { versionId: file.versionId })).json().id, pub.id)
+
+    // The owner's listing carries both links.
+    const listed = (await owner.req('GET', base)).json()
+    assert.equal(listed.review.token, review.token)
+    assert.equal(listed.publication.id, pub.id)
+
+    // A new review link replaces the old one.
+    const latest = (await owner.req('PUT', base + '/review-link', { mode: 'latest', days: 1 })).json()
+    assert.equal((await anon(`/v1/links/${review.token}`)).statusCode, 404)
+    assert.equal((await anon(`/v1/links/${latest.token}`)).statusCode, 200)
+
+    // Withdrawing ends the page; trashing ends every link.
+    assert.equal((await owner.req('DELETE', base + '/publication')).statusCode, 204)
+    assert.equal((await anon(`/v1/links/${pub.id}`)).statusCode, 404)
+    await owner.req('POST', base + '/trash', undefined, { 'if-match': `"${listed.revision}"` })
+    assert.equal((await anon(`/v1/links/${latest.token}`)).statusCode, 404)
+    assert.equal((await anon('/v1/links/not-a-real-token-at-all')).statusCode, 404)
   })
 })

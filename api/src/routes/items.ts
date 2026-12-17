@@ -10,6 +10,7 @@ import {
   ENTRY_FROM,
   liveEntry,
   lockTree,
+  marksFor,
   requireFolder,
   toEntry,
   type EntryRow,
@@ -18,15 +19,34 @@ import { conflict } from '../errors.ts'
 import { once } from '../idempotency.ts'
 import { cleanName } from '../names.ts'
 import { mediaFor } from '../renditions.ts'
+import { linksFor } from './links.ts'
+import { commit, reserve } from '../quota.ts'
+import { randomUUID } from 'node:crypto'
+
+/** The caller's marks plus each file's live links, by entry id. */
+async function decorate(q: Queryable, scopeId: string, principalId: string, ids: string[]) {
+  const marks = await marksFor(q, scopeId, principalId, ids)
+  for (const [id, l] of await linksFor(q, scopeId, ids))
+    marks.set(id, { ...(marks.get(id) ?? { starred: false, color: null, tags: [] }), ...l })
+  return marks
+}
 
 const ListQuery = z.object({
-  view: z.enum(['private', 'shared', 'public', 'starred', 'recent', 'trash']).default('private'),
+  view: z.enum(['private', 'all', 'shared', 'public', 'starred', 'recent', 'trash']).default('private'),
   parentId: z.uuid().optional(),
   query: z.string().min(1).max(256).optional(),
   kind: z.enum(['file', 'folder']).optional(),
   cursor: z.string().min(1).max(4096).optional(),
   limit: z.coerce.number().int().min(1).max(200).default(50),
 })
+const Marks = z
+  .object({
+    starred: z.boolean().optional(),
+    color: z.string().min(1).max(32).nullable().optional(),
+    tags: z.array(z.string().trim().min(1).max(64)).max(15).optional(),
+  })
+  .strict()
+const CopyBody = z.object({ parentId: z.uuid().nullable(), name: z.string().min(1).max(255).optional() }).strict()
 const NewFolder = z.object({ name: z.string().min(1).max(255), parentId: z.uuid().nullable() }).strict()
 
 type ScopeParams = { scopeId: string }
@@ -43,8 +63,9 @@ export const itemRoutes =
       const p = parse(ListQuery, req.query)
       return db.tx(async (q) => {
         const role = await requireRole(q, actor, req.params.scopeId, 'viewer')
-        // Shared, public, starred and recent views arrive with sharing and per-person state.
-        if (p.view !== 'private' && p.view !== 'trash') return { items: [] }
+        // Shared and public lists live under /shared and publications; recent is sorted client-side.
+        const live = p.view === 'all' || p.view === 'starred' || (p.view === 'private' && p.query)
+        if (!live && p.view !== 'private' && p.view !== 'trash') return { items: [] }
         const params: unknown[] = [req.params.scopeId]
         const where: string[] = []
         let from: string
@@ -52,16 +73,24 @@ export const itemRoutes =
           // Trash lists the items that were trashed directly, not their hidden descendants.
           from = ENTRY_FROM
           where.push('e.scope_id = $1', `e.state = 'trashed'`)
-        } else if (p.query) {
-          // Search every live item: walk down from the root through active entries only.
+        } else if (live) {
+          // Every live item (all, starred, or a search): walk down from the root through active entries only.
           from = `(WITH RECURSIVE live AS (
               SELECT scope_id, id FROM entry WHERE scope_id = $1 AND parent_id IS NULL AND state = 'active'
               UNION ALL
               SELECT c.scope_id, c.id FROM entry c JOIN live ON c.scope_id = live.scope_id AND c.parent_id = live.id
               WHERE c.state = 'active'
             ) SELECT * FROM live) l JOIN ${ENTRY_FROM} ON e.scope_id = l.scope_id AND e.id = l.id`
-          params.push(`%${likeText(p.query.trim().normalize('NFC').toLowerCase())}%`)
-          where.push(`e.normalized_name LIKE $${params.length}`)
+          where.push('TRUE')
+          if (p.query) {
+            params.push(`%${likeText(p.query.trim().normalize('NFC').toLowerCase())}%`)
+            where.push(`e.normalized_name LIKE $${params.length}`)
+          }
+          if (p.view === 'starred') {
+            params.push(actor.principalId)
+            where.push(`EXISTS (SELECT 1 FROM entry_mark m WHERE m.scope_id = e.scope_id AND m.entry_id = e.id
+              AND m.principal_id = $${params.length} AND m.starred)`)
+          }
         } else {
           const parent = p.parentId ? await requireFolder(q, req.params.scopeId, p.parentId) : null
           from = ENTRY_FROM
@@ -90,9 +119,10 @@ export const itemRoutes =
         )
         const rows = r.rows.slice(0, p.limit)
         const last = rows.at(-1)
+        const marks = await decorate(q, req.params.scopeId, actor.principalId, rows.map((e) => e.id))
         const media = await mediaFor(q, req.params.scopeId, rows)
         return {
-          items: rows.map((e) => toEntry(e, role, media.get(e.id))),
+          items: rows.map((e) => toEntry(e, role, marks.get(e.id), media.get(e.id))),
           ...(r.rows.length > p.limit && last
             ? { nextCursor: encodeCursor([last.kind === 'file' ? 1 : 0, last.normalized_name, last.id]) }
             : {}),
@@ -135,10 +165,85 @@ export const itemRoutes =
       const entry = await db.tx(async (q) => {
         const role = await requireRole(q, actor, req.params.scopeId, 'viewer')
         const e = await liveEntry(q, req.params.scopeId, req.params.itemId)
-        return toEntry(e, role, (await mediaFor(q, req.params.scopeId, [e])).get(e.id))
+        const marks = await decorate(q, req.params.scopeId, actor.principalId, [e.id])
+        const media = await mediaFor(q, req.params.scopeId, [e])
+        return toEntry(e, role, marks.get(e.id), media.get(e.id))
       })
       reply.header('ETag', `"${entry.revision}"`)
       return entry
+    })
+
+    // Copy a file's current version into a folder. The copy shares the stored bytes but is a
+    // file of its own, so it counts against storage like an upload and keeps no history or access.
+    app.post<{ Params: ItemParams }>('/scopes/:scopeId/items/:itemId/copy', async (req, reply) => {
+      const actor = actorOf(req)
+      const body = parse(CopyBody, req.body)
+      const { scopeId, itemId } = req.params
+      const out = await db.tx(async (q) => {
+        await requireRole(q, actor, scopeId, 'editor')
+        return once(q, actor, scopeId, 'copyFile', req.headers['idempotency-key'], { itemId, ...body }, async () => {
+          await lockTree(q, scopeId)
+          const src = await liveEntry(q, scopeId, itemId)
+          if (src.kind !== 'file' || !src.current_version_id)
+            throw conflict('not_a_file', 'Only files can be copied. Make the folder, then copy its files.')
+          const parentId = await requireFolder(q, scopeId, body.parentId)
+          const name = cleanName(body.name ?? src.display_name)
+          await assertNameFree(q, scopeId, parentId, name.normalized)
+          const v = await q.query<{ content_id: string; byte_length: number }>(
+            `SELECT v.content_id, c.byte_length FROM file_version v JOIN content c ON c.scope_id = v.scope_id AND c.id = v.content_id
+             WHERE v.scope_id = $1 AND v.id = $2`,
+            [scopeId, src.current_version_id],
+          )
+          const { content_id, byte_length } = v.rows[0]!
+          const bytes = Number(byte_length)
+          const opId = randomUUID()
+          await reserve(q, scopeId, bytes, opId)
+          const e = await q.query<{ id: string }>(
+            `INSERT INTO entry (scope_id, kind, parent_id, display_name, normalized_name, created_by)
+             VALUES ($1, 'file', $2, $3, $4, $5) RETURNING id`,
+            [scopeId, parentId, name.display, name.normalized, actor.principalId],
+          )
+          const fileId = e.rows[0]!.id
+          const nv = await q.query<{ id: string }>(
+            `INSERT INTO file_version (scope_id, file_id, sequence, content_id, created_by) VALUES ($1, $2, 1, $3, $4) RETURNING id`,
+            [scopeId, fileId, content_id, actor.principalId],
+          )
+          await q.query(`UPDATE entry SET current_version_id = $3 WHERE scope_id = $1 AND id = $2`, [scopeId, fileId, nv.rows[0]!.id])
+          await commit(q, scopeId, fileId, content_id, bytes, bytes, opId)
+          await q.query(
+            `INSERT INTO outbox (scope_id, resource_id, event_type, payload) VALUES ($1, $2, 'entry.created', $3)`,
+            [scopeId, fileId, JSON.stringify({ copiedFrom: src.id })],
+          )
+          return { status: 201, body: toEntry(await liveEntry(q, scopeId, fileId), 'owner') }
+        })
+      })
+      reply.header('ETag', `"${(out.body as { revision: number }).revision}"`)
+      return reply.code(out.status).send(out.body)
+    })
+
+    // A person's own star, colour and tags. They change nothing for anyone else, so they need no
+    // revision check, and any member who can see the entry may set them.
+    app.put<{ Params: ItemParams }>('/scopes/:scopeId/items/:itemId/marks', async (req) => {
+      const actor = actorOf(req)
+      const body = parse(Marks, req.body)
+      return db.tx(async (q) => {
+        const role = await requireRole(q, actor, req.params.scopeId, 'viewer')
+        const e = await liveEntry(q, req.params.scopeId, req.params.itemId)
+        const old = (await marksFor(q, req.params.scopeId, actor.principalId, [e.id])).get(e.id)
+        const mark = {
+          starred: body.starred ?? old?.starred ?? false,
+          color: body.color === undefined ? (old?.color ?? null) : body.color,
+          tags: body.tags ? [...new Set(body.tags)] : (old?.tags ?? []),
+        }
+        await q.query(
+          `INSERT INTO entry_mark (scope_id, entry_id, principal_id, starred, color, tags)
+           VALUES ($1, $2, $3, $4, $5, $6)
+           ON CONFLICT (scope_id, entry_id, principal_id)
+           DO UPDATE SET starred = $4, color = $5, tags = $6, updated_at = now()`,
+          [e.scope_id, e.id, actor.principalId, mark.starred, mark.color, mark.tags],
+        )
+        return toEntry(e, role, mark)
+      })
     })
   }
 

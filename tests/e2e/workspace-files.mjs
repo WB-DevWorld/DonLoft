@@ -1,0 +1,244 @@
+// End-to-end: the main workspace in connected mode against the built API, in a real browser.
+// Prerequisites: `npm run build` with NEXT_PUBLIC_API_URL=http://127.0.0.1:8797, `npm run build`
+// in api/, and Playwright with Chromium. CI runs this in the e2e job.
+import { spawn } from 'node:child_process'
+import { createReadStream, existsSync, mkdtempSync, statSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
+import { tmpdir } from 'node:os'
+import { extname, join, resolve } from 'node:path'
+import assert from 'node:assert/strict'
+import { chromium } from 'playwright'
+
+const API = 'http://127.0.0.1:8797'
+const WEB_PORT = 8796
+const WEB = `http://127.0.0.1:${WEB_PORT}`
+const work = mkdtempSync(join(tmpdir(), 'donloft-e2e-'))
+
+// Static host for out/, like any static site host.
+const root = resolve('out')
+const types = {
+  '.html': 'text/html',
+  '.js': 'text/javascript',
+  '.css': 'text/css',
+  '.svg': 'image/svg+xml',
+  '.json': 'application/json',
+  '.txt': 'text/plain',
+  '.woff2': 'font/woff2',
+  '.png': 'image/png',
+  '.webmanifest': 'application/manifest+json',
+}
+const web = createServer((req, res) => {
+  let p = resolve(root, '.' + decodeURIComponent(new URL(req.url, WEB).pathname))
+  if (!p.startsWith(root)) return res.writeHead(403).end()
+  if (existsSync(p) && statSync(p).isDirectory()) p = join(p, 'index.html')
+  if (!existsSync(p)) return res.writeHead(404).end()
+  res.writeHead(200, { 'Content-Type': types[extname(p)] ?? 'application/octet-stream' })
+  createReadStream(p).pipe(res)
+}).listen(WEB_PORT, '127.0.0.1')
+
+const api = spawn(process.execPath, ['dist/main.js'], {
+  cwd: 'api',
+  env: {
+    ...process.env,
+    PORT: '8797',
+    HOST: '127.0.0.1',
+    DONLOFT_AUTH_MODE: 'dev',
+    DONLOFT_CORS_ORIGINS: WEB,
+    DONLOFT_DATA_DIR: join(work, 'pg'),
+    DONLOFT_STORAGE_DIR: join(work, 'objects'),
+    DATABASE_URL: process.env.E2E_DATABASE_URL ?? '',
+  },
+  stdio: ['ignore', 'ignore', 'inherit'],
+})
+
+let browser
+try {
+  for (let i = 0; ; i++) {
+    try {
+      if ((await fetch(API + '/health')).ok) break
+    } catch {}
+    if (i > 60) throw new Error('The API did not start')
+    await new Promise((r) => setTimeout(r, 500))
+  }
+  writeFileSync(join(work, 'note.txt'), 'Hello DonLoft v1\n')
+  writeFileSync(join(work, 'note2.txt'), 'Hello DonLoft v2 edited\n')
+  const who = 'workspace'
+  const H = { 'X-Dev-Person': who }
+  const scope = (await (await fetch(API + '/v1/scopes', { headers: H })).json())[0].id
+  const server = async (view = 'all') =>
+    (await (await fetch(`${API}/v1/scopes/${scope}/items?view=${view}`, { headers: H })).json())
+      .items
+  const until = async (check, what) => {
+    for (let i = 0; i < 40; i++) {
+      if (await check()) return
+      await new Promise((r) => setTimeout(r, 250))
+    }
+    throw new Error('Timed out waiting for ' + what)
+  }
+
+  browser = await chromium.launch()
+  const page = await browser.newPage({ viewport: { width: 1280, height: 800 } })
+  const errors = []
+  page.on('pageerror', (e) => errors.push(String(e)))
+  // The list re-renders when the server answers, which can close an open menu: retry.
+  const menu = async (name, item) => {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        await page.click(`button[aria-label="Actions for ${name}"]`, { timeout: 10000 })
+        await page.click(`.popup >> text="${item}"`, { timeout: 3000 })
+        return
+      } catch (e) {
+        if (attempt === 3) throw e
+        await page.keyboard.press('Escape')
+        await page.waitForTimeout(500)
+      }
+    }
+  }
+
+  // Sign in (test names on this server), then make a folder and upload a file.
+  await page.goto(WEB + '/#signin')
+  await page.fill('input', who)
+  await page.click('button:has-text("Continue")')
+  await page.waitForSelector(`text=Welcome back, ${who}`)
+  await page.click('button:has-text("Create folder")')
+  await page.fill('dialog[open] input', 'Clients')
+  await page.click('dialog[open] button.primary')
+  await until(async () => (await server()).some((x) => x.name === 'Clients'), 'the folder')
+  await page.evaluate("location.hash = 'private'")
+  await page
+    .locator('input[type=file]:not([webkitdirectory])')
+    .first()
+    .setInputFiles(join(work, 'note.txt'))
+  await page.waitForSelector('text=Uploaded note.txt')
+  assert.ok((await server()).some((x) => x.name === 'note.txt' && x.bytes === 17))
+
+  // Star, rename and move.
+  await menu('note.txt', 'Add to Starred')
+  await until(async () => (await server('starred')).length === 1, 'the star')
+  await menu('note.txt', 'Rename')
+  await page.fill('dialog[open] input', 'notes final.txt')
+  await page.click('dialog[open] button.primary')
+  await until(async () => (await server()).some((x) => x.name === 'notes final.txt'), 'rename')
+  await menu('notes final.txt', 'Move')
+  await page.click('dialog[open] >> text=Clients')
+  await page.click('dialog[open] button.primary')
+  const folder = (await server()).find((x) => x.name === 'Clients')
+  await until(
+    async () => (await server()).some((x) => x.parentId === folder.id),
+    'the move into Clients',
+  )
+
+  // Trash and restore, from Starred.
+  await page.evaluate("location.hash = 'starred'")
+  await menu('notes final.txt', 'Move to Trash')
+  await page.click('dialog[open] button.danger, dialog[open] button.primary')
+  await until(async () => (await server('trash')).length === 1, 'trash')
+  await page.evaluate("location.hash = 'trash'")
+  await menu('notes final.txt', 'Restore')
+  await until(async () => (await server('trash')).length === 0, 'restore')
+
+  // Preview, a second version, history and restoring the first version.
+  await page.evaluate("location.hash = 'private'")
+  await page.click('text=Clients')
+  await page.click('text=notes final.txt')
+  await page.waitForSelector('text=Hello DonLoft v1')
+  await page.click('button[aria-label="Version history"]')
+  const [chooser] = await Promise.all([
+    page.waitForEvent('filechooser'),
+    page.click('text=Upload new version'),
+  ])
+  await chooser.setFiles(join(work, 'note2.txt'))
+  await page.waitForSelector('text=Updated notes final.txt')
+  await page.click('text=notes final.txt')
+  await page.waitForSelector('text=Hello DonLoft v2 edited')
+  await page.click('button[aria-label="Version history"]')
+  await page.click('.pv-versions button >> nth=1')
+  await page.waitForSelector('text=Hello DonLoft v1')
+  await page.click('text=Restore this version')
+  await page.waitForSelector('text=Restored as a new version')
+  const [dl] = await Promise.all([
+    page.waitForEvent('download'),
+    page.click('button[aria-label="Download"]'),
+  ])
+  const chunks = []
+  for await (const c of await dl.createReadStream()) chunks.push(c)
+  assert.equal(Buffer.concat(chunks).toString(), 'Hello DonLoft v1\n')
+  await page.keyboard.press('Escape')
+
+  // Delete forever from Trash.
+  await page.evaluate("location.hash = 'private'")
+  await menu('Clients', 'Move to Trash')
+  await page.click('dialog[open] button.danger, dialog[open] button.primary')
+  await until(async () => (await server('trash')).length === 1, 'folder in trash')
+  await page.evaluate("location.hash = 'trash'")
+  await menu('Clients', 'Delete forever')
+  await page.click('dialog[open] button.danger')
+  await until(async () => (await server('trash')).length === 0, 'delete forever')
+  assert.deepEqual(await server(), [])
+
+  // Copy a file, then share the copy with an invitation link.
+  await page.evaluate("location.hash = 'private'")
+  await page
+    .locator('input[type=file]:not([webkitdirectory])')
+    .first()
+    .setInputFiles(join(work, 'note.txt'))
+  await page.waitForSelector('text=Uploaded note.txt')
+  await menu('note.txt', 'Copy')
+  await page.click('dialog[open] button.primary')
+  await until(async () => (await server()).some((x) => x.name === 'note (1).txt'), 'the copy')
+  await menu('note (1).txt', 'Share')
+  await page.fill('dialog[open] input[aria-label="Who the link is for"]', 'Friend')
+  await page.click('dialog[open] >> text=Create link')
+  const link = await page.inputValue('dialog[open] input[aria-label="Invitation link"]')
+  assert.match(link, /#invite\/[A-Za-z0-9_-]{30,}$/)
+  await page.waitForSelector('dialog[open] >> text=link not used yet')
+  // A review link for this version, readable without signing in.
+  await page.click('dialog[open] section[aria-label="Review link"] >> text=Create link')
+  await until(async () => (await server()).some((x) => x.review), 'the review link')
+  const review = (await server()).find((x) => x.review).review
+  const reviewUrl = WEB + '/#review/' + review.token
+  // The panel shows the server's link once it settles.
+  await page.waitForSelector(`dialog[open] a[href$="#review/${review.token}"]`)
+  await page.click('dialog[open] >> text=Done')
+  // Publish the file's public page.
+  await menu('note (1).txt', 'Publish')
+  await page.click('dialog[open] button:has-text("Publish v1")')
+  await until(async () => (await server()).some((x) => x.publication), 'the public page')
+  const publication = (await server()).find((x) => x.publication).publication
+  const publicUrl = WEB + '/#public/' + publication.id
+  await page.waitForSelector(`dialog[open] a[href$="#public/${publication.id}"]`)
+  await page.click('dialog[open] >> text=Done')
+
+  // Sign out returns to the website and the next visit asks to sign in.
+  await page.click('button[aria-label="Account menu"]')
+  await page.click('.popup >> text=Sign out')
+  await page.click('dialog[open] button.primary')
+  await page.goto(WEB + '/#private')
+  await page.waitForSelector('text=Test name')
+
+  // Anyone can open the review link and the public page without signing in.
+  for (const url of [reviewUrl, publicUrl]) {
+    await page.goto(url)
+    await page.waitForSelector('text=note (1).txt')
+    await page.click('button:has-text("View file")')
+    await page.waitForSelector('text=Hello DonLoft v1')
+  }
+
+  // The friend opens the link, signs in and finds the file under Shared.
+  await page.goto(link.replace(/^https?:\/\/[^/]+/, WEB))
+  await page.fill('input', 'friend')
+  await page.click('button:has-text("Continue")')
+  await page.waitForSelector('text=The file shared with you is ready under Shared')
+  await page.waitForSelector('text=note (1).txt')
+  await page.click('text=note (1).txt')
+  await page.waitForSelector('text=Hello DonLoft v1')
+
+  assert.deepEqual(errors, [])
+  console.log(
+    'Workspace journey passed: sign in, folder, upload, star, rename, move, trash, restore, preview, versions, download, delete forever, copy, invitation link, review link, public page, shared download, sign out.',
+  )
+} finally {
+  await browser?.close()
+  api.kill()
+  web.close()
+}
