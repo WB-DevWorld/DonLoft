@@ -192,7 +192,8 @@ try {
   const link = await page.inputValue('dialog[open] input[aria-label="Invitation link"]')
   assert.match(link, /#invite\/[A-Za-z0-9_-]{30,}$/)
   await page.waitForSelector('dialog[open] >> text=link not used yet')
-  // A review link for this version, readable without signing in.
+  // A review link for this version with comments, readable without signing in.
+  await page.check('dialog[open] section[aria-label="Review link"] input[type=checkbox]')
   await page.click('dialog[open] section[aria-label="Review link"] >> text=Create link')
   await until(async () => (await server()).some((x) => x.review), 'the review link')
   const review = (await server()).find((x) => x.review).review
@@ -208,6 +209,17 @@ try {
   const publicUrl = WEB + '/#public/' + publication.id
   await page.waitForSelector(`dialog[open] a[href$="#public/${publication.id}"]`)
   await page.click('dialog[open] >> text=Done')
+
+  // A private note on the copy, from the preview's comment panel.
+  const threads = async () =>
+    (await (await fetch(`${API}/v1/scopes/${scope}/threads`, { headers: H })).json()).items
+  await page.click('text=note (1).txt')
+  await page.click('button[aria-label="Annotate and comment"]')
+  await page.fill('textarea[aria-label="Version comment"]', 'Private: check the price')
+  await page.click('button:has-text("Post")')
+  await until(async () => (await threads()).length === 1, 'the private note')
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Escape')
 
   // A collection of the original file, published as a gallery link.
   const list = async (what) =>
@@ -242,9 +254,21 @@ try {
   for (const url of [reviewUrl, publicUrl]) {
     await page.goto(url)
     await page.waitForSelector('text=note (1).txt')
-    await page.click('button:has-text("View file")')
+    await page.click('.front-ctas button.fbtn >> nth=0')
     await page.waitForSelector('text=Hello DonLoft v1')
   }
+  // The reviewer comments through the link and never sees the owner's private note.
+  await page.goto(reviewUrl)
+  await page.click('button:has-text("View and comment")')
+  await page.click('button[aria-label="Annotate and comment"]')
+  await page.fill('textarea[aria-label="Version comment"]', 'Please fix the date')
+  await page.click('button:has-text("Post")')
+  await until(
+    async () => (await threads()).some((t) => t.room && t.messages[0].author === 'reviewer'),
+    'the reviewer comment',
+  )
+  await page.waitForSelector('text=Please fix the date')
+  assert.equal(await page.locator('text=Private: check the price').count(), 0)
 
   // The gallery opens without signing in.
   await page.goto(galleryUrl)
@@ -274,7 +298,7 @@ try {
 
   assert.deepEqual(errors, [])
   console.log(
-    'Workspace journey passed: sign in, folder, upload, star, rename, move, trash, restore, preview, versions, download, delete forever, copy, invitation link, review link, public page, gallery, file request, shared download, sign out.',
+    'Workspace journey passed: sign in, folder, upload, star, rename, move, trash, restore, preview, versions, download, delete forever, copy, invitation link, review link, public page, review comments, gallery, file request, shared download, sign out.',
   )
 } finally {
   await browser?.close()

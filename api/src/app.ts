@@ -14,6 +14,7 @@ import { sharingRoutes } from './routes/sharing.ts'
 import { inviteRoutes } from './routes/invites.ts'
 import { linkRoutes } from './routes/links.ts'
 import { collectionRoutes } from './routes/collections.ts'
+import { commentRoutes } from './routes/comments.ts'
 import { uploadRoutes } from './routes/uploads.ts'
 import { versionRoutes } from './routes/versions.ts'
 import type { BlobStore } from './storage.ts'
@@ -134,6 +135,7 @@ export function buildApp(deps: Deps, opts: { logger?: boolean } = {}): FastifyIn
       await v1.register(inviteRoutes(deps))
       await v1.register(linkRoutes(deps))
       await v1.register(collectionRoutes(deps))
+      await v1.register(commentRoutes(deps))
     },
     { prefix: '/v1' },
   )

@@ -271,6 +271,56 @@ paths:
       responses:
         '201':
           description: The stored name
+  /scopes/{scopeId}/threads:
+    get:
+      operationId: listThreads
+      summary: Every comment thread on the scope's files, with messages; room is the review link token when shared
+      responses:
+        '200':
+          description: Threads
+    post:
+      operationId: startThread
+      summary: Start a thread on one version (optional point or area anchor); shared puts it on the file's current review link
+      responses:
+        '201':
+          description: The thread
+  /scopes/{scopeId}/threads/{threadId}/messages:
+    post:
+      operationId: replyThread
+      summary: Reply to an open thread
+      responses:
+        '201':
+          description: Saved
+  /scopes/{scopeId}/threads/{threadId}:
+    put:
+      operationId: resolveThread
+      summary: Resolve or reopen a thread (workspace only)
+      responses:
+        '200':
+          description: Saved
+  /links/{token}/threads:
+    get:
+      operationId: readLinkThreads
+      summary: Threads on a review link that allows comments (no sign-in; private notes are never included)
+      security: []
+      responses:
+        '200':
+          description: Threads
+    post:
+      operationId: startLinkThread
+      summary: A reviewer starts a thread on the link's version (no sign-in; at most 500 per link)
+      security: []
+      responses:
+        '201':
+          description: Saved
+  /links/{token}/threads/{threadId}/messages:
+    post:
+      operationId: replyLinkThread
+      summary: A reviewer replies to an open thread on the link
+      security: []
+      responses:
+        '201':
+          description: Saved
   /scopes/{scopeId}/items/{itemId}/marks:
     put:
       operationId: setMarks

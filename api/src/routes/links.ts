@@ -70,6 +70,37 @@ export async function revokeLinks(q: Queryable, scopeId: string, ids: string[]) 
   ])
 }
 
+// Anyone with the token: which version it shows. No owner details are returned.
+export async function resolveLink(q: Queryable, t: string) {
+  if (!/^[A-Za-z0-9_-]{16,64}$/.test(t)) throw notFound()
+  const r = await q.query<LinkRow & { id: string; scope_id: string; current_version_id: string | null }>(
+    `SELECT ${LINK_COLUMNS}, l.id, l.scope_id, e.current_version_id FROM file_link l
+     JOIN storage_scope s ON s.id = l.scope_id AND s.state = 'active'
+     JOIN entry e ON e.scope_id = l.scope_id AND e.id = l.file_id
+     WHERE l.token = $1 AND l.revoked_at IS NULL AND (l.expires_at IS NULL OR l.expires_at > now())`,
+    [t],
+  )
+  const l = r.rows[0]
+  if (!l) throw new ApiError(404, 'link_unavailable', 'This link has ended or does not exist.')
+  let versionId = l.mode === 'pinned' ? l.version_id : l.current_version_id
+  let name = l.name
+  if (l.mode === 'approved') {
+    const pub = await q.query<{ version_id: string; name: string }>(
+      `SELECT version_id, name FROM file_link WHERE scope_id = $1 AND file_id = $2 AND kind = 'public' AND revoked_at IS NULL`,
+      [l.scope_id, l.file_id],
+    )
+    if (!pub.rows[0]) throw new ApiError(404, 'link_unavailable', 'This link has ended or does not exist.')
+    versionId = pub.rows[0].version_id
+    name = pub.rows[0].name
+  }
+  try {
+    const { version } = await liveVersion(q, l.scope_id, l.file_id, versionId!)
+    return { link: l, version, name }
+  } catch {
+    throw new ApiError(404, 'link_unavailable', 'This link has ended or does not exist.')
+  }
+}
+
 const token = () => randomBytes(18).toString('base64url')
 
 export const linkRoutes =
@@ -169,39 +200,8 @@ export const linkRoutes =
       return reply.code(204).send()
     })
 
-    // Anyone with the token: which version it shows. No owner details are returned.
-    async function resolve(q: Queryable, t: string) {
-      if (!/^[A-Za-z0-9_-]{16,64}$/.test(t)) throw notFound()
-      const r = await q.query<LinkRow & { scope_id: string; current_version_id: string | null }>(
-        `SELECT ${LINK_COLUMNS}, l.scope_id, e.current_version_id FROM file_link l
-         JOIN storage_scope s ON s.id = l.scope_id AND s.state = 'active'
-         JOIN entry e ON e.scope_id = l.scope_id AND e.id = l.file_id
-         WHERE l.token = $1 AND l.revoked_at IS NULL AND (l.expires_at IS NULL OR l.expires_at > now())`,
-        [t],
-      )
-      const l = r.rows[0]
-      if (!l) throw new ApiError(404, 'link_unavailable', 'This link has ended or does not exist.')
-      let versionId = l.mode === 'pinned' ? l.version_id : l.current_version_id
-      let name = l.name
-      if (l.mode === 'approved') {
-        const pub = await q.query<{ version_id: string; name: string }>(
-          `SELECT version_id, name FROM file_link WHERE scope_id = $1 AND file_id = $2 AND kind = 'public' AND revoked_at IS NULL`,
-          [l.scope_id, l.file_id],
-        )
-        if (!pub.rows[0]) throw new ApiError(404, 'link_unavailable', 'This link has ended or does not exist.')
-        versionId = pub.rows[0].version_id
-        name = pub.rows[0].name
-      }
-      try {
-        const { version } = await liveVersion(q, l.scope_id, l.file_id, versionId!)
-        return { link: l, version, name }
-      } catch {
-        throw new ApiError(404, 'link_unavailable', 'This link has ended or does not exist.')
-      }
-    }
-
     app.get<{ Params: { token: string } }>('/links/:token', async (req) => {
-      const { link, version, name } = await resolve(db, req.params.token)
+      const { link, version, name } = await resolveLink(db, req.params.token)
       return {
         kind: link.kind,
         mode: link.mode,
@@ -218,7 +218,7 @@ export const linkRoutes =
     })
 
     app.get<{ Params: { token: string } }>('/links/:token/content', async (req, reply) => {
-      const { version, name } = await resolve(db, req.params.token)
+      const { version, name } = await resolveLink(db, req.params.token)
       return sendVersion(req, reply, store, version, name)
     })
   }

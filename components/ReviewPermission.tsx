@@ -1,3 +1,5 @@
+import { connected } from '../lib/remote'
+
 export default function ReviewPermission({
   checked,
   change,
@@ -12,8 +14,8 @@ export default function ReviewPermission({
         comments and annotations
       </label>
       <p>
-        Anyone using this local link can read and reply to its discussion. Your private notes stay
-        hidden.
+        Anyone using this {connected ? '' : 'local '}link can read and reply to its discussion. Your
+        private notes stay hidden.
       </p>
     </div>
   )

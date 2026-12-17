@@ -111,6 +111,17 @@ export type ServerRequest = {
   received: number
   token?: string
 }
+export type ServerAnchor = { page: number; x: number; y: number; width: number; height: number }
+export type ServerThread = {
+  id: string
+  itemId?: string
+  versionId: string
+  room?: string
+  anchor?: ServerAnchor
+  resolved: boolean
+  createdAt: string
+  messages: { id: string; author: 'owner' | 'reviewer'; text: string; createdAt: string }[]
+}
 export type Usage = { usedBytes: number; reservedBytes: number; limitBytes: number }
 export type Scope = { id: string; label: string; kind: string }
 type Upload = {
@@ -265,6 +276,26 @@ export function apiClient({ base, person, csrf, fetch: f = fetch }: ApiOptions) 
       body: { title: string; folderId: string; expiresAt: string; open: boolean },
     ) => json<ServerRequest>('PUT', `/scopes/${s}/requests/${id}`, { body }),
     deleteRequest: (s: string, id: string) => call('DELETE', `/scopes/${s}/requests/${id}`),
+    threads: async (s: string) =>
+      (await json<{ items: ServerThread[] }>('GET', `/scopes/${s}/threads`)).items,
+    startThread: (
+      s: string,
+      body: {
+        id: string
+        messageId: string
+        itemId: string
+        versionId: string
+        text: string
+        shared: boolean
+        anchor?: ServerAnchor
+      },
+    ) => json<ServerThread>('POST', `/scopes/${s}/threads`, { body }),
+    replyThread: (s: string, thread: string, id: string, text: string) =>
+      json<{ id: string }>('POST', `/scopes/${s}/threads/${thread}/messages`, {
+        body: { id, text },
+      }),
+    resolveThread: (s: string, thread: string, resolved: boolean) =>
+      json<{ id: string }>('PUT', `/scopes/${s}/threads/${thread}`, { body: { resolved } }),
     me: () => json<{ principalId: string; name: string }>('GET', '/me'),
     marks: (s: string, id: string, marks: Marks) =>
       json<Entry>('PUT', `/scopes/${s}/items/${id}/marks`, { body: marks }),
