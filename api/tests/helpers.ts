@@ -1,0 +1,57 @@
+import { randomUUID } from 'node:crypto'
+import { buildApp } from '../src/app.ts'
+import { loadConfig, type Config } from '../src/config.ts'
+import { embedded, migrate, postgres, type Db } from '../src/db.ts'
+
+/**
+ * Embedded PostgreSQL by default. With TEST_DATABASE_URL set (as in CI), use a real server and a
+ * fresh schema per setup, so tests never see each other's rows.
+ */
+async function freshDb(): Promise<Db> {
+  const url = process.env.TEST_DATABASE_URL
+  if (!url) return embedded()
+  const schema = `t_${randomUUID().replaceAll('-', '')}`
+  const admin = postgres(url, 1)
+  await admin.exec(`CREATE SCHEMA ${schema}`)
+  await admin.close()
+  const u = new URL(url)
+  u.searchParams.set('options', `-c search_path=${schema}`)
+  const db = postgres(u.toString(), 4)
+  return {
+    ...db,
+    close: async () => {
+      await db.exec(`DROP SCHEMA ${schema} CASCADE`)
+      await db.close()
+    },
+  }
+}
+
+export async function setup(overrides: Partial<Config> = {}) {
+  const db = await freshDb()
+  await migrate(db)
+  const config = { ...loadConfig({ DONLOFT_AUTH_MODE: 'dev' }), ...overrides }
+  const app = buildApp({ db, config })
+  await app.ready()
+  const as = (person: string) => {
+    const headers = (extra: Record<string, string> = {}) => ({ 'x-dev-person': person, ...extra })
+    return {
+      get: (url: string, extra?: Record<string, string>) => app.inject({ method: 'GET', url, headers: headers(extra) }),
+      post: (url: string, payload: unknown, extra: Record<string, string> = { 'idempotency-key': randomUUID() }) =>
+        app.inject({ method: 'POST', url, payload: payload as object, headers: headers(extra) }),
+      /** The person's personal scope ID. */
+      scope: async () => {
+        const r = await app.inject({ method: 'GET', url: '/v1/scopes', headers: headers() })
+        return (r.json() as { id: string; kind: string }[]).find((s) => s.kind === 'personal')!.id
+      },
+    }
+  }
+  return {
+    db,
+    app,
+    as,
+    close: async () => {
+      await app.close()
+      await db.close()
+    },
+  }
+}
