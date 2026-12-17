@@ -1,0 +1,290 @@
+import { createHash, randomUUID } from 'node:crypto'
+import sharp, { type Metadata } from 'sharp'
+import type { Db, Queryable } from './db.ts'
+import type { BlobStore } from './storage.ts'
+
+/**
+ * Served sizes ("renditions"), made once per content by the media worker (docs/29-media.md).
+ * Photos become WebP at fixed widths with location and camera data removed. Other kinds are
+ * skipped for now and keep their original as the only copy.
+ */
+
+/** Photo widths, smallest first. A phone list uses 360, a phone screen 720, a laptop 1080 or 1600. */
+export const PHOTO_WIDTHS = [360, 720, 1080, 1600] as const
+
+/** Types sharp's standard build decodes. HEIC (iPhone) and SVG are deliberately absent. */
+export const PHOTO_TYPES = new Set([
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  'image/avif',
+  'image/gif',
+  'image/tiff',
+])
+
+/** Largest original read into memory to make sizes; bigger photos keep only their original. */
+export const MAX_SOURCE_BYTES = 64 * 1024 * 1024
+/** Largest decoded image: 100 megapixels, well under sharp's 268-megapixel default. */
+const MAX_PIXELS = 100_000_000
+const MAX_ATTEMPTS = 3
+/** Recorded with each size, so a change of tool or settings can be found and rebuilt. */
+export const PHOTO_PROCESSOR = `sharp ${sharp.versions.sharp ?? 'unknown'}; webp q78 e4; v1`
+
+// One image at a time: staging shares its server with other apps.
+sharp.concurrency(1)
+sharp.cache(false)
+
+export interface MadeRendition {
+  variant: string
+  mediaType: string
+  width: number
+  height: number
+  body: Buffer
+}
+
+/** Thrown for input that will never make sizes (too big, not decodable); the job is skipped. */
+export class Unrenderable extends Error {}
+
+/** Make the photo ladder. Never enlarges: a 500 px photo gets one 500 px size named w360. */
+export async function makePhotoRenditions(input: Buffer): Promise<MadeRendition[]> {
+  const open = () =>
+    sharp(input, {
+      limitInputPixels: MAX_PIXELS,
+      failOn: 'error',
+      autoOrient: true,
+      animated: false,
+    })
+  let meta: Metadata
+  try {
+    meta = await sharp(input, { limitInputPixels: MAX_PIXELS, failOn: 'error' }).metadata()
+  } catch (e) {
+    throw new Unrenderable(`Not a readable image: ${(e as Error).message}`)
+  }
+  if (!meta.width || !meta.height) throw new Unrenderable('Image has no size')
+  // autoOrient swaps the axes of photos taken sideways.
+  const turned = (meta.orientation ?? 1) >= 5
+  const fullWidth = turned ? meta.height : meta.width
+  const out: MadeRendition[] = []
+  for (const w of PHOTO_WIDTHS) {
+    const smaller = PHOTO_WIDTHS.filter((x) => x < w)
+    // Skip a size when a smaller one already holds the whole photo.
+    if (smaller.length && fullWidth <= smaller.at(-1)!) break
+    const { data, info } = await open()
+      .resize({ width: w, withoutEnlargement: true })
+      .webp({ quality: 78, effort: 4 })
+      .timeout({ seconds: 30 })
+      .toBuffer({ resolveWithObject: true })
+    out.push({
+      variant: `w${w}`,
+      mediaType: 'image/webp',
+      width: info.width,
+      height: info.height,
+      body: data,
+    })
+  }
+  return out
+}
+
+/** Queue sizes for new content, inside the commit's transaction. */
+export async function queueMedia(q: Queryable, scopeId: string, contentId: string) {
+  await q.query(
+    `INSERT INTO processing_job (scope_id, content_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`,
+    [scopeId, contentId],
+  )
+}
+
+let running: Promise<number> | null = null
+
+/**
+ * Work through due media jobs. Jobs are leased with SKIP LOCKED, so several API processes can run
+ * this at once; within one process calls share a single run.
+ */
+export function processMediaJobs(db: Db, store: BlobStore, limit = 10): Promise<number> {
+  running ??= runJobs(db, store, limit).finally(() => {
+    running = null
+  })
+  return running
+}
+
+async function runJobs(db: Db, store: BlobStore, limit: number) {
+  const jobs = await db.query<{ scope_id: string; content_id: string; attempts: number }>(
+    `UPDATE processing_job j SET state = 'running', attempts = attempts + 1, lease_until = now() + interval '5 minutes', updated_at = now()
+     FROM (SELECT scope_id, content_id FROM processing_job
+           WHERE state = 'pending' OR (state = 'running' AND lease_until < now())
+           ORDER BY created_at LIMIT $1 FOR UPDATE SKIP LOCKED) due
+     WHERE j.scope_id = due.scope_id AND j.content_id = due.content_id
+     RETURNING j.scope_id, j.content_id, j.attempts`,
+    [limit],
+  )
+  for (const job of jobs.rows) {
+    const finish = (state: string, reason: string | null) =>
+      db.query(
+        `UPDATE processing_job SET state = $3, reason = $4, lease_until = NULL, updated_at = now() WHERE scope_id = $1 AND content_id = $2`,
+        [job.scope_id, job.content_id, state, reason],
+      )
+    try {
+      const made = await renderOne(db, store, job.scope_id, job.content_id)
+      await finish(made ? 'done' : 'skipped', made ? null : 'unsupported')
+    } catch (e) {
+      if (e instanceof Unrenderable) await finish('skipped', e.message.slice(0, 200))
+      else
+        await finish(
+          job.attempts >= MAX_ATTEMPTS ? 'failed' : 'pending',
+          (e as Error).message.slice(0, 200),
+        )
+    }
+  }
+  return jobs.rows.length
+}
+
+async function renderOne(
+  db: Db,
+  store: BlobStore,
+  scopeId: string,
+  contentId: string,
+): Promise<boolean> {
+  const r = await db.query<{ media_type: string; byte_length: number; locator: string }>(
+    `SELECT c.media_type, c.byte_length, p.locator FROM content c
+     JOIN placement p ON p.scope_id = c.scope_id AND p.content_id = c.id AND p.preferred AND p.status = 'verified'
+     WHERE c.scope_id = $1 AND c.id = $2`,
+    [scopeId, contentId],
+  )
+  const c = r.rows[0]
+  // Gone (purged) or a kind without sizes yet.
+  if (!c || !PHOTO_TYPES.has(c.media_type)) return false
+  if (c.byte_length > MAX_SOURCE_BYTES)
+    throw new Unrenderable('Original is too large to make sizes from')
+  const chunks: Buffer[] = []
+  for await (const part of await store.read(c.locator)) chunks.push(Buffer.from(part as Uint8Array))
+  const made = await makePhotoRenditions(Buffer.concat(chunks))
+  await db.query(
+    `INSERT INTO provider_account (id, adapter) VALUES ($1, $2) ON CONFLICT (id) DO NOTHING`,
+    [store.account, store.adapter],
+  )
+  for (const m of made) {
+    // A random name: a served name never reveals the content's fingerprint.
+    const locator = `renditions/${scopeId}/${randomUUID()}.webp`
+    await store.put(locator, m.body)
+    const ins = await db.query(
+      `INSERT INTO rendition (scope_id, content_id, profile, processor, variant, media_type, width, height, byte_length, sha256, account_id, locator)
+       VALUES ($1, $2, 'photo', $3, $4, $5, $6, $7, $8, $9, $10, $11) ON CONFLICT (scope_id, content_id, profile, variant) DO NOTHING`,
+      [
+        scopeId,
+        contentId,
+        PHOTO_PROCESSOR,
+        m.variant,
+        m.mediaType,
+        m.width,
+        m.height,
+        m.body.length,
+        createHash('sha256').update(m.body).digest(),
+        store.account,
+        locator,
+      ],
+    )
+    if (ins.rowCount === 0) await store.remove(locator)
+  }
+  return true
+}
+
+/** Remove sizes whose content no longer has a live copy (purged files). Safe to repeat. */
+export async function removeOrphanRenditions(db: Db, store: BlobStore) {
+  const r = await db.query<{ scope_id: string; id: string; locator: string }>(
+    `SELECT r.scope_id, r.id, r.locator FROM rendition r
+     WHERE r.account_id = $1 AND NOT EXISTS (
+       SELECT 1 FROM placement p WHERE p.scope_id = r.scope_id AND p.content_id = r.content_id AND p.status <> 'retired')
+     LIMIT 500`,
+    [store.account],
+  )
+  for (const x of r.rows) {
+    await store.remove(x.locator)
+    await db.query(`DELETE FROM rendition WHERE scope_id = $1 AND id = $2`, [x.scope_id, x.id])
+  }
+  return r.rows.length
+}
+
+export interface MediaVariant {
+  name: string
+  mediaType: string
+  width: number
+  height: number
+  bytes: number
+  url: string
+}
+export interface MediaBlock {
+  /** ready: sizes exist; pending: being made; none: this kind has no sizes; failed: could not be made. */
+  state: 'ready' | 'pending' | 'none' | 'failed'
+  width?: number
+  height?: number
+  variants?: MediaVariant[]
+  /** Ready for an img srcset attribute; URLs are relative to the API origin. */
+  srcset?: string
+}
+
+/**
+ * Load the media block for each file row with a current version, keyed by entry ID. One query
+ * for the whole page, so a list answer never costs a request per photo.
+ */
+export async function mediaFor(
+  q: Queryable,
+  scopeId: string,
+  rows: {
+    id: string
+    kind: string
+    current_version_id: string | null
+    content_id?: string | null
+    media_type?: string | null
+  }[],
+): Promise<Map<string, MediaBlock>> {
+  const files = rows.filter((e) => e.kind === 'file' && e.current_version_id && e.content_id)
+  const out = new Map<string, MediaBlock>()
+  if (!files.length) return out
+  const ids = files.map((f) => f.content_id!)
+  const [rends, jobs] = await Promise.all([
+    q.query<{
+      content_id: string
+      variant: string
+      media_type: string
+      width: number
+      height: number
+      byte_length: number
+    }>(
+      `SELECT content_id, variant, media_type, width, height, byte_length FROM rendition
+       WHERE scope_id = $1 AND content_id = ANY($2::uuid[]) ORDER BY width`,
+      [scopeId, ids],
+    ),
+    q.query<{ content_id: string; state: string }>(
+      `SELECT content_id, state FROM processing_job WHERE scope_id = $1 AND content_id = ANY($2::uuid[])`,
+      [scopeId, ids],
+    ),
+  ])
+  for (const f of files) {
+    const base = `/v1/scopes/${scopeId}/items/${f.id}/versions/${f.current_version_id}/renditions`
+    const variants = rends.rows
+      .filter((r) => r.content_id === f.content_id)
+      .map((r) => ({
+        name: r.variant,
+        mediaType: r.media_type,
+        width: r.width,
+        height: r.height,
+        bytes: r.byte_length,
+        url: `${base}/${r.variant}`,
+      }))
+    if (variants.length) {
+      const largest = variants.at(-1)!
+      out.set(f.id, {
+        state: 'ready',
+        width: largest.width,
+        height: largest.height,
+        variants,
+        srcset: variants.map((v) => `${v.url} ${v.width}w`).join(', '),
+      })
+      continue
+    }
+    const job = jobs.rows.find((j) => j.content_id === f.content_id)?.state
+    const state =
+      job === 'pending' || job === 'running' ? 'pending' : job === 'failed' ? 'failed' : 'none'
+    out.set(f.id, { state })
+  }
+  return out
+}

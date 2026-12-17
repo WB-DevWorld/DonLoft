@@ -360,3 +360,14 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+.srvList .thumb {
+  display: inline-block;
+  width: 20px;
+  height: 20px;
+  border-radius: 4px;
+  object-fit: cover;
+  background: var(--line);
+  vertical-align: middle;
+  flex: none;
+}

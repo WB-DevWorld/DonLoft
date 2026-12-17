@@ -17,6 +17,7 @@ import {
 import { conflict } from '../errors.ts'
 import { once } from '../idempotency.ts'
 import { cleanName } from '../names.ts'
+import { mediaFor } from '../renditions.ts'
 
 const ListQuery = z.object({
   view: z.enum(['private', 'shared', 'public', 'starred', 'recent', 'trash']).default('private'),
@@ -89,8 +90,9 @@ export const itemRoutes =
         )
         const rows = r.rows.slice(0, p.limit)
         const last = rows.at(-1)
+        const media = await mediaFor(q, req.params.scopeId, rows)
         return {
-          items: rows.map((e) => toEntry(e, role)),
+          items: rows.map((e) => toEntry(e, role, media.get(e.id))),
           ...(r.rows.length > p.limit && last
             ? { nextCursor: encodeCursor([last.kind === 'file' ? 1 : 0, last.normalized_name, last.id]) }
             : {}),
@@ -132,7 +134,8 @@ export const itemRoutes =
       const actor = actorOf(req)
       const entry = await db.tx(async (q) => {
         const role = await requireRole(q, actor, req.params.scopeId, 'viewer')
-        return toEntry(await liveEntry(q, req.params.scopeId, req.params.itemId), role)
+        const e = await liveEntry(q, req.params.scopeId, req.params.itemId)
+        return toEntry(e, role, (await mediaFor(q, req.params.scopeId, [e])).get(e.id))
       })
       reply.header('ETag', `"${entry.revision}"`)
       return entry

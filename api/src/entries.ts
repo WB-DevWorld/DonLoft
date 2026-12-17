@@ -1,5 +1,6 @@
 import type { Queryable } from './db.ts'
 import { badRequest, notFound } from './errors.ts'
+import type { MediaBlock } from './renditions.ts'
 
 export interface EntryRow {
   scope_id: string
@@ -14,11 +15,12 @@ export interface EntryRow {
   modified_at: Date | string
   byte_length?: number | null
   media_type?: string | null
+  content_id?: string | null
 }
 
 /** Columns for an entry plus its current content's size and type. */
 export const ENTRY_COLUMNS = `e.scope_id, e.id, e.kind, e.parent_id, e.display_name, e.normalized_name, e.state,
-  e.revision, e.current_version_id, e.modified_at, c.byte_length, c.media_type`
+  e.revision, e.current_version_id, e.modified_at, c.byte_length, c.media_type, c.id AS content_id`
 export const ENTRY_FROM = `entry e
   LEFT JOIN file_version v ON v.scope_id = e.scope_id AND v.id = e.current_version_id
   LEFT JOIN content c ON c.scope_id = v.scope_id AND c.id = v.content_id`
@@ -26,7 +28,7 @@ export const ENTRY_FROM = `entry e
 const iso = (d: Date | string) => (d instanceof Date ? d : new Date(d)).toISOString()
 
 /** The API's Entry shape (docs/06-api.yaml). */
-export function toEntry(e: EntryRow, role: 'owner' | 'editor' | 'viewer') {
+export function toEntry(e: EntryRow, role: 'owner' | 'editor' | 'viewer', media?: MediaBlock) {
   const write = role !== 'viewer'
   const actions =
     e.kind === 'file' && e.current_version_id
@@ -48,6 +50,7 @@ export function toEntry(e: EntryRow, role: 'owner' | 'editor' | 'viewer') {
     ...(e.media_type ? { mediaType: e.media_type } : {}),
     tags: [] as string[],
     actions,
+    ...(media ? { media } : {}),
   }
 }
 

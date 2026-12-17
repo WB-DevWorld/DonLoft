@@ -22,6 +22,7 @@ import {
   ApiProblem,
   authSession,
   configuredApi,
+  pickVariant,
   signInUrl,
   signOut,
   SIGN_IN_REFUSALS,
@@ -35,6 +36,7 @@ import {
 } from '../../lib/api'
 import { saveAs } from '../../lib/blobs'
 import { Preview, PREVIEW_MAX_BYTES, previewKind } from './Preview'
+import { Thumb } from './Thumb'
 import './server.css'
 
 type Crumb = { id: string | null; name: string }
@@ -214,7 +216,12 @@ export default function ServerFiles() {
     if (!api || !entry.versionId || !kind) return
     try {
       setBusy(true)
-      setPreview({ entry, kind, blob: await api.download(scope, entry.id, entry.versionId) })
+      // Photos open from their largest served size, not the whole original.
+      const sized = kind === 'image' ? pickVariant(entry.media, 1600) : null
+      const blob = sized
+        ? await api.rendition(sized.url)
+        : await api.download(scope, entry.id, entry.versionId)
+      setPreview({ entry, kind: sized ? 'image' : kind, blob })
     } catch (e) {
       setError(say(e))
     } finally {
@@ -582,7 +589,13 @@ export default function ServerFiles() {
                     </button>
                   ) : (
                     <span className="name">
-                      {e.kind === 'folder' ? <Folder aria-hidden /> : <FileText aria-hidden />}{' '}
+                      {e.kind === 'folder' ? (
+                        <Folder aria-hidden />
+                      ) : api && pickVariant(e.media, 72) ? (
+                        <Thumb api={api} url={pickVariant(e.media, 72)!.url} />
+                      ) : (
+                        <FileText aria-hidden />
+                      )}{' '}
                       {e.name}
                     </span>
                   )}
@@ -695,7 +708,7 @@ export default function ServerFiles() {
           name={preview.entry.name}
           kind={preview.kind}
           blob={preview.blob}
-          onDownload={() => saveAs(preview.blob, preview.entry.name)}
+          onDownload={() => download(preview.entry)}
           onClose={() => setPreview(null)}
         />
       )}
