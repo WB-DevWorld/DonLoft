@@ -2,6 +2,7 @@ import type { FastifyRequest } from 'fastify'
 import type { Config } from './config.ts'
 import type { Db, Queryable } from './db.ts'
 import { notFound, unauthenticated } from './errors.ts'
+import { sessionActor } from './oidc.ts'
 
 export interface Actor {
   principalId: string
@@ -10,11 +11,11 @@ export interface Actor {
 export type Role = 'owner' | 'editor' | 'viewer'
 
 /**
- * Resolve the signed-in person. Dev mode reads X-Dev-Person; AccessLobby sign-in with a
- * server-held session replaces this (docs/05). Until then, OIDC mode rejects every request.
+ * Resolve the signed-in person. OIDC mode uses the server-held browser session from AccessLobby
+ * sign-in (src/oidc.ts). Dev mode trusts X-Dev-Person and is only for closed test hosts.
  */
 export async function authenticate(req: FastifyRequest, db: Db, config: Config): Promise<Actor> {
-  if (config.authMode !== 'dev') throw unauthenticated()
+  if (config.authMode === 'oidc') return sessionActor(req, db)
   const ref = req.headers['x-dev-person']
   if (typeof ref !== 'string' || !/^[a-z0-9][a-z0-9._-]{0,63}$/.test(ref)) throw unauthenticated()
   const name = typeof req.headers['x-dev-name'] === 'string' ? req.headers['x-dev-name'].slice(0, 128) : ref

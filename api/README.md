@@ -28,7 +28,7 @@ TEST_DATABASE_URL=postgres://... npm test  # the same tests on a real server (CI
 | Area | State |
 | --- | --- |
 | Schema | `migrations/0001_core.sql`: people, sign-in links, scopes, roles, quota, files and folders, versions, content, placements, uploads and parts, usage ledger, idempotency receipts, audit, outbox |
-| Sign-in | `dev` mode only (an `X-Dev-Person` header), refused in production unless `DONLOFT_ALLOW_DEV_AUTH=1`. AccessLobby OIDC comes next; `oidc` mode rejects everything until then. |
+| Sign-in | `oidc` (default): AccessLobby or any OpenID Connect provider, code flow with PKCE, state and nonce; `/auth/login`, `/auth/callback`, `/auth/session`, `/auth/logout`. Tokens stay on the server; the browser gets an HttpOnly `__Host-` cookie, and every change needs `X-CSRF-Token`. `(issuer, subject)` maps to one durable person. `dev`: an `X-Dev-Person` header, refused in production unless `DONLOFT_ALLOW_DEV_AUTH=1`. |
 | Routes | `GET /health`, `GET /v1/scopes`, `GET /v1/scopes/{id}/usage`, `GET /v1/scopes/{id}/items` (browse, search, trash, cursor pages), `POST /v1/scopes/{id}/folders`, `GET /v1/scopes/{id}/items/{itemId}` |
 | Files | Start an upload (reserves quota), `PUT` numbered parts with `X-Part-SHA256`, seal, verify the whole SHA-256, commit the version; abort; expiry sweep every minute. List versions; download whole or by `Range`. |
 | Changes | Rename and move with `If-Match` (no cycles, no name clashes), trash (hides the whole subtree at once), restore (optionally under a new name; a clash suggests one), restore an old version as a new current version at no extra charge, and purge from trash (frees the space and deletes the bytes; owner only). |

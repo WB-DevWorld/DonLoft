@@ -19,7 +19,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   apiClient,
   ApiProblem,
+  authSession,
   configuredApi,
+  signInUrl,
+  signOut,
+  type AuthSession,
   type Access,
   type Entry,
   type Revision,
@@ -80,15 +84,27 @@ export default function ServerFiles() {
   const picker = useRef<HTMLInputElement>(null)
   const replacing = useRef<Entry | null>(null)
 
+  const [auth, setAuth] = useState<AuthSession | null>(null)
   useEffect(() => {
-    const saved = localStorage.getItem(PERSON_KEY) ?? ''
-    setPerson(saved)
-    setDraftPerson(saved)
+    if (!configuredApi) return
+    // Ask the server how it signs people in: AccessLobby (a browser session) or test names.
+    authSession(configuredApi)
+      .then((a) => {
+        setAuth(a)
+        if (a.mode === 'dev') {
+          const saved = localStorage.getItem(PERSON_KEY) ?? ''
+          setPerson(saved)
+          setDraftPerson(saved)
+        } else if (a.signedIn) setPerson(a.name || 'you')
+      })
+      .catch((e) => setError(say(e)))
   }, [])
-  const api = useMemo(
-    () => (configuredApi && person ? apiClient({ base: configuredApi, person }) : null),
-    [person],
-  )
+  const api = useMemo(() => {
+    if (!configuredApi || !auth || !person) return null
+    return auth.mode === 'oidc' && auth.signedIn
+      ? apiClient({ base: configuredApi, csrf: auth.csrfToken })
+      : apiClient({ base: configuredApi, person })
+  }, [auth, person])
   const parentId = path.at(-1)!.id
 
   const refresh = useCallback(async () => {
@@ -207,6 +223,34 @@ export default function ServerFiles() {
       </main>
     )
 
+  if (!auth)
+    return (
+      <main className="srv center" aria-busy="true">
+        <img src="/mark.svg" alt="" width={44} height={44} />
+        {error ? (
+          <p role="alert" className="error">
+            {error}
+          </p>
+        ) : (
+          <p className="note">Connecting…</p>
+        )}
+      </main>
+    )
+
+  if (auth.mode === 'oidc' && !auth.signedIn)
+    return (
+      <main className="srv center">
+        <img src="/mark.svg" alt="" width={44} height={44} />
+        <h1>Sign in to server files</h1>
+        <p className="note">
+          Use your AccessLobby account. DonLoft keeps your session on its server.
+        </p>
+        <a className="btn primary" href={signInUrl(configuredApi)}>
+          Sign in with AccessLobby
+        </a>
+      </main>
+    )
+
   if (!person)
     return (
       <main className="srv center">
@@ -270,7 +314,11 @@ export default function ServerFiles() {
         </label>
         <button
           className="btn"
-          onClick={() => {
+          onClick={async () => {
+            if (auth.mode === 'oidc' && auth.signedIn) {
+              await signOut(configuredApi, auth.csrfToken).catch(() => {})
+              setAuth({ mode: 'oidc', signedIn: false })
+            }
             localStorage.removeItem(PERSON_KEY)
             setPerson('')
             setScope('')

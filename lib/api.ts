@@ -76,12 +76,14 @@ export async function sha256(data: ArrayBuffer | Uint8Array) {
 
 export interface ApiOptions {
   base: string
-  /** Test sign-in name, sent as X-Dev-Person while AccessLobby sign-in is not connected. */
+  /** Test sign-in name, sent as X-Dev-Person on servers that use test sign-in. */
   person?: string
+  /** CSRF token of the AccessLobby browser session, sent with every change. */
+  csrf?: string
   fetch?: typeof fetch
 }
 
-export function apiClient({ base, person, fetch: f = fetch }: ApiOptions) {
+export function apiClient({ base, person, csrf, fetch: f = fetch }: ApiOptions) {
   const key = () => crypto.randomUUID()
   async function call(
     method: string,
@@ -90,6 +92,7 @@ export function apiClient({ base, person, fetch: f = fetch }: ApiOptions) {
   ) {
     const headers: Record<string, string> = { ...(init.headers ?? {}) }
     if (person) headers['X-Dev-Person'] = person
+    if (csrf && method !== 'GET') headers['X-CSRF-Token'] = csrf
     if (init.body !== undefined) headers['Content-Type'] = 'application/json'
     const r = await f(base + '/v1' + path, {
       method,
@@ -259,3 +262,24 @@ export function apiClient({ base, person, fetch: f = fetch }: ApiOptions) {
   }
 }
 export type Api = ReturnType<typeof apiClient>
+
+export type AuthSession =
+  | { mode: 'dev'; signedIn: false }
+  | { mode: 'oidc'; signedIn: false }
+  | { mode: 'oidc'; signedIn: true; name: string; csrfToken: string }
+
+/** How this server signs people in, and the current browser session if any. */
+export async function authSession(base: string, f: typeof fetch = fetch): Promise<AuthSession> {
+  const r = await f(base + '/auth/session', { credentials: 'include' })
+  if (!r.ok) throw new ApiProblem(r.status, 'unavailable', 'The server is not reachable.')
+  return r.json()
+}
+export const signInUrl = (base: string, returnTo = '/server/') =>
+  `${base}/auth/login?returnTo=${encodeURIComponent(returnTo)}`
+export async function signOut(base: string, csrf: string, f: typeof fetch = fetch) {
+  await f(base + '/auth/logout', {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'X-CSRF-Token': csrf },
+  })
+}

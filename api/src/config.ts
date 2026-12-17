@@ -7,6 +7,22 @@ export interface Config {
   uploadTtlSeconds: number
   /** Web origins allowed to call the API from a browser, e.g. https://donloft.example. */
   corsOrigins: string[]
+  /** AccessLobby (or any OpenID Connect provider) settings, required in oidc mode. */
+  oidc: OidcConfig | null
+}
+
+export interface OidcConfig {
+  issuer: string
+  clientId: string
+  clientSecret: string
+  /** The public URL of /auth/callback, registered with the provider. */
+  redirectUri: string
+  scope: string
+  /** Claim that holds the durable person ID (AccessLobby person.id); 'sub' until confirmed. */
+  personClaim: string
+  sessionHours: number
+  /** Only for local tests against an http:// provider. */
+  allowHttp: boolean
 }
 
 const int = (v: string | undefined, fallback: number) => {
@@ -14,6 +30,12 @@ const int = (v: string | undefined, fallback: number) => {
   const n = Number(v)
   if (!Number.isSafeInteger(n) || n < 0) throw new Error(`Expected a whole number, got ${v}`)
   return n
+}
+
+function need(env: NodeJS.ProcessEnv, name: string) {
+  const v = env[name]
+  if (!v) throw new Error(`${name} is required when DONLOFT_OIDC_ISSUER is set`)
+  return v
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
@@ -31,5 +53,17 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       .split(',')
       .map((o) => o.trim().replace(/\/+$/, ''))
       .filter(Boolean),
+    oidc: env.DONLOFT_OIDC_ISSUER
+      ? {
+          issuer: env.DONLOFT_OIDC_ISSUER,
+          clientId: need(env, 'DONLOFT_OIDC_CLIENT_ID'),
+          clientSecret: need(env, 'DONLOFT_OIDC_CLIENT_SECRET'),
+          redirectUri: need(env, 'DONLOFT_OIDC_REDIRECT_URI'),
+          scope: env.DONLOFT_OIDC_SCOPE ?? 'openid profile email',
+          personClaim: env.DONLOFT_OIDC_PERSON_CLAIM ?? 'sub',
+          sessionHours: int(env.DONLOFT_SESSION_HOURS, 12),
+          allowHttp: env.DONLOFT_OIDC_ALLOW_HTTP === '1' && env.NODE_ENV !== 'production',
+        }
+      : null,
   }
 }
