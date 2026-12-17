@@ -1,0 +1,11 @@
+// Cloudflare Workers Builds: serves the static export in ./out (no Worker code).
+// Build command: npm run build · Deploy: npx wrangler deploy · Preview: npx wrangler preview
+{
+  "name": "donloft",
+  "compatibility_date": "2026-12-17",
+  "assets": {
+    "directory": "./out",
+    "not_found_handling": "404-page",
+    "html_handling": "auto-trailing-slash",
+  },
+}
