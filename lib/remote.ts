@@ -13,8 +13,16 @@ import {
   type ServerThread,
   type SharedItem,
 } from './api'
-import { setRemoteBlobs } from './blobs'
-import type { Activity, Item, Model, Version } from './types'
+import {
+  dropOffline,
+  forgetDevice,
+  keepOffline,
+  readSnapshot,
+  saveSnapshot,
+  setPinned,
+  setRemoteBlobs,
+} from './blobs'
+import { latest, type Activity, type Item, type Model, type Version } from './types'
 import type { Collection } from './collections'
 import type { FileRequest } from './requests'
 import type { Anchor, Thread } from './annotations'
@@ -392,10 +400,10 @@ export async function loadWorkspace(s: RemoteSession, history: Map<string, Revis
     const h = history.get(e.id)
     if (h && !h.some((r) => r.id === e.versionId)) history.delete(e.id)
   }
-  const items = [
+  const items = applyPins([
     ...[...entries.values()].map((e) => itemOf(e, history.get(e.id))),
     ...shared.filter((x) => x.access.state === 'active').map(sharedItemOf),
-  ]
+  ])
   const threads = notes.map((t) => threadOf(t, t.itemId!))
   const events = log?.map(activityOf)
   return { items, entries, collections, requests, threads, events }
@@ -440,6 +448,80 @@ export function activityOf(a: ServerActivity): Activity {
     date: Date.parse(a.at),
     ...(a.itemId ? { fileId: a.itemId } : {}),
   }
+}
+
+// Offline: the files a person pinned on this device (file ID → the content kept for it), and a
+// snapshot of the last file list, so the workspace opens read-only without a connection.
+const PINS_KEY = 'donloft.offline'
+type Pins = Record<string, string>
+function readPins(): Pins {
+  try {
+    const p = JSON.parse(localStorage.getItem(PINS_KEY) || '{}')
+    return p && typeof p === 'object' ? p : {}
+  } catch {
+    return {}
+  }
+}
+const writePins = (p: Pins) => localStorage.setItem(PINS_KEY, JSON.stringify(p))
+if (connected && typeof window !== 'undefined') setPinned(Object.values(readPins()))
+
+const newest = (x: Item) => latest(x)
+
+/** Keep (or stop keeping) a copy of a file's current version on this device. */
+export async function pinOffline(x: Item, on: boolean) {
+  const pins = readPins()
+  const v = newest(x)
+  if (on) {
+    if (!v) throw Error('Nothing to keep offline yet.')
+    await keepOffline(v.src)
+    pins[x.id] = v.src
+  } else {
+    if (pins[x.id]) await dropOffline(pins[x.id]!).catch(() => {})
+    delete pins[x.id]
+  }
+  writePins(pins)
+}
+
+/** After a load: mark pinned files, and refresh copies whose file has a newer version. */
+function applyPins(items: Item[]) {
+  const pins = readPins()
+  const live = new Map(items.map((x) => [x.id, x]))
+  let changed = false
+  for (const [id, src] of Object.entries(pins)) {
+    const x = live.get(id)
+    if (!x || x.trash) {
+      dropOffline(src).catch(() => {})
+      delete pins[id]
+      changed = true
+      continue
+    }
+    const v = newest(x)
+    if (v && v.src !== src) {
+      pins[id] = v.src
+      changed = true
+      keepOffline(v.src)
+        .then(() => dropOffline(src))
+        .catch(() => {})
+    }
+  }
+  if (changed) writePins(pins)
+  return items.map((x) => (pins[x.id] ? { ...x, offline: true } : x))
+}
+
+type Snapshot = { name: string; scope: string; items: Item[]; at: number }
+export async function rememberWorkspace(s: RemoteSession, items: Item[]) {
+  await saveSnapshot({ name: s.name, scope: s.scope, items, at: Date.now() } satisfies Snapshot)
+}
+/** The last file list this device saw, for opening without a connection. */
+export async function lastWorkspace(): Promise<Snapshot | undefined> {
+  const s = (await readSnapshot().catch(() => undefined)) as Snapshot | undefined
+  return s && Array.isArray(s.items) ? s : undefined
+}
+export async function forgetWorkspace() {
+  try {
+    localStorage.removeItem(PINS_KEY)
+  } catch {}
+  await forgetDevice().catch(() => {})
 }
 
 /** A comment thread as the workspace's review panel holds it. */

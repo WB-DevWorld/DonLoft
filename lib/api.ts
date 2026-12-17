@@ -131,7 +131,12 @@ export type ServerActivity = {
   detail: { from?: string; title?: string; label?: string; days?: number }
   by: string
 }
-export type Usage = { usedBytes: number; reservedBytes: number; limitBytes: number }
+export type Usage = {
+  usedBytes: number
+  reservedBytes: number
+  limitBytes: number
+  maxUploadBytes?: number
+}
 export type Scope = { id: string; label: string; kind: string }
 type Upload = {
   id: string
