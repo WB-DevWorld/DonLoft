@@ -14,6 +14,8 @@ COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
 COPY package.json ./
 COPY migrations ./migrations
+# Default local storage folder, owned by the service user so a named volume inherits it.
+RUN mkdir -p /data/objects && chown node:node /data/objects
 USER node
 EXPOSE 8787
 CMD ["node", "dist/main.js"]

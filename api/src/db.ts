@@ -21,8 +21,9 @@ function parseBigint(v: string) {
 }
 pg.types.setTypeParser(20, parseBigint)
 
-export function postgres(connectionString: string, max = 10): Db {
-  const pool = new pg.Pool({ connectionString, max })
+/** A PostgreSQL pool. Without a connection string, node-postgres reads PGHOST, PGUSER, PGPASSWORD etc. */
+export function postgres(connectionString: string | undefined, max = 10): Db {
+  const pool = new pg.Pool({ ...(connectionString ? { connectionString } : {}), max })
   const wrap = (c: pg.Pool | pg.PoolClient): Queryable => ({
     async query(text, params) {
       const r = await c.query(text, params as unknown[])

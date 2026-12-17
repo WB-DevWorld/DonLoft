@@ -87,9 +87,57 @@ jobs:
       - run: npm install --no-save --no-audit --no-fund playwright@1.63.0 && npx playwright install --with-deps chromium
       - run: node tests/e2e/server-files.mjs
 
+  # Builds the staging stack (deploy/staging) and checks it answers through Caddy with HTTPS.
+  staging-kit:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: deploy/staging
+    steps:
+      - uses: actions/checkout@v7
+      - name: Start the stack on localhost
+        run: |
+          PASS=$(openssl rand -hex 12)
+          echo "::add-mask::$PASS"
+          echo "STAGE_AUTH=ci:$PASS" >> "$GITHUB_ENV"
+          HASH=$(docker run --rm caddy:2 caddy hash-password --plaintext "$PASS")
+          {
+            echo "SITE_HOST=localhost"
+            echo "STAGING_USER=ci"
+            echo "STAGING_PASSWORD_HASH='$HASH'"
+            echo "POSTGRES_PASSWORD=$(openssl rand -hex 16)"
+            echo "DONLOFT_AUTH_MODE=dev"
+            echo "DONLOFT_ALLOW_DEV_AUTH=1"
+          } > .env
+          docker compose up -d --build --wait
+      - name: Check the site, the password and the API
+        run: |
+          code() { curl -sk -o /dev/null -w '%{http_code}' "$@"; }
+          test "$(code https://localhost/)" = 401
+          test "$(code -u "$STAGE_AUTH" https://localhost/)" = 200
+          test "$(code -u "$STAGE_AUTH" https://localhost/server/)" = 200
+          curl -sfk -u "$STAGE_AUTH" https://localhost/health | grep -q ok
+          curl -sfk -u "$STAGE_AUTH" -H 'X-Dev-Person: ci' https://localhost/v1/scopes | grep -q personal
+      - name: Upload and download one file through the stack
+        run: |
+          api() { curl -sfk -u "$STAGE_AUTH" -H 'X-Dev-Person: ci' "$@"; }
+          S=$(api https://localhost/v1/scopes | jq -r '.[0].id')
+          U=$(api -H 'Idempotency-Key: 1' -H 'Content-Type: application/json' \
+            -d '{"name":"hello.txt","parentId":null,"bytes":6}' https://localhost/v1/scopes/$S/uploads)
+          ID=$(echo "$U" | jq -r .id); F=$(echo "$U" | jq -r .fileId)
+          SHA=$(printf 'hello\n' | sha256sum | cut -d' ' -f1)
+          printf 'hello\n' | api -X PUT -H "X-Part-SHA256: $SHA" -H 'Content-Type: application/octet-stream' \
+            --data-binary @- https://localhost/v1/scopes/$S/uploads/$ID/parts/1
+          V=$(api -H 'Idempotency-Key: 2' -H 'Content-Type: application/json' \
+            -d "{\"parts\":[{\"index\":1,\"bytes\":6,\"sha256\":\"$SHA\"}]}" \
+            https://localhost/v1/scopes/$S/uploads/$ID/complete | jq -r .versionId)
+          test "$(api https://localhost/v1/scopes/$S/items/$F/versions/$V/content)" = hello
+      - if: failure()
+        run: docker compose logs --no-color | tail -200
+
   # Open an issue when the weekly health check fails, so it does not go unnoticed.
   report:
-    needs: [verify, api, e2e]
+    needs: [verify, api, e2e, staging-kit]
     if: failure() && github.event_name == 'schedule'
     runs-on: ubuntu-latest
     permissions:
