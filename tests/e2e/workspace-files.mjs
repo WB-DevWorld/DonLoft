@@ -94,7 +94,7 @@ try {
   await page.fill('dialog[open] input', 'Clients')
   await page.click('dialog[open] button.primary')
   await until(async () => (await server()).some((x) => x.name === 'Clients'), 'the folder')
-  await page.evaluate(() => (location.hash = 'private'))
+  await page.evaluate("location.hash = 'private'")
   await page
     .locator('input[type=file]:not([webkitdirectory])')
     .first()
@@ -119,16 +119,16 @@ try {
   )
 
   // Trash and restore, from Starred.
-  await page.evaluate(() => (location.hash = 'starred'))
+  await page.evaluate("location.hash = 'starred'")
   await menu('notes final.txt', 'Move to Trash')
   await page.click('dialog[open] button.danger, dialog[open] button.primary')
   await until(async () => (await server('trash')).length === 1, 'trash')
-  await page.evaluate(() => (location.hash = 'trash'))
+  await page.evaluate("location.hash = 'trash'")
   await menu('notes final.txt', 'Restore')
   await until(async () => (await server('trash')).length === 0, 'restore')
 
   // Preview, a second version, history and restoring the first version.
-  await page.evaluate(() => (location.hash = 'private'))
+  await page.evaluate("location.hash = 'private'")
   await page.click('text=Clients')
   await page.click('text=notes final.txt')
   await page.waitForSelector('text=Hello DonLoft v1')
@@ -156,11 +156,11 @@ try {
   await page.keyboard.press('Escape')
 
   // Delete forever from Trash.
-  await page.evaluate(() => (location.hash = 'private'))
+  await page.evaluate("location.hash = 'private'")
   await menu('Clients', 'Move to Trash')
   await page.click('dialog[open] button.danger, dialog[open] button.primary')
   await until(async () => (await server('trash')).length === 1, 'folder in trash')
-  await page.evaluate(() => (location.hash = 'trash'))
+  await page.evaluate("location.hash = 'trash'")
   await menu('Clients', 'Delete forever')
   await page.click('dialog[open] button.danger')
   await until(async () => (await server('trash')).length === 0, 'delete forever')
