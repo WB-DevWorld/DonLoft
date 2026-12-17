@@ -1,0 +1,12 @@
+out
+.next
+node_modules
+api
+docs
+public
+package-lock.json
+*.md
+*.yaml
+*.yml
+*.json
+tests/responsive.html

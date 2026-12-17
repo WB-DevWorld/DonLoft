@@ -170,6 +170,7 @@ export default function Home() {
     [asc, direction] = useState(false),
     [tab, group] = useState('All'),
     [drag, hover] = useState(false)
+  const [updated, setUpdated] = useState(false)
   const [toast, message] = useState(''),
     timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined),
     searchRef = useRef<HTMLInputElement>(null),
@@ -230,11 +231,11 @@ export default function Home() {
     picked = items.filter((x) => selected.includes(x.id))
   const searching = Boolean(
     extra !== 'Any access' ||
-      minSize !== 'Any size' ||
-      search.trim() ||
-      filter !== 'All types' ||
-      time !== 'Any time' ||
-      scope !== 'All files',
+    minSize !== 'Any size' ||
+    search.trim() ||
+    filter !== 'All types' ||
+    time !== 'Any time' ||
+    scope !== 'All files',
   )
   const closed = () => {
     inspecting('')
@@ -407,12 +408,19 @@ export default function Home() {
     hash()
     online()
     init(true)
-    if ('serviceWorker' in navigator && process.env.NODE_ENV === 'production')
+    if ('serviceWorker' in navigator && process.env.NODE_ENV === 'production') {
+      // A new version takes over open tabs at once. Offer a reload, so this tab does not keep
+      // running old code against the new offline files.
+      const hadController = Boolean(navigator.serviceWorker.controller)
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (hadController) setUpdated(true)
+      })
       navigator.serviceWorker
         .register('/sw.js')
         .then(() => navigator.serviceWorker.ready)
         .then(() => installed(true))
         .catch(() => installed(false))
+    }
     window.addEventListener('hashchange', hash)
     window.addEventListener('online', online)
     window.addEventListener('offline', online)
@@ -2140,6 +2148,14 @@ export default function Home() {
         <div className="drop">
           <CloudUpload />
           Drop to upload to {folder?.name || 'Private'}
+        </div>
+      )}
+      {updated && (
+        <div className="toast" role="status">
+          A new version of DonLoft is ready.
+          <button className="btn" onClick={() => location.reload()}>
+            Reload
+          </button>
         </div>
       )}
       {toast && (

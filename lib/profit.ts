@@ -454,17 +454,15 @@ export function allocate(d: Ledger, book: Tariff[] = plans) {
     })
     lines.forEach((r, i) => (shares[i] = byLine.get(r.id)!))
   }
-  const results = lines.map(
-    (row, i): Allocated => ({
-      row,
-      shared: shares[i],
-      direct: cents(row.extra),
-      provider: null,
-      revenue: cents(row.earned) - cents(row.credits),
-      internal: cents(row.internal),
-      drivers: [],
-    }),
-  )
+  const results = lines.map((row, i): Allocated => ({
+    row,
+    shared: shares[i],
+    direct: cents(row.extra),
+    provider: null,
+    revenue: cents(row.earned) - cents(row.credits),
+    internal: cents(row.internal),
+    drivers: [],
+  }))
   const pools = groups(results, (r) => poolKey(r.row)).map(([key, items]) => {
     const rows = items.map((i) => i.row),
       first = rows[0],
@@ -587,7 +585,7 @@ export function usageCSV(lines: Usage[]) {
 }
 function cells(line: string) {
   const result: string[] = []
-  for (let i = 0; i < line.length; ) {
+  for (let i = 0; i < line.length;) {
     let value = ''
     if (line[i] === '"') {
       i++

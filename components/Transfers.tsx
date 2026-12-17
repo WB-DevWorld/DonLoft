@@ -200,7 +200,9 @@ const Transfers = forwardRef<TransferRef, Props>(function Transfers(props, ref) 
     const input = kind === 'folder' ? folderInput.current : fileInput.current
     if (!input) return
     if (kind === 'folder' && !('webkitdirectory' in input)) {
-      latest.current.notify('Folder selection is unavailable here. Choose individual files instead.')
+      latest.current.notify(
+        'Folder selection is unavailable here. Choose individual files instead.',
+      )
       return
     }
     destination.current = { space: latest.current.space, parent: latest.current.parent, replaceId }
@@ -290,7 +292,9 @@ const Transfers = forwardRef<TransferRef, Props>(function Transfers(props, ref) 
           if (running(j)) {
             const reselect = j.status === 'reading'
             j.status = reselect ? 'interrupted' : 'failed'
-            j.error = reselect ? 'Could not read the file. Choose the original again.' : reason(error)
+            j.error = reselect
+              ? 'Could not read the file. Choose the original again.'
+              : reason(error)
             if (reselect) j.file = undefined
             j.parts = []
             j.read = 0
@@ -362,7 +366,9 @@ const Transfers = forwardRef<TransferRef, Props>(function Transfers(props, ref) 
   const own = jobs.filter((j) => j.space === props.space)
   const activeCount = own.filter(running).length
   const savedCount = own.filter((j) => j.status === 'done').length
-  const attention = own.filter((j) => ['rejected', 'failed', 'interrupted'].includes(j.status)).length
+  const attention = own.filter((j) =>
+    ['rejected', 'failed', 'interrupted'].includes(j.status),
+  ).length
   const paused = own.filter((j) => j.status === 'paused').length
   const title = activeCount
     ? 'Uploading ' + activeCount + ' file' + (activeCount === 1 ? '' : 's')

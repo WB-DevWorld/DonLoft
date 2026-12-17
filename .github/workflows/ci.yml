@@ -24,6 +24,8 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci --no-audit --no-fund
+      # Lint (errors fail, warnings are reported) and formatting check
+      - run: npm run lint
       # Type check, unit tests, production static build and offline export check
       - run: npm run verify
       - run: npm audit --omit=dev

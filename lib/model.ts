@@ -37,8 +37,8 @@ export function retainedBytes(item: Item) {
 }
 export const occupied = (items: Item[]) => items.reduce((sum, item) => sum + retainedBytes(item), 0)
 export function seed(): Model {
-  let now = Date.now(),
-    n = 0
+  const now = Date.now()
+  let n = 0
   const items: Item[] = []
   const v = (file: keyof typeof sizes, days: number): Version => ({
     id: uid(),
@@ -134,7 +134,7 @@ export function clean(name: string) {
     !name ||
     name === '.' ||
     name === '..' ||
-    /[\/\\\u0000-\u001f]/.test(name) ||
+    /[/\\\u0000-\u001f]/.test(name) ||
     name.length > 255
   )
     throw Error('Choose a name of 1–255 characters without slashes or control characters.')
@@ -167,7 +167,7 @@ export function unique(
 }
 export function descendants(items: Item[], ids: string[]) {
   const set = new Set(ids)
-  for (let n = -1; n !== set.size; ) {
+  for (let n = -1; n !== set.size;) {
     n = set.size
     for (const x of items) if (x.parent && set.has(x.parent)) set.add(x.id)
   }

@@ -579,12 +579,17 @@ function Desk({ view, space, go, notify, role, exit }: Props & { role: Role; exi
                   changes monthly cost by{' '}
                   <b>
                     {usd(
-                      estimate(book.find((p) => p.id === 'r2')!, { ...work, period: '2027-03-15' })
-                        .total! -
-                        estimate(book.find((p) => p.id === 'r2')!, {
-                          ...work,
-                          period: researchDate,
-                        }).total!,
+                      estimate(
+                        book.find((p) => p.id === 'r2')!,
+                        { ...work, period: '2027-03-15' },
+                      ).total! -
+                        estimate(
+                          book.find((p) => p.id === 'r2')!,
+                          {
+                            ...work,
+                            period: researchDate,
+                          },
+                        ).total!,
                     )}
                   </b>
                   .
@@ -788,7 +793,12 @@ function Desk({ view, space, go, notify, role, exit }: Props & { role: Role; exi
                 </b>
                 <small>
                   {s.at.slice(0, 10)} · Saved {usd(s.price)} · Current list{' '}
-                  {usd(estimate(book.find((p) => p.id === s.plan)!, s.work).total)}
+                  {usd(
+                    estimate(
+                      book.find((p) => p.id === s.plan)!,
+                      s.work,
+                    ).total,
+                  )}
                 </small>
                 <div className="co-actions">
                   <button
@@ -879,7 +889,10 @@ function Summary({
 }) {
   const { p, total } = q
   const long = outlook(p, w)
-  const b = estimate(book.find((p) => p.id === 'b2')!, w)
+  const b = estimate(
+    book.find((p) => p.id === 'b2')!,
+    w,
+  )
   const delta = total === null ? null : total - b.total!
   return (
     <section className="co-panel co-summary">

@@ -45,7 +45,11 @@ type Props = {
 }
 type Edit = { id: string; value: Edition; initial?: Collection }
 const count = (n: number) => n + ' file' + (n === 1 ? '' : 's')
-const pinned = (x: Item, versionId = latest(x)!.id): Pin => ({ itemId: x.id, versionId, name: x.name })
+const pinned = (x: Item, versionId = latest(x)!.id): Pin => ({
+  itemId: x.id,
+  versionId,
+  name: x.name,
+})
 const link = (token: string) => location.origin + location.pathname + '#gallery/' + token
 const noop = () => {}
 
@@ -206,8 +210,8 @@ export function Gallery({
           <LockKeyhole size={30} />
           <h1>Collection unavailable</h1>
           <p>
-            This collection may have been withdrawn. Preview links only work in the browser profile that
-            created them.
+            This collection may have been withdrawn. Preview links only work in the browser profile
+            that created them.
           </p>
           <button className="btn" onClick={() => go('welcome')}>
             Go to DonLoft
@@ -229,7 +233,9 @@ export function Collections({ items, space, collections, save, notify }: Props) 
   const [error, setError] = useState('')
   const [preview, showPreview] = useState(false)
   const [confirm, ask] = useState<{ item: Collection; action: 'withdraw' | 'delete' | 'link' }>()
-  const saved = collections.filter((c) => c.space === space).sort((a, b) => b.updatedAt - a.updatedAt)
+  const saved = collections
+    .filter((c) => c.space === space)
+    .sort((a, b) => b.updatedAt - a.updatedAt)
   const available = items.filter((x) => eligible(x, space))
   const original = editing?.initial
   const draft = editing?.value
@@ -276,7 +282,9 @@ export function Collections({ items, space, collections, save, notify }: Props) 
     try {
       const c = writeEdition(editing.id, space, editing.value, items, publish, original)
       const all = [c, ...collections.filter((x) => x.id !== c.id || x.space !== space)]
-      if (save(all, (publish ? 'Published collection ' : 'Saved draft ') + editing.value.title.trim())) {
+      if (
+        save(all, (publish ? 'Published collection ' : 'Saved draft ') + editing.value.title.trim())
+      ) {
         end()
         if (publish) ask({ item: c, action: 'link' })
       } else setError('Changes could not be saved. Check this browser’s storage and retry.')
@@ -302,7 +310,9 @@ export function Collections({ items, space, collections, save, notify }: Props) 
     const missing = files.length !== draft.pins.length
     const folderNames = new Map(items.filter((x) => x.folder).map((x) => [x.id, x.name]))
     const chosenIds = new Set(draft.pins.map((pin) => pin.itemId))
-    const filtered = available.filter((x) => x.name.toLowerCase().includes(query.trim().toLowerCase()))
+    const filtered = available.filter((x) =>
+      x.name.toLowerCase().includes(query.trim().toLowerCase()),
+    )
     const ready = !!draft.title.trim() && !!draft.pins.length && !missing && !stale
     const remove = (id: string) => change({ pins: draft.pins.filter((p) => p.itemId !== id) })
     const move = (i: number, direction: number) => {
@@ -361,13 +371,17 @@ export function Collections({ items, space, collections, save, notify }: Props) 
               <div>
                 <b>Check the recipient view</b>
                 <p>
-                  {original?.published ? 'Publishing will update the existing link. ' : ''}Anyone with
-                  this link in this browser profile can preview and download these versions. Future edits
-                  stay private. Nothing goes online.
+                  {original?.published ? 'Publishing will update the existing link. ' : ''}Anyone
+                  with this link in this browser profile can preview and download these versions.
+                  Future edits stay private. Nothing goes online.
                 </p>
               </div>
             </div>
-            <Display files={files} title={draft.title.trim()} description={draft.description.trim()} />
+            <Display
+              files={files}
+              title={draft.title.trim()}
+              description={draft.description.trim()}
+            />
           </>
         ) : (
           <div className="dlc-editor">
@@ -510,7 +524,8 @@ export function Collections({ items, space, collections, save, notify }: Props) 
                       </div>
                       <strong title={x.name}>{x.name}</strong>
                       <small>
-                        {(x.parent && folderNames.get(x.parent)) || 'Private'} · v{x.versions.length}
+                        {(x.parent && folderNames.get(x.parent)) || 'Private'} · v
+                        {x.versions.length}
                       </small>
                     </button>
                   )
@@ -539,8 +554,8 @@ export function Collections({ items, space, collections, save, notify }: Props) 
             </small>
             <h2>One link for the whole set.</h2>
             <p>
-              Choose your photos, documents or clips. Pin the exact versions, check the recipient view
-              and withdraw the link whenever you need.
+              Choose your photos, documents or clips. Pin the exact versions, check the recipient
+              view and withdraw the link whenever you need.
             </p>
             <button className="btn" onClick={() => begin()}>
               Create your first collection
@@ -585,7 +600,10 @@ export function Collections({ items, space, collections, save, notify }: Props) 
                           <Link2 />
                           Link
                         </button>
-                        <button className="red" onClick={() => ask({ item: c, action: 'withdraw' })}>
+                        <button
+                          className="red"
+                          onClick={() => ask({ item: c, action: 'withdraw' })}
+                        >
                           Withdraw
                         </button>
                       </>
@@ -606,8 +624,8 @@ export function Collections({ items, space, collections, save, notify }: Props) 
         </div>
       )}
       <p className="dlc-local">
-        <LockKeyhole size={16} /> Preview links work only in this browser profile. Nothing is published
-        on the internet.
+        <LockKeyhole size={16} /> Preview links work only in this browser profile. Nothing is
+        published on the internet.
       </p>
       {confirmed && (
         <Modal
@@ -679,7 +697,10 @@ export function Collections({ items, space, collections, save, notify }: Props) 
                 <button
                   className="btn danger"
                   onClick={() =>
-                    permissions(confirmed.action === 'delete' ? 'delete' : 'withdraw', confirmed.item)
+                    permissions(
+                      confirmed.action === 'delete' ? 'delete' : 'withdraw',
+                      confirmed.item,
+                    )
                   }
                 >
                   {confirmed.action === 'withdraw' ? 'Withdraw link' : 'Delete draft'}

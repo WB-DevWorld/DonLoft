@@ -23,7 +23,8 @@ async function transaction<T>(mode: IDBTransactionMode, run: (s: IDBObjectStore)
     }
   })
 }
-export const saveBlob = (key: string, data: Blob) => transaction('readwrite', (s) => s.put(data, key))
+export const saveBlob = (key: string, data: Blob) =>
+  transaction('readwrite', (s) => s.put(data, key))
 export const removeBlob = (key: string) => transaction('readwrite', (s) => s.delete(key))
 export const clearBlobs = () => transaction('readwrite', (s) => s.clear())
 export async function getBlob(src: string): Promise<Blob> {

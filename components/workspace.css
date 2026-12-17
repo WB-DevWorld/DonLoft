@@ -325,7 +325,9 @@
 .dt-labels,
 .recent-row {
   display: grid;
-  grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr) minmax(92px, 0.57fr) minmax(70px, 0.33fr) 34px;
+  grid-template-columns:
+    minmax(0, 1.55fr) minmax(0, 1fr) minmax(92px, 0.57fr) minmax(70px, 0.33fr)
+    34px;
   gap: 18px;
   padding: 0 12px;
 }
