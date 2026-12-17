@@ -285,3 +285,31 @@ describe('whole tree, marks and starred', () => {
     assert.ok(trash[0]?.trashedAt)
   })
 })
+
+describe('copy', () => {
+  test('copies the current version, charges storage, and survives the original being purged', async () => {
+    const me = client('copier')
+    const dest = await me.folder('Copies')
+    const f = await me.file('plan.txt', 'first plan')
+    const before = (await me.usage()).usedBytes
+    const r = await me.call('POST', `/items/${f.id}/copy`, { parentId: dest.id })
+    assert.equal(r.statusCode, 201, r.body)
+    const copy = r.json()
+    assert.deepEqual([copy.name, copy.parentId, copy.bytes], ['plan.txt', dest.id, 10])
+    assert.notEqual(copy.versionId, f.versionId)
+    assert.equal((await me.usage()).usedBytes, before + 10)
+    // Same place and name is refused; a new name is fine.
+    assert.equal((await me.call('POST', `/items/${f.id}/copy`, { parentId: null })).statusCode, 409)
+    assert.equal((await me.call('POST', `/items/${f.id}/copy`, { parentId: null, name: 'plan (1).txt' })).statusCode, 201)
+    assert.equal((await me.call('POST', `/items/${dest.id}/copy`, { parentId: null })).statusCode, 409)
+
+    await me.call('POST', `/items/${f.id}/trash`, undefined, me.rev(f.revision))
+    const trashed = (await me.get(f.id)).statusCode
+    assert.equal(trashed, 404)
+    const t = (await me.call('GET', '/items?view=trash')).json().items.find((x: { id: string }) => x.id === f.id)
+    assert.equal((await me.call('DELETE', `/items/${f.id}`, undefined, me.rev(t.revision))).statusCode, 202)
+    const dl = await me.call('GET', `/items/${copy.id}/versions/${copy.versionId}/content`)
+    assert.equal(dl.statusCode, 200)
+    assert.equal(dl.body, 'first plan')
+  })
+})

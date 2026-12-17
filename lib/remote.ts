@@ -198,6 +198,7 @@ export async function loadWorkspace(s: RemoteSession, history: Map<string, Revis
 
 type Op =
   | { kind: 'folder'; id: string; name: string; parent: string | null; color?: string }
+  | { kind: 'copy'; id: string; source: string; name: string; parent: string | null }
   | { kind: 'rename'; id: string; name: string }
   | { kind: 'move'; id: string; parent: string | null }
   | { kind: 'marks'; id: string; starred: boolean; color: string | null; tags: string[] }
@@ -224,8 +225,20 @@ export function plan(prev: Item[], next: Item[]): Op[] | string {
   const ops: Op[] = []
   const created = next.filter((x) => !before.has(x.id))
   for (const x of created) {
-    if (!x.folder) return 'Copies are not available on the server yet.'
-    ops.push({ kind: 'folder', id: x.id, name: x.name, parent: x.parent, color: x.color })
+    if (x.folder) {
+      ops.push({ kind: 'folder', id: x.id, name: x.name, parent: x.parent, color: x.color })
+      continue
+    }
+    // A new file here is a copy of a stored one: the copy carries the original's contents.
+    const src = x.versions.at(-1)?.src ?? ''
+    if (!src.startsWith('api:')) return 'This change is not available on the server yet.'
+    ops.push({
+      kind: 'copy',
+      id: x.id,
+      source: src.slice(4).split('/')[0]!,
+      name: x.name,
+      parent: x.parent,
+    })
   }
   const later: Op[] = []
   for (const x of next) {
@@ -294,6 +307,11 @@ export async function run(s: RemoteSession, entries: Map<string, Entry>, ops: Op
         const e = keep(await s.api.createFolder(s.scope, op.name, real(op.parent)))
         ids.set(op.id, e.id)
         if (op.color) await s.api.marks(s.scope, e.id, { color: op.color })
+        break
+      }
+      case 'copy': {
+        const e = keep(await s.api.copy(s.scope, real(op.source)!, real(op.parent), op.name))
+        ids.set(op.id, e.id)
         break
       }
       case 'rename':

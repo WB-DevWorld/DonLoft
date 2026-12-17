@@ -89,6 +89,7 @@ import Transfers, { TransferRef } from '../components/Transfers'
 import { canCompare, comparisonChange } from '../lib/compare'
 import { annotationScope, applyAnnotation, type AnnotationAccess } from '../lib/annotations'
 import Costs from '../components/Costs'
+import RemoteShare from '../components/RemoteShare'
 import Preview from '../components/Preview'
 import { SettingsContent, ActivityPage } from '../components/Pages'
 import FrontDoor, { Recipient } from '../components/FrontDoor'
@@ -263,6 +264,22 @@ export default function Home() {
       section === 'costs' || section === 'rates' || section === 'profit' || section === 'providers'
         ? 'Operations'
         : nav.find(([n]) => n.toLowerCase() === section)?.[0] || 'Private'
+  // An invitation link: once signed in, turn it into access and show it under Shared.
+  const claiming = useRef('')
+  useEffect(() => {
+    const s = remote.current
+    if (!connected || !signed || !s || section !== 'invite' || !slug || claiming.current === slug)
+      return
+    claiming.current = slug
+    s.api
+      .claimInvite(slug)
+      .then(
+        () => notify('The file shared with you is ready under Shared'),
+        (e) => notify((e as Error).message),
+      )
+      .then(() => reload().catch(() => {}))
+      .finally(() => go('shared'))
+  })
   const folder =
     (page === 'Private' && items.find((x) => x.id === slug && x.folder && !x.trash)) || undefined
   const here = folder?.id || null
@@ -2079,7 +2096,21 @@ export default function Home() {
           </div>
         </>
       )}
-      {mode && (mode === 'new' || acting.length > 0) && (
+      {connected &&
+        mode === 'share' &&
+        acting.length === 1 &&
+        remote.current &&
+        entries.current.get(acting[0].id) && (
+          <RemoteShare
+            session={remote.current}
+            entry={entries.current.get(acting[0].id)!}
+            item={acting[0]}
+            close={finish}
+            notify={notify}
+            changed={() => void reload().catch(() => {})}
+          />
+        )}
+      {mode && (mode === 'new' || acting.length > 0) && !(connected && mode === 'share') && (
         <Actions
           collections={collections}
           mode={mode}

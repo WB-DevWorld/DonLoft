@@ -161,3 +161,38 @@ describe('named sharing', () => {
     assert.equal((await kofi.shared()).length, 1)
   })
 })
+
+describe('invitation links', () => {
+  test('a link turns into a grant for whoever signs in with it, once', async () => {
+    const owner = as('inviter')
+    const file = await owner.file('brief.pdf', 'the brief')
+    const s = await owner.scope()
+    const make = (body: object) => owner.req('POST', `/v1/scopes/${s}/items/${file.id}/invites`, body)
+    assert.equal((await make({ versionId: file.versionId, label: 'x', role: 'viewer' })).statusCode, 400)
+    const r = await make({ versionId: file.versionId, label: 'akosua@example.com' })
+    assert.equal(r.statusCode, 201, r.body)
+    const { token, id } = r.json()
+    assert.ok(token.length >= 30)
+
+    // The owner cannot claim their own link; a stranger's guess finds nothing.
+    assert.equal((await owner.req('POST', '/v1/invites/claim', { token })).statusCode, 400)
+    assert.equal((await as('guess').req('POST', '/v1/invites/claim', { token: 'x'.repeat(32) })).statusCode, 404)
+
+    const akosua = as('akosua')
+    const c = await akosua.req('POST', '/v1/invites/claim', { token })
+    assert.equal(c.statusCode, 200, c.body)
+    assert.deepEqual((await akosua.shared()).map((x) => x.name), ['brief.pdf'])
+    // Claiming again is harmless for the same person and refused for anyone else.
+    assert.equal((await akosua.req('POST', '/v1/invites/claim', { token })).json().accessId, c.json().accessId)
+    assert.equal((await as('kweku').req('POST', '/v1/invites/claim', { token })).statusCode, 409)
+
+    const list = (await owner.req('GET', `/v1/scopes/${s}/items/${file.id}/invites`)).json().items
+    assert.deepEqual([list[0].id, list[0].state, list[0].claimedBy], [id, 'claimed', 'akosua'])
+    assert.equal((await owner.req('DELETE', `/v1/scopes/${s}/items/${file.id}/invites/${id}`)).statusCode, 404, 'claimed links stay')
+
+    // A withdrawn link stops working.
+    const second = (await make({ versionId: file.versionId, label: 'Yaw' })).json()
+    assert.equal((await owner.req('DELETE', `/v1/scopes/${s}/items/${file.id}/invites/${second.id}`)).statusCode, 204)
+    assert.equal((await as('yaw').req('POST', '/v1/invites/claim', { token: second.token })).statusCode, 404)
+  })
+})

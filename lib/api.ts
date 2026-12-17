@@ -48,6 +48,18 @@ export type SharedItem = {
   sharedBy: string
   sharedAt: string
 }
+export type Invite = {
+  id: string
+  kind: 'invite'
+  fileId: string
+  versionId: string
+  label: string
+  role: string
+  state: 'pending' | 'claimed' | 'expired' | 'revoked'
+  createdAt: string
+  expiresAt: string
+  claimedBy?: string
+}
 export type Usage = { usedBytes: number; reservedBytes: number; limitBytes: number }
 export type Scope = { id: string; label: string; kind: string }
 type Upload = {
@@ -153,6 +165,28 @@ export function apiClient({ base, person, csrf, fetch: f = fetch }: ApiOptions) 
       } while (cursor)
       return items
     },
+    copy: (s: string, fileId: string, parentId: string | null, name: string) =>
+      json<Entry>('POST', `/scopes/${s}/items/${fileId}/copy`, {
+        body: { parentId, name },
+        headers: cmd(),
+      }),
+    invite: (s: string, fileId: string, versionId: string, label: string) =>
+      json<Invite & { token: string }>('POST', `/scopes/${s}/items/${fileId}/invites`, {
+        body: { versionId, label },
+        headers: cmd(),
+      }),
+    invites: async (s: string, fileId: string) =>
+      (await json<{ items: Invite[] }>('GET', `/scopes/${s}/items/${fileId}/invites`)).items,
+    withdrawInvite: (s: string, fileId: string, inviteId: string) =>
+      call('DELETE', `/scopes/${s}/items/${fileId}/invites/${inviteId}`),
+    claimInvite: (token: string) =>
+      json<{ accessId: string; fileId: string }>('POST', '/invites/claim', { body: { token } }),
+    /** Give a person who already has access the given version instead. */
+    grant: (s: string, e: Entry, principalId: string, versionId: string) =>
+      json<Access>('POST', `/scopes/${s}/items/${e.id}/grants`, {
+        body: { principalId, versionId, role: 'downloader' },
+        headers: cmd(e.revision),
+      }),
     me: () => json<{ principalId: string; name: string }>('GET', '/me'),
     marks: (s: string, id: string, marks: Marks) =>
       json<Entry>('PUT', `/scopes/${s}/items/${id}/marks`, { body: marks }),

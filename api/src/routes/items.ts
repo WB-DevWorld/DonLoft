@@ -18,6 +18,8 @@ import {
 import { conflict } from '../errors.ts'
 import { once } from '../idempotency.ts'
 import { cleanName } from '../names.ts'
+import { commit, reserve } from '../quota.ts'
+import { randomUUID } from 'node:crypto'
 
 const ListQuery = z.object({
   view: z.enum(['private', 'all', 'shared', 'public', 'starred', 'recent', 'trash']).default('private'),
@@ -34,6 +36,7 @@ const Marks = z
     tags: z.array(z.string().trim().min(1).max(64)).max(15).optional(),
   })
   .strict()
+const CopyBody = z.object({ parentId: z.uuid().nullable(), name: z.string().min(1).max(255).optional() }).strict()
 const NewFolder = z.object({ name: z.string().min(1).max(255), parentId: z.uuid().nullable() }).strict()
 
 type ScopeParams = { scopeId: string }
@@ -155,6 +158,54 @@ export const itemRoutes =
       })
       reply.header('ETag', `"${entry.revision}"`)
       return entry
+    })
+
+    // Copy a file's current version into a folder. The copy shares the stored bytes but is a
+    // file of its own, so it counts against storage like an upload and keeps no history or access.
+    app.post<{ Params: ItemParams }>('/scopes/:scopeId/items/:itemId/copy', async (req, reply) => {
+      const actor = actorOf(req)
+      const body = parse(CopyBody, req.body)
+      const { scopeId, itemId } = req.params
+      const out = await db.tx(async (q) => {
+        await requireRole(q, actor, scopeId, 'editor')
+        return once(q, actor, scopeId, 'copyFile', req.headers['idempotency-key'], { itemId, ...body }, async () => {
+          await lockTree(q, scopeId)
+          const src = await liveEntry(q, scopeId, itemId)
+          if (src.kind !== 'file' || !src.current_version_id)
+            throw conflict('not_a_file', 'Only files can be copied. Make the folder, then copy its files.')
+          const parentId = await requireFolder(q, scopeId, body.parentId)
+          const name = cleanName(body.name ?? src.display_name)
+          await assertNameFree(q, scopeId, parentId, name.normalized)
+          const v = await q.query<{ content_id: string; byte_length: number }>(
+            `SELECT v.content_id, c.byte_length FROM file_version v JOIN content c ON c.scope_id = v.scope_id AND c.id = v.content_id
+             WHERE v.scope_id = $1 AND v.id = $2`,
+            [scopeId, src.current_version_id],
+          )
+          const { content_id, byte_length } = v.rows[0]!
+          const bytes = Number(byte_length)
+          const opId = randomUUID()
+          await reserve(q, scopeId, bytes, opId)
+          const e = await q.query<{ id: string }>(
+            `INSERT INTO entry (scope_id, kind, parent_id, display_name, normalized_name, created_by)
+             VALUES ($1, 'file', $2, $3, $4, $5) RETURNING id`,
+            [scopeId, parentId, name.display, name.normalized, actor.principalId],
+          )
+          const fileId = e.rows[0]!.id
+          const nv = await q.query<{ id: string }>(
+            `INSERT INTO file_version (scope_id, file_id, sequence, content_id, created_by) VALUES ($1, $2, 1, $3, $4) RETURNING id`,
+            [scopeId, fileId, content_id, actor.principalId],
+          )
+          await q.query(`UPDATE entry SET current_version_id = $3 WHERE scope_id = $1 AND id = $2`, [scopeId, fileId, nv.rows[0]!.id])
+          await commit(q, scopeId, fileId, content_id, bytes, bytes, opId)
+          await q.query(
+            `INSERT INTO outbox (scope_id, resource_id, event_type, payload) VALUES ($1, $2, 'entry.created', $3)`,
+            [scopeId, fileId, JSON.stringify({ copiedFrom: src.id })],
+          )
+          return { status: 201, body: toEntry(await liveEntry(q, scopeId, fileId), 'owner') }
+        })
+      })
+      reply.header('ETag', `"${(out.body as { revision: number }).revision}"`)
+      return reply.code(out.status).send(out.body)
     })
 
     // A person's own star, colour and tags. They change nothing for anyone else, so they need no

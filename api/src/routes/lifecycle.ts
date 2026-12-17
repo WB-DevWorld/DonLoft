@@ -316,7 +316,10 @@ async function purgeTree(q: Queryable, scopeId: string, rootId: string, reason: 
   await q.query(
     `UPDATE placement p SET status = 'retired', preferred = false FROM file_version v
      WHERE v.scope_id = $1 AND v.file_id = ANY($2::uuid[]) AND p.scope_id = v.scope_id AND p.content_id = v.content_id
-       AND p.status <> 'retired'`,
+       AND p.status <> 'retired'
+       -- A copy elsewhere still uses these bytes.
+       AND NOT EXISTS (SELECT 1 FROM file_content_ref r WHERE r.scope_id = p.scope_id AND r.content_id = p.content_id
+         AND r.ref_count > 0 AND NOT (r.file_id = ANY($2::uuid[])))`,
     [scopeId, subtree],
   )
   await q.query(

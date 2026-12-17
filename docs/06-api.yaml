@@ -143,6 +143,40 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/NewFolder'
+  /scopes/{scopeId}/items/{itemId}/copy:
+    post:
+      operationId: copyFile
+      summary: Copy a file's current version into a folder (charges storage like an upload; no history or access is copied)
+      responses:
+        '201':
+          description: The new file
+  /scopes/{scopeId}/items/{itemId}/invites:
+    post:
+      operationId: createInvite
+      summary: Make a one-person invitation link for one version (the token is returned once)
+      responses:
+        '201':
+          description: The invitation, with its token
+    get:
+      operationId: listInvites
+      summary: Invitations for a file and their state (pending, claimed, expired, revoked)
+      responses:
+        '200':
+          description: Invitations
+  /scopes/{scopeId}/items/{itemId}/invites/{inviteId}:
+    delete:
+      operationId: withdrawInvite
+      summary: Withdraw an unused invitation
+      responses:
+        '204':
+          description: Withdrawn
+  /invites/claim:
+    post:
+      operationId: claimInvite
+      summary: Turn an invitation token into a grant for the signed-in person
+      responses:
+        '200':
+          description: The new access ID and file ID
   /scopes/{scopeId}/items/{itemId}/marks:
     put:
       operationId: setMarks

@@ -166,6 +166,24 @@ try {
   await until(async () => (await server('trash')).length === 0, 'delete forever')
   assert.deepEqual(await server(), [])
 
+  // Copy a file, then share the copy with an invitation link.
+  await page.evaluate("location.hash = 'private'")
+  await page
+    .locator('input[type=file]:not([webkitdirectory])')
+    .first()
+    .setInputFiles(join(work, 'note.txt'))
+  await page.waitForSelector('text=Uploaded note.txt')
+  await menu('note.txt', 'Copy')
+  await page.click('dialog[open] button.primary')
+  await until(async () => (await server()).some((x) => x.name === 'note (1).txt'), 'the copy')
+  await menu('note (1).txt', 'Share')
+  await page.fill('dialog[open] input[aria-label="Who the link is for"]', 'Friend')
+  await page.click('dialog[open] >> text=Create link')
+  const link = await page.inputValue('dialog[open] input[aria-label="Invitation link"]')
+  assert.match(link, /#invite\/[A-Za-z0-9_-]{30,}$/)
+  await page.waitForSelector('dialog[open] >> text=link not used yet')
+  await page.click('dialog[open] >> text=Done')
+
   // Sign out returns to the website and the next visit asks to sign in.
   await page.click('button[aria-label="Account menu"]')
   await page.click('.popup >> text=Sign out')
@@ -173,9 +191,18 @@ try {
   await page.goto(WEB + '/#private')
   await page.waitForSelector('text=Test name')
 
+  // The friend opens the link, signs in and finds the file under Shared.
+  await page.goto(link.replace(/^https?:\/\/[^/]+/, WEB))
+  await page.fill('input', 'friend')
+  await page.click('button:has-text("Continue")')
+  await page.waitForSelector('text=The file shared with you is ready under Shared')
+  await page.waitForSelector('text=note (1).txt')
+  await page.click('text=note (1).txt')
+  await page.waitForSelector('text=Hello DonLoft v1')
+
   assert.deepEqual(errors, [])
   console.log(
-    'Workspace journey passed: sign in, folder, upload, star, rename, move, trash, restore, preview, versions, download, delete forever, sign out.',
+    'Workspace journey passed: sign in, folder, upload, star, rename, move, trash, restore, preview, versions, download, delete forever, copy, invitation link, shared download, sign out.',
   )
 } finally {
   await browser?.close()
