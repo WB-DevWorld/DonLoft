@@ -11,6 +11,7 @@ Any static host can serve that folder.
 | Build command | `npm ci && npm run build` |
 | Output folder | `out` |
 | Environment | `NEXT_PUBLIC_SITE_URL` = the public address, for example `https://staging.example.com` |
+| Environment | `NEXT_PUBLIC_API_URL` = the DonLoft API address, for example `https://api.staging.example.com`. Enables the **Server files** page at `/server/`. |
 
 `NEXT_PUBLIC_SITE_URL` is read at build time. Without it the build still works, and page
 metadata uses relative links.
@@ -25,3 +26,10 @@ then gets its own preview address.
 
 Each version keeps its own commit (see `VERSIONS.md`). To publish an older version, build
 that commit with the same settings on a separate site, so versions never overwrite each other.
+
+## The API
+
+The API in `api/` runs anywhere Node 24 or Docker runs (`api/Dockerfile`). It needs PostgreSQL 16
+(`DATABASE_URL`), object storage (local disk or any S3-compatible bucket) and
+`DONLOFT_CORS_ORIGINS` set to the frontend address so browsers may call it. All settings are in
+`api/.env.example`. Migrations run on start.

@@ -1,4 +1,4 @@
-import { readdir, readFile } from 'node:fs/promises'
+import { mkdir, readdir, readFile } from 'node:fs/promises'
 import pg from 'pg'
 
 export type Row = Record<string, unknown>
@@ -55,6 +55,7 @@ export function postgres(connectionString: string, max = 10): Db {
 /** In-process PostgreSQL (PGlite) for tests and local trials. Not for production. */
 export async function embedded(dataDir?: string): Promise<Db> {
   const { PGlite, types } = await import('@electric-sql/pglite')
+  if (dataDir) await mkdir(dataDir, { recursive: true })
   const db = new PGlite(dataDir, { parsers: { [types.INT8]: parseBigint } })
   // PGlite runs one connection, so transactions are serialized through this queue.
   let chain: Promise<unknown> = Promise.resolve()

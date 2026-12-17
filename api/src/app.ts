@@ -37,6 +37,29 @@ export function buildApp(deps: Deps, opts: { logger?: boolean } = {}): FastifyIn
   })
   app.decorateRequest('actor', null)
 
+  // Browsers may call the API only from the configured web origins (DONLOFT_CORS_ORIGINS).
+  const origins = new Set(deps.config.corsOrigins)
+  app.addHook('onRequest', async (req, reply) => {
+    const origin = req.headers.origin
+    if (typeof origin !== 'string' || !origins.has(origin)) {
+      if (req.method === 'OPTIONS') return reply.code(204).send()
+      return
+    }
+    reply.header('Access-Control-Allow-Origin', origin)
+    reply.header('Vary', 'Origin')
+    reply.header('Access-Control-Allow-Credentials', 'true')
+    reply.header('Access-Control-Expose-Headers', 'ETag, Request-ID, Content-Range, Content-Disposition, Repr-Digest')
+    if (req.method === 'OPTIONS') {
+      reply.header('Access-Control-Allow-Methods', 'GET, HEAD, POST, PUT, PATCH, DELETE')
+      reply.header(
+        'Access-Control-Allow-Headers',
+        'Content-Type, Idempotency-Key, If-Match, Range, Request-ID, X-Part-SHA256, X-Dev-Person, X-Dev-Name',
+      )
+      reply.header('Access-Control-Max-Age', '600')
+      return reply.code(204).send()
+    }
+  })
+
   app.addHook('onSend', async (req, reply) => {
     reply.header('Request-ID', req.id)
     reply.header('Cache-Control', 'no-store')

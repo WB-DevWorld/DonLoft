@@ -64,9 +64,32 @@ jobs:
       - run: npm run verify
       - run: npm audit --omit=dev
 
+  # The built frontend's Server page against the built API, in Chromium.
+  e2e:
+    runs-on: ubuntu-latest
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            api/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm ci --no-audit --no-fund && npm run build
+        working-directory: api
+      - run: npm run build
+        env:
+          NEXT_PUBLIC_API_URL: http://127.0.0.1:8797
+      - run: npm install --no-save --no-audit --no-fund playwright@1.63.0 && npx playwright install --with-deps chromium
+      - run: node tests/e2e/server-files.mjs
+
   # Open an issue when the weekly health check fails, so it does not go unnoticed.
   report:
-    needs: [verify, api]
+    needs: [verify, api, e2e]
     if: failure() && github.event_name == 'schedule'
     runs-on: ubuntu-latest
     permissions:
