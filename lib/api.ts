@@ -27,6 +27,29 @@ export type Entry = {
     versionId?: string
   }
   publication?: { id: string; versionId: string; name: string }
+  /** Served sizes made by the API; variant URLs start with /v1. */
+  media?: Media
+}
+export type MediaVariant = {
+  name: string
+  mediaType: string
+  width: number
+  height: number
+  bytes: number
+  url: string
+}
+export type Media = {
+  state: 'ready' | 'pending' | 'none' | 'failed'
+  width?: number
+  height?: number
+  variants?: MediaVariant[]
+  srcset?: string
+}
+
+/** The smallest size at least `width` pixels wide, else the largest there is. */
+export function pickVariant(media: Media | undefined, width: number): MediaVariant | null {
+  const v = media?.state === 'ready' ? (media.variants ?? []) : []
+  return v.find((x) => x.width >= width) ?? v.at(-1) ?? null
 }
 export type Marks = { starred?: boolean; color?: string | null; tags?: string[] }
 export type Revision = {
@@ -259,6 +282,14 @@ export function apiClient({ base, person, csrf, fetch: f = fetch }: ApiOptions) 
     shared: async () => (await json<{ items: SharedItem[] }>('GET', '/shared')).items,
     downloadShared: async (accessId: string) =>
       (await call('GET', `/shared/${accessId}/content`)).blob(),
+    /**
+     * A served size by the URL the API listed: a small, ready-made copy instead of the whole
+     * original. Every read is checked by the API and nothing is kept on the device.
+     */
+    async rendition(url: string) {
+      if (!url.startsWith('/v1/')) throw new ApiProblem(400, 'invalid_url', 'Not a DonLoft size.')
+      return (await call('GET', url.slice(3))).blob()
+    },
     async download(s: string, fileId: string, versionId: string) {
       return (
         await call('GET', `/scopes/${s}/items/${fileId}/versions/${versionId}/content`)

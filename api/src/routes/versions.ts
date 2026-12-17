@@ -38,7 +38,10 @@ const ListQuery = z.object({
 })
 
 /** Parse a single HTTP byte range. Multiple ranges are answered with the whole file. */
-export function parseRange(header: string | undefined, size: number): ByteRange | 'unsatisfiable' | null {
+export function parseRange(
+  header: string | undefined,
+  size: number,
+): ByteRange | 'unsatisfiable' | null {
   if (!header) return null
   const m = /^bytes=(\d*)-(\d*)$/.exec(header.trim())
   if (!m || (m[1] === '' && m[2] === '')) return null
@@ -54,7 +57,12 @@ export function parseRange(header: string | undefined, size: number): ByteRange 
 }
 
 /** A version is readable only while its file and every folder above it are live. */
-export async function liveVersion(q: Queryable, scopeId: string, itemId: string, versionId: string) {
+export async function liveVersion(
+  q: Queryable,
+  scopeId: string,
+  itemId: string,
+  versionId: string,
+) {
   const file = await liveEntry(q, scopeId, itemId)
   if (file.kind !== 'file' || !/^[0-9a-f-]{36}$/i.test(versionId)) throw notFound()
   const r = await q.query<VersionRow & { locator: string }>(
@@ -89,7 +97,9 @@ export const versionRoutes =
           const last = rows.at(-1)
           return {
             items: rows.map(toRevision),
-            ...(r.rows.length > p.limit && last ? { nextCursor: encodeCursor([last.sequence]) } : {}),
+            ...(r.rows.length > p.limit && last
+              ? { nextCursor: encodeCursor([last.sequence]) }
+              : {}),
           }
         })
       },
@@ -104,6 +114,47 @@ export const versionRoutes =
           return liveVersion(q, req.params.scopeId, req.params.itemId, req.params.versionId)
         })
         return sendVersion(req, reply, store, version, file.display_name)
+      },
+    )
+
+    // A served size of one version. Private files never stay on the device and every read is
+    // rechecked (docs/29: private, no-store). Public sizes get long caching on the edge instead.
+    app.get<{ Params: { scopeId: string; itemId: string; versionId: string; variant: string } }>(
+      '/scopes/:scopeId/items/:itemId/versions/:versionId/renditions/:variant',
+      async (req, reply) => {
+        const actor = actorOf(req)
+        const r = await db.tx(async (q) => {
+          await requireRole(q, actor, req.params.scopeId, 'viewer')
+          const { version } = await liveVersion(
+            q,
+            req.params.scopeId,
+            req.params.itemId,
+            req.params.versionId,
+          )
+          if (!/^[a-z0-9]{1,16}$/.test(req.params.variant)) throw notFound()
+          const found = await q.query<{
+            media_type: string
+            byte_length: number
+            sha256: Uint8Array
+            locator: string
+          }>(
+            `SELECT r.media_type, r.byte_length, r.sha256, r.locator FROM rendition r
+             JOIN file_version v ON v.scope_id = r.scope_id AND v.content_id = r.content_id
+             WHERE v.scope_id = $1 AND v.id = $2 AND r.variant = $3`,
+            [req.params.scopeId, version.id, req.params.variant],
+          )
+          if (!found.rows[0]) throw notFound()
+          return found.rows[0]
+        })
+        const etag = `"${Buffer.from(r.sha256).toString('hex')}"`
+        reply.header('Cache-Control', 'private, no-store')
+        reply.header('ETag', etag)
+        reply.header('Content-Type', r.media_type)
+        reply.header('Content-Security-Policy', "default-src 'none'; sandbox")
+        reply.header('Cross-Origin-Resource-Policy', 'same-site')
+        if (req.headers['if-none-match'] === etag) return reply.code(304).send()
+        reply.header('Content-Length', String(r.byte_length))
+        return reply.send(await store.read(r.locator))
       },
     )
   }

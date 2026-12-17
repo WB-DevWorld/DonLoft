@@ -18,6 +18,7 @@ import {
 import { conflict } from '../errors.ts'
 import { once } from '../idempotency.ts'
 import { cleanName } from '../names.ts'
+import { mediaFor } from '../renditions.ts'
 import { linksFor } from './links.ts'
 import { commit, reserve } from '../quota.ts'
 import { randomUUID } from 'node:crypto'
@@ -119,8 +120,9 @@ export const itemRoutes =
         const rows = r.rows.slice(0, p.limit)
         const last = rows.at(-1)
         const marks = await decorate(q, req.params.scopeId, actor.principalId, rows.map((e) => e.id))
+        const media = await mediaFor(q, req.params.scopeId, rows)
         return {
-          items: rows.map((e) => toEntry(e, role, marks.get(e.id))),
+          items: rows.map((e) => toEntry(e, role, marks.get(e.id), media.get(e.id))),
           ...(r.rows.length > p.limit && last
             ? { nextCursor: encodeCursor([last.kind === 'file' ? 1 : 0, last.normalized_name, last.id]) }
             : {}),
@@ -163,7 +165,9 @@ export const itemRoutes =
       const entry = await db.tx(async (q) => {
         const role = await requireRole(q, actor, req.params.scopeId, 'viewer')
         const e = await liveEntry(q, req.params.scopeId, req.params.itemId)
-        return toEntry(e, role, (await decorate(q, req.params.scopeId, actor.principalId, [e.id])).get(e.id))
+        const marks = await decorate(q, req.params.scopeId, actor.principalId, [e.id])
+        const media = await mediaFor(q, req.params.scopeId, [e])
+        return toEntry(e, role, marks.get(e.id), media.get(e.id))
       })
       reply.header('ETag', `"${entry.revision}"`)
       return entry

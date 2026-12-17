@@ -3,6 +3,7 @@ import { loadConfig } from './config.ts'
 import { embedded, migrate, postgres } from './db.ts'
 import { emptyExpiredTrash, removeRetired } from './routes/lifecycle.ts'
 import { expireUploads } from './routes/uploads.ts'
+import { processMediaJobs, removeOrphanRenditions } from './renditions.ts'
 import { s3FromEnv } from './s3.ts'
 import { diskStore } from './storage.ts'
 
@@ -14,11 +15,15 @@ const db = url || process.env.PGHOST ? postgres(url) : await embedded(process.en
 if (process.env.DONLOFT_MIGRATE_ON_START !== '0') await migrate(db)
 // An S3-compatible provider when DONLOFT_S3_BUCKET is set, otherwise local disk.
 const store = s3FromEnv() ?? diskStore(process.env.DONLOFT_STORAGE_DIR ?? './.data/objects')
-const app = buildApp({ db, config, store }, { logger: true })
+// Sizes are made in this process, one image at a time, right after each upload and on every sweep.
+const makeSizes = () => void processMediaJobs(db, store).catch((e) => app.log.error(e))
+const app = buildApp({ db, config, store, onMediaQueued: makeSizes }, { logger: true })
 const sweep = setInterval(() => {
   expireUploads(db, store).catch((e) => app.log.error(e))
   removeRetired(db, store).catch((e) => app.log.error(e))
   emptyExpiredTrash(db, store, config.trashRetentionDays).catch((e) => app.log.error(e))
+  removeOrphanRenditions(db, store).catch((e) => app.log.error(e))
+  makeSizes()
   db.query(`DELETE FROM browser_session WHERE expires_at < now() - interval '1 day'`).catch((e) => app.log.error(e))
   db.query(`DELETE FROM auth_attempt WHERE expires_at < now()`).catch((e) => app.log.error(e))
   db.query(`DELETE FROM logout_token_seen WHERE expires_at < now()`).catch((e) => app.log.error(e))

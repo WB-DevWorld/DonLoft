@@ -11,6 +11,7 @@ import { once } from '../idempotency.ts'
 import { mediaTypeFor } from '../media.ts'
 import { cleanName } from '../names.ts'
 import { commit, release, reserve } from '../quota.ts'
+import { queueMedia } from '../renditions.ts'
 import type { BlobStore } from '../storage.ts'
 import { assertNameFree } from './items.ts'
 
@@ -125,7 +126,7 @@ export async function expireUploads(db: Db, store: BlobStore, now = new Date()) 
 }
 
 export const uploadRoutes =
-  ({ db, config, store }: Deps): FastifyPluginAsync =>
+  ({ db, config, store, onMediaQueued }: Deps): FastifyPluginAsync =>
   async (app) => {
     app.addContentTypeParser('application/octet-stream', { parseAs: 'buffer', bodyLimit: config.partSize }, (_req, body, done) =>
       done(null, body),
@@ -369,6 +370,7 @@ export const uploadRoutes =
            VALUES ($1, $2, $3, $4, 'verified', true, now())`,
           [scopeId, contentId, store.account, locator],
         )
+        await queueMedia(q, scopeId, contentId)
         const v = await q.query<{ id: string }>(
           `INSERT INTO file_version (scope_id, file_id, sequence, content_id, created_by)
            VALUES ($1, $2, (SELECT coalesce(max(sequence), 0) + 1 FROM file_version WHERE scope_id = $1 AND file_id = $2), $3, $4)
@@ -394,6 +396,7 @@ export const uploadRoutes =
         return { stage: 'ready', versionId, reason: null }
       })
       if (result.stage !== 'ready') await store.remove(locator).catch(() => {})
+      else onMediaQueued?.()
       await Promise.all(parts.map((p) => store.remove(p.receipt).catch(() => {})))
       const final = await db.tx(async (q) => {
         const done = await loadUpload(q, actor, scopeId, uploadId)

@@ -21,6 +21,8 @@ export interface Deps {
   db: Db
   config: Config
   store: BlobStore
+  /** Called after new content is queued for sizes, so a worker can start at once. */
+  onMediaQueued?: () => void
 }
 
 declare module 'fastify' {
@@ -82,7 +84,8 @@ export function buildApp(deps: Deps, opts: { logger?: boolean } = {}): FastifyIn
 
   app.addHook('onSend', async (req, reply) => {
     reply.header('Request-ID', req.id)
-    reply.header('Cache-Control', 'no-store')
+    // Immutable sizes set their own caching; everything else is never stored.
+    if (!reply.hasHeader('Cache-Control')) reply.header('Cache-Control', 'no-store')
     reply.header('X-Content-Type-Options', 'nosniff')
   })
 
