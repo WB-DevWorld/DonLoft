@@ -6,7 +6,7 @@ const names = fs
   .sort()
   .filter(
     (x) =>
-      /^guides\/[a-z-]+\/index\.html$/.test(x) ||
+      /^(guides|legal)\/[a-z-]+\/index\.html$/.test(x) ||
       (/\.(js|mjs|css|webp|woff2|mp3|mp4|pdf|png|jpg|txt|webmanifest|svg|csv)$/.test(x) &&
         !x.startsWith('404') &&
         !x.startsWith('_not-found') &&

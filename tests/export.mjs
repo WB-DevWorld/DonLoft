@@ -12,7 +12,8 @@ for (const fixture of ['responsive.html', 'denied.html'])
   assert.ok(!fs.existsSync('out/' + fixture), 'Remove local test page ' + fixture)
 const html = fs.readFileSync('out/index.html', 'utf8')
 for (const [, path] of html.matchAll(/(?:src|href)="(\/[^"]+)"/g))
-  if (path.startsWith('/guides/')) assert.ok(fs.existsSync('out' + path + 'index.html'))
+  if (path.startsWith('/guides/') || path.startsWith('/legal/'))
+    assert.ok(fs.existsSync('out' + path + 'index.html'))
   else assert.ok(assets.includes(path), 'Missing from cache: ' + path)
 for (const topic of [
   'access',
@@ -32,6 +33,13 @@ for (const topic of [
   for (const [, link] of guide.matchAll(/(?:src|href)="(\/[^"]+)"/g)) {
     if (!link.startsWith('/#')) assert.ok(assets.includes(link), 'Uncached guide link ' + link)
   }
+}
+for (const doc of ['terms', 'privacy']) {
+  const path = '/legal/' + doc + '/'
+  assert.ok(html.includes('href="' + path + '"'), 'Legal page missing from welcome page: ' + doc)
+  assert.ok(assets.includes(path), 'Legal page missing from offline shell: ' + doc)
+  const page = fs.readFileSync('out' + path + 'index.html', 'utf8')
+  assert.ok(page.includes('<h1') && page.includes('id="changes"'), 'Incomplete legal page: ' + doc)
 }
 assert.ok(assets.includes('/pdf.worker.min.mjs'))
 assert.deepEqual(
