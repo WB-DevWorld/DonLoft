@@ -1,0 +1,99 @@
+# DonLoft production as a Dokploy "Docker Compose" service. PREPARED, NOT DEPLOYED:
+# follow docs/ops/production.md, and only after the owner's go-ahead.
+#
+# Differences from staging (deploy/dokploy): no password gate, AccessLobby sign-in only (test
+# sign-in cannot be switched on), files in S3-compatible object storage, not on the server.
+# Dokploy settings: Compose Path ./deploy/production/docker-compose.yml, Environment from
+# deploy/production/.env.example, Domains: SITE_HOST -> service web, port 80, HTTPS.
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: donloft
+      POSTGRES_USER: donloft
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - db:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U donloft -d donloft']
+      interval: 5s
+      retries: 20
+
+  api:
+    build: ../../api
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file: .env
+    environment:
+      PGHOST: db
+      PGDATABASE: donloft
+      PGUSER: donloft
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      HOST: 0.0.0.0
+      PORT: '8787'
+      NODE_ENV: production
+      # Never test sign-in in production, whatever .env says.
+      DONLOFT_AUTH_MODE: oidc
+      DONLOFT_ALLOW_DEV_AUTH: '0'
+      DONLOFT_OIDC_ISSUER: ${DONLOFT_OIDC_ISSUER:?set DONLOFT_OIDC_ISSUER}
+      DONLOFT_S3_BUCKET: ${DONLOFT_S3_BUCKET:?set DONLOFT_S3_BUCKET}
+      DONLOFT_CLIENT_IP_HEADER: ${DONLOFT_CLIENT_IP_HEADER:-cf-connecting-ip}
+    networks:
+      default:
+        aliases: [donloft-api]
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:8787/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))",
+        ]
+      interval: 10s
+      retries: 10
+
+  backup:
+    build: ../backup
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PGHOST: db
+      PGDATABASE: donloft
+      PGUSER: donloft
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      BACKUP_INTERVAL_SECONDS: ${BACKUP_INTERVAL_SECONDS:-86400}
+      BACKUP_KEEP: ${BACKUP_KEEP:-14}
+    volumes:
+      - backups:/backups
+
+  web:
+    build:
+      context: ../..
+      dockerfile: deploy/staging/web.Dockerfile
+      args:
+        SITE_URL: https://${SITE_HOST:?set SITE_HOST}
+        CADDYFILE: deploy/production/Caddyfile
+    restart: unless-stopped
+    depends_on:
+      - api
+    expose:
+      - '80'
+    environment:
+      SITE_ADDRESS: ':80'
+      API_UPSTREAM: donloft-api:8787
+    networks:
+      - default
+      - dokploy-network
+
+volumes:
+  db:
+  backups:
+
+networks:
+  dokploy-network:
+    external: true

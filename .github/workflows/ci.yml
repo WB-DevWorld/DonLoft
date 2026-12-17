@@ -115,6 +115,20 @@ jobs:
           docker compose config --quiet
           test "$(docker compose config | grep -c published || true)" = 0
           rm .env
+      - name: Check the production kit (prepared, never deployed from CI)
+        working-directory: deploy/production
+        run: |
+          cp .env.example .env
+          sed -i "s/^POSTGRES_PASSWORD=.*/POSTGRES_PASSWORD=x/; s/^DONLOFT_S3_BUCKET=.*/DONLOFT_S3_BUCKET=b/" .env
+          docker compose config --quiet
+          test "$(docker compose config | grep -c published || true)" = 0
+          docker compose config | grep -q 'DONLOFT_AUTH_MODE: oidc'
+          # Object storage is required: without a bucket the file must be refused.
+          sed -i "s/^DONLOFT_S3_BUCKET=.*/DONLOFT_S3_BUCKET=/" .env
+          ! docker compose config --quiet 2>/dev/null
+          rm .env
+          docker run --rm -e SITE_ADDRESS=:80 -v "$PWD/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2 \
+            caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
       - name: Start the stack on localhost
         run: |
           PASS=$(openssl rand -hex 12)
