@@ -6,6 +6,7 @@ import type { Config } from './config.ts'
 import type { Db } from './db.ts'
 import { ApiError, badRequest } from './errors.ts'
 import { itemRoutes } from './routes/items.ts'
+import { lifecycleRoutes } from './routes/lifecycle.ts'
 import { scopeRoutes } from './routes/scopes.ts'
 import { uploadRoutes } from './routes/uploads.ts'
 import { versionRoutes } from './routes/versions.ts'
@@ -77,6 +78,7 @@ export function buildApp(deps: Deps, opts: { logger?: boolean } = {}): FastifyIn
       await v1.register(itemRoutes(deps))
       await v1.register(uploadRoutes(deps))
       await v1.register(versionRoutes(deps))
+      await v1.register(lifecycleRoutes(deps))
     },
     { prefix: '/v1' },
   )
