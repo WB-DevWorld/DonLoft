@@ -1,0 +1,55 @@
+# AccessLobby sign-in for DonLoft
+
+DonLoft is an AccessLobby **first-party peer** under the AccessLobby consumer contract v0.1
+(`WB-DevWorld/AccessLobby`, `docs/integration-contract-v0.1.md` and `docs/consumer-onboarding.md`).
+AccessLobby proves who a person is. DonLoft keeps its own accounts, storage scopes and
+permissions, and authentication alone never grants access to files.
+
+## What DonLoft does
+
+| Step | DonLoft behaviour |
+| --- | --- |
+| Sign in | `GET /auth/login`: authorization code with PKCE S256, `state` and `nonce`. The login attempt is stored server-side and can be used once. |
+| Join | `GET /auth/login?intent=join` adds `prompt=create`, which opens AccessLobby's sign-up form. |
+| Callback | `GET /auth/callback` checks the ID token (signature, issuer, audience, expiry, nonce). It also checks that the access token is signed by the issuer, for `accesslobby-api`, with `azp` set to DonLoft's client and the same `sub`. |
+| Person | `GET /v1/me` with that token returns `person.id`. DonLoft links `(issuer, sub)` to `issuer#person.id` and never matches by email. A subject that is already linked cannot move to another person (409). |
+| Entry | `GET /v1/application-entry` must answer `admitted: true` for DonLoft's client. |
+| Refusal | No DonLoft account or session is created. The browser goes to `/server/?signin=<reason>`, where the reason is `denied`, `closed`, `suspended`, `retry`, `wait` or `unavailable`, and the page explains it. |
+| Session | A random `__Host-` cookie (HttpOnly, Secure, SameSite=Lax) with CSRF protection on writes. Tokens never reach the browser. The session lasts `DONLOFT_SESSION_HOURS` (default 8). |
+| Sign out | **Sign out of DonLoft** ends only DonLoft's session. **Sign out of all apps** also sends the browser to the issuer's end-session endpoint, with `id_token_hint` and the registered post-logout URL. |
+| Back-channel | `POST /auth/backchannel-logout` accepts only a logout token that is RS256-signed by the issuer, for DonLoft's client, less than 5 minutes old, carrying the logout event, with no nonce and a `jti` not seen before. It ends the sessions with that `sid`, or the subject's sessions when there is no `sid`. This path is outside the staging password gate. |
+
+Not yet adopted: peer-session receipts (`x-accesslobby-session-receipt`) and refresh tokens. Until
+they are, an AccessLobby suspension or app-entry revocation stops new sign-ins at once, but an
+existing DonLoft session lasts until it expires or a back-channel logout ends it.
+
+## Register DonLoft on AccessLobby staging (owner and operator)
+
+The values for staging:
+
+| Field | Value |
+| --- | --- |
+| Request page | https://staging.accesslobby.com/apps → Developer tools |
+| Client ID | `donloft-staging` |
+| Callback | `https://staging.donloft.com/auth/callback` |
+| Sign-out return | `https://staging.donloft.com/server/` |
+| Back-channel logout | `https://staging.donloft.com/auth/backchannel-logout` |
+| Visibility / admission | `hidden` and `grant_required` while testing; `authenticated_open` to open it |
+| Issuer | `https://stagingiam.accesslobby.com/realms/accesslobby-first-party` |
+| API | `https://stagingapi.accesslobby.com` |
+
+1. **Request** the app with the values above.
+2. **DNS proof.** In Cloudflare, add the TXT record shown on the request at
+   `_accesslobby-verify.staging.donloft.com`, then select **Verify DNS record**.
+3. **Review and activate** as for Matlao: a first-party review reference recorded by a reviewer
+   who is not the owner, then the reviewed activation runner on the staging host
+   (`provision-app.js <application-UUID> --plan`, then `--activate-first-party <reference>`).
+   The client is public, with PKCE S256. DonLoft works with it as it is; a client secret is optional.
+4. **Grant entry** to the testers from `/apps` when the admission is `grant_required`.
+5. **Switch DonLoft** in Dokploy → donloft-staging → Environment: set `DONLOFT_AUTH_MODE=oidc`,
+   remove `DONLOFT_ALLOW_DEV_AUTH`, and fill in the `DONLOFT_OIDC_*` and `DONLOFT_ACCESSLOBBY_API`
+   lines from `deploy/dokploy/.env.example`. Then deploy.
+6. **Test:** sign in, Join, refusal without a grant, both sign-out choices, and a back-channel
+   logout from a second app.
+
+To undo, set `DONLOFT_AUTH_MODE=dev` and `DONLOFT_ALLOW_DEV_AUTH=1` again and redeploy.

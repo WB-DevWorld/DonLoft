@@ -124,6 +124,8 @@ jobs:
         run: |
           code() { curl -sk -o /dev/null -w '%{http_code}' "$@"; }
           test "$(code https://localhost/)" = 401
+          # AccessLobby's back-channel logout must reach the API past the gate (404 in dev mode).
+          test "$(code -X POST https://localhost/auth/backchannel-logout)" = 404
           test "$(code -u "$STAGE_AUTH" https://localhost/)" = 200
           test "$(code -u "$STAGE_AUTH" https://localhost/server/)" = 200
           curl -sfk -u "$STAGE_AUTH" https://localhost/health | grep -q ok

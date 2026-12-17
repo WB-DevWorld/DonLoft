@@ -23,6 +23,7 @@ import {
   configuredApi,
   signInUrl,
   signOut,
+  SIGN_IN_REFUSALS,
   type AuthSession,
   type Access,
   type Entry,
@@ -237,19 +238,32 @@ export default function ServerFiles() {
       </main>
     )
 
-  if (auth.mode === 'oidc' && !auth.signedIn)
+  if (auth.mode === 'oidc' && !auth.signedIn) {
+    const refused =
+      typeof location !== 'undefined'
+        ? SIGN_IN_REFUSALS[new URLSearchParams(location.search).get('signin') ?? '']
+        : undefined
     return (
       <main className="srv center">
         <img src="/mark.svg" alt="" width={44} height={44} />
         <h1>Sign in to server files</h1>
+        {refused && (
+          <p className="note" role="alert">
+            {refused}
+          </p>
+        )}
         <p className="note">
           Use your AccessLobby account. DonLoft keeps your session on its server.
         </p>
         <a className="btn primary" href={signInUrl(configuredApi)}>
           Sign in with AccessLobby
         </a>
+        <a className="btn" href={signInUrl(configuredApi, '/server/', true)}>
+          New to AccessLobby? Join
+        </a>
       </main>
     )
+  }
 
   if (!person)
     return (
@@ -312,21 +326,49 @@ export default function ServerFiles() {
             }}
           />
         </label>
-        <button
-          className="btn"
-          onClick={async () => {
-            if (auth.mode === 'oidc' && auth.signedIn) {
-              await signOut(configuredApi, auth.csrfToken).catch(() => {})
-              setAuth({ mode: 'oidc', signedIn: false })
-            }
-            localStorage.removeItem(PERSON_KEY)
-            setPerson('')
-            setScope('')
-            setItems([])
-          }}
-        >
-          Sign out {person}
-        </button>
+        {auth.mode === 'oidc' && auth.signedIn ? (
+          <>
+            <button
+              className="btn"
+              title="Leaves your AccessLobby sign-in and other apps as they are"
+              onClick={async () => {
+                await signOut(configuredApi, auth.csrfToken).catch(() => null)
+                setAuth({ mode: 'oidc', signedIn: false })
+                setPerson('')
+                setScope('')
+                setItems([])
+              }}
+            >
+              Sign out of DonLoft
+            </button>
+            <button
+              className="btn"
+              title="Ends your AccessLobby sign-in in this browser, for every connected app"
+              onClick={async () => {
+                const to = await signOut(configuredApi, auth.csrfToken, true).catch(() => null)
+                if (to) location.assign(to)
+                else {
+                  setAuth({ mode: 'oidc', signedIn: false })
+                  setPerson('')
+                }
+              }}
+            >
+              Sign out of all apps
+            </button>
+          </>
+        ) : (
+          <button
+            className="btn"
+            onClick={() => {
+              localStorage.removeItem(PERSON_KEY)
+              setPerson('')
+              setScope('')
+              setItems([])
+            }}
+          >
+            Sign out {person}
+          </button>
+        )}
       </header>
 
       <section className="srvBar">
