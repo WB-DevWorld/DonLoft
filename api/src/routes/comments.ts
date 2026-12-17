@@ -1,5 +1,6 @@
 import type { FastifyPluginAsync } from 'fastify'
 import { z } from 'zod'
+import { noteActivity } from '../activity.ts'
 import { actorOf, parse, type Deps } from '../app.ts'
 import { requireRole } from '../auth.ts'
 import type { Queryable } from '../db.ts'
@@ -210,6 +211,7 @@ export const commentRoutes =
         )
         if (!r.rowCount) throw conflict('duplicate', 'That thread was already saved.')
         await addMessage(q, link.scope_id, body.id, body.messageId, 'reviewer', body.text)
+        await noteActivity(q, link.scope_id, null, 'comment.added', link.file_id)
       })
       return reply.code(201).send({ id: body.id })
     })

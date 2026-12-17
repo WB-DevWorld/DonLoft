@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { Readable } from 'node:stream'
 import type { FastifyPluginAsync } from 'fastify'
 import { z } from 'zod'
+import { noteActivity } from '../activity.ts'
 import { actorOf, parse, type Deps } from '../app.ts'
 import { requireRole, type Actor } from '../auth.ts'
 import type { Db, Queryable } from '../db.ts'
@@ -393,6 +394,7 @@ export const uploadRoutes =
           `INSERT INTO outbox (scope_id, resource_id, event_type, payload) VALUES ($1, $2, 'version.created', $3)`,
           [scopeId, u.file_id, JSON.stringify({ versionId })],
         )
+        await noteActivity(q, scopeId, actor.principalId, u.is_new_file ? 'file.uploaded' : 'file.updated', u.file_id)
         return { stage: 'ready', versionId, reason: null }
       })
       if (result.stage !== 'ready') await store.remove(locator).catch(() => {})

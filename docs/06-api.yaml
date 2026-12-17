@@ -271,6 +271,13 @@ paths:
       responses:
         '201':
           description: The stored name
+  /scopes/{scopeId}/activity:
+    get:
+      operationId: listActivity
+      summary: The workspace history, newest first (300 at a time; before=<time> for older). by is you, a name, or guest
+      responses:
+        '200':
+          description: Activity
   /scopes/{scopeId}/threads:
     get:
       operationId: listThreads

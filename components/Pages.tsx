@@ -166,6 +166,17 @@ export function ActivityPage({
   items: Item[]
   open: (x: Item) => void
 }) {
+  if (!events.length)
+    return (
+      <div className="activitylog">
+        <p className="row">
+          <History />
+          <span className="grow">
+            Nothing yet. Uploads, shares, links and other changes will appear here.
+          </span>
+        </p>
+      </div>
+    )
   return (
     <div className="activitylog">
       {events.map((e, i) => {

@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto'
 import type { FastifyPluginAsync } from 'fastify'
 import { z } from 'zod'
+import { noteActivity } from '../activity.ts'
 import { actorOf, parse, type Deps } from '../app.ts'
 import { requireRole } from '../auth.ts'
 import { liveEntry, lockTree } from '../entries.ts'
@@ -86,6 +87,7 @@ export const inviteRoutes =
             `INSERT INTO audit_event (scope_id, actor_id, action, target_id, decision, request_id) VALUES ($1, $2, 'invite.create', $3, 'allowed', $4)`,
             [scopeId, actor.principalId, invite.id, req.id],
           )
+          await noteActivity(q, scopeId, actor.principalId, 'invite.created', file.id, { label: body.label })
           return { status: 201, body: { ...toInvite(invite), token } }
         })
       })
@@ -177,6 +179,7 @@ export const inviteRoutes =
           `INSERT INTO audit_event (scope_id, actor_id, action, target_id, decision, request_id) VALUES ($1, $2, 'invite.claim', $3, 'allowed', $4)`,
           [i.scope_id, actor.principalId, i.id, req.id],
         )
+        await noteActivity(q, i.scope_id, actor.principalId, 'invite.claimed', i.file_id)
         return { accessId: grantId, fileId: i.file_id }
       })
     })

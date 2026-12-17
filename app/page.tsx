@@ -202,6 +202,7 @@ export default function Home() {
       collections: r.collections,
       requests: r.requests,
       threads: r.threads,
+      events: r.events ?? state.current.events,
     }
     state.current = val
     setModel(val)
