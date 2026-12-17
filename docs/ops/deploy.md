@@ -33,3 +33,9 @@ The API in `api/` runs anywhere Node 24 or Docker runs (`api/Dockerfile`). It ne
 (`DATABASE_URL`), object storage (local disk or any S3-compatible bucket) and
 `DONLOFT_CORS_ORIGINS` set to the frontend address so browsers may call it. All settings are in
 `api/.env.example`. Migrations run on start.
+
+## Staging in one step
+
+`deploy/staging/` runs PostgreSQL, the API and the frontend behind Caddy (automatic HTTPS and one
+shared staging password) on any Linux server with Docker. See `deploy/staging/README.md`. CI builds
+this stack on every pull request and uploads and downloads a file through it.

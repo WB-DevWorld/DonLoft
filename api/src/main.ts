@@ -8,8 +8,9 @@ import { diskStore } from './storage.ts'
 
 const config = loadConfig()
 const url = process.env.DATABASE_URL
-// Without DATABASE_URL the API keeps its data in an embedded PostgreSQL under .data/ (trials only).
-const db = url ? postgres(url) : await embedded(process.env.DONLOFT_DATA_DIR ?? './.data/pg')
+// PostgreSQL from DATABASE_URL or the standard PGHOST/PGUSER/PGPASSWORD variables. Without either,
+// the API keeps its data in an embedded PostgreSQL under .data/ (trials only).
+const db = url || process.env.PGHOST ? postgres(url) : await embedded(process.env.DONLOFT_DATA_DIR ?? './.data/pg')
 if (process.env.DONLOFT_MIGRATE_ON_START !== '0') await migrate(db)
 // An S3-compatible provider when DONLOFT_S3_BUCKET is set, otherwise local disk.
 const store = s3FromEnv() ?? diskStore(process.env.DONLOFT_STORAGE_DIR ?? './.data/objects')
