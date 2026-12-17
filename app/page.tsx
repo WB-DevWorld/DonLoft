@@ -87,7 +87,12 @@ import { Tile, Modal, Logo, Thumb, Choice, IconDefs } from '../components/Visual
 import { Actions, Action } from '../components/Actions'
 import Transfers, { TransferRef } from '../components/Transfers'
 import { canCompare, comparisonChange } from '../lib/compare'
-import { annotationScope, applyAnnotation, type AnnotationAccess } from '../lib/annotations'
+import {
+  annotationScope,
+  applyAnnotation,
+  type AnnotationAccess,
+  type Thread,
+} from '../lib/annotations'
 import Costs from '../components/Costs'
 import RemotePeople from '../components/RemotePeople'
 import Preview from '../components/Preview'
@@ -118,6 +123,9 @@ import {
   connected,
   itemOf,
   loadLink,
+  loadReviewThreads,
+  planNotes,
+  sendReviewNotes,
   loadWorkspace,
   openSession,
   plan,
@@ -193,6 +201,7 @@ export default function Home() {
       items: r.items,
       collections: r.collections,
       requests: r.requests,
+      threads: r.threads,
     }
     state.current = val
     setModel(val)
@@ -275,16 +284,51 @@ export default function Home() {
         ? 'Operations'
         : nav.find(([n]) => n.toLowerCase() === section)?.[0] || 'Private'
   // Connected mode: review links and public pages come from the server, signed in or not.
-  const [linked, setLinked] = useState<{ token: string; item?: Item; done: boolean }>()
+  const [linked, setLinked] = useState<{
+    token: string
+    item?: Item
+    done: boolean
+    threads?: Thread[]
+  }>()
+  const linkedThreads = useRef<Thread[]>([])
+  const refreshLinkThreads = (token: string, item: Item) =>
+    loadReviewThreads(token, item.id).then((threads) => {
+      linkedThreads.current = threads
+      setLinked((l) => (l?.token === token ? { ...l, threads } : l))
+    })
   useEffect(() => {
     if (!connected || (section !== 'review' && section !== 'public') || !slug) return
     if (linked?.token === slug) return
     setLinked({ token: slug, done: false })
+    linkedThreads.current = []
     loadLink(slug).then(
-      (item) => setLinked({ token: slug, item, done: true }),
+      (item) => {
+        setLinked({ token: slug, item, done: true })
+        if (item.reviewRoom) refreshLinkThreads(slug, item).catch(() => {})
+      },
       () => setLinked({ token: slug, done: true }),
     )
   }, [section, slug, linked])
+  // A reviewer's comments on a connected review link: shown at once, then sent through the link.
+  function linkNotes(): AnnotationAccess | undefined {
+    const x = linked?.item
+    if (!linked || !x?.reviewRoom) return
+    const token = linked.token
+    const scope = annotationScope(x, linked.threads ?? [], token)
+    if (!scope) return
+    return {
+      ...scope,
+      commit: (cmd) => {
+        const before = linkedThreads.current
+        const after = applyAnnotation(x, before, cmd, token)
+        linkedThreads.current = after
+        setLinked((l) => (l?.token === token ? { ...l, threads: after } : l))
+        sendReviewNotes(token, planNotes(before, after))
+          .catch((e) => notify(e instanceof Error ? e.message : 'Could not save your comment.'))
+          .finally(() => refreshLinkThreads(token, x).catch(() => {}))
+      },
+    }
+  }
   // Connected mode: galleries and file requests also come from the server.
   const [outside, setOutside] = useState<{
     key: string
@@ -1141,7 +1185,16 @@ export default function Home() {
             <p>Opening link…</p>
           </main>
         )
-      return <Recipient key={route} item={linked.item} review={review} signed={signed} go={go} />
+      return (
+        <Recipient
+          key={route}
+          item={linked.item}
+          review={review}
+          signed={signed}
+          go={go}
+          annotations={review ? linkNotes() : undefined}
+        />
+      )
     }
     const x = linkItem(model.items, slug || '', review, now)
     if (review && signed && x && x.space !== space)

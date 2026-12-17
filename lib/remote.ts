@@ -9,12 +9,14 @@ import {
   type Api,
   type Entry,
   type Revision,
+  type ServerThread,
   type SharedItem,
 } from './api'
 import { setRemoteBlobs } from './blobs'
 import type { Item, Model, Version } from './types'
 import type { Collection } from './collections'
 import type { FileRequest } from './requests'
+import type { Anchor, Thread } from './annotations'
 
 export const connected = Boolean(configuredApi)
 
@@ -236,6 +238,16 @@ export async function loadLink(token: string): Promise<Item> {
     versions: [
       { id: l.version.id, src, mime: l.version.mediaType, size: l.version.bytes, date, by: '' },
     ],
+    // A fixed-version review link with comments: the reviewer's panel works on this item.
+    ...(l.kind === 'review' && l.mode === 'pinned' && l.comments && l.expiresAt
+      ? {
+          link: token,
+          reviewMode: 'pinned' as const,
+          reviewVersion: l.version.id,
+          reviewRoom: 'room-' + token,
+          expires: Date.parse(l.expiresAt),
+        }
+      : {}),
     ...(l.kind === 'review'
       ? {
           reviewLabel:
@@ -347,12 +359,13 @@ export function sharedItemOf(x: SharedItem): Item {
 
 /** Everything the workspace shows: live entries, trashed roots and files shared with me. */
 export async function loadWorkspace(s: RemoteSession, history: Map<string, Revision[]>) {
-  const [live, trashed, shared, cols, reqs] = await Promise.all([
+  const [live, trashed, shared, cols, reqs, notes] = await Promise.all([
     s.api.list(s.scope, { view: 'all' }),
     s.api.list(s.scope, { view: 'trash' }),
     s.api.shared().catch(() => [] as SharedItem[]),
     s.api.collections(s.scope),
     s.api.requests(s.scope),
+    s.api.threads(s.scope).catch(() => [] as ServerThread[]),
   ])
   const collections: Collection[] = cols.map((c) => ({
     id: c.id,
@@ -381,7 +394,113 @@ export async function loadWorkspace(s: RemoteSession, history: Map<string, Revis
     ...[...entries.values()].map((e) => itemOf(e, history.get(e.id))),
     ...shared.filter((x) => x.access.state === 'active').map(sharedItemOf),
   ]
-  return { items, entries, collections, requests }
+  const threads = notes.map((t) => threadOf(t, t.itemId!))
+  return { items, entries, collections, requests, threads }
+}
+
+/** A comment thread as the workspace's review panel holds it. */
+function threadOf(t: ServerThread, itemId: string): Thread {
+  return {
+    id: t.id,
+    itemId,
+    space: 'personal',
+    versionId: t.versionId,
+    ...(t.room ? { room: 'room-' + t.room } : {}),
+    ...(t.anchor ? { anchor: t.anchor } : {}),
+    resolved: t.resolved,
+    messages: t.messages.map((m) => ({
+      id: m.id,
+      author: m.author === 'owner' ? 'Owner' : 'Reviewer',
+      text: m.text,
+      created: Date.parse(m.createdAt),
+    })),
+  }
+}
+
+type NoteOp =
+  | {
+      kind: 'thread'
+      id: string
+      messageId: string
+      itemId: string
+      versionId: string
+      text: string
+      shared: boolean
+      anchor?: Anchor
+    }
+  | { kind: 'reply'; thread: string; id: string; text: string }
+  | { kind: 'threadStatus'; thread: string; resolved: boolean }
+
+/** New threads, new replies and status changes between two copies of the review threads. */
+export function planNotes(prev: Thread[], next: Thread[]): NoteOp[] {
+  const ops: NoteOp[] = []
+  const was = new Map(prev.map((t) => [t.id, t]))
+  for (const t of next) {
+    const p = was.get(t.id)
+    if (!p) {
+      const [first, ...rest] = t.messages
+      if (!first) continue
+      ops.push({
+        kind: 'thread',
+        id: t.id,
+        messageId: first.id,
+        itemId: t.itemId,
+        versionId: t.versionId,
+        text: first.text,
+        shared: !!t.room,
+        ...(t.anchor ? { anchor: t.anchor } : {}),
+      })
+      for (const m of rest) ops.push({ kind: 'reply', thread: t.id, id: m.id, text: m.text })
+      if (t.resolved) ops.push({ kind: 'threadStatus', thread: t.id, resolved: true })
+      continue
+    }
+    const known = new Set(p.messages.map((m) => m.id))
+    for (const m of t.messages)
+      if (!known.has(m.id)) ops.push({ kind: 'reply', thread: t.id, id: m.id, text: m.text })
+    if (p.resolved !== t.resolved)
+      ops.push({ kind: 'threadStatus', thread: t.id, resolved: t.resolved })
+  }
+  return ops
+}
+
+/** Threads on a review link, as its reviewer sees them. */
+export async function loadReviewThreads(token: string, itemId: string): Promise<Thread[]> {
+  const r = await fetch(`${configuredApi}/v1/links/${encodeURIComponent(token)}/threads`)
+  if (r.status === 404) return []
+  if (!r.ok) throw new ApiProblem(r.status, 'threads_unavailable', 'Could not load comments.')
+  const { items } = (await r.json()) as { items: ServerThread[] }
+  return items.map((t) => ({ ...threadOf(t, itemId), room: 'room-' + token }))
+}
+
+/** Send a reviewer's new thread or reply through the link. */
+export async function sendReviewNotes(token: string, ops: NoteOp[]) {
+  const base = `${configuredApi}/v1/links/${encodeURIComponent(token)}/threads`
+  for (const op of ops) {
+    const [url, body] =
+      op.kind === 'thread'
+        ? [
+            base,
+            {
+              id: op.id,
+              messageId: op.messageId,
+              text: op.text,
+              ...(op.anchor ? { anchor: op.anchor } : {}),
+            },
+          ]
+        : op.kind === 'reply'
+          ? [`${base}/${op.thread}/messages`, { id: op.id, text: op.text }]
+          : [undefined, undefined]
+    if (!url) continue
+    const r = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+    if (!r.ok) {
+      const p = (await r.json().catch(() => ({}))) as { message?: string }
+      throw new ApiProblem(r.status, 'comment_failed', p.message ?? 'Could not save your comment.')
+    }
+  }
 }
 
 type Op =
@@ -417,6 +536,7 @@ type Op =
       open: boolean
     }
   | { kind: 'dropRequest'; id: string }
+  | NoteOp
 
 type Edition = {
   title: string
@@ -428,8 +548,8 @@ const edition = (e?: Edition) =>
 
 /** Collections and file requests that changed, as server commands (after the item commands). */
 export function planExtras(
-  prev: { collections?: Collection[]; requests?: FileRequest[] },
-  next: { collections?: Collection[]; requests?: FileRequest[] },
+  prev: { collections?: Collection[]; requests?: FileRequest[]; threads?: Thread[] },
+  next: { collections?: Collection[]; requests?: FileRequest[]; threads?: Thread[] },
 ): Op[] {
   const ops: Op[] = []
   const pc = new Map((prev.collections ?? []).map((c) => [c.id, c]))
@@ -463,6 +583,7 @@ export function planExtras(
       })
   }
   for (const r of pr.values()) if (!nr.has(r.id)) ops.push({ kind: 'dropRequest', id: r.id })
+  ops.push(...planNotes(prev.threads ?? [], next.threads ?? []))
   return ops
 }
 
@@ -692,6 +813,33 @@ export async function run(s: RemoteSession, entries: Map<string, Entry>, ops: Op
         break
       case 'dropRequest':
         await s.api.deleteRequest(s.scope, op.id)
+        break
+      case 'thread':
+        await s.api.startThread(s.scope, {
+          id: op.id,
+          messageId: op.messageId,
+          itemId: real(op.itemId)!,
+          versionId: op.versionId,
+          text: op.text,
+          shared: op.shared,
+          ...(op.anchor
+            ? {
+                anchor: {
+                  page: op.anchor.page,
+                  x: op.anchor.x,
+                  y: op.anchor.y,
+                  width: op.anchor.width,
+                  height: op.anchor.height,
+                },
+              }
+            : {}),
+        })
+        break
+      case 'reply':
+        await s.api.replyThread(s.scope, op.thread, op.id, op.text)
+        break
+      case 'threadStatus':
+        await s.api.resolveThread(s.scope, op.thread, op.resolved)
         break
       case 'version':
         await s.api.restoreVersion(s.scope, entry(op.id), op.versionId)

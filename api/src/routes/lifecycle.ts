@@ -333,6 +333,8 @@ async function purgeTree(q: Queryable, scopeId: string, rootId: string, reason: 
          AND r.ref_count > 0 AND NOT (r.file_id = ANY($2::uuid[])))`,
     [scopeId, subtree],
   )
+  // Comments go with the file.
+  await q.query(`DELETE FROM comment_thread WHERE scope_id = $1 AND file_id = ANY($2::uuid[])`, [scopeId, subtree])
   await q.query(
     `UPDATE entry SET state = 'purged', trashed_at = NULL, revision = revision + 1, modified_at = now()
      WHERE scope_id = $1 AND id = ANY($2::uuid[])`,

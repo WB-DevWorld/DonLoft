@@ -362,8 +362,8 @@ export function Recipient({
             </p>
             {review && annotations && (
               <p>
-                Comments are visible to the owner and anyone using this link in this browser
-                profile.
+                Comments are visible to the owner and anyone using this link
+                {connected ? '.' : ' in this browser profile.'}
               </p>
             )}
             <div className="front-ctas">
