@@ -4,6 +4,10 @@ on:
   pull_request:
   push:
     branches: [main]
+  # Weekly health check: catches breakage from new advisories or the platform even when nothing merged.
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -59,3 +63,19 @@ jobs:
       # Type check, tests against PostgreSQL 16 and S3, production build
       - run: npm run verify
       - run: npm audit --omit=dev
+
+  # Open an issue when the weekly health check fails, so it does not go unnoticed.
+  report:
+    needs: [verify, api]
+    if: failure() && github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          gh api repos/${{ github.repository }}/issues \
+            -f title="Weekly health check failed" \
+            -f body="The scheduled CI run on main failed: $RUN_URL"

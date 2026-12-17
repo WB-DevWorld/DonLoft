@@ -1,0 +1,43 @@
+name: Merge safe dependency updates
+
+# After CI passes on a Dependabot pull request, merge it when it is a patch or minor update
+# (or the grouped minor-and-patch update). Major updates wait for a person.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  merge:
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.actor.login == 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+        run: |
+          set -euo pipefail
+          pr=$(gh api "repos/$REPO/pulls?state=open&per_page=100" \
+            --jq ".[] | select(.head.sha == \"$HEAD_SHA\" and .head.ref == \"$HEAD_BRANCH\" and .user.login == \"dependabot[bot]\" and .base.ref == \"main\") | .number" | head -1)
+          [ -n "$pr" ] || { echo "No open Dependabot pull request for $HEAD_SHA"; exit 0; }
+          title=$(gh api "repos/$REPO/pulls/$pr" --jq .title)
+          echo "PR #$pr: $title"
+          safe=no
+          case "$title" in
+            *"minor-and-patch group"*) safe=yes ;;
+            *" from "*" to "*)
+              from=$(echo "$title" | sed -E 's/.* from v?([0-9]+).*/\1/')
+              to=$(echo "$title" | sed -E 's/.* to v?([0-9]+).*/\1/')
+              [ "$from" = "$to" ] && safe=yes ;;
+          esac
+          if [ "$safe" != yes ]; then echo "Major or unknown update; leaving it for review."; exit 0; fi
+          gh api -X PUT "repos/$REPO/pulls/$pr/merge" -f merge_method=squash -f sha="$HEAD_SHA"
