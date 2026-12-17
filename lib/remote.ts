@@ -12,7 +12,9 @@ import {
   type SharedItem,
 } from './api'
 import { setRemoteBlobs } from './blobs'
-import type { Item, Version } from './types'
+import type { Item, Model, Version } from './types'
+import type { Collection } from './collections'
+import type { FileRequest } from './requests'
 
 export const connected = Boolean(configuredApi)
 
@@ -71,11 +73,107 @@ let current: RemoteSession | null = null
 function bindBlobs(session: RemoteSession | null) {
   current = session
 }
-/** Anyone with a review link or public page reads its version here, signed in or not. */
-export async function linkContent(token: string) {
-  const r = await fetch(`${configuredApi}/v1/links/${encodeURIComponent(token)}/content`)
+async function anonBlob(path: string) {
+  const r = await fetch(configuredApi + path)
   if (!r.ok) throw new ApiProblem(r.status, 'link_unavailable', 'This link has ended.')
   return r.blob()
+}
+/** Anyone with a review link or public page reads its version here, signed in or not. */
+export const linkContent = (token: string) =>
+  anonBlob(`/v1/links/${encodeURIComponent(token)}/content`)
+
+/** A published collection as the gallery shows it, for anyone with its token. */
+export async function loadGallery(
+  token: string,
+): Promise<{ items: Item[]; collections: Collection[] }> {
+  const r = await fetch(`${configuredApi}/v1/links/gallery/${encodeURIComponent(token)}`)
+  if (!r.ok) return { items: [], collections: [] }
+  const g = (await r.json()) as {
+    title: string
+    description: string
+    files: {
+      versionId: string
+      name: string
+      bytes: number
+      mediaType: string
+      createdAt: string
+    }[]
+  }
+  const items: Item[] = g.files.map((f) => {
+    const src = `gallery:${token}/files/${f.versionId}`
+    sizes.set(src, f.bytes)
+    const date = Date.parse(f.createdAt)
+    return {
+      id: 'g-' + f.versionId,
+      space: 'personal',
+      parent: null,
+      name: f.name,
+      date,
+      versions: [{ id: f.versionId, src, mime: f.mediaType, size: f.bytes, date, by: '' }],
+    }
+  })
+  const pins = items.map((x) => ({ itemId: x.id, versionId: x.versions[0]!.id, name: x.name }))
+  return {
+    items,
+    collections: [
+      {
+        id: 'gallery',
+        space: 'personal',
+        updatedAt: Date.now(),
+        published: { title: g.title, description: g.description, pins, token, date: Date.now() },
+      },
+    ],
+  }
+}
+
+/** A file request as its sender sees it: a title, an expiry and one folder to fill. */
+export async function loadDrop(token: string): Promise<Model | null> {
+  const r = await fetch(`${configuredApi}/v1/links/drop/${encodeURIComponent(token)}`)
+  if (!r.ok) return null
+  const d = (await r.json()) as { title: string; expiresAt: string }
+  return {
+    items: [
+      {
+        id: 'drop',
+        space: 'personal',
+        parent: null,
+        name: d.title,
+        folder: true,
+        date: 0,
+        versions: [],
+      },
+    ],
+    events: [],
+    requests: [
+      {
+        id: 'drop',
+        token,
+        space: 'personal',
+        title: d.title,
+        folderId: 'drop',
+        expires: Date.parse(d.expiresAt),
+        received: 0,
+      },
+    ],
+  }
+}
+/** Send files to a file request, one at a time. */
+export async function sendToDrop(token: string, files: File[], signal: AbortSignal) {
+  for (const f of files) {
+    const r = await fetch(`${configuredApi}/v1/links/drop/${encodeURIComponent(token)}/files`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/octet-stream',
+        'X-File-Name': encodeURIComponent(f.name),
+      },
+      body: f,
+      signal,
+    })
+    if (!r.ok) {
+      const p = (await r.json().catch(() => ({}))) as { message?: string }
+      throw new ApiProblem(r.status, 'drop_failed', p.message ?? 'Could not send ' + f.name + '.')
+    }
+  }
 }
 if (connected)
   setRemoteBlobs(async (src, thumb) => {
@@ -85,6 +183,8 @@ if (connected)
     if (!p) {
       if (src.startsWith('link:')) {
         p = linkContent(src.slice(5))
+      } else if (src.startsWith('gallery:')) {
+        p = anonBlob(`/v1/links/gallery/${src.slice(8)}`)
       } else if (!session) {
         throw Error('Sign in to open this file')
       } else if (src.startsWith('api:')) {
@@ -247,11 +347,29 @@ export function sharedItemOf(x: SharedItem): Item {
 
 /** Everything the workspace shows: live entries, trashed roots and files shared with me. */
 export async function loadWorkspace(s: RemoteSession, history: Map<string, Revision[]>) {
-  const [live, trashed, shared] = await Promise.all([
+  const [live, trashed, shared, cols, reqs] = await Promise.all([
     s.api.list(s.scope, { view: 'all' }),
     s.api.list(s.scope, { view: 'trash' }),
     s.api.shared().catch(() => [] as SharedItem[]),
+    s.api.collections(s.scope),
+    s.api.requests(s.scope),
   ])
+  const collections: Collection[] = cols.map((c) => ({
+    id: c.id,
+    space: 'personal',
+    updatedAt: Date.parse(c.updatedAt),
+    ...(c.draft ? { draft: c.draft } : {}),
+    ...(c.published ? { published: { ...c.published, date: Date.parse(c.published.date) } } : {}),
+  }))
+  const requests: FileRequest[] = reqs.map((r) => ({
+    id: r.id,
+    space: 'personal',
+    title: r.title,
+    folderId: r.folderId,
+    expires: Date.parse(r.expiresAt),
+    received: r.received,
+    ...(r.token ? { token: r.token } : {}),
+  }))
   const entries = new Map<string, Entry>()
   for (const e of [...live, ...trashed]) {
     entries.set(e.id, e)
@@ -263,7 +381,7 @@ export async function loadWorkspace(s: RemoteSession, history: Map<string, Revis
     ...[...entries.values()].map((e) => itemOf(e, history.get(e.id))),
     ...shared.filter((x) => x.access.state === 'active').map(sharedItemOf),
   ]
-  return { items, entries }
+  return { items, entries, collections, requests }
 }
 
 type Op =
@@ -288,6 +406,65 @@ type Op =
   | { kind: 'publish'; id: string; versionId: string; name?: string }
   | { kind: 'unpublish'; id: string }
   | { kind: 'revokeAll'; id: string }
+  | { kind: 'collection'; id: string; draft: Edition | null; published: Edition | null }
+  | { kind: 'dropCollection'; id: string }
+  | {
+      kind: 'request'
+      id: string
+      title: string
+      folder: string
+      expires: number
+      open: boolean
+    }
+  | { kind: 'dropRequest'; id: string }
+
+type Edition = {
+  title: string
+  description: string
+  pins: { itemId: string; versionId: string; name: string }[]
+}
+const edition = (e?: Edition) =>
+  e ? { title: e.title, description: e.description, pins: e.pins.map((p) => ({ ...p })) } : null
+
+/** Collections and file requests that changed, as server commands (after the item commands). */
+export function planExtras(
+  prev: { collections?: Collection[]; requests?: FileRequest[] },
+  next: { collections?: Collection[]; requests?: FileRequest[] },
+): Op[] {
+  const ops: Op[] = []
+  const pc = new Map((prev.collections ?? []).map((c) => [c.id, c]))
+  const nc = new Map((next.collections ?? []).map((c) => [c.id, c]))
+  for (const c of nc.values()) {
+    const was = pc.get(c.id)
+    const draft = edition(c.draft),
+      published = edition(c.published)
+    if (!was || !same(draft, edition(was.draft)) || !same(published, edition(was.published)))
+      ops.push({ kind: 'collection', id: c.id, draft, published })
+  }
+  for (const c of pc.values()) if (!nc.has(c.id)) ops.push({ kind: 'dropCollection', id: c.id })
+  const pr = new Map((prev.requests ?? []).map((r) => [r.id, r]))
+  const nr = new Map((next.requests ?? []).map((r) => [r.id, r]))
+  for (const r of nr.values()) {
+    const was = pr.get(r.id)
+    if (
+      !was ||
+      was.title !== r.title ||
+      was.folderId !== r.folderId ||
+      was.expires !== r.expires ||
+      !!was.token !== !!r.token
+    )
+      ops.push({
+        kind: 'request',
+        id: r.id,
+        title: r.title,
+        folder: r.folderId,
+        expires: r.expires,
+        open: !!r.token,
+      })
+  }
+  for (const r of pr.values()) if (!nr.has(r.id)) ops.push({ kind: 'dropRequest', id: r.id })
+  return ops
+}
 
 // Empty values compare equal: no grants, [] and undefined all mean the same thing here.
 const norm = (v: unknown) =>
@@ -493,6 +670,29 @@ export async function run(s: RemoteSession, entries: Map<string, Entry>, ops: Op
           if (i.state === 'pending') await s.api.withdrawInvite(s.scope, fileId, i.id)
         break
       }
+      case 'collection': {
+        const fix = (e: Edition | null) =>
+          e && { ...e, pins: e.pins.map((p) => ({ ...p, itemId: real(p.itemId)! })) }
+        await s.api.saveCollection(s.scope, op.id, {
+          draft: fix(op.draft),
+          published: fix(op.published),
+        })
+        break
+      }
+      case 'dropCollection':
+        await s.api.deleteCollection(s.scope, op.id)
+        break
+      case 'request':
+        await s.api.saveRequest(s.scope, op.id, {
+          title: op.title,
+          folderId: real(op.folder)!,
+          expiresAt: new Date(op.expires).toISOString(),
+          open: op.open,
+        })
+        break
+      case 'dropRequest':
+        await s.api.deleteRequest(s.scope, op.id)
+        break
       case 'version':
         await s.api.restoreVersion(s.scope, entry(op.id), op.versionId)
         break

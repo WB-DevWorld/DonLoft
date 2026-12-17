@@ -34,7 +34,10 @@ export function setRemoteBlobs(f: RemoteBlobs | undefined) {
   remote = f
 }
 export const isRemoteSrc = (src: string) =>
-  src.startsWith('api:') || src.startsWith('shared:') || src.startsWith('link:')
+  src.startsWith('api:') ||
+  src.startsWith('shared:') ||
+  src.startsWith('link:') ||
+  src.startsWith('gallery:')
 /** Read a version's bytes. Pass thumb for a picture in a list, which may be refused if large. */
 export async function getBlob(src: string, thumb = false): Promise<Blob> {
   if (isRemoteSrc(src)) {

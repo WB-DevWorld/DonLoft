@@ -23,6 +23,7 @@ import {
   type RequestCommit,
 } from '../lib/requests'
 import { Logo, Modal } from './Visual'
+import { connected } from '../lib/remote'
 import './requests.css'
 
 type Props = {
@@ -31,6 +32,8 @@ type Props = {
   go: (dest: string) => void
   token: string
   save: RequestCommit
+  /** Connected mode: send the files to the server instead of this browser. */
+  send?: (files: File[], signal: AbortSignal) => Promise<void>
 }
 const date = (n: number) =>
   new Date(n).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })
@@ -89,8 +92,10 @@ function Owner({ model, space, go, save }: Props) {
         </button>
       </section>
       <p className="dl-request-note">
-        <LockKeyhole size={16} /> Upload-only links work in this browser profile for the preview.
-        Use test files.
+        <LockKeyhole size={16} />{' '}
+        {connected
+          ? 'Anyone with an upload-only link can send files into the folder you choose. They cannot see or download anything.'
+          : 'Upload-only links work in this browser profile for the preview. Use test files.'}
       </p>
       {!requests.length ? (
         <div className="dl-request-empty">
@@ -291,7 +296,7 @@ function Owner({ model, space, go, save }: Props) {
 export function Drop(props: Props) {
   return <SubmitFiles key={props.token} {...props} />
 }
-function SubmitFiles({ model, token, go, save }: Props) {
+function SubmitFiles({ model, token, go, save, send }: Props) {
   const now = useClock(model.requests?.filter((r) => r.token === token).map((r) => r.expires) ?? [])
   const r = activeRequest(model, token, now)
   const [files, list] = useState<File[]>([])
@@ -318,7 +323,8 @@ function SubmitFiles({ model, token, go, save }: Props) {
     setBusy(true)
     fail('')
     try {
-      await receiveFiles(model, token, files, save, controller.signal)
+      if (send) await send(files, controller.signal)
+      else await receiveFiles(model, token, files, save, controller.signal)
       sent(true)
       list([])
     } catch (err) {
@@ -342,13 +348,21 @@ function SubmitFiles({ model, token, go, save }: Props) {
           <>
             <LockKeyhole />
             <h1>Request unavailable</h1>
-            <p>This request may be closed, expired or open in a different browser profile.</p>
+            <p>
+              {connected
+                ? 'This request may be closed or expired. Ask the sender for a new link.'
+                : 'This request may be closed, expired or open in a different browser profile.'}
+            </p>
           </>
         ) : done ? (
           <>
             <CheckCircle2 />
             <h1>Files received</h1>
-            <p>Your test files were saved in this browser.</p>
+            <p>
+              {connected
+                ? 'Your files were delivered. The person who asked for them can see them now.'
+                : 'Your test files were saved in this browser.'}
+            </p>
             <button className="btn" onClick={() => sent(false)}>
               Send more files
             </button>
@@ -418,7 +432,11 @@ function SubmitFiles({ model, token, go, save }: Props) {
             <button className="btn primary" disabled={!files.length || busy} onClick={submit}>
               {busy ? 'Saving…' : files.length === 1 ? 'Send file' : 'Send files'}
             </button>
-            <p>Upload-only preview. Use test files. Nothing leaves this browser.</p>
+            <p>
+              {connected
+                ? 'Upload only. You will not see other people’s files.'
+                : 'Upload-only preview. Use test files. Nothing leaves this browser.'}
+            </p>
           </>
         )}
       </section>

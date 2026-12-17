@@ -34,6 +34,7 @@ import {
 } from '../lib/collections'
 import { Logo, Modal, Thumb, TypeIcon } from './Visual'
 import Preview from './Preview'
+import { connected } from '../lib/remote'
 import './collections.css'
 
 type Props = {
@@ -210,8 +211,9 @@ export function Gallery({
           <LockKeyhole size={30} />
           <h1>Collection unavailable</h1>
           <p>
-            This collection may have been withdrawn. Preview links only work in the browser profile
-            that created them.
+            {connected
+              ? 'This collection may have been withdrawn, or the link is mistyped.'
+              : 'This collection may have been withdrawn. Preview links only work in the browser profile that created them.'}
           </p>
           <button className="btn" onClick={() => go('welcome')}>
             Go to DonLoft
@@ -220,7 +222,9 @@ export function Gallery({
       )}
       {published && (
         <footer>
-          This gallery is a local preview. Files can be downloaded in this browser profile.
+          {connected
+            ? 'Shared with DonLoft. The owner can withdraw this link at any time.'
+            : 'This gallery is a local preview. Files can be downloaded in this browser profile.'}
         </footer>
       )}
     </main>
@@ -371,9 +375,10 @@ export function Collections({ items, space, collections, save, notify }: Props) 
               <div>
                 <b>Check the recipient view</b>
                 <p>
-                  {original?.published ? 'Publishing will update the existing link. ' : ''}Anyone
-                  with this link in this browser profile can preview and download these versions.
-                  Future edits stay private. Nothing goes online.
+                  {original?.published ? 'Publishing will update the existing link. ' : ''}
+                  {connected
+                    ? 'Anyone with this link can preview and download these versions, without signing in. Future edits stay private until you publish them.'
+                    : 'Anyone with this link in this browser profile can preview and download these versions. Future edits stay private. Nothing goes online.'}
                 </p>
               </div>
             </div>
@@ -624,8 +629,10 @@ export function Collections({ items, space, collections, save, notify }: Props) 
         </div>
       )}
       <p className="dlc-local">
-        <LockKeyhole size={16} /> Preview links work only in this browser profile. Nothing is
-        published on the internet.
+        <LockKeyhole size={16} />{' '}
+        {connected
+          ? 'Collection links work for anyone who has them, without signing in. Withdraw a link to stop it.'
+          : 'Preview links work only in this browser profile. Nothing is published on the internet.'}
       </p>
       {confirmed && (
         <Modal
@@ -644,8 +651,9 @@ export function Collections({ items, space, collections, save, notify }: Props) 
           {confirmed.action === 'link' && confirmed.item.published ? (
             <>
               <p>
-                Anyone with this link in this browser profile can preview and download{' '}
-                {count(confirmed.item.published.pins.length)} in “{confirmed.item.published.title}”.
+                Anyone with this link{connected ? '' : ' in this browser profile'} can preview and
+                download {count(confirmed.item.published.pins.length)} in “
+                {confirmed.item.published.title}”.
               </p>
               <input
                 className="dlc-link"

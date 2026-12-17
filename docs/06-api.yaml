@@ -219,6 +219,58 @@ paths:
       responses:
         '200':
           description: The file
+  /links/gallery/{token}:
+    get:
+      operationId: readGallery
+      summary: A published collection's title, description and pinned files (no sign-in)
+      security: []
+      responses:
+        '200':
+          description: The gallery
+  /links/gallery/{token}/files/{versionId}:
+    get:
+      operationId: readGalleryFile
+      summary: The bytes of one pinned version in a published collection (no sign-in; Range supported)
+      security: []
+      responses:
+        '200':
+          description: The file
+  /scopes/{scopeId}/requests:
+    get:
+      operationId: listFileRequests
+      summary: The scope's file requests (upload-only links), open and closed
+      responses:
+        '200':
+          description: File requests
+  /scopes/{scopeId}/requests/{requestId}:
+    put:
+      operationId: saveFileRequest
+      summary: Create or update a file request (title, destination folder, expiry within 31 days); open false closes it for good
+      responses:
+        '200':
+          description: The file request
+    delete:
+      operationId: deleteFileRequest
+      summary: Remove a file request (files already received stay in the folder)
+      responses:
+        '204':
+          description: Removed
+  /links/drop/{token}:
+    get:
+      operationId: readDrop
+      summary: An open request's title, expiry, accepted types and size limit (no sign-in)
+      security: []
+      responses:
+        '200':
+          description: The request
+  /links/drop/{token}/files:
+    post:
+      operationId: sendToDrop
+      summary: Send one file (raw body, name in X-File-Name, URI-encoded) into the request's folder; charged to the owner's storage; 25 MB and allowed types only
+      security: []
+      responses:
+        '201':
+          description: The stored name
   /scopes/{scopeId}/items/{itemId}/marks:
     put:
       operationId: setMarks
@@ -1002,7 +1054,7 @@ paths:
           $ref: '#/components/responses/Error'
     put:
       operationId: replaceCollectionDraft
-      summary: Replace only the draft and retain the current publication
+      summary: 'Built now: PUT {draft?, published?} saves the draft and publishes or withdraws (published: null) in one call; the gallery token is kept on republish. Planned: draft only, with publication below'
       parameters:
       - $ref: '#/components/parameters/scopeId'
       - $ref: '#/components/parameters/collectionId'

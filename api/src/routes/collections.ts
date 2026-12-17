@@ -1,0 +1,362 @@
+import { createHash, randomBytes, randomUUID } from 'node:crypto'
+import type { FastifyPluginAsync } from 'fastify'
+import { z } from 'zod'
+import { actorOf, parse, type Deps } from '../app.ts'
+import { requireRole } from '../auth.ts'
+import type { Queryable } from '../db.ts'
+import { liveEntry, lockTree, requireFolder } from '../entries.ts'
+import { ApiError, badRequest, notFound } from '../errors.ts'
+import { mediaTypeFor } from '../media.ts'
+import { cleanName } from '../names.ts'
+import { commit, reserve } from '../quota.ts'
+import { RateLimiter, clientIp, enforce } from '../ratelimit.ts'
+import { liveVersion, sendVersion } from './versions.ts'
+
+/**
+ * Collections (a published set of pinned versions, read through a gallery token) and file
+ * requests (anyone with the drop token adds files to one folder). Migration 0008.
+ */
+const Pin = z.object({ itemId: z.uuid(), versionId: z.uuid(), name: z.string().min(1).max(255) }).strict()
+const Edition = z
+  .object({
+    title: z.string().trim().min(1).max(80),
+    description: z.string().trim().max(420).default(''),
+    pins: z.array(Pin).max(200),
+  })
+  .strict()
+const CollectionBody = z.object({ draft: Edition.nullable().optional(), published: Edition.nullable().optional() }).strict()
+const RequestBody = z
+  .object({
+    title: z.string().trim().min(1).max(80),
+    folderId: z.uuid(),
+    expiresAt: z.iso.datetime({ offset: true }),
+    open: z.boolean().default(true),
+  })
+  .strict()
+
+/** File types a request accepts, as in the frontend (lib/requests.ts). */
+export const DROP_TYPES: Record<string, string> = {
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  png: 'image/png',
+  webp: 'image/webp',
+  mp4: 'video/mp4',
+  mp3: 'audio/mpeg',
+  txt: 'text/plain',
+  pdf: 'application/pdf',
+}
+export const DROP_LIMIT = 25 * 1024 * 1024
+
+const token = () => randomBytes(18).toString('base64url')
+const iso = (d: Date | string) => new Date(d).toISOString()
+type Ed = z.infer<typeof Edition>
+
+/** Every pin must name a different live file in the scope and one of its versions. */
+async function checkPins(q: Queryable, scopeId: string, ed: Ed) {
+  if (new Set(ed.pins.map((p) => p.itemId)).size !== ed.pins.length)
+    throw badRequest('duplicate_pin', 'Each file can be in a collection once.')
+  for (const p of ed.pins) {
+    try {
+      await liveVersion(q, scopeId, p.itemId, p.versionId)
+    } catch {
+      throw badRequest('pin_unavailable', 'Your selection has changed. Remove any unavailable files and try again.')
+    }
+  }
+  return { ...ed, pins: ed.pins.map((p) => ({ ...p, name: cleanName(p.name).display })) }
+}
+
+interface CollectionRow {
+  id: string
+  draft: Ed | null
+  published: Ed | null
+  token: string | null
+  published_at: Date | null
+  updated_at: Date
+}
+const toCollection = (c: CollectionRow) => ({
+  id: c.id,
+  updatedAt: iso(c.updated_at),
+  ...(c.draft ? { draft: c.draft } : {}),
+  ...(c.published ? { published: { ...c.published, token: c.token, date: iso(c.published_at!) } } : {}),
+})
+interface RequestRow {
+  id: string
+  title: string
+  folder_id: string
+  token: string | null
+  expires_at: Date
+  received: number
+}
+const toRequest = (r: RequestRow) => ({
+  id: r.id,
+  title: r.title,
+  folderId: r.folder_id,
+  expiresAt: iso(r.expires_at),
+  received: r.received,
+  ...(r.token ? { token: r.token } : {}),
+})
+
+export const collectionRoutes =
+  ({ db, store, config }: Deps): FastifyPluginAsync =>
+  async (app) => {
+    type S = { scopeId: string }
+    type C = S & { id: string }
+    const uuid = (id: string) => {
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) throw notFound()
+    }
+
+    app.get<{ Params: S }>('/scopes/:scopeId/collections', async (req) => {
+      const actor = actorOf(req)
+      return db.tx(async (q) => {
+        await requireRole(q, actor, req.params.scopeId, 'viewer')
+        const r = await q.query<CollectionRow>(
+          `SELECT id, draft, published, token, published_at, updated_at FROM collection WHERE scope_id = $1 ORDER BY updated_at DESC`,
+          [req.params.scopeId],
+        )
+        return { items: r.rows.map(toCollection) }
+      })
+    })
+
+    // Save the whole collection: the draft, the published edition, or both. Publishing keeps the
+    // gallery's address; clearing `published` withdraws it.
+    app.put<{ Params: C }>('/scopes/:scopeId/collections/:id', async (req) => {
+      const actor = actorOf(req)
+      uuid(req.params.id)
+      const body = parse(CollectionBody, req.body)
+      const { scopeId, id } = req.params
+      return db.tx(async (q) => {
+        await requireRole(q, actor, scopeId, 'editor')
+        await lockTree(q, scopeId)
+        const draft = body.draft ? await checkPins(q, scopeId, body.draft) : null
+        const published = body.published ? await checkPins(q, scopeId, body.published) : null
+        if (published && !published.pins.length) throw badRequest('empty', 'Choose at least one file to publish.')
+        const old = await q.query<CollectionRow>(`SELECT token, published FROM collection WHERE scope_id = $1 AND id = $2 FOR UPDATE`, [
+          scopeId,
+          id,
+        ])
+        const keepToken = published ? (old.rows[0]?.token ?? token()) : null
+        const changedEdition = JSON.stringify(published) !== JSON.stringify(old.rows[0]?.published ?? null)
+        const r = await q.query<CollectionRow>(
+          `INSERT INTO collection (scope_id, id, draft, published, token, published_at, created_by)
+           VALUES ($1, $2, $3, $4, $5, CASE WHEN $4::jsonb IS NULL THEN NULL ELSE now() END, $6)
+           ON CONFLICT (scope_id, id) DO UPDATE SET draft = $3, published = $4, token = $5,
+             published_at = CASE WHEN $4::jsonb IS NULL THEN NULL WHEN $7 THEN now() ELSE collection.published_at END,
+             updated_at = now()
+           RETURNING id, draft, published, token, published_at, updated_at`,
+          [scopeId, id, draft && JSON.stringify(draft), published && JSON.stringify(published), keepToken, actor.principalId, changedEdition],
+        )
+        return toCollection(r.rows[0]!)
+      })
+    })
+
+    app.delete<{ Params: C }>('/scopes/:scopeId/collections/:id', async (req, reply) => {
+      const actor = actorOf(req)
+      uuid(req.params.id)
+      await db.tx(async (q) => {
+        await requireRole(q, actor, req.params.scopeId, 'editor')
+        await q.query(`DELETE FROM collection WHERE scope_id = $1 AND id = $2`, [req.params.scopeId, req.params.id])
+      })
+      return reply.code(204).send()
+    })
+
+    // The gallery: anyone with the token. Files that stopped being available are left out.
+    async function gallery(q: Queryable, t: string) {
+      if (!/^[A-Za-z0-9_-]{16,64}$/.test(t)) throw notFound()
+      const r = await q.query<{ scope_id: string; published: Ed }>(
+        `SELECT c.scope_id, c.published FROM collection c JOIN storage_scope s ON s.id = c.scope_id AND s.state = 'active'
+         WHERE c.token = $1 AND c.published IS NOT NULL`,
+        [t],
+      )
+      const c = r.rows[0]
+      if (!c) throw new ApiError(404, 'link_unavailable', 'This collection is not published.')
+      const files = []
+      for (const p of c.published.pins) {
+        try {
+          const { version } = await liveVersion(q, c.scope_id, p.itemId, p.versionId)
+          files.push({ pin: p, version })
+        } catch {}
+      }
+      if (!files.length) throw new ApiError(404, 'link_unavailable', 'This collection is not published.')
+      return { title: c.published.title, description: c.published.description, files }
+    }
+    app.get<{ Params: { token: string } }>('/links/gallery/:token', async (req) => {
+      const g = await gallery(db, req.params.token)
+      return {
+        title: g.title,
+        description: g.description,
+        files: g.files.map(({ pin, version }) => ({
+          versionId: version.id,
+          name: pin.name,
+          bytes: Number(version.byte_length),
+          mediaType: version.media_type,
+          createdAt: iso(version.created_at),
+        })),
+      }
+    })
+    app.get<{ Params: { token: string; versionId: string } }>('/links/gallery/:token/files/:versionId', async (req, reply) => {
+      const g = await gallery(db, req.params.token)
+      const f = g.files.find((x) => x.version.id === req.params.versionId)
+      if (!f) throw notFound()
+      return sendVersion(req, reply, store, f.version, f.pin.name)
+    })
+
+    // File requests, owner side.
+    app.get<{ Params: S }>('/scopes/:scopeId/requests', async (req) => {
+      const actor = actorOf(req)
+      return db.tx(async (q) => {
+        await requireRole(q, actor, req.params.scopeId, 'viewer')
+        const r = await q.query<RequestRow>(
+          `SELECT id, title, folder_id, token, expires_at, received FROM file_request WHERE scope_id = $1 ORDER BY created_at DESC`,
+          [req.params.scopeId],
+        )
+        return { items: r.rows.map(toRequest) }
+      })
+    })
+    app.put<{ Params: C }>('/scopes/:scopeId/requests/:id', async (req) => {
+      const actor = actorOf(req)
+      uuid(req.params.id)
+      const body = parse(RequestBody, req.body)
+      const { scopeId, id } = req.params
+      return db.tx(async (q) => {
+        await requireRole(q, actor, scopeId, 'editor')
+        const folder = await requireFolder(q, scopeId, body.folderId)
+        const days = (new Date(body.expiresAt).getTime() - Date.now()) / 86400000
+        if (body.open && (days <= 0 || days > 31)) throw badRequest('invalid_expiry', 'Choose an expiry within 30 days.')
+        const old = await q.query<{ token: string | null }>(`SELECT token FROM file_request WHERE scope_id = $1 AND id = $2 FOR UPDATE`, [
+          scopeId,
+          id,
+        ])
+        // Closing drops the token for good; a closed request never reopens on the same link.
+        const t = body.open ? (old.rows[0] ? old.rows[0].token : token()) : null
+        if (body.open && old.rows[0] && !old.rows[0].token) throw badRequest('closed', 'This request is closed. Create a new one.')
+        const r = await q.query<RequestRow>(
+          `INSERT INTO file_request (scope_id, id, title, folder_id, token, expires_at, created_by)
+           VALUES ($1, $2, $3, $4, $5, $6, $7)
+           ON CONFLICT (scope_id, id) DO UPDATE SET title = $3, folder_id = $4, token = $5, expires_at = $6
+           RETURNING id, title, folder_id, token, expires_at, received`,
+          [scopeId, id, body.title, folder, t, body.expiresAt, actor.principalId],
+        )
+        return toRequest(r.rows[0]!)
+      })
+    })
+    app.delete<{ Params: C }>('/scopes/:scopeId/requests/:id', async (req, reply) => {
+      const actor = actorOf(req)
+      uuid(req.params.id)
+      await db.tx(async (q) => {
+        await requireRole(q, actor, req.params.scopeId, 'editor')
+        await q.query(`DELETE FROM file_request WHERE scope_id = $1 AND id = $2`, [req.params.scopeId, req.params.id])
+      })
+      return reply.code(204).send()
+    })
+
+    // File requests, sender side: no sign-in, so each address gets few uploads a minute.
+    async function drop(q: Queryable, t: string, lock = false) {
+      if (!/^[A-Za-z0-9_-]{16,64}$/.test(t)) throw notFound()
+      const r = await q.query<RequestRow & { scope_id: string; created_by: string }>(
+        `SELECT r.scope_id, r.id, r.title, r.folder_id, r.token, r.expires_at, r.received, r.created_by FROM file_request r
+         JOIN storage_scope s ON s.id = r.scope_id AND s.state = 'active'
+         WHERE r.token = $1 AND r.expires_at > now() ${lock ? 'FOR UPDATE OF r' : ''}`,
+        [t],
+      )
+      const d = r.rows[0]
+      if (!d) throw new ApiError(404, 'request_closed', 'This file request is closed.')
+      try {
+        const f = await liveEntry(q, d.scope_id, d.folder_id)
+        if (f.kind !== 'folder') throw new Error()
+      } catch {
+        throw new ApiError(404, 'request_closed', 'This file request is closed.')
+      }
+      return d
+    }
+    app.get<{ Params: { token: string } }>('/links/drop/:token', async (req) => {
+      const d = await drop(db, req.params.token)
+      return { title: d.title, expiresAt: iso(d.expires_at), accept: Object.keys(DROP_TYPES), limitBytes: DROP_LIMIT }
+    })
+
+    const drops = new RateLimiter(30, 60_000)
+    const sweep = setInterval(() => drops.prune(), 60_000)
+    sweep.unref()
+    app.addHook('onClose', async () => clearInterval(sweep))
+    app.addContentTypeParser('application/octet-stream', { parseAs: 'buffer', bodyLimit: DROP_LIMIT }, (_req, body, done) =>
+      done(null, body),
+    )
+    app.post<{ Params: { token: string }; Body: Buffer }>(
+      '/links/drop/:token/files',
+      { bodyLimit: DROP_LIMIT },
+      async (req, reply) => {
+        enforce(drops, clientIp(req, config.clientIpHeader))
+        const raw = req.headers['x-file-name']
+        let name: string
+        try {
+          name = cleanName(decodeURIComponent(String(raw ?? ''))).display
+        } catch {
+          throw badRequest('invalid_name', 'Send the file name in X-File-Name.')
+        }
+        const ext = name.split('.').pop()!.toLowerCase()
+        if (!DROP_TYPES[ext]) throw new ApiError(415, 'type_not_accepted', 'This request accepts photos, videos, audio, text and PDF files.')
+        const body = req.body
+        if (!Buffer.isBuffer(body) || !body.length) throw badRequest('empty', 'Choose a file that is not empty.')
+        const contentId = randomUUID()
+        const first = await drop(db, req.params.token)
+        const locator = `content/${first.scope_id}/${contentId}`
+        await store.put(locator, body)
+        try {
+          const out = await db.tx(async (q) => {
+            const d = await drop(q, req.params.token, true)
+            if (d.scope_id !== first.scope_id) throw new ApiError(404, 'request_closed', 'This file request is closed.')
+            await lockTree(q, d.scope_id)
+            // Same name in the folder: add (1), (2)… as the frontend does.
+            const dot = name.lastIndexOf('.')
+            const base = dot > 0 ? name.slice(0, dot) : name,
+              extn = dot > 0 ? name.slice(dot) : ''
+            let final = name
+            for (let i = 1; ; i++) {
+              const taken = await q.query(
+                `SELECT 1 FROM entry WHERE scope_id = $1 AND parent_id = $2 AND normalized_name = $3 AND state = 'active'`,
+                [d.scope_id, d.folder_id, final.toLowerCase()],
+              )
+              if (!taken.rowCount) break
+              final = `${base.slice(0, 240 - extn.length)} (${i})${extn}`
+            }
+            const opId = randomUUID()
+            await reserve(q, d.scope_id, body.length, opId)
+            const sha = createHash('sha256').update(body).digest()
+            await q.query(`INSERT INTO provider_account (id, adapter) VALUES ($1, $2) ON CONFLICT (id) DO NOTHING`, [store.account, store.adapter])
+            await q.query(
+              `INSERT INTO content (scope_id, id, byte_length, sha256, media_type, verified_at) VALUES ($1, $2, $3, $4, $5, now())`,
+              [d.scope_id, contentId, body.length, sha, mediaTypeFor(final)],
+            )
+            await q.query(
+              `INSERT INTO placement (scope_id, content_id, account_id, locator, status, preferred, verified_at)
+               VALUES ($1, $2, $3, $4, 'verified', true, now())`,
+              [d.scope_id, contentId, store.account, locator],
+            )
+            // The request's owner is recorded as the creator; the sender has no account here.
+            const e = await q.query<{ id: string }>(
+              `INSERT INTO entry (scope_id, kind, parent_id, display_name, normalized_name, created_by)
+               VALUES ($1, 'file', $2, $3, $4, $5) RETURNING id`,
+              [d.scope_id, d.folder_id, final, final.toLowerCase(), d.created_by],
+            )
+            const fileId = e.rows[0]!.id
+            const v = await q.query<{ id: string }>(
+              `INSERT INTO file_version (scope_id, file_id, sequence, content_id, created_by) VALUES ($1, $2, 1, $3, $4) RETURNING id`,
+              [d.scope_id, fileId, contentId, d.created_by],
+            )
+            await q.query(`UPDATE entry SET current_version_id = $3 WHERE scope_id = $1 AND id = $2`, [d.scope_id, fileId, v.rows[0]!.id])
+            await commit(q, d.scope_id, fileId, contentId, body.length, body.length, opId)
+            await q.query(`UPDATE file_request SET received = received + 1 WHERE scope_id = $1 AND id = $2`, [d.scope_id, d.id])
+            await q.query(`INSERT INTO outbox (scope_id, resource_id, event_type, payload) VALUES ($1, $2, 'entry.created', $3)`, [
+              d.scope_id,
+              fileId,
+              JSON.stringify({ request: d.id }),
+            ])
+            return { name: final }
+          })
+          return reply.code(201).send(out)
+        } catch (e) {
+          await store.remove(locator).catch(() => {})
+          throw e
+        }
+      },
+    )
+  }
