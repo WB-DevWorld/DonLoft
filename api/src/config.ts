@@ -7,6 +7,16 @@ export interface Config {
   uploadTtlSeconds: number
   /** Days an item stays in trash before it is emptied automatically; 0 keeps trash until emptied by hand. */
   trashRetentionDays: number
+  /** Requests per minute for one signed-in person (0 = no limit). */
+  rateLimitPerPerson: number
+  /** Requests per minute from one address, before sign-in is checked (0 = no limit). */
+  rateLimitPerIp: number
+  /** Sign-in starts per minute from one address (0 = no limit). */
+  signInLimitPerIp: number
+  /** Uploads one storage scope may have open at once. */
+  maxOpenUploads: number
+  /** Header carrying the real client address behind a proxy, e.g. cf-connecting-ip; empty uses the connection. */
+  clientIpHeader: string
   /** Web origins allowed to call the API from a browser, e.g. https://donloft.example. */
   corsOrigins: string[]
   /** AccessLobby (or any OpenID Connect provider) settings, required in oidc mode. */
@@ -62,6 +72,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     partSize: int(env.DONLOFT_PART_SIZE, 8 * 1024 ** 2),
     uploadTtlSeconds: int(env.DONLOFT_UPLOAD_TTL_SECONDS, 24 * 3600),
     trashRetentionDays: int(env.DONLOFT_TRASH_RETENTION_DAYS, 30),
+    rateLimitPerPerson: int(env.DONLOFT_RATE_LIMIT_PER_PERSON, 600),
+    rateLimitPerIp: int(env.DONLOFT_RATE_LIMIT_PER_IP, 1200),
+    signInLimitPerIp: int(env.DONLOFT_SIGN_IN_LIMIT_PER_IP, 30),
+    maxOpenUploads: int(env.DONLOFT_MAX_OPEN_UPLOADS, 20),
+    clientIpHeader: (env.DONLOFT_CLIENT_IP_HEADER ?? '').trim().toLowerCase(),
     corsOrigins: (env.DONLOFT_CORS_ORIGINS ?? '')
       .split(',')
       .map((o) => o.trim().replace(/\/+$/, ''))

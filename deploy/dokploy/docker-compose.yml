@@ -39,6 +39,8 @@ services:
       PORT: '8787'
       NODE_ENV: production
       DONLOFT_STORAGE_DIR: /data/objects
+      # Staging is reached only through Cloudflare, which puts the visitor's address here.
+      DONLOFT_CLIENT_IP_HEADER: ${DONLOFT_CLIENT_IP_HEADER:-cf-connecting-ip}
     volumes:
       - objects:/data/objects
     networks:
