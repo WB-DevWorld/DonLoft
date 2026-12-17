@@ -2,6 +2,7 @@
 import {
   ArrowLeft,
   Download,
+  Eye,
   FileText,
   Folder,
   FolderPlus,
@@ -33,6 +34,7 @@ import {
   type Usage,
 } from '../../lib/api'
 import { saveAs } from '../../lib/blobs'
+import { Preview, PREVIEW_MAX_BYTES, previewKind } from './Preview'
 import './server.css'
 
 type Crumb = { id: string | null; name: string }
@@ -80,6 +82,11 @@ export default function ServerFiles() {
     entry: Entry
     versions: Revision[]
     access: Access[]
+  } | null>(null)
+  const [preview, setPreview] = useState<{
+    entry: Entry
+    kind: NonNullable<ReturnType<typeof previewKind>>
+    blob: Blob
   } | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -200,6 +207,18 @@ export default function ServerFiles() {
       })
     } catch (e) {
       setError(say(e))
+    }
+  }
+  async function openPreview(entry: Entry) {
+    const kind = previewKind(entry.mediaType, entry.name)
+    if (!api || !entry.versionId || !kind) return
+    try {
+      setBusy(true)
+      setPreview({ entry, kind, blob: await api.download(scope, entry.id, entry.versionId) })
+    } catch (e) {
+      setError(say(e))
+    } finally {
+      setBusy(false)
     }
   }
   async function download(entry: Entry, versionId = entry.versionId) {
@@ -605,6 +624,16 @@ export default function ServerFiles() {
                     <>
                       {e.kind === 'file' && (
                         <>
+                          {previewKind(e.mediaType, e.name) &&
+                            (e.bytes ?? 0) <= PREVIEW_MAX_BYTES && (
+                              <button
+                                className="btn"
+                                title="Preview"
+                                onClick={() => openPreview(e)}
+                              >
+                                <Eye /> <span className="wide">Preview</span>
+                              </button>
+                            )}
                           <button className="btn" title="Download" onClick={() => download(e)}>
                             <Download /> <span className="wide">Download</span>
                           </button>
@@ -659,6 +688,16 @@ export default function ServerFiles() {
           {usage.reservedBytes > 0 &&
             ` · ${size(usage.reservedBytes)} reserved for uploads in progress`}
         </footer>
+      )}
+
+      {preview && (
+        <Preview
+          name={preview.entry.name}
+          kind={preview.kind}
+          blob={preview.blob}
+          onDownload={() => saveAs(preview.blob, preview.entry.name)}
+          onClose={() => setPreview(null)}
+        />
       )}
 
       {history && (
