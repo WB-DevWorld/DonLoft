@@ -298,6 +298,9 @@ export async function signOut(
 }
 
 /** Why AccessLobby refused a sign-in (the callback adds ?signin=<reason>). */
+/** Days before the server empties trash on its own (DONLOFT_TRASH_RETENTION_DAYS, default 30). */
+export const TRASH_RETENTION_DAYS = 30
+
 export const SIGN_IN_REFUSALS: Record<string, string> = {
   denied:
     'Your AccessLobby account does not have access to DonLoft yet. Ask the DonLoft owner for access.',

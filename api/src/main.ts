@@ -1,7 +1,7 @@
 import { buildApp } from './app.ts'
 import { loadConfig } from './config.ts'
 import { embedded, migrate, postgres } from './db.ts'
-import { removeRetired } from './routes/lifecycle.ts'
+import { emptyExpiredTrash, removeRetired } from './routes/lifecycle.ts'
 import { expireUploads } from './routes/uploads.ts'
 import { s3FromEnv } from './s3.ts'
 import { diskStore } from './storage.ts'
@@ -18,6 +18,7 @@ const app = buildApp({ db, config, store }, { logger: true })
 const sweep = setInterval(() => {
   expireUploads(db, store).catch((e) => app.log.error(e))
   removeRetired(db, store).catch((e) => app.log.error(e))
+  emptyExpiredTrash(db, store, config.trashRetentionDays).catch((e) => app.log.error(e))
   db.query(`DELETE FROM browser_session WHERE expires_at < now() - interval '1 day'`).catch((e) => app.log.error(e))
   db.query(`DELETE FROM auth_attempt WHERE expires_at < now()`).catch((e) => app.log.error(e))
   db.query(`DELETE FROM logout_token_seen WHERE expires_at < now()`).catch((e) => app.log.error(e))

@@ -24,6 +24,7 @@ import {
   signInUrl,
   signOut,
   SIGN_IN_REFUSALS,
+  TRASH_RETENTION_DAYS,
   type AuthSession,
   type Access,
   type Entry,
@@ -515,6 +516,12 @@ export default function ServerFiles() {
             ))}
           </tbody>
         </table>
+      )}
+
+      {view === 'trash' && (
+        <p className="note">
+          Items in Trash are deleted forever {TRASH_RETENTION_DAYS} days after they were trashed.
+        </p>
       )}
 
       {view !== 'shared' && (

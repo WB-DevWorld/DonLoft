@@ -5,6 +5,8 @@ export interface Config {
   maxUploadBytes: number
   partSize: number
   uploadTtlSeconds: number
+  /** Days an item stays in trash before it is emptied automatically; 0 keeps trash until emptied by hand. */
+  trashRetentionDays: number
   /** Web origins allowed to call the API from a browser, e.g. https://donloft.example. */
   corsOrigins: string[]
   /** AccessLobby (or any OpenID Connect provider) settings, required in oidc mode. */
@@ -59,6 +61,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     maxUploadBytes: int(env.DONLOFT_MAX_UPLOAD_BYTES, 5 * 1024 ** 3),
     partSize: int(env.DONLOFT_PART_SIZE, 8 * 1024 ** 2),
     uploadTtlSeconds: int(env.DONLOFT_UPLOAD_TTL_SECONDS, 24 * 3600),
+    trashRetentionDays: int(env.DONLOFT_TRASH_RETENTION_DAYS, 30),
     corsOrigins: (env.DONLOFT_CORS_ORIGINS ?? '')
       .split(',')
       .map((o) => o.trim().replace(/\/+$/, ''))
