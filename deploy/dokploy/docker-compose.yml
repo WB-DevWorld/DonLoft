@@ -1,0 +1,81 @@
+# DonLoft staging as a Dokploy "Docker Compose" service.
+#
+# Dokploy settings:
+#   Provider: GitHub, WB-DevWorld/DonLoft, branch main, Compose Path ./deploy/dokploy/docker-compose.yml
+#   Environment: the variables in deploy/dokploy/.env.example (Dokploy writes them to .env here)
+#   Domains: host = SITE_HOST, service = web, container port = 80, HTTPS on, certificate letsencrypt
+#
+# Traefik (managed by Dokploy) terminates HTTPS and routes the domain to Caddy in `web`.
+# Caddy serves the static site, keeps the password gate and proxies /v1, /auth and /health.
+# Nothing publishes host ports, so the other apps on the server are not affected.
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: donloft
+      POSTGRES_USER: donloft
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - db:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U donloft -d donloft']
+      interval: 5s
+      retries: 20
+
+  api:
+    build: ../../api
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file: .env
+    environment:
+      PGHOST: db
+      PGDATABASE: donloft
+      PGUSER: donloft
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      HOST: 0.0.0.0
+      PORT: '8787'
+      NODE_ENV: production
+      DONLOFT_STORAGE_DIR: /data/objects
+    volumes:
+      - objects:/data/objects
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:8787/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))",
+        ]
+      interval: 10s
+      retries: 10
+
+  web:
+    build:
+      context: ../..
+      dockerfile: deploy/staging/web.Dockerfile
+      args:
+        SITE_URL: https://${SITE_HOST:?set SITE_HOST}
+    restart: unless-stopped
+    depends_on:
+      - api
+    expose:
+      - '80'
+    environment:
+      SITE_ADDRESS: ':80'
+      SITE_HOST: ${SITE_HOST}
+      STAGING_USER: ${STAGING_USER:?set STAGING_USER}
+      STAGING_PASSWORD_HASH: ${STAGING_PASSWORD_HASH:?set STAGING_PASSWORD_HASH}
+    networks:
+      - default
+      - dokploy-network
+
+volumes:
+  db:
+  objects:
+
+networks:
+  dokploy-network:
+    external: true

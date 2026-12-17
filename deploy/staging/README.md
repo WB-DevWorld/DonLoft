@@ -33,3 +33,8 @@ docker compose -f docker-compose.yml -f docker-compose.dokploy.yml up -d --build
 The override expects Dokploy's defaults: network `dokploy-network`, entry points `web` and
 `websecure`, resolver `letsencrypt`, middleware `redirect-to-https@file`. Check them in
 `/etc/dokploy/traefik/traefik.yml` and adjust the labels if they differ.
+
+## Managed by Dokploy (current staging)
+
+Staging at `staging.donloft.com` is a Dokploy Compose service built from `main`, using
+`deploy/dokploy/docker-compose.yml`. See the header of that file for the Dokploy settings.
