@@ -27,6 +27,37 @@ export const saveBlob = (key: string, data: Blob) =>
   transaction('readwrite', (s) => s.put(data, key))
 export const removeBlob = (key: string) => transaction('readwrite', (s) => s.delete(key))
 export const clearBlobs = () => transaction('readwrite', (s) => s.clear())
+// Connected mode: copies kept on this device for Offline, and the last file list seen.
+const OFFLINE = 'offline:'
+const SNAPSHOT = 'snapshot:workspace'
+const pinned = new Set<string>()
+/** Which server contents have a copy on this device (set at start from the saved list). */
+export function setPinned(srcs: Iterable<string>) {
+  pinned.clear()
+  for (const s of srcs) pinned.add(s)
+}
+export async function keepOffline(src: string) {
+  if (pinned.has(src)) return
+  const b = await getBlob(src)
+  await saveBlob(OFFLINE + src, b)
+  pinned.add(src)
+}
+export async function dropOffline(src: string) {
+  pinned.delete(src)
+  await removeBlob(OFFLINE + src)
+}
+export const saveSnapshot = (data: unknown) =>
+  saveBlob(SNAPSHOT, new Blob([JSON.stringify(data)], { type: 'application/json' }))
+export async function readSnapshot(): Promise<unknown> {
+  const b = await transaction('readonly', (s) => s.get(SNAPSHOT))
+  return b instanceof Blob ? JSON.parse(await b.text()) : undefined
+}
+/** Sign-out: nothing of the account stays on this device. */
+export async function forgetDevice() {
+  pinned.clear()
+  await transaction('readwrite', (s) => s.delete(IDBKeyRange.bound(OFFLINE, OFFLINE + '\uffff')))
+  await removeBlob(SNAPSHOT)
+}
 type RemoteBlobs = (src: string, thumb: boolean) => Promise<Blob>
 let remote: RemoteBlobs | undefined
 /** Connected mode: contents named api:… or shared:… come from the DonLoft API. */
@@ -41,6 +72,10 @@ export const isRemoteSrc = (src: string) =>
 /** Read a version's bytes. Pass thumb for a picture in a list, which may be refused if large. */
 export async function getBlob(src: string, thumb = false): Promise<Blob> {
   if (isRemoteSrc(src)) {
+    if (pinned.has(src)) {
+      const kept = await transaction('readonly', (s) => s.get(OFFLINE + src)).catch(() => undefined)
+      if (kept instanceof Blob) return kept
+    }
     if (!remote) throw Error('Sign in to open this file')
     return remote(src, thumb)
   }

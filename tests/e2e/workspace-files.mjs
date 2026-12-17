@@ -249,6 +249,28 @@ try {
   await page.waitForSelector('text=Published collection “Lookbook”')
   await page.waitForSelector('text=Deleted Clients forever')
 
+  // Storage and plan pages count what the server holds.
+  await page.evaluate("location.hash = 'billing'")
+  await page.waitForSelector('text=Free during early access')
+  await page.waitForSelector('text=5 GB per file')
+
+  // Keep a file on this device, then open DonLoft while its server is unreachable.
+  await page.evaluate("location.hash = 'private'")
+  await menu('note.txt', 'Make available offline')
+  await page.waitForSelector('text=Kept on this device')
+  await page.route(API + '/**', (r) => r.abort())
+  await page.reload()
+  await page.waitForSelector('text=Showing your files from your last visit')
+  await page.click('text=note.txt')
+  await page.waitForSelector('text=Hello DonLoft v1')
+  await page.keyboard.press('Escape')
+  await menu('note.txt', 'Add to Starred')
+  await page.waitForSelector('text=You’re offline')
+  await page.unroute(API + '/**')
+  await page.reload()
+  await page.waitForSelector('text=Welcome back')
+  assert.equal(await page.locator('text=Showing your files from your last visit').count(), 0)
+
   // Sign out returns to the website and the next visit asks to sign in.
   await page.click('button[aria-label="Account menu"]')
   await page.click('.popup >> text=Sign out')
@@ -304,7 +326,7 @@ try {
 
   assert.deepEqual(errors, [])
   console.log(
-    'Workspace journey passed: sign in, folder, upload, star, rename, move, trash, restore, preview, versions, download, delete forever, copy, invitation link, review link, public page, review comments, gallery, file request, activity, shared download, sign out.',
+    'Workspace journey passed: sign in, folder, upload, star, rename, move, trash, restore, preview, versions, download, delete forever, copy, invitation link, review link, public page, review comments, gallery, file request, activity, offline, shared download, sign out.',
   )
 } finally {
   await browser?.close()

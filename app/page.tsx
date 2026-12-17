@@ -126,6 +126,10 @@ import {
   loadReviewThreads,
   planNotes,
   sendReviewNotes,
+  pinOffline,
+  rememberWorkspace,
+  lastWorkspace,
+  forgetWorkspace,
   loadWorkspace,
   openSession,
   plan,
@@ -185,8 +189,10 @@ export default function Home() {
     history = useRef(new Map<string, Revision[]>())
   const [who, setWho] = useState(''),
     [syncing, setSyncing] = useState(connected),
+    // Connected mode without a connection: the last file list, read-only.
+    [stranded, strand] = useState(false),
     [authMode, setAuthMode] = useState<'oidc' | 'dev' | ''>(''),
-    [quota, setQuota] = useState<{ used: number; limit: number }>()
+    [quota, setQuota] = useState<{ used: number; limit: number; maxUpload?: number }>()
   async function reload() {
     const s = remote.current
     if (!s) return
@@ -194,7 +200,7 @@ export default function Home() {
       loadWorkspace(s, history.current),
       s.api.usage(s.scope).catch(() => undefined),
     ])
-    if (u) setQuota({ used: u.usedBytes, limit: u.limitBytes })
+    if (u) setQuota({ used: u.usedBytes, limit: u.limitBytes, maxUpload: u.maxUploadBytes })
     entries.current = r.entries
     const val = {
       ...state.current,
@@ -206,6 +212,7 @@ export default function Home() {
     }
     state.current = val
     setModel(val)
+    rememberWorkspace(s, r.items).catch(() => {})
   }
   const [preferredApp, prefer] = useState('')
   const [opened, track] = useState<string[]>([])
@@ -467,6 +474,23 @@ export default function Home() {
     else go(dest)
   }
   /** Connected sign-in: AccessLobby, or a test name on servers without it. */
+  // Back online after opening from the device: reconnect and load the real list.
+  useEffect(() => {
+    if (!stranded || !online) return
+    const retry = () =>
+      openSession()
+        .then(async (s) => {
+          if (!s) return
+          remote.current = s
+          setWho(s.name)
+          await reload()
+          strand(false)
+        })
+        .catch(() => {})
+    retry()
+    const timer = setInterval(retry, 30000)
+    return () => clearInterval(timer)
+  }, [stranded, online])
   async function connect(dest: string, testName?: string, join = false) {
     try {
       const mode = await signInMode()
@@ -498,6 +522,8 @@ export default function Home() {
     if (connected) {
       const s = remote.current
       remote.current = null
+      strand(false)
+      forgetWorkspace()
       setSigned(false)
       state.current = { ...state.current, items: [] }
       setModel(state.current)
@@ -559,7 +585,19 @@ export default function Home() {
             await reload()
             setSigned(true)
           })
-          .catch(() => notify('DonLoft could not reach its server. Try again in a few minutes.'))
+          .catch(async () => {
+            // No connection: open what this device saw last, read-only.
+            const last = await lastWorkspace()
+            if (!last) {
+              notify('DonLoft could not reach its server. Try again in a few minutes.')
+              return
+            }
+            state.current = { ...state.current, items: last.items }
+            setModel(state.current)
+            setWho(last.name)
+            strand(true)
+            setSigned(true)
+          })
           .finally(() => setSyncing(false))
       }
       try {
@@ -741,6 +779,12 @@ export default function Home() {
     additions: Partial<Pick<Model, 'collections' | 'requests' | 'views' | 'threads'>> = {},
     withdraw: string[] = [],
   ) {
+    if (connected && !remote.current) {
+      const msg = 'You’re offline. You can change files when DonLoft is back online.'
+      if (quiet) throw Error(msg)
+      notify(msg)
+      return false
+    }
     const prev = state.current
     const ops = connected ? plan(prev.items, next) : []
     if (typeof ops === 'string') {
@@ -1747,7 +1791,13 @@ export default function Home() {
               </button>
             )}
           </div>
-          {!online && <div className="hint">Offline · Your changes are local to this browser.</div>}
+          {(!online || stranded) && (
+            <div className="hint">
+              {connected
+                ? 'Offline · Showing your files from your last visit. Files kept offline still open.'
+                : 'Offline · Your changes are local to this browser.'}
+            </div>
+          )}
           {here && !searching && (
             <div className="crumb">
               <button onClick={() => go('private')}>Private</button>
@@ -1779,17 +1829,23 @@ export default function Home() {
             <div className="banner">
               <Info />
               {shared
-                ? 'Sharing is simulated in this browser. No invitations are sent.'
+                ? connected
+                  ? 'Files people shared with you, and files you shared. Remove access from a file’s Share panel.'
+                  : 'Sharing is simulated in this browser. No invitations are sent.'
                 : trash
                   ? connected
                     ? 'Items here are deleted for good after 30 days. Restore them or delete them now.'
                     : 'Restore items without old permissions, or delete them permanently.'
                   : page === 'Public'
-                    ? 'Published versions are local previews. No file is public on the internet.'
-                    : 'Pinned files are stored in this browser. ' +
-                      (shell
-                        ? 'Offline shell ready.'
-                        : 'The offline shell is not yet verified on this device.')}
+                    ? connected
+                      ? 'Anyone with the address can open a published version. Withdraw it at any time.'
+                      : 'Published versions are local previews. No file is public on the internet.'
+                    : connected
+                      ? 'Files kept offline open on this device without a connection. Signing out removes them.'
+                      : 'Pinned files are stored in this browser. ' +
+                        (shell
+                          ? 'Offline shell ready.'
+                          : 'The offline shell is not yet verified on this device.')}
             </div>
           )}
           {specialty ? (
@@ -1843,7 +1899,7 @@ export default function Home() {
             ) : (
               <StoragePlan
                 key={space + page}
-                {...{ items, space, go, notify }}
+                {...{ items, space, go, notify, quota }}
                 billing={page === 'Billing'}
                 onOpen={(id) => see(id)}
               />
@@ -2165,6 +2221,28 @@ export default function Home() {
                         <CloudCheck />,
                         cur.offline ? 'Remove from Offline' : 'Make available offline',
                         async () => {
+                          if (connected) {
+                            const on = !cur.offline
+                            try {
+                              await pinOffline(cur, on)
+                              const val = {
+                                ...state.current,
+                                items: state.current.items.map((y) =>
+                                  y.id === cur.id ? { ...y, offline: on } : y,
+                                ),
+                              }
+                              state.current = val
+                              setModel(val)
+                              notify(on ? 'Kept on this device' : 'Removed from this device')
+                            } catch {
+                              notify(
+                                on
+                                  ? 'Could not keep a copy. Check your connection and storage.'
+                                  : 'Could not remove the copy.',
+                              )
+                            }
+                            return
+                          }
                           try {
                             if (!cur.offline) await getBlob(latest(display(cur))!.src)
                             patch(

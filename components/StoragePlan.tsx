@@ -18,7 +18,8 @@ import {
   WalletCards,
 } from 'lucide-react'
 import { bytes, latest, type Item, type Space } from '../lib/types'
-import { capacity, category, label, occupied } from '../lib/model'
+import { capacity as localCapacity, category, label, occupied } from '../lib/model'
+import { connected } from '../lib/remote'
 import { saveAs } from '../lib/blobs'
 import { workspaceExport, exportLimit } from '../lib/export'
 import { Modal, TypeIcon } from './Visual'
@@ -31,6 +32,8 @@ type Props = {
   go: (destination: string) => void
   billing?: boolean
   onOpen?: (id: string) => void
+  /** Connected mode: what the server counts for this workspace. */
+  quota?: { used: number; limit: number; maxUpload?: number }
 }
 
 const categories = [
@@ -246,16 +249,17 @@ export default function StoragePlan(props: Props) {
   return <WorkspaceStorage key={props.space} {...props} />
 }
 
-function WorkspaceStorage({ items, space, go, notify, onOpen, billing }: Props) {
+function WorkspaceStorage({ items, space, go, notify, onOpen, billing, quota }: Props) {
+  const capacity = quota?.limit ?? localCapacity
   const [filter, pick] = useState('All files')
   const [expanded, expand] = useState(false)
   const [show, exporting] = useState(false)
   const owned = items.filter((x) => x.space === space && x.from === undefined)
-  const used = occupied(owned)
+  const used = quota?.used ?? occupied(owned)
   const trash = occupied(owned.filter((x) => x.trash))
   const files = owned.filter((x) => !x.folder && !x.trash)
   const current = files.reduce((n, x) => n + (latest(x)?.size ?? 0), 0)
-  const previous = used - current - trash
+  const previous = Math.max(0, used - current - trash)
   const groups = categories
     .map(([name, Icon, color]) => {
       const matches = files.filter((x) => category(x) === name)
@@ -323,10 +327,11 @@ function WorkspaceStorage({ items, space, go, notify, onOpen, billing }: Props) 
       </section>
       {billing ? (
         <section className="dl-billing">
-          <h2>Free preview</h2>
+          <h2>{connected ? 'Free during early access' : 'Free preview'}</h2>
           <p>
-            This workspace uses your browser’s storage. There’s no payment method, renewal or
-            automatic charge.
+            {connected
+              ? 'Your files are stored on DonLoft’s servers. There’s no payment method, renewal or automatic charge yet. Paid plans will be announced before they start.'
+              : 'This workspace uses your browser’s storage. There’s no payment method, renewal or automatic charge.'}
           </p>
           <dl>
             <div>
@@ -339,7 +344,7 @@ function WorkspaceStorage({ items, space, go, notify, onOpen, billing }: Props) 
             </div>
             <div>
               <dt>Maximum upload</dt>
-              <dd>{bytes(exportLimit)} per file</dd>
+              <dd>{bytes(quota?.maxUpload ?? exportLimit)} per file</dd>
             </div>
             <div>
               <dt>Invoices</dt>
@@ -354,8 +359,9 @@ function WorkspaceStorage({ items, space, go, notify, onOpen, billing }: Props) 
           </p>
           <h3>Keeping your files</h3>
           <p>
-            Available device space can be lower than the workspace limit. Export a copy before
-            clearing site data, changing browsers or moving to another device.
+            {connected
+              ? 'Your files stay in your account on any device you sign in to. Export a copy at any time.'
+              : 'Available device space can be lower than the workspace limit. Export a copy before clearing site data, changing browsers or moving to another device.'}
           </p>
         </section>
       ) : (
@@ -449,9 +455,11 @@ function WorkspaceStorage({ items, space, go, notify, onOpen, billing }: Props) 
               )}
             </section>
           </div>
-          <p className="dl-storage-local">
-            Files stay in this browser. Your device may have less space than the preview allows.
-          </p>
+          {!connected && (
+            <p className="dl-storage-local">
+              Files stay in this browser. Your device may have less space than the preview allows.
+            </p>
+          )}
         </>
       )}
       {show && (

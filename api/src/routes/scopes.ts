@@ -3,7 +3,7 @@ import { actorOf, type Deps } from '../app.ts'
 import { requireRole } from '../auth.ts'
 
 export const scopeRoutes =
-  ({ db }: Deps): FastifyPluginAsync =>
+  ({ db, config }: Deps): FastifyPluginAsync =>
   async (app) => {
     app.get('/scopes', async (req) => {
       const actor = actorOf(req)
@@ -29,6 +29,7 @@ export const scopeRoutes =
           usedBytes: u.committed_bytes,
           reservedBytes: u.reserved_bytes,
           limitBytes: u.limit_bytes,
+          maxUploadBytes: config.maxUploadBytes,
           asOf: new Date().toISOString(),
         }
       })
