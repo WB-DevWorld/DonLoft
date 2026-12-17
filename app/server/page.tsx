@@ -11,33 +11,70 @@ import {
   Search,
   Trash2,
   Upload,
+  UserPlus,
+  Users,
   X,
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { apiClient, ApiProblem, configuredApi, type Entry, type Revision, type Usage } from '../../lib/api'
+import {
+  apiClient,
+  ApiProblem,
+  configuredApi,
+  type Access,
+  type Entry,
+  type Revision,
+  type SharedItem,
+  type Usage,
+} from '../../lib/api'
 import { saveAs } from '../../lib/blobs'
 import './server.css'
 
 type Crumb = { id: string | null; name: string }
-type Job = { id: string; name: string; sent: number; total: number; status: 'sending' | 'done' | 'failed'; error?: string; abort: AbortController }
+type Job = {
+  id: string
+  name: string
+  sent: number
+  total: number
+  status: 'sending' | 'done' | 'failed'
+  error?: string
+  abort: AbortController
+}
 
 const PERSON_KEY = 'donloft.server.person'
 const size = (n?: number) =>
-  n === undefined ? '' : n < 1024 ? `${n} B` : n < 1024 ** 2 ? `${(n / 1024).toFixed(1)} KB` : n < 1024 ** 3 ? `${(n / 1024 ** 2).toFixed(1)} MB` : `${(n / 1024 ** 3).toFixed(2)} GB`
-const when = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
-const say = (e: unknown) => (e instanceof ApiProblem ? e.message : e instanceof Error ? e.message : 'Something went wrong.')
+  n === undefined
+    ? ''
+    : n < 1024
+      ? `${n} B`
+      : n < 1024 ** 2
+        ? `${(n / 1024).toFixed(1)} KB`
+        : n < 1024 ** 3
+          ? `${(n / 1024 ** 2).toFixed(1)} MB`
+          : `${(n / 1024 ** 3).toFixed(2)} GB`
+const when = (iso: string) =>
+  new Date(iso).toLocaleString(undefined, {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  })
+const say = (e: unknown) =>
+  e instanceof ApiProblem ? e.message : e instanceof Error ? e.message : 'Something went wrong.'
 
 export default function ServerFiles() {
   const [person, setPerson] = useState('')
   const [draftPerson, setDraftPerson] = useState('')
   const [scope, setScope] = useState('')
   const [path, setPath] = useState<Crumb[]>([{ id: null, name: 'Personal' }])
-  const [view, setView] = useState<'private' | 'trash'>('private')
+  const [view, setView] = useState<'private' | 'trash' | 'shared'>('private')
   const [query, setQuery] = useState('')
   const [items, setItems] = useState<Entry[]>([])
+  const [shared, setShared] = useState<SharedItem[]>([])
   const [usage, setUsage] = useState<Usage | null>(null)
   const [jobs, setJobs] = useState<Job[]>([])
-  const [history, setHistory] = useState<{ entry: Entry; versions: Revision[] } | null>(null)
+  const [history, setHistory] = useState<{
+    entry: Entry
+    versions: Revision[]
+    access: Access[]
+  } | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const picker = useRef<HTMLInputElement>(null)
@@ -48,7 +85,10 @@ export default function ServerFiles() {
     setPerson(saved)
     setDraftPerson(saved)
   }, [])
-  const api = useMemo(() => (configuredApi && person ? apiClient({ base: configuredApi, person }) : null), [person])
+  const api = useMemo(
+    () => (configuredApi && person ? apiClient({ base: configuredApi, person }) : null),
+    [person],
+  )
   const parentId = path.at(-1)!.id
 
   const refresh = useCallback(async () => {
@@ -62,8 +102,14 @@ export default function ServerFiles() {
         setScope(s)
       }
       if (!s) return
+      if (view === 'shared') {
+        setShared(await api.shared())
+        setItems([])
+      }
       const [list, u] = await Promise.all([
-        api.list(s, view === 'trash' ? { view } : query ? { query } : { parentId }),
+        view === 'shared'
+          ? Promise.resolve([])
+          : api.list(s, view === 'trash' ? { view } : query ? { query } : { parentId }),
         api.usage(s),
       ])
       setItems(list)
@@ -94,8 +140,16 @@ export default function ServerFiles() {
     const target = replacing.current
     replacing.current = null
     for (const file of [...files]) {
-      const job: Job = { id: crypto.randomUUID(), name: file.name, sent: 0, total: file.size, status: 'sending', abort: new AbortController() }
-      const update = (patch: Partial<Job>) => setJobs((all) => all.map((j) => (j.id === job.id ? { ...j, ...patch } : j)))
+      const job: Job = {
+        id: crypto.randomUUID(),
+        name: file.name,
+        sent: 0,
+        total: file.size,
+        status: 'sending',
+        abort: new AbortController(),
+      }
+      const update = (patch: Partial<Job>) =>
+        setJobs((all) => all.map((j) => (j.id === job.id ? { ...j, ...patch } : j)))
       setJobs((all) => [job, ...all].slice(0, 8))
       try {
         await api.upload(
@@ -117,7 +171,15 @@ export default function ServerFiles() {
   async function openHistory(entry: Entry) {
     if (!api) return
     try {
-      setHistory({ entry, versions: await api.versions(scope, entry.id) })
+      const [versions, access] = await Promise.all([
+        api.versions(scope, entry.id),
+        api.access(scope, entry.id),
+      ])
+      setHistory({
+        entry,
+        versions,
+        access: access.filter((a) => a.state === 'active'),
+      })
     } catch (e) {
       setError(say(e))
     }
@@ -135,7 +197,10 @@ export default function ServerFiles() {
     return (
       <main className="srv center">
         <h1>Server files</h1>
-        <p>This build is not connected to a DonLoft server. Set NEXT_PUBLIC_API_URL when building to use one.</p>
+        <p>
+          This build is not connected to a DonLoft server. Set NEXT_PUBLIC_API_URL when building to
+          use one.
+        </p>
         <a className="btn" href="/">
           Open the local workspace
         </a>
@@ -147,13 +212,16 @@ export default function ServerFiles() {
       <main className="srv center">
         <img src="/mark.svg" alt="" width={44} height={44} />
         <h1>Sign in to server files</h1>
-        <p className="note">Test sign-in: enter any short name. Real AccessLobby sign-in replaces this step.</p>
+        <p className="note">
+          Test sign-in: enter any short name. Real AccessLobby sign-in replaces this step.
+        </p>
         <form
           className="signin"
           onSubmit={(e) => {
             e.preventDefault()
             const name = draftPerson.trim().toLowerCase()
-            if (!/^[a-z0-9][a-z0-9._-]{0,63}$/.test(name)) return setError('Use letters, numbers, dots, dashes or underscores.')
+            if (!/^[a-z0-9][a-z0-9._-]{0,63}$/.test(name))
+              return setError('Use letters, numbers, dots, dashes or underscores.')
             localStorage.setItem(PERSON_KEY, name)
             setError('')
             setPerson(name)
@@ -161,15 +229,27 @@ export default function ServerFiles() {
         >
           <label>
             Name
-            <input value={draftPerson} onChange={(e) => setDraftPerson(e.target.value)} autoFocus maxLength={64} />
+            <input
+              value={draftPerson}
+              onChange={(e) => setDraftPerson(e.target.value)}
+              autoFocus
+              maxLength={64}
+            />
           </label>
           <button className="btn primary">Continue</button>
         </form>
-        {error && <p role="alert" className="error">{error}</p>}
+        {error && (
+          <p role="alert" className="error">
+            {error}
+          </p>
+        )}
       </main>
     )
 
-  const pct = usage && usage.limitBytes ? Math.min(100, ((usage.usedBytes + usage.reservedBytes) / usage.limitBytes) * 100) : 0
+  const pct =
+    usage && usage.limitBytes
+      ? Math.min(100, ((usage.usedBytes + usage.reservedBytes) / usage.limitBytes) * 100)
+      : 0
   return (
     <main className="srv">
       <header className="srvTop">
@@ -203,7 +283,7 @@ export default function ServerFiles() {
 
       <section className="srvBar">
         <nav aria-label="Folders" className="crumbs">
-          {view === 'trash' ? (
+          {view !== 'private' ? (
             <button className="btn" onClick={() => setView('private')}>
               <ArrowLeft /> Back to files
             </button>
@@ -211,7 +291,10 @@ export default function ServerFiles() {
             path.map((c, i) => (
               <span key={c.id ?? 'root'}>
                 {i > 0 && <span aria-hidden> / </span>}
-                <button disabled={i === path.length - 1} onClick={() => setPath(path.slice(0, i + 1))}>
+                <button
+                  disabled={i === path.length - 1}
+                  onClick={() => setPath(path.slice(0, i + 1))}
+                >
                   {c.name}
                 </button>
               </span>
@@ -235,7 +318,18 @@ export default function ServerFiles() {
               </button>
             </>
           )}
-          <button className="btn" aria-pressed={view === 'trash'} onClick={() => setView(view === 'trash' ? 'private' : 'trash')}>
+          <button
+            className="btn"
+            aria-pressed={view === 'shared'}
+            onClick={() => setView(view === 'shared' ? 'private' : 'shared')}
+          >
+            <Users /> Shared with me
+          </button>
+          <button
+            className="btn"
+            aria-pressed={view === 'trash'}
+            onClick={() => setView(view === 'trash' ? 'private' : 'trash')}
+          >
             <Trash2 /> Trash
           </button>
         </div>
@@ -253,7 +347,10 @@ export default function ServerFiles() {
 
       {error && (
         <p role="alert" className="error">
-          {error} <button onClick={() => setError('')} aria-label="Dismiss"><X /></button>
+          {error}{' '}
+          <button onClick={() => setError('')} aria-label="Dismiss">
+            <X />
+          </button>
         </p>
       )}
 
@@ -263,7 +360,13 @@ export default function ServerFiles() {
             <li key={j.id}>
               <span>{j.name}</span>
               <progress max={j.total || 1} value={j.total ? j.sent : 1} />
-              <span>{j.status === 'sending' ? `${size(j.sent)} of ${size(j.total)}` : j.status === 'done' ? 'Uploaded and verified' : j.error}</span>
+              <span>
+                {j.status === 'sending'
+                  ? `${size(j.sent)} of ${size(j.total)}`
+                  : j.status === 'done'
+                    ? 'Uploaded and verified'
+                    : j.error}
+              </span>
               {j.status === 'sending' && (
                 <button className="btn" onClick={() => j.abort.abort()}>
                   Cancel
@@ -274,115 +377,190 @@ export default function ServerFiles() {
         </ul>
       )}
 
-      <table className="srvList" aria-busy={busy}>
-        <thead>
-          <tr>
-            <th>Name</th>
-            <th>Size</th>
-            <th>{view === 'trash' ? 'Trashed' : 'Updated'}</th>
-            <th>
-              <span className="sr">Actions</span>
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {items.length === 0 && !busy && (
+      {view === 'shared' && (
+        <table className="srvList" aria-busy={busy}>
+          <thead>
             <tr>
-              <td colSpan={4} className="empty">
-                {view === 'trash' ? 'Trash is empty.' : query ? 'No matches.' : 'Nothing here yet. Upload a file to start.'}
-              </td>
+              <th>Name</th>
+              <th>Size</th>
+              <th>Shared by</th>
+              <th>
+                <span className="sr">Actions</span>
+              </th>
             </tr>
-          )}
-          {items.map((e) => (
-            <tr key={e.id}>
-              <td>
-                {e.kind === 'folder' && view === 'private' ? (
+          </thead>
+          <tbody>
+            {shared.length === 0 && !busy && (
+              <tr>
+                <td colSpan={4} className="empty">
+                  Nothing has been shared with you yet.
+                </td>
+              </tr>
+            )}
+            {shared.map((x) => (
+              <tr key={x.access.id}>
+                <td>
+                  <span className="name">
+                    <FileText aria-hidden /> {x.name}
+                  </span>
+                </td>
+                <td>{size(x.bytes)}</td>
+                <td>{x.sharedBy}</td>
+                <td className="rowActions">
                   <button
-                    className="name"
-                    onClick={() => {
-                      setQuery('')
-                      setPath([...path, { id: e.id, name: e.name }])
+                    className="btn"
+                    title="Download"
+                    onClick={async () => {
+                      try {
+                        saveAs(await api!.downloadShared(x.access.id), x.name)
+                      } catch (e) {
+                        setError(say(e))
+                      }
                     }}
                   >
-                    <Folder aria-hidden /> {e.name}
+                    <Download /> <span className="wide">Download</span>
                   </button>
-                ) : (
-                  <span className="name">
-                    {e.kind === 'folder' ? <Folder aria-hidden /> : <FileText aria-hidden />} {e.name}
-                  </span>
-                )}
-              </td>
-              <td>{size(e.bytes)}</td>
-              <td>{when(e.updatedAt)}</td>
-              <td className="rowActions">
-                {view === 'trash' ? (
-                  <>
-                    <button
-                      className="btn"
-                      onClick={() =>
-                        act(async () => {
-                          try {
-                            await api!.restore(scope, e)
-                          } catch (err) {
-                            if (!(err instanceof ApiProblem) || err.code !== 'name_taken') throw err
-                            const suggested = /"([^"]+)"/.exec(err.message)?.[1] ?? e.name
-                            const name = prompt(`${err.message}\nRestore as:`, suggested)
-                            if (name) await api!.restore(scope, e, name)
-                          }
-                        })
-                      }
-                    >
-                      <RotateCcw /> Restore
-                    </button>
-                    <button
-                      className="btn danger"
-                      onClick={() => {
-                        if (confirm(`Delete "${e.name}" forever? This cannot be undone.`)) act(() => api!.purge(scope, e))
-                      }}
-                    >
-                      Delete forever
-                    </button>
-                  </>
-                ) : (
-                  <>
-                    {e.kind === 'file' && (
-                      <>
-                        <button className="btn" title="Download" onClick={() => download(e)}>
-                          <Download /> <span className="wide">Download</span>
-                        </button>
-                        <button className="btn" title="Versions" onClick={() => openHistory(e)}>
-                          <History /> <span className="wide">Versions</span>
-                        </button>
-                      </>
-                    )}
-                    <button
-                      className="btn"
-                      title="Rename"
-                      onClick={() => {
-                        const name = prompt('New name', e.name)
-                        if (name && name !== e.name) act(() => api!.rename(scope, e, name))
-                      }}
-                    >
-                      <Pencil /> <span className="wide">Rename</span>
-                    </button>
-                    <button className="btn" title="Move to Trash" onClick={() => act(() => api!.trash(scope, e))}>
-                      <Trash2 /> <span className="wide">Trash</span>
-                    </button>
-                  </>
-                )}
-              </td>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+
+      {view !== 'shared' && (
+        <table className="srvList" aria-busy={busy}>
+          <thead>
+            <tr>
+              <th>Name</th>
+              <th>Size</th>
+              <th>{view === 'trash' ? 'Trashed' : 'Updated'}</th>
+              <th>
+                <span className="sr">Actions</span>
+              </th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {items.length === 0 && !busy && (
+              <tr>
+                <td colSpan={4} className="empty">
+                  {view === 'trash'
+                    ? 'Trash is empty.'
+                    : query
+                      ? 'No matches.'
+                      : 'Nothing here yet. Upload a file to start.'}
+                </td>
+              </tr>
+            )}
+            {items.map((e) => (
+              <tr key={e.id}>
+                <td>
+                  {e.kind === 'folder' && view === 'private' ? (
+                    <button
+                      className="name"
+                      onClick={() => {
+                        setQuery('')
+                        setPath([...path, { id: e.id, name: e.name }])
+                      }}
+                    >
+                      <Folder aria-hidden /> {e.name}
+                    </button>
+                  ) : (
+                    <span className="name">
+                      {e.kind === 'folder' ? <Folder aria-hidden /> : <FileText aria-hidden />}{' '}
+                      {e.name}
+                    </span>
+                  )}
+                </td>
+                <td>{size(e.bytes)}</td>
+                <td>{when(e.updatedAt)}</td>
+                <td className="rowActions">
+                  {view === 'trash' ? (
+                    <>
+                      <button
+                        className="btn"
+                        onClick={() =>
+                          act(async () => {
+                            try {
+                              await api!.restore(scope, e)
+                            } catch (err) {
+                              if (!(err instanceof ApiProblem) || err.code !== 'name_taken')
+                                throw err
+                              const suggested = /"([^"]+)"/.exec(err.message)?.[1] ?? e.name
+                              const name = prompt(`${err.message}\nRestore as:`, suggested)
+                              if (name) await api!.restore(scope, e, name)
+                            }
+                          })
+                        }
+                      >
+                        <RotateCcw /> Restore
+                      </button>
+                      <button
+                        className="btn danger"
+                        onClick={() => {
+                          if (confirm(`Delete "${e.name}" forever? This cannot be undone.`))
+                            act(() => api!.purge(scope, e))
+                        }}
+                      >
+                        Delete forever
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      {e.kind === 'file' && (
+                        <>
+                          <button className="btn" title="Download" onClick={() => download(e)}>
+                            <Download /> <span className="wide">Download</span>
+                          </button>
+                          <button
+                            className="btn"
+                            title="Versions and sharing"
+                            onClick={() => openHistory(e)}
+                          >
+                            <History /> <span className="wide">Versions &amp; sharing</span>
+                          </button>
+                        </>
+                      )}
+                      <button
+                        className="btn"
+                        title="Rename"
+                        onClick={() => {
+                          const name = prompt('New name', e.name)
+                          if (name && name !== e.name) act(() => api!.rename(scope, e, name))
+                        }}
+                      >
+                        <Pencil /> <span className="wide">Rename</span>
+                      </button>
+                      <button
+                        className="btn"
+                        title="Move to Trash"
+                        onClick={() => act(() => api!.trash(scope, e))}
+                      >
+                        <Trash2 /> <span className="wide">Trash</span>
+                      </button>
+                    </>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
 
       {usage && (
         <footer className="srvUsage">
-          <div className="meter" role="meter" aria-valuenow={Math.round(pct)} aria-valuemin={0} aria-valuemax={100} aria-label="Storage used">
+          <div
+            className="meter"
+            role="meter"
+            aria-valuenow={Math.round(pct)}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-label="Storage used"
+          >
             <span style={{ width: `${pct}%` }} />
           </div>
           {size(usage.usedBytes)} of {size(usage.limitBytes)} used
-          {usage.reservedBytes > 0 && ` · ${size(usage.reservedBytes)} reserved for uploads in progress`}
+          {usage.reservedBytes > 0 &&
+            ` · ${size(usage.reservedBytes)} reserved for uploads in progress`}
         </footer>
       )}
 
@@ -404,11 +582,65 @@ export default function ServerFiles() {
           >
             <Upload /> Upload a new version
           </button>
+          <section className="people" aria-label="People with access">
+            <h3>People with access</h3>
+            {history.access.length === 0 && (
+              <p className="note">
+                Only you. Sharing gives one person a download of the current version.
+              </p>
+            )}
+            <ul>
+              {history.access.map((a) => (
+                <li key={a.id}>
+                  <span>
+                    {a.name ?? a.principalId} · can download{' '}
+                    {a.versionId === history.versions[0]?.id
+                      ? 'the current version'
+                      : 'an earlier version'}
+                  </span>
+                  <button
+                    className="btn"
+                    onClick={async () => {
+                      try {
+                        await api!.revoke(scope, history.entry.id, a.id)
+                        await openHistory(history.entry)
+                      } catch (e) {
+                        setError(say(e))
+                      }
+                    }}
+                  >
+                    Remove
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <button
+              className="btn"
+              onClick={async () => {
+                const name = prompt('Share with (their sign-in name)')
+                if (!name) return
+                try {
+                  const fresh = await api!.item(scope, history.entry.id)
+                  await api!.share(scope, fresh, name.trim().toLowerCase())
+                  await openHistory(fresh)
+                } catch (e) {
+                  setError(
+                    e instanceof ApiProblem && e.status === 404
+                      ? `Nobody called "${name}" has signed in yet.`
+                      : say(e),
+                  )
+                }
+              }}
+            >
+              <UserPlus /> Share with a person
+            </button>
+          </section>
           <ol>
             {history.versions.map((v, i) => (
               <li key={v.id}>
                 <div>
-                  <b>{i === 0 ? 'Current' : `Version ${history.versions.length - i}`}</b> · {size(v.bytes)} · {when(v.createdAt)}
+                  <b>{i === 0 ? 'Current' : `Version ${history.versions.length - i}`}</b> ·{' '}
+                  {size(v.bytes)} · {when(v.createdAt)}
                   {v.restoredFrom && ' · restored'}
                   <code title="SHA-256">{v.sha256.slice(0, 12)}…</code>
                 </div>

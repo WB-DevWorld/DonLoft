@@ -32,6 +32,7 @@ TEST_DATABASE_URL=postgres://... npm test  # the same tests on a real server (CI
 | Routes | `GET /health`, `GET /v1/scopes`, `GET /v1/scopes/{id}/usage`, `GET /v1/scopes/{id}/items` (browse, search, trash, cursor pages), `POST /v1/scopes/{id}/folders`, `GET /v1/scopes/{id}/items/{itemId}` |
 | Files | Start an upload (reserves quota), `PUT` numbered parts with `X-Part-SHA256`, seal, verify the whole SHA-256, commit the version; abort; expiry sweep every minute. List versions; download whole or by `Range`. |
 | Changes | Rename and move with `If-Match` (no cycles, no name clashes), trash (hides the whole subtree at once), restore (optionally under a new name; a clash suggests one), restore an old version as a new current version at no extra charge, and purge from trash (frees the space and deletes the bytes; owner only). |
+| Sharing | Share one pinned version with one person for download (`POST …/items/{id}/grants`), list and remove access, `GET /v1/shared` and `GET /v1/shared/{accessId}/content` for the recipient. Removing access blocks the next read at once. Preview-only sharing, review links and publications wait for safe previews and abuse controls (docs/05). |
 | Storage | `src/storage.ts`: local disk (atomic writes) and in-memory for tests. Keys are opaque and never leave the API. S3-compatible providers plug into the same interface. |
 | Rules | Composite scope keys, case-insensitive sibling names, trashed ancestors hide their subtree, 404 for anything not yours, `Idempotency-Key` replay, `Request-ID` on every answer |
 

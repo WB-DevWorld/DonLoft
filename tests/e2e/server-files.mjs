@@ -59,7 +59,15 @@ try {
   page.on('pageerror', (e) => errors.push(String(e)))
   page.on('dialog', (d) => {
     const m = d.message()
-    d.accept(m.startsWith('Folder name') ? 'Clients' : m.startsWith('New name') ? 'Brochure final.txt' : undefined)
+    d.accept(
+      m.startsWith('Folder name')
+        ? 'Clients'
+        : m.startsWith('New name')
+          ? 'Brochure final.txt'
+          : m.startsWith('Share with')
+            ? 'friend'
+            : undefined,
+    )
   })
 
   await page.goto(WEB + '/server/')
@@ -79,8 +87,14 @@ try {
   assert.equal(dl.suggestedFilename(), 'brochure.txt')
   assert.equal(Buffer.concat(chunks).toString(), 'Quarterly brochure draft, version one.\n')
 
-  await page.click('button[title=Versions]')
+  // Share with a second person, who has signed in once before.
+  await fetch(API + '/v1/scopes', { headers: { 'X-Dev-Person': 'friend' } })
+  await page.click('button[title="Versions and sharing"]')
   await page.waitForSelector('text=Versions of brochure.txt')
+  await page.click('text=Share with a person')
+  await page.waitForSelector('text=can download the current version')
+  const shared = await (await fetch(API + '/v1/shared', { headers: { 'X-Dev-Person': 'friend' } })).json()
+  assert.deepEqual(shared.items.map((x) => x.name), ['brochure.txt'])
   await page.click('[aria-label=Close]')
   await page.click('button[title=Rename]')
   await page.waitForSelector('text=Brochure final.txt')
@@ -93,8 +107,19 @@ try {
   await page.click('text=Back to files')
   await page.waitForSelector('td >> text=Brochure final.txt')
 
+  // The friend sees it under Shared with me and can download it.
+  await page.click('text=Sign out e2e')
+  await page.fill('input', 'friend')
+  await page.click('text=Continue')
+  await page.click('text=Shared with me')
+  await page.waitForSelector('td >> text=Brochure final.txt')
+  const [got] = await Promise.all([page.waitForEvent('download'), page.click('button[title=Download]')])
+  const parts = []
+  for await (const c of await got.createReadStream()) parts.push(c)
+  assert.equal(Buffer.concat(parts).toString(), 'Quarterly brochure draft, version one.\n')
+
   assert.deepEqual(errors, [])
-  console.log('Server files journey passed: sign in, folder, upload, download, versions, rename, trash, restore.')
+  console.log('Server files journey passed: sign in, folder, upload, download, versions, sharing, rename, trash, restore.')
 } finally {
   await browser?.close()
   api.kill()
