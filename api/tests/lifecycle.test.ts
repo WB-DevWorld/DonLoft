@@ -249,3 +249,39 @@ describe('roles', () => {
     assert.equal(r.statusCode, 404)
   })
 })
+
+describe('whole tree, marks and starred', () => {
+  test('lists every live entry, keeps marks per person and lists stars', async () => {
+    const me = client('marks')
+    const top = await me.folder('Top')
+    const inner = await me.folder('Inner', top.id)
+    const f = await me.file('deep.txt', 'deep', inner.id)
+    const gone = await me.folder('Gone')
+    await me.file('hidden.txt', 'x', gone.id)
+    await me.call('POST', `/items/${gone.id}/trash`, undefined, me.rev(gone.revision))
+    const raw = await me.call('GET', '/items?view=all')
+    assert.equal(raw.statusCode, 200, raw.body)
+    assert.deepEqual((await me.list('?view=all')).sort(), ['Inner', 'Top', 'deep.txt'])
+
+    const put = (id: string, body: object) => me.call('PUT' as 'POST', `/items/${id}/marks`, body)
+    let r = await put(f.id, { starred: true, tags: ['draft', 'draft', 'q1'] })
+    assert.equal(r.statusCode, 200)
+    assert.deepEqual([r.json().starred, r.json().tags], [true, ['draft', 'q1']])
+    r = await put(top.id, { color: 'blue' })
+    assert.equal(r.json().color, 'blue')
+    assert.equal((await put(top.id, { starred: 'yes' })).statusCode, 400)
+    assert.equal((await put(gone.id, { starred: true })).statusCode, 404)
+
+    assert.deepEqual(await me.list('?view=starred'), ['deep.txt'])
+    const all = (await me.call('GET', '/items?view=all')).json().items as { name: string; color?: string; tags: string[] }[]
+    assert.equal(all.find((x) => x.name === 'Top')!.color, 'blue')
+    assert.deepEqual(all.find((x) => x.name === 'deep.txt')!.tags, ['draft', 'q1'])
+    // Unchanged fields keep their value.
+    r = await put(f.id, { starred: false })
+    assert.deepEqual(r.json().tags, ['draft', 'q1'])
+    assert.deepEqual(await me.list('?view=starred'), [])
+
+    const trash = (await me.call('GET', '/items?view=trash')).json().items as { trashedAt?: string }[]
+    assert.ok(trash[0]?.trashedAt)
+  })
+})

@@ -70,8 +70,12 @@ describe('named sharing', () => {
     const range = await kofi.req('GET', `/v1/shared/${access.id}/content`, undefined, { range: 'bytes=0-5' })
     assert.equal(range.rawPayload.toString(), 'signed')
 
-    // The grant does not open the owner's workspace.
+    // The owner's listing names who has the file.
     const s = await ama.scope()
+    const mine = await ama.req('GET', `/v1/scopes/${s}/items/${file.id}`)
+    assert.deepEqual(mine.json().sharedWith, ['kofi'])
+
+    // The grant does not open the owner's workspace.
     for (const url of [`/v1/scopes/${s}/items`, `/v1/scopes/${s}/items/${file.id}`, `/v1/scopes/${s}/items/${file.id}/versions/${file.versionId}/content`])
       assert.equal((await kofi.req('GET', url)).statusCode, 404, url)
     // Somebody else cannot use the grant's ID.
