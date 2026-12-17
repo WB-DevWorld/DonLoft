@@ -196,3 +196,47 @@ describe('invitation links', () => {
     assert.equal((await as('yaw').req('POST', '/v1/invites/claim', { token: second.token })).statusCode, 404)
   })
 })
+
+describe('review links and publications', () => {
+  test('links resolve without sign-in to the right version and end cleanly', async () => {
+    const owner = as('publisher')
+    const file = await owner.file('poster.txt', 'draft one')
+    const s = await owner.scope()
+    const base = `/v1/scopes/${s}/items/${file.id}`
+    const anon = (url: string) => t.app.inject({ method: 'GET', url })
+
+    // Approved mode needs a publication first.
+    assert.equal((await owner.req('PUT', base + '/review-link', { mode: 'approved', days: 7 })).statusCode, 400)
+    const pinned = await owner.req('PUT', base + '/review-link', { mode: 'pinned', days: 7, comments: true })
+    assert.equal(pinned.statusCode, 200, pinned.body)
+    const review = pinned.json()
+    assert.deepEqual([review.mode, review.versionId, review.comments], ['pinned', file.versionId, true])
+
+    let info = await anon(`/v1/links/${review.token}`)
+    assert.equal(info.statusCode, 200, info.body)
+    assert.deepEqual([info.json().name, info.json().version.id, info.json().kind], ['poster.txt', file.versionId, 'review'])
+    assert.equal((await anon(`/v1/links/${review.token}/content`)).body, 'draft one')
+
+    const pub = (await owner.req('PUT', base + '/publication', { versionId: file.versionId, name: 'Poster.txt' })).json()
+    assert.equal((await anon(`/v1/links/${pub.id}`)).json().name, 'Poster.txt')
+    // Republishing keeps the address.
+    assert.equal((await owner.req('PUT', base + '/publication', { versionId: file.versionId })).json().id, pub.id)
+
+    // The owner's listing carries both links.
+    const listed = (await owner.req('GET', base)).json()
+    assert.equal(listed.review.token, review.token)
+    assert.equal(listed.publication.id, pub.id)
+
+    // A new review link replaces the old one.
+    const latest = (await owner.req('PUT', base + '/review-link', { mode: 'latest', days: 1 })).json()
+    assert.equal((await anon(`/v1/links/${review.token}`)).statusCode, 404)
+    assert.equal((await anon(`/v1/links/${latest.token}`)).statusCode, 200)
+
+    // Withdrawing ends the page; trashing ends every link.
+    assert.equal((await owner.req('DELETE', base + '/publication')).statusCode, 204)
+    assert.equal((await anon(`/v1/links/${pub.id}`)).statusCode, 404)
+    await owner.req('POST', base + '/trash', undefined, { 'if-match': `"${listed.revision}"` })
+    assert.equal((await anon(`/v1/links/${latest.token}`)).statusCode, 404)
+    assert.equal((await anon('/v1/links/not-a-real-token-at-all')).statusCode, 404)
+  })
+})

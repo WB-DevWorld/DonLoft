@@ -67,12 +67,27 @@ const sizes = new Map<string, number>()
 export const fileSrc = (fileId: string, versionId: string) => `api:${fileId}/${versionId}`
 export const sharedSrc = (accessId: string) => `shared:${accessId}`
 
-function bindBlobs(session: RemoteSession) {
+let current: RemoteSession | null = null
+function bindBlobs(session: RemoteSession | null) {
+  current = session
+}
+/** Anyone with a review link or public page reads its version here, signed in or not. */
+export async function linkContent(token: string) {
+  const r = await fetch(`${configuredApi}/v1/links/${encodeURIComponent(token)}/content`)
+  if (!r.ok) throw new ApiProblem(r.status, 'link_unavailable', 'This link has ended.')
+  return r.blob()
+}
+if (connected)
   setRemoteBlobs(async (src, thumb) => {
+    const session = current
     if (thumb && (sizes.get(src) ?? 0) > THUMB_MAX_BYTES) throw Error('Too large for a thumbnail')
     let p = cache.get(src)
     if (!p) {
-      if (src.startsWith('api:')) {
+      if (src.startsWith('link:')) {
+        p = linkContent(src.slice(5))
+      } else if (!session) {
+        throw Error('Sign in to open this file')
+      } else if (src.startsWith('api:')) {
         const [fileId, versionId] = src.slice(4).split('/')
         p = session.api.download(session.scope, fileId!, versionId!)
       } else if (src.startsWith('shared:')) {
@@ -95,6 +110,43 @@ function bindBlobs(session: RemoteSession) {
     }
     return p
   })
+
+export type LinkInfo = {
+  kind: 'review' | 'public'
+  mode: 'pinned' | 'latest' | 'approved'
+  name: string
+  comments: boolean
+  expiresAt?: string
+  version: { id: string; bytes: number; mediaType: string; createdAt: string }
+}
+/** A review link or public page as a recipient sees it: one version, no owner details. */
+export async function loadLink(token: string): Promise<Item> {
+  const r = await fetch(`${configuredApi}/v1/links/${encodeURIComponent(token)}`)
+  if (!r.ok) throw new ApiProblem(r.status, 'link_unavailable', 'This link has ended.')
+  const l = (await r.json()) as LinkInfo
+  const src = 'link:' + token
+  sizes.set(src, l.version.bytes)
+  const date = Date.parse(l.version.createdAt)
+  return {
+    id: 'link-' + token,
+    space: 'personal',
+    parent: null,
+    name: l.name,
+    date,
+    versions: [
+      { id: l.version.id, src, mime: l.version.mediaType, size: l.version.bytes, date, by: '' },
+    ],
+    ...(l.kind === 'review'
+      ? {
+          reviewLabel:
+            l.mode === 'latest'
+              ? 'Latest version'
+              : l.mode === 'approved'
+                ? 'Latest published version'
+                : 'Fixed version',
+        }
+      : {}),
+  }
 }
 
 export function versionOf(e: Entry): Version | undefined {
@@ -149,6 +201,24 @@ export function itemOf(e: Entry, history?: Revision[]): Item {
     tags: e.tags?.length ? e.tags : undefined,
     trash: e.trashedAt ? Date.parse(e.trashedAt) : undefined,
     grants: e.sharedWith?.map((name) => ({ email: name, role: 'Viewer' as const })),
+    ...(e.review
+      ? {
+          link: e.review.token,
+          expires: Date.parse(e.review.expiresAt),
+          reviewMode: e.review.mode,
+          reviewName: e.review.name,
+          reviewVersion: e.review.versionId,
+          reviewRoom: e.review.comments ? 'room-' + e.review.token : undefined,
+          reviewPublication: e.review.mode === 'approved' ? e.publication?.id : undefined,
+        }
+      : {}),
+    ...(e.publication
+      ? {
+          publicId: e.publication.id,
+          publishedVersion: e.publication.versionId,
+          publishedName: e.publication.name,
+        }
+      : {}),
   }
 }
 
@@ -206,6 +276,18 @@ type Op =
   | { kind: 'restore'; id: string }
   | { kind: 'purge'; id: string }
   | { kind: 'version'; id: string; versionId: string }
+  | {
+      kind: 'review'
+      id: string
+      mode: 'pinned' | 'latest' | 'approved'
+      days: 1 | 7 | 30
+      versionId?: string
+      comments: boolean
+    }
+  | { kind: 'endReview'; id: string }
+  | { kind: 'publish'; id: string; versionId: string; name?: string }
+  | { kind: 'unpublish'; id: string }
+  | { kind: 'revokeAll'; id: string }
 
 // Empty values compare equal: no grants, [] and undefined all mean the same thing here.
 const norm = (v: unknown) =>
@@ -213,7 +295,25 @@ const norm = (v: unknown) =>
 const same = (a: unknown, b: unknown) => JSON.stringify(norm(a)) === JSON.stringify(norm(b))
 // Fields the server keeps for an item. A change to any other field is a feature the server
 // does not hold yet, so it is refused rather than kept in this browser only.
-const KEPT = new Set(['name', 'parent', 'color', 'date', 'versions', 'star', 'tags', 'trash'])
+const REVIEW = [
+  'link',
+  'expires',
+  'reviewMode',
+  'reviewName',
+  'reviewVersion',
+  'reviewRoom',
+  'reviewPublication',
+]
+const PUBLIC = ['publicId', 'publishedVersion', 'publishedName']
+const KEPT = new Set([
+  ...['name', 'parent', 'color', 'date', 'versions', 'star', 'tags', 'trash'],
+  ...REVIEW,
+  ...PUBLIC,
+  // Trash clears these locally; the server never stored them on a trashed item.
+  'grants',
+  'apps',
+  'offline',
+])
 
 /**
  * Turn a change to the workspace's item list into server commands. Returns a reason instead
@@ -274,6 +374,38 @@ export function plan(prev: Item[], next: Item[]): Op[] | string {
         return 'This version change is not available on the server yet.'
       ops.push({ kind: 'version', id: x.id, versionId: source.id })
     }
+    // Links: publish before a review link that follows the publication, withdraw after.
+    const differs = (keys: string[]) =>
+      keys.some(
+        (k) => !same((was as Record<string, unknown>)[k], (x as Record<string, unknown>)[k]),
+      )
+    if (!x.trash && differs(PUBLIC)) {
+      if (x.publicId && x.publishedVersion)
+        ops.push({
+          kind: 'publish',
+          id: x.id,
+          versionId: x.publishedVersion,
+          name: x.publishedName,
+        })
+      else later.push({ kind: 'unpublish', id: x.id })
+    }
+    if (!x.trash && differs(REVIEW)) {
+      if (x.link && x.reviewMode) {
+        const left = ((x.expires ?? 0) - Date.now()) / 86400000
+        const days = left > 7.5 ? 30 : left > 1.5 ? 7 : 1
+        ops.push({
+          kind: 'review',
+          id: x.id,
+          mode: x.reviewMode,
+          days,
+          versionId: x.reviewMode === 'pinned' ? x.reviewVersion : undefined,
+          comments: !!x.reviewRoom,
+        })
+      } else ops.unshift({ kind: 'endReview', id: x.id })
+    }
+    // "Remove all access" clears the people too.
+    if (!x.trash && was.grants?.length && !x.grants?.length)
+      later.push({ kind: 'revokeAll', id: x.id })
     // Trash and restore act on the top item; its contents follow on the server.
     const parentNow = x.parent ? after.get(x.parent) : undefined
     const parentWas = was.parent ? before.get(was.parent) : undefined
@@ -336,6 +468,31 @@ export async function run(s: RemoteSession, entries: Map<string, Entry>, ops: Op
       case 'purge':
         await s.api.purge(s.scope, entry(op.id))
         break
+      case 'review':
+        await s.api.setReview(s.scope, real(op.id)!, {
+          mode: op.mode,
+          days: op.days,
+          versionId: op.versionId,
+          comments: op.comments,
+        })
+        break
+      case 'endReview':
+        await s.api.endReview(s.scope, real(op.id)!)
+        break
+      case 'publish':
+        await s.api.publish(s.scope, real(op.id)!, op.versionId, op.name)
+        break
+      case 'unpublish':
+        await s.api.unpublish(s.scope, real(op.id)!)
+        break
+      case 'revokeAll': {
+        const fileId = real(op.id)!
+        for (const a of await s.api.access(s.scope, fileId))
+          if (a.state === 'active') await s.api.revoke(s.scope, fileId, a.id)
+        for (const i of await s.api.invites(s.scope, fileId))
+          if (i.state === 'pending') await s.api.withdrawInvite(s.scope, fileId, i.id)
+        break
+      }
       case 'version':
         await s.api.restoreVersion(s.scope, entry(op.id), op.versionId)
         break

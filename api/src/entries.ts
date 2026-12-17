@@ -24,6 +24,9 @@ export interface Mark {
   tags: string[]
   /** Names of people with a live grant on the file (filled by marksFor). */
   sharedWith?: string[]
+  /** Live review link and publication (filled by the listing from routes/links.ts). */
+  review?: object
+  publication?: object
 }
 
 /** Columns for an entry plus its current content's size and type. */
@@ -56,6 +59,8 @@ export function toEntry(e: EntryRow, role: 'owner' | 'editor' | 'viewer', mark?:
     ...(e.trashed_at ? { trashedAt: iso(e.trashed_at) } : {}),
     ...(mark?.color ? { color: mark.color } : {}),
     ...(mark?.sharedWith?.length ? { sharedWith: mark.sharedWith } : {}),
+    ...(mark?.review ? { review: mark.review } : {}),
+    ...(mark?.publication ? { publication: mark.publication } : {}),
     ...(e.current_version_id ? { versionId: e.current_version_id } : {}),
     ...(e.byte_length != null ? { bytes: e.byte_length } : {}),
     ...(e.media_type ? { mediaType: e.media_type } : {}),

@@ -18,6 +18,15 @@ export type Entry = {
   color?: string
   trashedAt?: string
   sharedWith?: string[]
+  review?: {
+    token: string
+    mode: 'pinned' | 'latest' | 'approved'
+    name: string
+    comments: boolean
+    expiresAt: string
+    versionId?: string
+  }
+  publication?: { id: string; versionId: string; name: string }
 }
 export type Marks = { starred?: boolean; color?: string | null; tags?: string[] }
 export type Revision = {
@@ -187,6 +196,17 @@ export function apiClient({ base, person, csrf, fetch: f = fetch }: ApiOptions) 
         body: { principalId, versionId, role: 'downloader' },
         headers: cmd(e.revision),
       }),
+    setReview: (
+      s: string,
+      id: string,
+      body: { mode: string; days: number; versionId?: string; comments: boolean },
+    ) => json<Entry['review']>('PUT', `/scopes/${s}/items/${id}/review-link`, { body }),
+    endReview: (s: string, id: string) => call('DELETE', `/scopes/${s}/items/${id}/review-link`),
+    publish: (s: string, id: string, versionId: string, name?: string) =>
+      json<Entry['publication']>('PUT', `/scopes/${s}/items/${id}/publication`, {
+        body: { versionId, ...(name ? { name } : {}) },
+      }),
+    unpublish: (s: string, id: string) => call('DELETE', `/scopes/${s}/items/${id}/publication`),
     me: () => json<{ principalId: string; name: string }>('GET', '/me'),
     marks: (s: string, id: string, marks: Marks) =>
       json<Entry>('PUT', `/scopes/${s}/items/${id}/marks`, { body: marks }),

@@ -89,7 +89,7 @@ import Transfers, { TransferRef } from '../components/Transfers'
 import { canCompare, comparisonChange } from '../lib/compare'
 import { annotationScope, applyAnnotation, type AnnotationAccess } from '../lib/annotations'
 import Costs from '../components/Costs'
-import RemoteShare from '../components/RemoteShare'
+import RemotePeople from '../components/RemotePeople'
 import Preview from '../components/Preview'
 import { SettingsContent, ActivityPage } from '../components/Pages'
 import FrontDoor, { Recipient } from '../components/FrontDoor'
@@ -117,6 +117,7 @@ import { appUses, audience, pinnedNumber } from '../lib/usage'
 import {
   connected,
   itemOf,
+  loadLink,
   loadWorkspace,
   openSession,
   plan,
@@ -264,6 +265,17 @@ export default function Home() {
       section === 'costs' || section === 'rates' || section === 'profit' || section === 'providers'
         ? 'Operations'
         : nav.find(([n]) => n.toLowerCase() === section)?.[0] || 'Private'
+  // Connected mode: review links and public pages come from the server, signed in or not.
+  const [linked, setLinked] = useState<{ token: string; item?: Item; done: boolean }>()
+  useEffect(() => {
+    if (!connected || (section !== 'review' && section !== 'public') || !slug) return
+    if (linked?.token === slug) return
+    setLinked({ token: slug, done: false })
+    loadLink(slug).then(
+      (item) => setLinked({ token: slug, item, done: true }),
+      () => setLinked({ token: slug, done: true }),
+    )
+  }, [section, slug, linked])
   // An invitation link: once signed in, turn it into access and show it under Shared.
   const claiming = useRef('')
   useEffect(() => {
@@ -1070,6 +1082,15 @@ export default function Home() {
     return <Gallery key={slug} token={slug} items={model.items} collections={collections} go={go} />
   if (isRecipient(route)) {
     const review = section === 'review'
+    if (connected && (section === 'review' || section === 'public')) {
+      if (!linked?.done || linked.token !== slug)
+        return (
+          <main className="center" aria-busy="true">
+            <p>Opening link…</p>
+          </main>
+        )
+      return <Recipient key={route} item={linked.item} review={review} signed={signed} go={go} />
+    }
     const x = linkItem(model.items, slug || '', review, now)
     if (review && signed && x && x.space !== space)
       return (
@@ -2096,22 +2117,22 @@ export default function Home() {
           </div>
         </>
       )}
-      {connected &&
-        mode === 'share' &&
-        acting.length === 1 &&
-        remote.current &&
-        entries.current.get(acting[0].id) && (
-          <RemoteShare
-            session={remote.current}
-            entry={entries.current.get(acting[0].id)!}
-            item={acting[0]}
-            close={finish}
-            notify={notify}
-            changed={() => void reload().catch(() => {})}
-          />
-        )}
-      {mode && (mode === 'new' || acting.length > 0) && !(connected && mode === 'share') && (
+      {mode && (mode === 'new' || acting.length > 0) && (
         <Actions
+          people={
+            connected &&
+            mode === 'share' &&
+            remote.current &&
+            entries.current.get(acting[0]?.id) ? (
+              <RemotePeople
+                session={remote.current}
+                entry={entries.current.get(acting[0].id)!}
+                item={acting[0]}
+                notify={notify}
+                changed={() => void reload().catch(() => {})}
+              />
+            ) : undefined
+          }
           collections={collections}
           mode={mode}
           preferredApp={preferredApp}

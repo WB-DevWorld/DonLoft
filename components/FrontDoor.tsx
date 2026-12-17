@@ -1,4 +1,5 @@
 import { SIGN_IN_REFUSALS } from '../lib/api'
+import { connected } from '../lib/remote'
 import type { AnnotationAccess } from '../lib/annotations'
 import { Scenic } from './Scenic'
 import { CodeXml, BookOpen, Inbox, Library, HardDriveDownload } from 'lucide-react'
@@ -333,8 +334,9 @@ export function Recipient({
             </span>
             <h1>Link unavailable</h1>
             <p>
-              This link may have expired or been withdrawn. Local links only open in the browser
-              profile where they were made.
+              {connected
+                ? 'This link may have expired or been withdrawn. Ask the person who sent it for a new one.'
+                : 'This link may have expired or been withdrawn. Local links only open in the browser profile where they were made.'}
             </p>
             <button className="fbtn" onClick={() => go('help-center')}>
               Get help
@@ -355,7 +357,9 @@ export function Recipient({
                 : 'Published file · Fixed revision'}
             </span>
             <h1>{item.name}</h1>
-            <p>{bytes(v.size)} · Local link preview</p>
+            <p>
+              {bytes(v.size)} · {connected ? 'Shared from DonLoft' : 'Local link preview'}
+            </p>
             {review && annotations && (
               <p>
                 Comments are visible to the owner and anyone using this link in this browser
@@ -370,7 +374,11 @@ export function Recipient({
                 className="fbtn line"
                 onClick={() =>
                   downloadVersion(v, item.name).catch(() =>
-                    warn('Could not find the file on this device.'),
+                    warn(
+                      connected
+                        ? 'Could not download the file. Try again.'
+                        : 'Could not find the file on this device.',
+                    ),
                   )
                 }
               >

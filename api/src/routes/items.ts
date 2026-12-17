@@ -18,8 +18,17 @@ import {
 import { conflict } from '../errors.ts'
 import { once } from '../idempotency.ts'
 import { cleanName } from '../names.ts'
+import { linksFor } from './links.ts'
 import { commit, reserve } from '../quota.ts'
 import { randomUUID } from 'node:crypto'
+
+/** The caller's marks plus each file's live links, by entry id. */
+async function decorate(q: Queryable, scopeId: string, principalId: string, ids: string[]) {
+  const marks = await marksFor(q, scopeId, principalId, ids)
+  for (const [id, l] of await linksFor(q, scopeId, ids))
+    marks.set(id, { ...(marks.get(id) ?? { starred: false, color: null, tags: [] }), ...l })
+  return marks
+}
 
 const ListQuery = z.object({
   view: z.enum(['private', 'all', 'shared', 'public', 'starred', 'recent', 'trash']).default('private'),
@@ -109,7 +118,7 @@ export const itemRoutes =
         )
         const rows = r.rows.slice(0, p.limit)
         const last = rows.at(-1)
-        const marks = await marksFor(q, req.params.scopeId, actor.principalId, rows.map((e) => e.id))
+        const marks = await decorate(q, req.params.scopeId, actor.principalId, rows.map((e) => e.id))
         return {
           items: rows.map((e) => toEntry(e, role, marks.get(e.id))),
           ...(r.rows.length > p.limit && last
@@ -154,7 +163,7 @@ export const itemRoutes =
       const entry = await db.tx(async (q) => {
         const role = await requireRole(q, actor, req.params.scopeId, 'viewer')
         const e = await liveEntry(q, req.params.scopeId, req.params.itemId)
-        return toEntry(e, role, (await marksFor(q, req.params.scopeId, actor.principalId, [e.id])).get(e.id))
+        return toEntry(e, role, (await decorate(q, req.params.scopeId, actor.principalId, [e.id])).get(e.id))
       })
       reply.header('ETag', `"${entry.revision}"`)
       return entry

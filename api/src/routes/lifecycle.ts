@@ -11,6 +11,7 @@ import { cleanName } from '../names.ts'
 import { commit } from '../quota.ts'
 import type { BlobStore } from '../storage.ts'
 import { assertNameFree } from './items.ts'
+import { revokeLinks } from './links.ts'
 
 const Change = z
   .object({ name: z.string().min(1).max(255).optional(), parentId: z.uuid().nullable().optional(), tags: z.array(z.string()).optional() })
@@ -145,7 +146,17 @@ export const lifecycleRoutes =
         const { scopeId, itemId } = req.params
         const item = await liveEntry(q, scopeId, itemId)
         checkRevision(item, expected)
-        // Marking the root hides the whole subtree at once; nothing below needs touching.
+        // Marking the root hides the whole subtree at once. Its public pages and review links end:
+        // restoring brings the files back without them.
+        const below = await q.query<{ id: string }>(
+          `WITH RECURSIVE down AS (
+             SELECT id FROM entry WHERE scope_id = $1 AND id = $2
+             UNION ALL
+             SELECT c.id FROM entry c JOIN down ON c.scope_id = $1 AND c.parent_id = down.id WHERE c.state = 'active'
+           ) SELECT id FROM down`,
+          [scopeId, item.id],
+        )
+        await revokeLinks(q, scopeId, below.rows.map((r) => r.id))
         await q.query(
           `UPDATE entry SET state = 'trashed', trashed_at = now(), revision = revision + 1, modified_at = now()
            WHERE scope_id = $1 AND id = $2`,
