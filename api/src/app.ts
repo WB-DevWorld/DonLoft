@@ -4,6 +4,7 @@ import type { ZodType } from 'zod'
 import { authenticate, type Actor } from './auth.ts'
 import type { Config } from './config.ts'
 import type { Db } from './db.ts'
+import { clientIp, enforce, RateLimiter } from './ratelimit.ts'
 import { ApiError, badRequest } from './errors.ts'
 import { oidcRoutes } from './oidc.ts'
 import { itemRoutes } from './routes/items.ts'
@@ -62,6 +63,21 @@ export function buildApp(deps: Deps, opts: { logger?: boolean } = {}): FastifyIn
     }
   })
 
+  // Abuse limits: per address on every request, per person once signed in, and tighter on
+  // sign-in starts. Health checks are not counted.
+  const perIp = new RateLimiter(deps.config.rateLimitPerIp, 60_000)
+  const perPerson = new RateLimiter(deps.config.rateLimitPerPerson, 60_000)
+  const signIns = new RateLimiter(deps.config.signInLimitPerIp, 60_000)
+  const sweepLimits = setInterval(() => [perIp, perPerson, signIns].forEach((l) => l.prune()), 60_000)
+  sweepLimits.unref()
+  app.addHook('onClose', async () => clearInterval(sweepLimits))
+  app.addHook('onRequest', async (req) => {
+    if (req.url === '/health') return
+    const ip = clientIp(req, deps.config.clientIpHeader)
+    enforce(perIp, ip)
+    if (req.url.startsWith('/auth/login')) enforce(signIns, ip)
+  })
+
   app.addHook('onSend', async (req, reply) => {
     reply.header('Request-ID', req.id)
     reply.header('Cache-Control', 'no-store')
@@ -99,6 +115,7 @@ export function buildApp(deps: Deps, opts: { logger?: boolean } = {}): FastifyIn
     async (v1) => {
       v1.addHook('onRequest', async (req) => {
         req.actor = await authenticate(req, deps.db, deps.config)
+        if (req.actor) enforce(perPerson, req.actor.principalId)
       })
       await v1.register(scopeRoutes(deps))
       await v1.register(itemRoutes(deps))

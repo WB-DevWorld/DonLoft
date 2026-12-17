@@ -157,6 +157,12 @@ export const uploadRoutes =
             fileId = file.id
             fields = { name: null, parent: null, expected: intent.expectedRevision }
           }
+          const open = await q.query<{ n: number }>(
+            `SELECT count(*)::int AS n FROM upload WHERE scope_id = $1 AND stage IN ('created', 'uploading', 'verifying', 'scanning')`,
+            [scopeId],
+          )
+          if (open.rows[0]!.n >= config.maxOpenUploads)
+            throw new ApiError(429, 'too_many_uploads', 'Finish or cancel some uploads before starting more.', { 'Retry-After': '30' })
           const id = randomUUID()
           const partCount = Math.ceil(intent.bytes / config.partSize)
           await reserve(q, scopeId, intent.bytes, id)
