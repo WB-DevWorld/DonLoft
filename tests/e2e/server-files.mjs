@@ -100,6 +100,12 @@ try {
   assert.equal(dl.suggestedFilename(), 'brochure.txt')
   assert.equal(Buffer.concat(chunks).toString(), 'Quarterly brochure draft, version one.\n')
 
+  // Preview shows the text in the page, never as HTML.
+  await page.click('button[title=Preview]')
+  await page.waitForSelector('.viewer pre >> text=Quarterly brochure draft, version one.')
+  await page.click('button[aria-label="Close preview"]')
+  await page.waitForSelector('.viewer', { state: 'detached' })
+
   // Share with a second person, who has signed in once before.
   await fetch(API + '/v1/scopes', { headers: { 'X-Dev-Person': 'friend' } })
   await page.click('button[title="Versions and sharing"]')

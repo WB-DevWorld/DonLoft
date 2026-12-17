@@ -308,3 +308,55 @@
 .people .btn {
   justify-self: start;
 }
+.viewer {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  grid-template-rows: auto 1fr;
+  background: rgb(10 14 22 / 0.92);
+  color: #fff;
+}
+.viewer header {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 12px 16px;
+}
+.viewer h2 {
+  margin: 0 auto 0 0;
+  font-size: 1rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.viewer .pager {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.viewer .stage {
+  overflow: auto;
+  display: grid;
+  place-items: center;
+  padding: 0 16px 16px;
+}
+.viewer .stage img,
+.viewer .stage video,
+.viewer .stage canvas {
+  max-width: 100%;
+  max-height: calc(100vh - 90px);
+  object-fit: contain;
+  background: #fff;
+}
+.viewer .stage pre {
+  width: min(100%, 960px);
+  align-self: start;
+  margin: 0;
+  padding: 16px;
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--ink);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
