@@ -15,7 +15,13 @@ import type { Space, Version } from '../lib/types'
 import type { TransferRef } from '../components/Transfers'
 
 type Blobs = typeof import('../lib/blobs')
-type Commit = [version: Version, path: string, space: Space, parent: string | null, replaceId?: string]
+type Commit = [
+  version: Version,
+  path: string,
+  space: Space,
+  parent: string | null,
+  replaceId?: string,
+]
 type TestProps = {
   space: Space
   parent: string | null
@@ -46,6 +52,8 @@ function compile<T>(path: string) {
   // Execute only these known project modules, with isolated browser globals.
   return (imports: Record<string, unknown>, globals: Record<string, unknown>): T => {
     const exports = {}
+    // The compiled module runs as CommonJS, so it falls back to Node's own require.
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
     const get = (id: string) => (Object.hasOwn(imports, id) ? imports[id] : require(id))
     new Function('require', 'exports', ...Object.keys(globals), outputText)(
       get,
@@ -264,7 +272,9 @@ test('reload recovery rejects a different file and preserves the original versio
   const second = mount(env)
   assert.equal(second.jobs()[0].status, 'interrupted')
   second.click('Choose original file proposal.txt')
-  second.select('Choose original file', [new File(['rev a'], 'proposal.txt', { lastModified: 1230 })])
+  second.select('Choose original file', [
+    new File(['rev a'], 'proposal.txt', { lastModified: 1230 }),
+  ])
   assert.match(second.jobs()[0].error!, /modification date/)
   assert.equal(env.commits.length, 0)
   second.click('Choose original file proposal.txt')

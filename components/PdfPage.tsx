@@ -12,8 +12,7 @@ type Props = {
 }
 
 type Source =
-  | { blob: Blob; error: string }
-  | { blob: Blob; doc: PDFDocumentProxy; annotationMode: number }
+  { blob: Blob; error: string } | { blob: Blob; doc: PDFDocumentProxy; annotationMode: number }
 
 const maxBytes = 32 * 1024 * 1024
 const maxPixels = 4_000_000

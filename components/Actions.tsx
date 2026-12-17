@@ -39,16 +39,7 @@ import { Modal, Choice, FolderArt, TypeIcon } from './Visual'
 import { Item, latest, uid, bytes, stamp, Grant } from '../lib/types'
 import { ancestry, colors, descendants, label } from '../lib/model'
 export type Action =
-  | 'new'
-  | 'rename'
-  | 'move'
-  | 'copy'
-  | 'share'
-  | 'publish'
-  | 'peer'
-  | 'purge'
-  | 'details'
-  | 'trash'
+  'new' | 'rename' | 'move' | 'copy' | 'share' | 'publish' | 'peer' | 'purge' | 'details' | 'trash'
 type Props = {
   mode: Action
   all: Item[]

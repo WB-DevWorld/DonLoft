@@ -16,7 +16,17 @@ const work = mkdtempSync(join(tmpdir(), 'donloft-e2e-'))
 
 // Static host for out/, like any static site host.
 const root = resolve('out')
-const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.json': 'application/json', '.txt': 'text/plain', '.woff2': 'font/woff2', '.png': 'image/png', '.webmanifest': 'application/manifest+json' }
+const types = {
+  '.html': 'text/html',
+  '.js': 'text/javascript',
+  '.css': 'text/css',
+  '.svg': 'image/svg+xml',
+  '.json': 'application/json',
+  '.txt': 'text/plain',
+  '.woff2': 'font/woff2',
+  '.png': 'image/png',
+  '.webmanifest': 'application/manifest+json',
+}
 const web = createServer((req, res) => {
   let p = resolve(root, '.' + decodeURIComponent(new URL(req.url, WEB).pathname))
   if (!p.startsWith(root)) return res.writeHead(403).end()
@@ -81,7 +91,10 @@ try {
   await page.waitForSelector('text=Uploaded and verified')
   await page.waitForSelector('td >> text=brochure.txt')
 
-  const [dl] = await Promise.all([page.waitForEvent('download'), page.click('button[title=Download]')])
+  const [dl] = await Promise.all([
+    page.waitForEvent('download'),
+    page.click('button[title=Download]'),
+  ])
   const chunks = []
   for await (const c of await dl.createReadStream()) chunks.push(c)
   assert.equal(dl.suggestedFilename(), 'brochure.txt')
@@ -93,8 +106,13 @@ try {
   await page.waitForSelector('text=Versions of brochure.txt')
   await page.click('text=Share with a person')
   await page.waitForSelector('text=can download the current version')
-  const shared = await (await fetch(API + '/v1/shared', { headers: { 'X-Dev-Person': 'friend' } })).json()
-  assert.deepEqual(shared.items.map((x) => x.name), ['brochure.txt'])
+  const shared = await (
+    await fetch(API + '/v1/shared', { headers: { 'X-Dev-Person': 'friend' } })
+  ).json()
+  assert.deepEqual(
+    shared.items.map((x) => x.name),
+    ['brochure.txt'],
+  )
   await page.click('[aria-label=Close]')
   await page.click('button[title=Rename]')
   await page.waitForSelector('text=Brochure final.txt')
@@ -113,13 +131,18 @@ try {
   await page.click('text=Continue')
   await page.click('text=Shared with me')
   await page.waitForSelector('td >> text=Brochure final.txt')
-  const [got] = await Promise.all([page.waitForEvent('download'), page.click('button[title=Download]')])
+  const [got] = await Promise.all([
+    page.waitForEvent('download'),
+    page.click('button[title=Download]'),
+  ])
   const parts = []
   for await (const c of await got.createReadStream()) parts.push(c)
   assert.equal(Buffer.concat(parts).toString(), 'Quarterly brochure draft, version one.\n')
 
   assert.deepEqual(errors, [])
-  console.log('Server files journey passed: sign in, folder, upload, download, versions, sharing, rename, trash, restore.')
+  console.log(
+    'Server files journey passed: sign in, folder, upload, download, versions, sharing, rename, trash, restore.',
+  )
 } finally {
   await browser?.close()
   api.kill()

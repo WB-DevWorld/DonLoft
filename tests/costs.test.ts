@@ -202,7 +202,13 @@ test('Hetzner caps its active account fee, pools 720 hours of traffic and bills 
   )
   const low = change('hetzner', 0.0000087)
   low.rates.floorHour = 0.001
-  close(estimate(rateBook([low]).find((p) => p.id === 'hetzner')!, blank).total, 0.72)
+  close(
+    estimate(
+      rateBook([low]).find((p) => p.id === 'hetzner')!,
+      blank,
+    ).total,
+    0.72,
+  )
 })
 
 test('Spaces keeps its subscription quota when shared free tiers have already been consumed', () => {
@@ -344,8 +350,20 @@ test('Repricing compares against the current revision and leaves the shipped pri
   const [before, after] = proposal(latest, previous, w)
   close(before.total, 8)
   close(after.total, 9)
-  close(estimate(rateBook([latest, first]).find((p) => p.id === 'b2')!, w).total, 9)
-  close(estimate(previous.find((p) => p.id === 'b2')!, w).total, 8)
+  close(
+    estimate(
+      rateBook([latest, first]).find((p) => p.id === 'b2')!,
+      w,
+    ).total,
+    9,
+  )
+  close(
+    estimate(
+      previous.find((p) => p.id === 'b2')!,
+      w,
+    ).total,
+    8,
+  )
   close(quote('b2', w).total, 6.95)
 })
 

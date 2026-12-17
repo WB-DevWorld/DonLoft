@@ -33,20 +33,22 @@ export function SettingsContent({
     return (
       <>
         <p>
-          Open a folder or file with one click. Use the three dots to select several items, move files,
-          manage versions or create a link.
+          Open a folder or file with one click. Use the three dots to select several items, move
+          files, manage versions or create a link.
         </p>
         <h3>Keyboard</h3>
-        <p>Ctrl or ⌘ + K opens search. Shift-click selects a range. Escape closes the current panel.</p>
+        <p>
+          Ctrl or ⌘ + K opens search. Shift-click selects a range. Escape closes the current panel.
+        </p>
         <h3>Uploads</h3>
         <p>
-          Use Upload for files or entire folders. Files up to 200 MB fit this preview if your device has
-          space. Use Transfers to retry interrupted work.
+          Use Upload for files or entire folders. Files up to 200 MB fit this preview if your device
+          has space. Use Transfers to retry interrupted work.
         </p>
         <h3>Privacy</h3>
         <p>
-          Use sample files only. Anyone using this browser profile may see them. Downloads are local.
-          Invitations, public pages and handoffs are simulations.
+          Use sample files only. Anyone using this browser profile may see them. Downloads are
+          local. Invitations, public pages and handoffs are simulations.
         </p>
         <footer>
           <button className="btn" onClick={() => show('settings')}>
@@ -109,8 +111,8 @@ export function SettingsContent({
       {ask ? (
         <>
           <p>
-            This removes uploads and changes from both workspaces. Download anything you want to keep
-            first.
+            This removes uploads and changes from both workspaces. Download anything you want to
+            keep first.
           </p>
           <div className="row">
             <button className="btn" onClick={() => confirm(false)}>
