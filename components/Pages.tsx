@@ -27,7 +27,8 @@ export function SettingsContent({
   notify,
   change,
   reset,
-}: SettingsProps) {
+  account,
+}: SettingsProps & { account?: string }) {
   const [ask, confirm] = useState(false)
   if (modal === 'help')
     return (
@@ -41,15 +42,29 @@ export function SettingsContent({
           Ctrl or ⌘ + K opens search. Shift-click selects a range. Escape closes the current panel.
         </p>
         <h3>Uploads</h3>
-        <p>
-          Use Upload for files or entire folders. Files up to 200 MB fit this preview if your device
-          has space. Use Transfers to retry interrupted work.
-        </p>
+        {account !== undefined ? (
+          <p>
+            Use Upload for files or entire folders. Each part is checked as it reaches DonLoft. Use
+            Transfers to retry interrupted work.
+          </p>
+        ) : (
+          <p>
+            Use Upload for files or entire folders. Files up to 200 MB fit this preview if your
+            device has space. Use Transfers to retry interrupted work.
+          </p>
+        )}
         <h3>Privacy</h3>
-        <p>
-          Use sample files only. Anyone using this browser profile may see them. Downloads are
-          local. Invitations, public pages and handoffs are simulations.
-        </p>
+        {account !== undefined ? (
+          <p>
+            Your files are stored by DonLoft and only you can open them unless you share them. See
+            the <a href="/legal/privacy/">privacy notice</a>.
+          </p>
+        ) : (
+          <p>
+            Use sample files only. Anyone using this browser profile may see them. Downloads are
+            local. Invitations, public pages and handoffs are simulations.
+          </p>
+        )}
         <footer>
           <button className="btn" onClick={() => show('settings')}>
             Settings
@@ -60,16 +75,26 @@ export function SettingsContent({
   return (
     <>
       <div className="profile">
-        <img className="avatar" src="/media/emmanuel.jpg" alt="" />
+        {account !== undefined ? (
+          <span className="avatar initials" aria-hidden="true">
+            {(account || '?').slice(0, 1).toUpperCase()}
+          </span>
+        ) : (
+          <img className="avatar" src="/media/emmanuel.jpg" alt="" />
+        )}
         <div>
-          <b>Emmanuel</b>
-          <small>AccessLobby preview account</small>
+          <b>{account ?? 'Emmanuel'}</b>
+          <small>
+            {account !== undefined ? 'AccessLobby account' : 'AccessLobby preview account'}
+          </small>
         </div>
       </div>
-      <p className="hint">
-        Use test files only. This browser holds all data. There is no cloud backup, real sign-in or
-        external sharing.
-      </p>
+      {account === undefined && (
+        <p className="hint">
+          Use test files only. This browser holds all data. There is no cloud backup, real sign-in
+          or external sharing.
+        </p>
+      )}
       <div className="row">
         Dark mode
         <button
@@ -111,21 +136,22 @@ export function SettingsContent({
       {ask ? (
         <>
           <p>
-            This removes uploads and changes from both workspaces. Download anything you want to
-            keep first.
+            {account !== undefined
+              ? 'This clears saved views and display settings in this browser. Your files on DonLoft stay.'
+              : 'This removes uploads and changes from both workspaces. Download anything you want to keep first.'}
           </p>
           <div className="row">
             <button className="btn" onClick={() => confirm(false)}>
               Cancel
             </button>
             <button className="btn danger" disabled={busy} onClick={reset}>
-              Delete local data
+              {account !== undefined ? 'Clear browser settings' : 'Delete local data'}
             </button>
           </div>
         </>
       ) : (
         <button disabled={busy} className="red" onClick={() => confirm(true)}>
-          Reset local preview
+          {account !== undefined ? 'Clear this browser’s settings' : 'Reset local preview'}
         </button>
       )}
     </>

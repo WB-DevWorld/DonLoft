@@ -13,7 +13,13 @@ export type Entry = {
   bytes?: number
   mediaType?: string
   actions?: string[]
+  starred?: boolean
+  tags?: string[]
+  color?: string
+  trashedAt?: string
+  sharedWith?: string[]
 }
+export type Marks = { starred?: boolean; color?: string | null; tags?: string[] }
 export type Revision = {
   id: string
   fileId: string
@@ -124,7 +130,11 @@ export function apiClient({ base, person, csrf, fetch: f = fetch }: ApiOptions) 
     usage: (s: string) => json<Usage>('GET', `/scopes/${s}/usage`),
     async list(
       s: string,
-      opts: { parentId?: string | null; view?: 'private' | 'trash'; query?: string } = {},
+      opts: {
+        parentId?: string | null
+        view?: 'private' | 'all' | 'starred' | 'trash'
+        query?: string
+      } = {},
     ) {
       const items: Entry[] = []
       let cursor: string | undefined
@@ -143,6 +153,9 @@ export function apiClient({ base, person, csrf, fetch: f = fetch }: ApiOptions) 
       } while (cursor)
       return items
     },
+    me: () => json<{ principalId: string; name: string }>('GET', '/me'),
+    marks: (s: string, id: string, marks: Marks) =>
+      json<Entry>('PUT', `/scopes/${s}/items/${id}/marks`, { body: marks }),
     item: (s: string, id: string) => json<Entry>('GET', `/scopes/${s}/items/${id}`),
     createFolder: (s: string, name: string, parentId: string | null) =>
       json<Entry>('POST', `/scopes/${s}/folders`, { body: { name, parentId }, headers: cmd() }),
