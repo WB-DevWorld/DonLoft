@@ -4,6 +4,10 @@ on:
   pull_request:
   push:
     branches: [main]
+  # Weekly health check: catches breakage from new advisories or the platform even when nothing merged.
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -43,6 +47,7 @@ jobs:
           --health-retries 10
     env:
       TEST_DATABASE_URL: postgres://postgres@localhost:5432/postgres
+      TEST_S3_ENDPOINT: http://localhost:5055
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -50,7 +55,27 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
           cache-dependency-path: api/package-lock.json
+      # A local S3-compatible server for the storage adapter tests
+      - run: |
+          python3 -m venv /tmp/moto && /tmp/moto/bin/pip install -q 'moto[server]==5.2.7'
+          nohup /tmp/moto/bin/moto_server -p 5055 > /tmp/moto.log 2>&1 &
       - run: npm ci --no-audit --no-fund
-      # Type check, tests against a real PostgreSQL 16, production build
+      # Type check, tests against PostgreSQL 16 and S3, production build
       - run: npm run verify
       - run: npm audit --omit=dev
+
+  # Open an issue when the weekly health check fails, so it does not go unnoticed.
+  report:
+    needs: [verify, api]
+    if: failure() && github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          gh api repos/${{ github.repository }}/issues \
+            -f title="Weekly health check failed" \
+            -f body="The scheduled CI run on main failed: $RUN_URL"
