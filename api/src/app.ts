@@ -8,6 +8,7 @@ import { ApiError, badRequest } from './errors.ts'
 import { itemRoutes } from './routes/items.ts'
 import { lifecycleRoutes } from './routes/lifecycle.ts'
 import { scopeRoutes } from './routes/scopes.ts'
+import { sharingRoutes } from './routes/sharing.ts'
 import { uploadRoutes } from './routes/uploads.ts'
 import { versionRoutes } from './routes/versions.ts'
 import type { BlobStore } from './storage.ts'
@@ -102,6 +103,7 @@ export function buildApp(deps: Deps, opts: { logger?: boolean } = {}): FastifyIn
       await v1.register(uploadRoutes(deps))
       await v1.register(versionRoutes(deps))
       await v1.register(lifecycleRoutes(deps))
+      await v1.register(sharingRoutes(deps))
     },
     { prefix: '/v1' },
   )

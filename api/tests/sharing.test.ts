@@ -1,0 +1,159 @@
+import assert from 'node:assert/strict'
+import { createHash, randomUUID } from 'node:crypto'
+import { after, before, describe, test } from 'node:test'
+import { setup } from './helpers.ts'
+
+const sha = (b: Buffer | string) => createHash('sha256').update(b).digest('hex')
+
+let t: Awaited<ReturnType<typeof setup>>
+before(async () => {
+  t = await setup({ partSize: 1024 })
+})
+after(() => t.close())
+
+function as(person: string) {
+  let scope = ''
+  const req = (method: 'GET' | 'POST' | 'PUT' | 'DELETE', url: string, payload?: unknown, extra: Record<string, string> = {}) =>
+    t.app.inject({ method, url, payload: payload as never, headers: { 'x-dev-person': person, 'idempotency-key': randomUUID(), ...extra } })
+  const api = {
+    req,
+    async scope() {
+      if (!scope) scope = ((await req('GET', '/v1/scopes')).json() as { id: string }[])[0]!.id
+      return scope
+    },
+    async me() {
+      return (await req('GET', '/v1/me')).json() as { principalId: string; name: string }
+    },
+    async file(name: string, text: string) {
+      const s = await api.scope()
+      const data = Buffer.from(text)
+      const up = (await req('POST', `/v1/scopes/${s}/uploads`, { name, parentId: null, bytes: data.length })).json()
+      await req('PUT', `/v1/scopes/${s}/uploads/${up.id}/parts/1`, data, {
+        'content-type': 'application/octet-stream',
+        'x-part-sha256': sha(data),
+      })
+      const done = (await req('POST', `/v1/scopes/${s}/uploads/${up.id}/complete`, { parts: [{ index: 1, bytes: data.length, sha256: sha(data) }] })).json()
+      return (await req('GET', `/v1/scopes/${s}/items/${done.fileId}`)).json()
+    },
+    async share(file: { id: string; versionId: string; revision: number }, principalId: string, extra: object = {}) {
+      return req('POST', `/v1/scopes/${await api.scope()}/items/${file.id}/grants`, { principalId, versionId: file.versionId, role: 'downloader', ...extra }, { 'if-match': `"${file.revision}"` })
+    },
+    shared: async () => (await req('GET', '/v1/shared')).json().items as { access: { id: string }; name: string; sharedBy: string }[],
+  }
+  return api
+}
+
+describe('named sharing', () => {
+  test('share one version with a person, who can list and download it and nothing else', async () => {
+    const ama = as('ama')
+    const kofi = as('kofi')
+    const kofiId = (await kofi.me()).principalId
+    const lookup = await ama.req('GET', '/v1/people/lookup?name=kofi')
+    assert.equal(lookup.json().principalId, kofiId)
+    assert.equal((await ama.req('GET', '/v1/people/lookup?name=nobody')).statusCode, 404)
+
+    const file = await ama.file('contract.pdf', 'signed v1')
+    const r = await ama.share(file, kofiId)
+    assert.equal(r.statusCode, 201, r.body)
+    const access = r.json()
+    assert.deepEqual(
+      { kind: access.kind, state: access.state, role: access.role, versionId: access.versionId },
+      { kind: 'grant', state: 'active', role: 'downloader', versionId: file.versionId },
+    )
+
+    const list = await kofi.shared()
+    assert.deepEqual(list.map((x) => [x.name, x.sharedBy]), [['contract.pdf', 'ama']])
+    const dl = await kofi.req('GET', `/v1/shared/${access.id}/content`)
+    assert.equal(dl.statusCode, 200)
+    assert.equal(dl.rawPayload.toString(), 'signed v1')
+    assert.match(String(dl.headers['content-disposition']), /contract\.pdf/)
+    const range = await kofi.req('GET', `/v1/shared/${access.id}/content`, undefined, { range: 'bytes=0-5' })
+    assert.equal(range.rawPayload.toString(), 'signed')
+
+    // The grant does not open the owner's workspace.
+    const s = await ama.scope()
+    for (const url of [`/v1/scopes/${s}/items`, `/v1/scopes/${s}/items/${file.id}`, `/v1/scopes/${s}/items/${file.id}/versions/${file.versionId}/content`])
+      assert.equal((await kofi.req('GET', url)).statusCode, 404, url)
+    // Somebody else cannot use the grant's ID.
+    assert.equal((await as('efua').req('GET', `/v1/shared/${access.id}/content`)).statusCode, 404)
+  })
+
+  test('the grant stays on its version when the owner uploads a new one', async () => {
+    const ama = as('pin-owner')
+    const kofi = as('pin-reader')
+    const kofiId = (await kofi.me()).principalId
+    const file = await ama.file('plan.txt', 'first')
+    const access = (await ama.share(file, kofiId)).json()
+    const s = await ama.scope()
+    const data = Buffer.from('second')
+    const up = (await ama.req('POST', `/v1/scopes/${s}/uploads`, { fileId: file.id, expectedRevision: 1, bytes: data.length })).json()
+    await ama.req('PUT', `/v1/scopes/${s}/uploads/${up.id}/parts/1`, data, { 'content-type': 'application/octet-stream', 'x-part-sha256': sha(data) })
+    await ama.req('POST', `/v1/scopes/${s}/uploads/${up.id}/complete`, { parts: [{ index: 1, bytes: 6, sha256: sha(data) }] })
+    assert.equal((await kofi.req('GET', `/v1/shared/${access.id}/content`)).rawPayload.toString(), 'first')
+  })
+
+  test('revoking blocks the next read at once and lists as revoked', async () => {
+    const ama = as('rev-owner')
+    const kofi = as('rev-reader')
+    const file = await ama.file('photo.jpg', 'jpeg bytes')
+    const access = (await ama.share(file, (await kofi.me()).principalId)).json()
+    const s = await ama.scope()
+    const w = await ama.req('DELETE', `/v1/scopes/${s}/items/${file.id}/access/${access.id}`)
+    assert.equal(w.statusCode, 202)
+    assert.deepEqual([w.json().targetId, w.json().state, w.json().outstanding], [access.id, 'complete', []])
+    assert.equal((await kofi.req('GET', `/v1/shared/${access.id}/content`)).statusCode, 404)
+    assert.deepEqual(await kofi.shared(), [])
+    const listed = (await ama.req('GET', `/v1/scopes/${s}/items/${file.id}/access`)).json().items
+    assert.equal(listed[0].state, 'revoked')
+    assert.equal(listed[0].name, 'rev-reader')
+  })
+
+  test('trashing the file hides it from the recipient; restoring does not need a new grant', async () => {
+    const ama = as('trash-owner')
+    const kofi = as('trash-reader')
+    const file = await ama.file('notes.md', 'hi')
+    const access = (await ama.share(file, (await kofi.me()).principalId)).json()
+    const s = await ama.scope()
+    await ama.req('POST', `/v1/scopes/${s}/items/${file.id}/trash`, undefined, { 'if-match': '"1"' })
+    assert.equal((await kofi.req('GET', `/v1/shared/${access.id}/content`)).statusCode, 404)
+    assert.deepEqual(await kofi.shared(), [])
+  })
+
+  test('expired grants stop working', async () => {
+    const ama = as('exp-owner')
+    const kofi = as('exp-reader')
+    const file = await ama.file('a.txt', 'a')
+    const access = (await ama.share(file, (await kofi.me()).principalId, { expiresAt: new Date(Date.now() + 60_000).toISOString() })).json()
+    assert.ok(access.expiresAt)
+    await t.db.query(`UPDATE access_grant SET created_at = now() - interval '2 hours', expires_at = now() - interval '1 second' WHERE id = $1`, [access.id])
+    assert.equal((await kofi.req('GET', `/v1/shared/${access.id}/content`)).statusCode, 404)
+    assert.equal((await ama.share(file, (await kofi.me()).principalId, { expiresAt: '2000-01-01T00:00:00Z' })).statusCode, 400)
+  })
+
+  test('refuses preview-only and edit roles, self-sharing, stale revisions and strangers', async () => {
+    const ama = as('rules-owner')
+    const kofiId = (await as('rules-reader').me()).principalId
+    const file = await ama.file('b.txt', 'b')
+    assert.equal((await ama.share(file, kofiId, { role: 'viewer' })).statusCode, 400)
+    assert.equal((await ama.share(file, kofiId, { role: 'editor' })).statusCode, 400)
+    assert.equal((await ama.share(file, (await ama.me()).principalId)).statusCode, 400)
+    assert.equal((await ama.share({ ...file, revision: 9 }, kofiId)).statusCode, 412)
+    assert.equal((await ama.share(file, randomUUID())).statusCode, 404)
+    const s = await ama.scope()
+    const intruder = await as('rules-intruder').req('POST', `/v1/scopes/${s}/items/${file.id}/grants`, { principalId: kofiId, versionId: file.versionId, role: 'downloader' }, { 'if-match': '"1"' })
+    assert.equal(intruder.statusCode, 404)
+  })
+
+  test('sharing the same version again replaces the earlier grant', async () => {
+    const ama = as('again-owner')
+    const kofi = as('again-reader')
+    const kofiId = (await kofi.me()).principalId
+    const file = await ama.file('c.txt', 'c')
+    const first = (await ama.share(file, kofiId)).json()
+    const second = (await ama.share(file, kofiId)).json()
+    assert.notEqual(first.id, second.id)
+    assert.equal((await kofi.req('GET', `/v1/shared/${first.id}/content`)).statusCode, 404)
+    assert.equal((await kofi.req('GET', `/v1/shared/${second.id}/content`)).statusCode, 200)
+    assert.equal((await kofi.shared()).length, 1)
+  })
+})

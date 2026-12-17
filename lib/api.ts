@@ -23,6 +23,25 @@ export type Revision = {
   createdAt: string
   restoredFrom?: string
 }
+export type Access = {
+  id: string
+  kind: 'grant'
+  fileId: string
+  versionId: string
+  state: 'active' | 'revoked' | 'expired' | 'unavailable'
+  principalId: string
+  role: 'viewer' | 'downloader'
+  expiresAt?: string
+  name?: string
+}
+export type SharedItem = {
+  access: Access
+  name: string
+  bytes: number
+  mediaType: string
+  sharedBy: string
+  sharedAt: string
+}
 export type Usage = { usedBytes: number; reservedBytes: number; limitBytes: number }
 export type Scope = { id: string; label: string; kind: string }
 type Upload = {
@@ -49,7 +68,8 @@ export class ApiProblem extends Error {
 /** The API address baked in at build time; empty means the Server page shows setup help. */
 export const configuredApi = (process.env.NEXT_PUBLIC_API_URL ?? '').replace(/\/+$/, '')
 
-const hex = (b: ArrayBuffer) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('')
+const hex = (b: ArrayBuffer) =>
+  [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('')
 export async function sha256(data: ArrayBuffer | Uint8Array) {
   return hex(await crypto.subtle.digest('SHA-256', data as BufferSource))
 }
@@ -63,7 +83,11 @@ export interface ApiOptions {
 
 export function apiClient({ base, person, fetch: f = fetch }: ApiOptions) {
   const key = () => crypto.randomUUID()
-  async function call(method: string, path: string, init: { body?: unknown; headers?: Record<string, string>; raw?: BodyInit } = {}) {
+  async function call(
+    method: string,
+    path: string,
+    init: { body?: unknown; headers?: Record<string, string>; raw?: BodyInit } = {},
+  ) {
     const headers: Record<string, string> = { ...(init.headers ?? {}) }
     if (person) headers['X-Dev-Person'] = person
     if (init.body !== undefined) headers['Content-Type'] = 'application/json'
@@ -95,7 +119,10 @@ export function apiClient({ base, person, fetch: f = fetch }: ApiOptions) {
   return {
     scopes: () => json<Scope[]>('GET', '/scopes'),
     usage: (s: string) => json<Usage>('GET', `/scopes/${s}/usage`),
-    async list(s: string, opts: { parentId?: string | null; view?: 'private' | 'trash'; query?: string } = {}) {
+    async list(
+      s: string,
+      opts: { parentId?: string | null; view?: 'private' | 'trash'; query?: string } = {},
+    ) {
       const items: Entry[] = []
       let cursor: string | undefined
       do {
@@ -104,7 +131,10 @@ export function apiClient({ base, person, fetch: f = fetch }: ApiOptions) {
         if (opts.view) q.set('view', opts.view)
         if (opts.query) q.set('query', opts.query)
         if (cursor) q.set('cursor', cursor)
-        const page = await json<{ items: Entry[]; nextCursor?: string }>('GET', `/scopes/${s}/items?${q}`)
+        const page = await json<{ items: Entry[]; nextCursor?: string }>(
+          'GET',
+          `/scopes/${s}/items?${q}`,
+        )
         items.push(...page.items)
         cursor = page.nextCursor
       } while (cursor)
@@ -114,22 +144,55 @@ export function apiClient({ base, person, fetch: f = fetch }: ApiOptions) {
     createFolder: (s: string, name: string, parentId: string | null) =>
       json<Entry>('POST', `/scopes/${s}/folders`, { body: { name, parentId }, headers: cmd() }),
     rename: (s: string, e: Entry, name: string) =>
-      json<Entry>('PATCH', `/scopes/${s}/items/${e.id}`, { body: { name }, headers: cmd(e.revision) }),
+      json<Entry>('PATCH', `/scopes/${s}/items/${e.id}`, {
+        body: { name },
+        headers: cmd(e.revision),
+      }),
     move: (s: string, e: Entry, parentId: string | null) =>
-      json<Entry>('PATCH', `/scopes/${s}/items/${e.id}`, { body: { parentId }, headers: cmd(e.revision) }),
-    trash: (s: string, e: Entry) => json<Entry>('POST', `/scopes/${s}/items/${e.id}/trash`, { headers: cmd(e.revision) }),
+      json<Entry>('PATCH', `/scopes/${s}/items/${e.id}`, {
+        body: { parentId },
+        headers: cmd(e.revision),
+      }),
+    trash: (s: string, e: Entry) =>
+      json<Entry>('POST', `/scopes/${s}/items/${e.id}/trash`, { headers: cmd(e.revision) }),
     restore: (s: string, e: Entry, name?: string) =>
       json<Entry>('POST', `/scopes/${s}/items/${e.id}/restore`, {
         ...(name ? { body: { name } } : {}),
         headers: cmd(e.revision),
       }),
-    purge: (s: string, e: Entry) => json<Entry>('DELETE', `/scopes/${s}/items/${e.id}`, { headers: cmd(e.revision) }),
+    purge: (s: string, e: Entry) =>
+      json<Entry>('DELETE', `/scopes/${s}/items/${e.id}`, { headers: cmd(e.revision) }),
     versions: async (s: string, fileId: string) =>
-      (await json<{ items: Revision[] }>('GET', `/scopes/${s}/items/${fileId}/versions?limit=200`)).items,
+      (await json<{ items: Revision[] }>('GET', `/scopes/${s}/items/${fileId}/versions?limit=200`))
+        .items,
     restoreVersion: (s: string, e: Entry, versionId: string) =>
-      json<Revision>('POST', `/scopes/${s}/items/${e.id}/versions/${versionId}/restore`, { headers: cmd(e.revision) }),
+      json<Revision>('POST', `/scopes/${s}/items/${e.id}/versions/${versionId}/restore`, {
+        headers: cmd(e.revision),
+      }),
+    /** Share one version with a person for download. */
+    async share(s: string, e: Entry, personName: string, versionId = e.versionId!) {
+      const p = await json<{ principalId: string }>(
+        'GET',
+        `/people/lookup?name=${encodeURIComponent(personName)}`,
+      )
+      return json<Access>('POST', `/scopes/${s}/items/${e.id}/grants`, {
+        body: { principalId: p.principalId, versionId, role: 'downloader' },
+        headers: cmd(e.revision),
+      })
+    },
+    access: async (s: string, fileId: string) =>
+      (await json<{ items: Access[] }>('GET', `/scopes/${s}/items/${fileId}/access`)).items,
+    revoke: (s: string, fileId: string, accessId: string) =>
+      json<{ state: string }>('DELETE', `/scopes/${s}/items/${fileId}/access/${accessId}`, {
+        headers: cmd(),
+      }),
+    shared: async () => (await json<{ items: SharedItem[] }>('GET', '/shared')).items,
+    downloadShared: async (accessId: string) =>
+      (await call('GET', `/shared/${accessId}/content`)).blob(),
     async download(s: string, fileId: string, versionId: string) {
-      return (await call('GET', `/scopes/${s}/items/${fileId}/versions/${versionId}/content`)).blob()
+      return (
+        await call('GET', `/scopes/${s}/items/${fileId}/versions/${versionId}/content`)
+      ).blob()
     },
 
     /**
@@ -145,27 +208,48 @@ export function apiClient({ base, person, fetch: f = fetch }: ApiOptions) {
     ) {
       const intent =
         'replace' in target
-          ? { fileId: target.replace.id, expectedRevision: target.replace.revision, bytes: file.size }
+          ? {
+              fileId: target.replace.id,
+              expectedRevision: target.replace.revision,
+              bytes: file.size,
+            }
           : { name: target.name, parentId: target.parentId, bytes: file.size }
-      const up = await json<Upload>('POST', `/scopes/${s}/uploads`, { body: intent, headers: cmd() })
+      const up = await json<Upload>('POST', `/scopes/${s}/uploads`, {
+        body: intent,
+        headers: cmd(),
+      })
       const parts: Upload['parts'] = []
       try {
         let sent = 0
         onProgress?.(0, file.size)
         for (let i = 0; i < up.partCount; i++) {
           if (signal?.aborted) throw new DOMException('Upload cancelled', 'AbortError')
-          const bytes = new Uint8Array(await file.slice(i * up.partSize, (i + 1) * up.partSize).arrayBuffer())
+          const bytes = new Uint8Array(
+            await file.slice(i * up.partSize, (i + 1) * up.partSize).arrayBuffer(),
+          )
           const digest = await sha256(bytes)
-          const part = await json<Upload['parts'][number]>('PUT', `/scopes/${s}/uploads/${up.id}/parts/${i + 1}`, {
-            raw: bytes as BodyInit,
-            headers: { 'Content-Type': 'application/octet-stream', 'X-Part-SHA256': digest },
-          })
+          const part = await json<Upload['parts'][number]>(
+            'PUT',
+            `/scopes/${s}/uploads/${up.id}/parts/${i + 1}`,
+            {
+              raw: bytes as BodyInit,
+              headers: { 'Content-Type': 'application/octet-stream', 'X-Part-SHA256': digest },
+            },
+          )
           parts.push(part)
           sent += bytes.length
           onProgress?.(sent, file.size)
         }
-        const done = await json<Upload>('POST', `/scopes/${s}/uploads/${up.id}/complete`, { body: { parts }, headers: cmd() })
-        if (done.stage !== 'ready') throw new ApiProblem(409, done.reasonCode ?? done.stage, 'The upload could not be finished.')
+        const done = await json<Upload>('POST', `/scopes/${s}/uploads/${up.id}/complete`, {
+          body: { parts },
+          headers: cmd(),
+        })
+        if (done.stage !== 'ready')
+          throw new ApiProblem(
+            409,
+            done.reasonCode ?? done.stage,
+            'The upload could not be finished.',
+          )
         return done
       } catch (e) {
         await call('DELETE', `/scopes/${s}/uploads/${up.id}`).catch(() => {})

@@ -6,7 +6,8 @@ import type { Queryable } from '../db.ts'
 import { decodeCursor, encodeCursor, liveEntry } from '../entries.ts'
 import { ApiError, notFound } from '../errors.ts'
 import { attachment } from '../media.ts'
-import type { ByteRange } from '../storage.ts'
+import type { BlobStore, ByteRange } from '../storage.ts'
+import type { FastifyReply, FastifyRequest } from 'fastify'
 
 interface VersionRow {
   id: string
@@ -53,7 +54,7 @@ export function parseRange(header: string | undefined, size: number): ByteRange 
 }
 
 /** A version is readable only while its file and every folder above it are live. */
-async function liveVersion(q: Queryable, scopeId: string, itemId: string, versionId: string) {
+export async function liveVersion(q: Queryable, scopeId: string, itemId: string, versionId: string) {
   const file = await liveEntry(q, scopeId, itemId)
   if (file.kind !== 'file' || !/^[0-9a-f-]{36}$/i.test(versionId)) throw notFound()
   const r = await q.query<VersionRow & { locator: string }>(
@@ -102,25 +103,36 @@ export const versionRoutes =
           await requireRole(q, actor, req.params.scopeId, 'viewer')
           return liveVersion(q, req.params.scopeId, req.params.itemId, req.params.versionId)
         })
-        const size = version.byte_length
-        const sha = Buffer.from(version.sha256)
-        const range = parseRange(req.headers.range, size)
-        reply.header('Accept-Ranges', 'bytes')
-        reply.header('ETag', `"${sha.toString('hex')}"`)
-        reply.header('Repr-Digest', `sha-256=:${sha.toString('base64')}:`)
-        reply.header('Content-Type', version.media_type)
-        reply.header('Content-Disposition', attachment(file.display_name))
-        if (range === 'unsatisfiable')
-          throw new ApiError(416, 'range_not_satisfiable', 'That part of the file does not exist.', {
-            'Content-Range': `bytes */${size}`,
-          })
-        if (range) {
-          reply.code(206)
-          reply.header('Content-Range', `bytes ${range.start}-${range.end}/${size}`)
-          reply.header('Content-Length', String(range.end - range.start + 1))
-        } else reply.header('Content-Length', String(size))
-        if (size === 0) return reply.send(Buffer.alloc(0))
-        return reply.send(await store.read(version.locator, range ?? undefined))
+        return sendVersion(req, reply, store, version, file.display_name)
       },
     )
   }
+
+/** Stream one verified version as a safe attachment, honouring a single byte range. */
+export async function sendVersion(
+  req: FastifyRequest,
+  reply: FastifyReply,
+  store: BlobStore,
+  version: { byte_length: number; sha256: Uint8Array; media_type: string; locator: string },
+  name: string,
+) {
+  const size = version.byte_length
+  const sha = Buffer.from(version.sha256)
+  const range = parseRange(req.headers.range, size)
+  reply.header('Accept-Ranges', 'bytes')
+  reply.header('ETag', `"${sha.toString('hex')}"`)
+  reply.header('Repr-Digest', `sha-256=:${sha.toString('base64')}:`)
+  reply.header('Content-Type', version.media_type)
+  reply.header('Content-Disposition', attachment(name))
+  if (range === 'unsatisfiable')
+    throw new ApiError(416, 'range_not_satisfiable', 'That part of the file does not exist.', {
+      'Content-Range': `bytes */${size}`,
+    })
+  if (range) {
+    reply.code(206)
+    reply.header('Content-Range', `bytes ${range.start}-${range.end}/${size}`)
+    reply.header('Content-Length', String(range.end - range.start + 1))
+  } else reply.header('Content-Length', String(size))
+  if (size === 0) return reply.send(Buffer.alloc(0))
+  return reply.send(await store.read(version.locator, range ?? undefined))
+}
