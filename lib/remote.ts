@@ -9,11 +9,12 @@ import {
   type Api,
   type Entry,
   type Revision,
+  type ServerActivity,
   type ServerThread,
   type SharedItem,
 } from './api'
 import { setRemoteBlobs } from './blobs'
-import type { Item, Model, Version } from './types'
+import type { Activity, Item, Model, Version } from './types'
 import type { Collection } from './collections'
 import type { FileRequest } from './requests'
 import type { Anchor, Thread } from './annotations'
@@ -359,13 +360,14 @@ export function sharedItemOf(x: SharedItem): Item {
 
 /** Everything the workspace shows: live entries, trashed roots and files shared with me. */
 export async function loadWorkspace(s: RemoteSession, history: Map<string, Revision[]>) {
-  const [live, trashed, shared, cols, reqs, notes] = await Promise.all([
+  const [live, trashed, shared, cols, reqs, notes, log] = await Promise.all([
     s.api.list(s.scope, { view: 'all' }),
     s.api.list(s.scope, { view: 'trash' }),
     s.api.shared().catch(() => [] as SharedItem[]),
     s.api.collections(s.scope),
     s.api.requests(s.scope),
     s.api.threads(s.scope).catch(() => [] as ServerThread[]),
+    s.api.activity(s.scope).catch(() => undefined),
   ])
   const collections: Collection[] = cols.map((c) => ({
     id: c.id,
@@ -395,7 +397,49 @@ export async function loadWorkspace(s: RemoteSession, history: Map<string, Revis
     ...shared.filter((x) => x.access.state === 'active').map(sharedItemOf),
   ]
   const threads = notes.map((t) => threadOf(t, t.itemId!))
-  return { items, entries, collections, requests, threads }
+  const events = log?.map(activityOf)
+  return { items, entries, collections, requests, threads, events }
+}
+
+/** One line of the workspace history, in the words the Activity page shows. */
+export function activityOf(a: ServerActivity): Activity {
+  const name = a.itemName ?? 'an item'
+  const quoted = '“' + name + '”'
+  const who = a.by === 'you' ? '' : a.by === 'guest' ? 'Someone ' : a.by + ' '
+  const verb = (text: string) => (who ? who + text : text[0]!.toUpperCase() + text.slice(1))
+  const lines: Record<string, string> = {
+    'folder.created': verb('created folder ' + name),
+    'file.uploaded': verb('uploaded ' + name),
+    'file.updated': verb('uploaded a new version of ' + name),
+    'file.copied': verb('made a copy: ' + name),
+    'item.renamed': verb('renamed ' + (a.detail.from ?? 'an item') + ' to ' + name),
+    'item.moved': verb('moved ' + name),
+    'item.trashed': verb('moved ' + name + ' to Trash'),
+    'item.restored': verb('restored ' + name),
+    'item.purged': verb('deleted ' + name + ' forever'),
+    'version.restored': verb('restored an earlier version of ' + name),
+    'access.granted': verb('shared ' + name),
+    'access.removed': verb('removed access to ' + name),
+    'invite.created': verb('created an invitation link for ' + name),
+    'invite.claimed': verb('accepted an invitation to ' + name),
+    'review.created': verb('created a review link for ' + name),
+    'review.ended': verb('ended the review link for ' + name),
+    'page.published': verb('published ' + name),
+    'page.withdrawn': verb('withdrew the public page of ' + name),
+    'collection.published': verb('published collection ' + quoted),
+    'collection.withdrawn': verb('withdrew collection ' + quoted),
+    'request.created': verb('created file request ' + quoted),
+    'request.closed': verb('closed file request ' + quoted),
+    'request.received':
+      'Received ' + name + (a.detail.title ? ' through “' + a.detail.title + '”' : ''),
+    'comment.added': 'A reviewer commented on ' + name,
+  }
+  return {
+    space: 'personal',
+    message: lines[a.action] ?? verb('changed ' + name),
+    date: Date.parse(a.at),
+    ...(a.itemId ? { fileId: a.itemId } : {}),
+  }
 }
 
 /** A comment thread as the workspace's review panel holds it. */

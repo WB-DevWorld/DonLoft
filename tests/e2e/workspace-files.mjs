@@ -243,6 +243,12 @@ try {
   const dropUrl = WEB + '/#drop/' + request.token
   await until(async () => (await server()).some((x) => x.id === request.folderId), 'its folder')
 
+  // The history comes from the server.
+  await page.evaluate("location.hash = 'activity'")
+  await page.waitForSelector('text=Created file request “Campaign photos”')
+  await page.waitForSelector('text=Published collection “Lookbook”')
+  await page.waitForSelector('text=Deleted Clients forever')
+
   // Sign out returns to the website and the next visit asks to sign in.
   await page.click('button[aria-label="Account menu"]')
   await page.click('.popup >> text=Sign out')
@@ -298,7 +304,7 @@ try {
 
   assert.deepEqual(errors, [])
   console.log(
-    'Workspace journey passed: sign in, folder, upload, star, rename, move, trash, restore, preview, versions, download, delete forever, copy, invitation link, review link, public page, review comments, gallery, file request, shared download, sign out.',
+    'Workspace journey passed: sign in, folder, upload, star, rename, move, trash, restore, preview, versions, download, delete forever, copy, invitation link, review link, public page, review comments, gallery, file request, activity, shared download, sign out.',
   )
 } finally {
   await browser?.close()

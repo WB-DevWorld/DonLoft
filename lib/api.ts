@@ -122,6 +122,15 @@ export type ServerThread = {
   createdAt: string
   messages: { id: string; author: 'owner' | 'reviewer'; text: string; createdAt: string }[]
 }
+export type ServerActivity = {
+  id: string
+  at: string
+  action: string
+  itemId?: string
+  itemName?: string
+  detail: { from?: string; title?: string; label?: string; days?: number }
+  by: string
+}
 export type Usage = { usedBytes: number; reservedBytes: number; limitBytes: number }
 export type Scope = { id: string; label: string; kind: string }
 type Upload = {
@@ -296,6 +305,8 @@ export function apiClient({ base, person, csrf, fetch: f = fetch }: ApiOptions) 
       }),
     resolveThread: (s: string, thread: string, resolved: boolean) =>
       json<{ id: string }>('PUT', `/scopes/${s}/threads/${thread}`, { body: { resolved } }),
+    activity: async (s: string) =>
+      (await json<{ items: ServerActivity[] }>('GET', `/scopes/${s}/activity`)).items,
     me: () => json<{ principalId: string; name: string }>('GET', '/me'),
     marks: (s: string, id: string, marks: Marks) =>
       json<Entry>('PUT', `/scopes/${s}/items/${id}/marks`, { body: marks }),

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify'
 import { z } from 'zod'
+import { noteActivity } from '../activity.ts'
 import { actorOf, parse, type Deps } from '../app.ts'
 import { requireRole, type Actor, type Role } from '../auth.ts'
 import type { Db, Queryable } from '../db.ts'
@@ -100,7 +101,7 @@ export const lifecycleRoutes =
 
     app.patch<{ Params: ItemParams }>(
       '/scopes/:scopeId/items/:itemId',
-      command('updateItem', 'editor', async (q, _actor, req, expected) => {
+      command('updateItem', 'editor', async (q, actor, req, expected) => {
         const change = parse(Change, req.body)
         if (change.tags) throw badRequest('tags_unsupported', 'Tags are not available yet.')
         const { scopeId, itemId } = req.params
@@ -131,6 +132,9 @@ export const lifecycleRoutes =
           [scopeId, item.id, name.display, name.normalized, parentId],
         )
         const e = await reload(q, scopeId, item.id)
+        if (name.display !== item.display_name)
+          await noteActivity(q, scopeId, actor.principalId, 'item.renamed', item.id, { from: item.display_name })
+        if (parentId !== item.parent_id) await noteActivity(q, scopeId, actor.principalId, 'item.moved', item.id)
         await q.query(`INSERT INTO outbox (scope_id, resource_id, resource_revision, event_type) VALUES ($1, $2, $3, 'entry.updated')`, [
           scopeId,
           e.id,
@@ -142,7 +146,7 @@ export const lifecycleRoutes =
 
     app.post<{ Params: ItemParams }>(
       '/scopes/:scopeId/items/:itemId/trash',
-      command('trashItem', 'editor', async (q, _actor, req, expected) => {
+      command('trashItem', 'editor', async (q, actor, req, expected) => {
         const { scopeId, itemId } = req.params
         const item = await liveEntry(q, scopeId, itemId)
         checkRevision(item, expected)
@@ -164,6 +168,7 @@ export const lifecycleRoutes =
         )
         await q.query('UPDATE storage_scope SET policy_generation = policy_generation + 1 WHERE id = $1', [scopeId])
         const e = await reload(q, scopeId, item.id)
+        await noteActivity(q, scopeId, actor.principalId, 'item.trashed', item.id)
         await q.query(`INSERT INTO outbox (scope_id, resource_id, resource_revision, event_type) VALUES ($1, $2, $3, 'entry.trashed')`, [
           scopeId,
           e.id,
@@ -175,7 +180,7 @@ export const lifecycleRoutes =
 
     app.post<{ Params: ItemParams }>(
       '/scopes/:scopeId/items/:itemId/restore',
-      command('restoreItem', 'editor', async (q, _actor, req, expected) => {
+      command('restoreItem', 'editor', async (q, actor, req, expected) => {
         const { scopeId, itemId } = req.params
         const item = await trashedRoot(q, scopeId, itemId)
         checkRevision(item, expected)
@@ -197,6 +202,7 @@ export const lifecycleRoutes =
           [scopeId, item.id, name.display, name.normalized],
         )
         const e = await reload(q, scopeId, item.id)
+        await noteActivity(q, scopeId, actor.principalId, 'item.restored', item.id)
         await q.query(`INSERT INTO outbox (scope_id, resource_id, resource_revision, event_type) VALUES ($1, $2, $3, 'entry.restored')`, [
           scopeId,
           e.id,
@@ -216,6 +222,7 @@ export const lifecycleRoutes =
           await lockTree(q, scopeId)
           const item = await trashedRoot(q, scopeId, itemId)
           checkRevision(item, expected)
+          await noteActivity(q, scopeId, actor.principalId, 'item.purged', item.id)
           await purgeTree(q, scopeId, item.id, 'owner')
           return { status: 202, body: toEntry(await reload(q, scopeId, item.id), 'owner') }
         })
@@ -257,6 +264,7 @@ export const lifecycleRoutes =
               `UPDATE entry SET current_version_id = $3, revision = revision + 1, modified_at = now() WHERE scope_id = $1 AND id = $2`,
               [scopeId, file.id, v.rows[0]!.id],
             )
+            await noteActivity(q, scopeId, actor.principalId, 'version.restored', file.id)
             await q.query(`INSERT INTO outbox (scope_id, resource_id, event_type, payload) VALUES ($1, $2, 'version.restored', $3)`, [
               scopeId,
               file.id,

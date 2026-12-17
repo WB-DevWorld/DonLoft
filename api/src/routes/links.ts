@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import type { FastifyPluginAsync } from 'fastify'
 import { z } from 'zod'
+import { noteActivity } from '../activity.ts'
 import { actorOf, parse, type Deps } from '../app.ts'
 import { requireRole } from '../auth.ts'
 import type { Queryable } from '../db.ts'
@@ -145,6 +146,7 @@ export const linkRoutes =
            VALUES ($1, $2, 'review', $3, $4, $5, $6, $7, $8, now() + make_interval(days => $9::int))`,
           [scopeId, file.id, token(), body.mode, versionId, file.display_name, body.mode === 'pinned' && body.comments, actor.principalId, body.days],
         )
+        await noteActivity(q, scopeId, actor.principalId, 'review.created', file.id, { days: body.days })
         return (await linksFor(q, scopeId, [file.id])).get(file.id)!.review
       })
     })
@@ -154,6 +156,7 @@ export const linkRoutes =
       await db.tx(async (q) => {
         const file = await ownerFile(q, req, actor)
         await end(q, req.params.scopeId, file.id, 'review')
+        await noteActivity(q, req.params.scopeId, actor.principalId, 'review.ended', file.id)
       })
       return reply.code(204).send()
     })
@@ -182,6 +185,7 @@ export const linkRoutes =
              VALUES ($1, $2, 'public', $3, 'pinned', $4, $5, $6)`,
             [scopeId, file.id, token(), body.versionId, name, actor.principalId],
           )
+        await noteActivity(q, scopeId, actor.principalId, 'page.published', file.id)
         return (await linksFor(q, scopeId, [file.id])).get(file.id)!.publication
       })
     })
@@ -191,6 +195,7 @@ export const linkRoutes =
       await db.tx(async (q) => {
         const file = await ownerFile(q, req, actor)
         await end(q, req.params.scopeId, file.id, 'public')
+        await noteActivity(q, req.params.scopeId, actor.principalId, 'page.withdrawn', file.id)
         // A review link that follows the publication ends with it.
         await q.query(
           `UPDATE file_link SET revoked_at = now() WHERE scope_id = $1 AND file_id = $2 AND kind = 'review' AND mode = 'approved' AND revoked_at IS NULL`,

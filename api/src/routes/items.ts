@@ -1,5 +1,6 @@
 import type { FastifyPluginAsync } from 'fastify'
 import { z } from 'zod'
+import { noteActivity } from '../activity.ts'
 import { actorOf, parse, type Deps } from '../app.ts'
 import { requireRole } from '../auth.ts'
 import type { Queryable } from '../db.ts'
@@ -153,6 +154,7 @@ export const itemRoutes =
              VALUES ($1, $2, $3, 'entry.created')`,
             [e.scope_id, e.id, e.revision],
           )
+          await noteActivity(q, e.scope_id, actor.principalId, 'folder.created', e.id)
           return { status: 201, body: toEntry(e, 'owner') }
         })
       })
@@ -214,6 +216,7 @@ export const itemRoutes =
             `INSERT INTO outbox (scope_id, resource_id, event_type, payload) VALUES ($1, $2, 'entry.created', $3)`,
             [scopeId, fileId, JSON.stringify({ copiedFrom: src.id })],
           )
+          await noteActivity(q, scopeId, actor.principalId, 'file.copied', fileId, { from: src.display_name })
           return { status: 201, body: toEntry(await liveEntry(q, scopeId, fileId), 'owner') }
         })
       })

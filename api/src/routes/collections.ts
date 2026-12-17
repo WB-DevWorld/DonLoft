@@ -1,6 +1,7 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import type { FastifyPluginAsync } from 'fastify'
 import { z } from 'zod'
+import { noteActivity } from '../activity.ts'
 import { actorOf, parse, type Deps } from '../app.ts'
 import { requireRole } from '../auth.ts'
 import type { Queryable } from '../db.ts'
@@ -145,6 +146,10 @@ export const collectionRoutes =
            RETURNING id, draft, published, token, published_at, updated_at`,
           [scopeId, id, draft && JSON.stringify(draft), published && JSON.stringify(published), keepToken, actor.principalId, changedEdition],
         )
+        if (published && changedEdition)
+          await noteActivity(q, scopeId, actor.principalId, 'collection.published', null, {}, published.title)
+        if (!published && old.rows[0]?.published)
+          await noteActivity(q, scopeId, actor.principalId, 'collection.withdrawn', null, {}, (old.rows[0].published as { title: string }).title)
         return toCollection(r.rows[0]!)
       })
     })
@@ -236,6 +241,8 @@ export const collectionRoutes =
            RETURNING id, title, folder_id, token, expires_at, received`,
           [scopeId, id, body.title, folder, t, body.expiresAt, actor.principalId],
         )
+        if (!old.rows[0]) await noteActivity(q, scopeId, actor.principalId, 'request.created', folder, {}, body.title)
+        else if (!t && old.rows[0].token) await noteActivity(q, scopeId, actor.principalId, 'request.closed', folder, {}, body.title)
         return toRequest(r.rows[0]!)
       })
     })
@@ -345,6 +352,7 @@ export const collectionRoutes =
             await q.query(`UPDATE entry SET current_version_id = $3 WHERE scope_id = $1 AND id = $2`, [d.scope_id, fileId, v.rows[0]!.id])
             await commit(q, d.scope_id, fileId, contentId, body.length, body.length, opId)
             await q.query(`UPDATE file_request SET received = received + 1 WHERE scope_id = $1 AND id = $2`, [d.scope_id, d.id])
+            await noteActivity(q, d.scope_id, null, 'request.received', fileId, { title: d.title })
             await q.query(`INSERT INTO outbox (scope_id, resource_id, event_type, payload) VALUES ($1, $2, 'entry.created', $3)`, [
               d.scope_id,
               fileId,

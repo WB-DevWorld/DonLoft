@@ -1,5 +1,6 @@
 import type { FastifyPluginAsync } from 'fastify'
 import { z } from 'zod'
+import { noteActivity } from '../activity.ts'
 import { actorOf, parse, type Deps } from '../app.ts'
 import { requireRole } from '../auth.ts'
 import type { Queryable } from '../db.ts'
@@ -130,6 +131,7 @@ export const sharingRoutes =
             `INSERT INTO audit_event (scope_id, actor_id, action, target_id, decision, request_id) VALUES ($1, $2, 'grant.create', $3, 'allowed', $4)`,
             [scopeId, actor.principalId, grant.id, req.id],
           )
+          await noteActivity(q, scopeId, actor.principalId, 'access.granted', file.id)
           await q.query(`INSERT INTO outbox (scope_id, resource_id, event_type, payload) VALUES ($1, $2, 'grant.created', $3)`, [
             scopeId,
             file.id,
@@ -181,6 +183,7 @@ export const sharingRoutes =
               `INSERT INTO audit_event (scope_id, actor_id, action, target_id, decision, request_id) VALUES ($1, $2, 'grant.revoke', $3, 'allowed', $4)`,
               [scopeId, actor.principalId, grant.id, req.id],
             )
+            await noteActivity(q, scopeId, actor.principalId, 'access.removed', grant.file_id)
             const row = w.rows[0]!
             return {
               status: 202,
