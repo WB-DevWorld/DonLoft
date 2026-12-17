@@ -12,7 +12,7 @@ frontend behind Caddy, which gets HTTPS certificates by itself.
 5. Open `https://<SITE_HOST>/server/`, enter the staging password, then any test name.
 
 To update: `git pull && docker compose up -d --build`. Data lives in the `db` and `objects`
-volumes and survives updates. Back them up with `docker compose exec db pg_dump -U donloft donloft`.
+volumes and survives updates. Database backups are automatic (see below).
 
 ## Why it is shaped this way
 
@@ -38,3 +38,26 @@ The override expects Dokploy's defaults: network `dokploy-network`, entry points
 
 Staging at `staging.donloft.com` is a Dokploy Compose service built from `main`, using
 `deploy/dokploy/docker-compose.yml`. See the header of that file for the Dokploy settings.
+
+## Database backups
+
+The `backup` service ([deploy/backup](../backup/backup.sh)) dumps the database two minutes after
+it starts and then every 24 hours into the `backups` volume. It checks that each dump can be
+read, writes a SHA-256 next to it and keeps the newest 14. CI takes a backup, restores it into a
+scratch database and compares every table's row count with the live one.
+
+| Task | Command (in the compose folder, or Dokploy's terminal for the `backup` container) |
+|---|---|
+| Back up now | `docker compose exec backup backup.sh once` |
+| List backups | `docker compose exec backup ls -l /backups` |
+| Test a restore (scratch database, live data untouched) | `docker compose exec backup backup.sh verify` |
+| Restore into the live database | `docker compose stop api && docker compose exec backup backup.sh restore /backups/donloft-<time>.dump && docker compose start api` |
+| Copy a backup off the server | `docker compose cp backup:/backups/donloft-<time>.dump .` |
+
+Settings: `BACKUP_INTERVAL_SECONDS` (default 86400) and `BACKUP_KEEP` (default 14). The container
+reports unhealthy when no backup succeeded within two intervals.
+
+These copies sit on the same server as the database, so they protect against mistakes and bad
+migrations, not against losing the server. Off-server copies come next: once the B2 bucket
+exists, the `backups` volume gets copied there too (Dokploy's volume backups, or an upload step
+in this service).
