@@ -7,10 +7,14 @@ import type { Db } from './db.ts'
 import { ApiError, badRequest } from './errors.ts'
 import { itemRoutes } from './routes/items.ts'
 import { scopeRoutes } from './routes/scopes.ts'
+import { uploadRoutes } from './routes/uploads.ts'
+import { versionRoutes } from './routes/versions.ts'
+import type { BlobStore } from './storage.ts'
 
 export interface Deps {
   db: Db
   config: Config
+  store: BlobStore
 }
 
 declare module 'fastify' {
@@ -71,6 +75,8 @@ export function buildApp(deps: Deps, opts: { logger?: boolean } = {}): FastifyIn
       })
       await v1.register(scopeRoutes(deps))
       await v1.register(itemRoutes(deps))
+      await v1.register(uploadRoutes(deps))
+      await v1.register(versionRoutes(deps))
     },
     { prefix: '/v1' },
   )

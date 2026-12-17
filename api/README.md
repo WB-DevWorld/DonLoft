@@ -30,7 +30,23 @@ TEST_DATABASE_URL=postgres://... npm test  # the same tests on a real server (CI
 | Schema | `migrations/0001_core.sql`: people, sign-in links, scopes, roles, quota, files and folders, versions, content, placements, uploads and parts, usage ledger, idempotency receipts, audit, outbox |
 | Sign-in | `dev` mode only (an `X-Dev-Person` header), refused in production unless `DONLOFT_ALLOW_DEV_AUTH=1`. AccessLobby OIDC comes next; `oidc` mode rejects everything until then. |
 | Routes | `GET /health`, `GET /v1/scopes`, `GET /v1/scopes/{id}/usage`, `GET /v1/scopes/{id}/items` (browse, search, trash, cursor pages), `POST /v1/scopes/{id}/folders`, `GET /v1/scopes/{id}/items/{itemId}` |
+| Files | Start an upload (reserves quota), `PUT` numbered parts with `X-Part-SHA256`, seal, verify the whole SHA-256, commit the version; abort; expiry sweep every minute. List versions; download whole or by `Range`. |
+| Storage | `src/storage.ts`: local disk (atomic writes) and in-memory for tests. Keys are opaque and never leave the API. S3-compatible providers plug into the same interface. |
 | Rules | Composite scope keys, case-insensitive sibling names, trashed ancestors hide their subtree, 404 for anything not yours, `Idempotency-Key` replay, `Request-ID` on every answer |
+
+## Upload a file with curl
+
+```sh
+S=$(curl -s -H 'X-Dev-Person: jane' localhost:8787/v1/scopes | node -pe 'JSON.parse(require("fs").readFileSync(0))[0].id')
+U=$(curl -s -H 'X-Dev-Person: jane' -H 'Idempotency-Key: 1' -H 'Content-Type: application/json' \
+  -d '{"name":"hello.txt","parentId":null,"bytes":6}' localhost:8787/v1/scopes/$S/uploads)
+ID=$(echo "$U" | node -pe 'JSON.parse(require("fs").readFileSync(0)).id')
+SHA=$(printf 'hello\n' | sha256sum | cut -d' ' -f1)
+printf 'hello\n' | curl -s -X PUT -H 'X-Dev-Person: jane' -H "X-Part-SHA256: $SHA" \
+  -H 'Content-Type: application/octet-stream' --data-binary @- localhost:8787/v1/scopes/$S/uploads/$ID/parts/1
+curl -s -H 'X-Dev-Person: jane' -H 'Idempotency-Key: 2' -H 'Content-Type: application/json' \
+  -d "{\"parts\":[{\"index\":1,\"bytes\":6,\"sha256\":\"$SHA\"}]}" localhost:8787/v1/scopes/$S/uploads/$ID/complete
+```
 
 ## Rules kept from the design
 
