@@ -1,0 +1,92 @@
+import { randomUUID } from 'node:crypto'
+import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify'
+import type { ZodType } from 'zod'
+import { authenticate, type Actor } from './auth.ts'
+import type { Config } from './config.ts'
+import type { Db } from './db.ts'
+import { ApiError, badRequest } from './errors.ts'
+import { itemRoutes } from './routes/items.ts'
+import { scopeRoutes } from './routes/scopes.ts'
+
+export interface Deps {
+  db: Db
+  config: Config
+}
+
+declare module 'fastify' {
+  interface FastifyRequest {
+    actor: Actor | null
+  }
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+export function buildApp(deps: Deps, opts: { logger?: boolean } = {}): FastifyInstance {
+  const app = Fastify({
+    logger: opts.logger ?? false,
+    // Request-ID is unique per attempt (docs/06). Accept a client UUID, otherwise mint one.
+    genReqId: (req) => {
+      const h = req.headers['request-id']
+      return typeof h === 'string' && UUID.test(h) ? h.toLowerCase() : randomUUID()
+    },
+  })
+  app.decorateRequest('actor', null)
+
+  app.addHook('onSend', async (req, reply) => {
+    reply.header('Request-ID', req.id)
+    reply.header('Cache-Control', 'no-store')
+    reply.header('X-Content-Type-Options', 'nosniff')
+  })
+
+  app.setErrorHandler((err, req, reply) => {
+    if (err instanceof ApiError) {
+      reply.headers(err.headers)
+      return reply.code(err.status).send({ code: err.code, requestId: req.id, message: err.message })
+    }
+    // A unique index caught a race the up-front checks could not see.
+    if ((err as { code?: string }).code === '23505')
+      return reply.code(409).send({ code: 'conflict', requestId: req.id, message: 'This changed at the same time. Try again.' })
+    const status = (err as { statusCode?: number }).statusCode
+    if (status && status >= 400 && status < 500) {
+      const code = status === 413 ? 'too_large' : status === 415 ? 'unsupported_media_type' : 'invalid_request'
+      return reply.code(status).send({ code, requestId: req.id, message: 'The request could not be read.' })
+    }
+    req.log.error(err)
+    if (process.env.DONLOFT_DEBUG) console.error(err)
+    return reply.code(500).send({ code: 'internal', requestId: req.id, message: 'Something went wrong. Try again.' })
+  })
+  app.setNotFoundHandler((req, reply) =>
+    reply.code(404).send({ code: 'not_found', requestId: req.id, message: 'This item is not available.' }),
+  )
+
+  app.get('/health', async () => {
+    await deps.db.query('SELECT 1')
+    return { status: 'ok' }
+  })
+
+  app.register(
+    async (v1) => {
+      v1.addHook('onRequest', async (req) => {
+        req.actor = await authenticate(req, deps.db, deps.config)
+      })
+      await v1.register(scopeRoutes(deps))
+      await v1.register(itemRoutes(deps))
+    },
+    { prefix: '/v1' },
+  )
+  return app
+}
+
+export function actorOf(req: FastifyRequest): Actor {
+  if (!req.actor) throw new ApiError(401, 'unauthenticated', 'Sign in to continue.')
+  return req.actor
+}
+
+export function parse<T>(schema: ZodType<T>, value: unknown): T {
+  const r = schema.safeParse(value)
+  if (!r.success) {
+    const issue = r.error.issues[0]
+    throw badRequest('invalid_request', issue ? `${issue.path.join('.') || 'body'}: ${issue.message}` : 'Invalid request.')
+  }
+  return r.data
+}
