@@ -39,3 +39,11 @@ The API in `api/` runs anywhere Node 24 or Docker runs (`api/Dockerfile`). It ne
 `deploy/staging/` runs PostgreSQL, the API and the frontend behind Caddy (automatic HTTPS and one
 shared staging password) on any Linux server with Docker. See `deploy/staging/README.md`. CI builds
 this stack on every pull request and uploads and downloads a file through it.
+
+## Smoke test
+
+`.github/workflows/staging-smoke.yml` checks staging from outside after every merge to `main` (it
+waits six minutes for Dokploy) and every three hours: `/health` answers, the site is behind the
+password gate, the security policy is sent and AccessLobby sign-in is on. A failure opens a GitHub
+issue labelled `staging-down` (or comments on the open one); the next pass closes it. Run it by hand
+with `scripts/staging-smoke.sh https://staging.donloft.com`.
