@@ -6,6 +6,7 @@ import type { Queryable } from '../db.ts'
 import { decodeCursor, encodeCursor, liveEntry } from '../entries.ts'
 import { ApiError, notFound } from '../errors.ts'
 import { attachment } from '../media.ts'
+import { PHOTO_PROFILE } from '../renditions.ts'
 import type { BlobStore, ByteRange } from '../storage.ts'
 import type { FastifyReply, FastifyRequest } from 'fastify'
 
@@ -140,8 +141,8 @@ export const versionRoutes =
           }>(
             `SELECT r.media_type, r.byte_length, r.sha256, r.locator FROM rendition r
              JOIN file_version v ON v.scope_id = r.scope_id AND v.content_id = r.content_id
-             WHERE v.scope_id = $1 AND v.id = $2 AND r.variant = $3`,
-            [req.params.scopeId, version.id, req.params.variant],
+             WHERE v.scope_id = $1 AND v.id = $2 AND r.profile = $3 AND r.variant = $4`,
+            [req.params.scopeId, version.id, PHOTO_PROFILE, req.params.variant],
           )
           if (!found.rows[0]) throw notFound()
           return found.rows[0]

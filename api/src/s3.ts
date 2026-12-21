@@ -1,4 +1,10 @@
-import { DeleteObjectCommand, GetObjectCommand, HeadObjectCommand, S3Client } from '@aws-sdk/client-s3'
+import {
+  DeleteObjectCommand,
+  GetObjectCommand,
+  HeadObjectCommand,
+  ListObjectVersionsCommand,
+  S3Client,
+} from '@aws-sdk/client-s3'
 import { Upload } from '@aws-sdk/lib-storage'
 import { Readable } from 'node:stream'
 import type { BlobStore } from './storage.ts'
@@ -68,8 +74,34 @@ export function s3Store(s: S3Settings): BlobStore {
         throw e
       }
     },
+    // Removing means the bytes are gone. On a versioned bucket (Backblaze B2 keeps every version
+    // by default) a plain delete only hides the object behind a delete marker, so every version
+    // and marker of this exact key is deleted by its version ID. Providers without versions
+    // (Cloudflare R2) refuse the listing; there a plain delete is final.
     async remove(key) {
-      await client.send(new DeleteObjectCommand({ Bucket: s.bucket, Key: Key(key) }))
+      const k = Key(key)
+      const versions: string[] = []
+      try {
+        let KeyMarker: string | undefined, VersionIdMarker: string | undefined
+        do {
+          const page = await client.send(
+            new ListObjectVersionsCommand({ Bucket: s.bucket, Prefix: k, KeyMarker, VersionIdMarker }),
+          )
+          for (const v of [...(page.Versions ?? []), ...(page.DeleteMarkers ?? [])])
+            if (v.Key === k && v.VersionId) versions.push(v.VersionId)
+          ;({ NextKeyMarker: KeyMarker, NextVersionIdMarker: VersionIdMarker } = page)
+          if (!page.IsTruncated) break
+        } while (KeyMarker)
+      } catch (e) {
+        const name = (e as { name?: string }).name
+        if (name !== 'NotImplemented' && name !== 'MethodNotAllowed') throw e
+      }
+      if (!versions.length) {
+        await client.send(new DeleteObjectCommand({ Bucket: s.bucket, Key: k }))
+        return
+      }
+      for (const VersionId of versions)
+        await client.send(new DeleteObjectCommand({ Bucket: s.bucket, Key: k, VersionId }))
     },
   }
 }

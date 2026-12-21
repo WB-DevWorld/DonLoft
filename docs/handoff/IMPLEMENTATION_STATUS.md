@@ -1,6 +1,30 @@
 # Implementation status
 
-**16 December 2026 · 0.3.3 · Frontend review**
+**21 December 2026 · web app 0.3.3 · API 0.4.0**
+
+## On the real server (API and connected web app)
+
+| Area | Where | State |
+| --- | --- | --- |
+| Sign-in | `api/src/oidc.ts`, `api/src/accesslobby.ts`, [runbook](../ops/accesslobby.md) | AccessLobby OIDC (server-side session, PKCE, back-channel logout). The `donloft-staging` client is active. Dev sign-in for tests only. |
+| Files, folders, uploads, versions | `api/src/routes/items.ts`, `uploads.ts`, `versions.ts` | Resumable uploads with SHA-256 checks, version history and restore, quota reserve and commit. |
+| Trash | `api/src/routes/lifecycle.ts` | Emptied automatically after 30 days. |
+| Sharing | `api/src/routes/sharing.ts`, `invites.ts`, `links.ts` | Download grants for named people, invitation links, review links, public pages. |
+| Collections, file requests, comments, activity | `api/src/routes/collections.ts`, `comments.ts`, `api/src/activity.ts` | Working end to end. |
+| Photo sizes | `api/src/renditions.ts` | WebP sizes made in the API process; private, never cached. |
+| Offline copies | `lib/remote.ts`, `lib/blobs.ts` | Pinned files and a read-only file list on the device; wiped on sign-out. |
+| Limits and backups | `api/src/ratelimit.ts`, `deploy/backup` | Per-person and per-address limits; nightly database dumps on the same host (stored files are not yet backed up). |
+| Staging | `deploy/dokploy`, [deploy runbook](../ops/deploy.md) | Live at staging.donloft.com behind a password gate, deployed by Dokploy from `main`. |
+
+## Still demo simulations
+
+Teams and organization workspaces (CETECH), the Developers, Team, Operations, Costs and Profit consoles, billing, app handoffs and preview-only sharing. They run on browser data in `app/page.tsx` and `components/`.
+
+## Not built yet
+
+Organization scopes from AccessLobby, API keys and app identities, metering per app, payments, outgoing email, a live S3/B2 bucket, the media edge, monitoring, off-site backups and production.
+
+## Demo areas (0.3.3)
 
 | Experience | Where to continue | Boundary |
 | --- | --- | --- |
@@ -16,6 +40,7 @@
 | Export and quota | `lib/download.ts`, `lib/export.ts`, `components/StoragePlan.tsx` | Portable archive, optional inert access report and local quota estimates. No automatic migration. |
 | Consoles | `components/Console.tsx`, `lib/console.ts` | Policy, event and availability simulations. No credentials, team changes or authenticated provider traffic. |
 
-See the [current checks](../20-profitability.md) for actual test scope. Keep temporary QA pages out of the final build. Test physical phones, keyboard, screen readers, offline expiry, shared devices, concurrent writes and interrupted cleanup before claiming broad support.
 
-[Architecture](../05-architecture.md), [OpenAPI](../06-api.yaml), [PostgreSQL design](../07-data.md) and [operations](../08-operations.md) describe future work. No live service, schema, migrations, cloud data, SSO, remote deletion receipts or real payment processing are supplied. Before connection, settle guest rights, organization succession, retention, device cleanup, quota pricing and withdrawal targets.
+See the [current checks](../20-profitability.md) for the demo's test scope. API tests are in `api/tests`, browser journeys in `tests/e2e`.
+
+[Architecture](../05-architecture.md), [OpenAPI](../06-api.yaml) and [PostgreSQL design](../07-data.md) describe the full design; the API implements part of it, as listed above. Still to settle with the owner: guest rights, organization succession, retention, device cleanup, quota pricing and withdrawal targets.

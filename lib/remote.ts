@@ -512,6 +512,23 @@ type Snapshot = { name: string; scope: string; items: Item[]; at: number }
 export async function rememberWorkspace(s: RemoteSession, items: Item[]) {
   await saveSnapshot({ name: s.name, scope: s.scope, items, at: Date.now() } satisfies Snapshot)
 }
+/**
+ * Whether a failed sign-in or load may open this device's last file list read-only.
+ * Only when the server could not be reached at all (no answer, or a gateway error), and, when the
+ * signed-in account is known, only that account's own list. A refusal (signed out, no storage,
+ * forbidden) never opens a saved list: it may belong to someone who used this browser before.
+ */
+export function mayOpenSnapshot(
+  error: unknown,
+  snapshot: { scope: string } | undefined,
+  session?: { scope: string } | null,
+) {
+  if (!snapshot) return false
+  if (error instanceof ApiProblem && ![502, 503, 504].includes(error.status)) return false
+  if (session && session.scope !== snapshot.scope) return false
+  return true
+}
+
 /** The last file list this device saw, for opening without a connection. */
 export async function lastWorkspace(): Promise<Snapshot | undefined> {
   const s = (await readSnapshot().catch(() => undefined)) as Snapshot | undefined

@@ -29,6 +29,8 @@ const MAX_PIXELS = 100_000_000
 const MAX_ATTEMPTS = 3
 /** Recorded with each size, so a change of tool or settings can be found and rebuilt. */
 export const PHOTO_PROCESSOR = `sharp ${sharp.versions.sharp ?? 'unknown'}; webp q78 e4; v1`
+/** The one size profile so far; video, audio and documents will add their own. */
+export const PHOTO_PROFILE = 'photo'
 
 // One image at a time: staging shares its server with other apps.
 sharp.concurrency(1)
@@ -167,7 +169,7 @@ async function renderOne(
     await store.put(locator, m.body)
     const ins = await db.query(
       `INSERT INTO rendition (scope_id, content_id, profile, processor, variant, media_type, width, height, byte_length, sha256, account_id, locator)
-       VALUES ($1, $2, 'photo', $3, $4, $5, $6, $7, $8, $9, $10, $11) ON CONFLICT (scope_id, content_id, profile, variant) DO NOTHING`,
+       VALUES ($1, $2, '${PHOTO_PROFILE}', $3, $4, $5, $6, $7, $8, $9, $10, $11) ON CONFLICT (scope_id, content_id, profile, variant) DO NOTHING`,
       [
         scopeId,
         contentId,
@@ -250,8 +252,8 @@ export async function mediaFor(
       byte_length: number
     }>(
       `SELECT content_id, variant, media_type, width, height, byte_length FROM rendition
-       WHERE scope_id = $1 AND content_id = ANY($2::uuid[]) ORDER BY width`,
-      [scopeId, ids],
+       WHERE scope_id = $1 AND content_id = ANY($2::uuid[]) AND profile = $3 ORDER BY width`,
+      [scopeId, ids, PHOTO_PROFILE],
     ),
     q.query<{ content_id: string; state: string }>(
       `SELECT content_id, state FROM processing_job WHERE scope_id = $1 AND content_id = ANY($2::uuid[])`,
@@ -270,7 +272,10 @@ export async function mediaFor(
         bytes: r.byte_length,
         url: `${base}/${r.variant}`,
       }))
-    if (variants.length) {
+    const job = jobs.rows.find((j) => j.content_id === f.content_id)?.state
+    // Sizes are written one by one: while the job still runs, the set may be incomplete.
+    const busy = job === 'pending' || job === 'running'
+    if (variants.length && !busy) {
       const largest = variants.at(-1)!
       out.set(f.id, {
         state: 'ready',
@@ -281,9 +286,8 @@ export async function mediaFor(
       })
       continue
     }
-    const job = jobs.rows.find((j) => j.content_id === f.content_id)?.state
-    const state =
-      job === 'pending' || job === 'running' ? 'pending' : job === 'failed' ? 'failed' : 'none'
+    const state = busy
+      ? 'pending' : job === 'failed' ? 'failed' : 'none'
     out.set(f.id, { state })
   }
   return out

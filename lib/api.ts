@@ -337,9 +337,22 @@ export function apiClient({ base, person, csrf, fetch: f = fetch }: ApiOptions) 
       }),
     purge: (s: string, e: Entry) =>
       json<Entry>('DELETE', `/scopes/${s}/items/${e.id}`, { headers: cmd(e.revision) }),
-    versions: async (s: string, fileId: string) =>
-      (await json<{ items: Revision[] }>('GET', `/scopes/${s}/items/${fileId}/versions?limit=200`))
-        .items,
+    /** Every version of a file, newest first, read page by page. */
+    async versions(s: string, fileId: string) {
+      const items: Revision[] = []
+      let cursor: string | undefined
+      do {
+        const q = new URLSearchParams({ limit: '200' })
+        if (cursor) q.set('cursor', cursor)
+        const page = await json<{ items: Revision[]; nextCursor?: string }>(
+          'GET',
+          `/scopes/${s}/items/${fileId}/versions?${q}`,
+        )
+        items.push(...page.items)
+        cursor = page.nextCursor
+      } while (cursor)
+      return items
+    },
     restoreVersion: (s: string, e: Entry, versionId: string) =>
       json<Revision>('POST', `/scopes/${s}/items/${e.id}/versions/${versionId}/restore`, {
         headers: cmd(e.revision),

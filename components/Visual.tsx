@@ -280,7 +280,15 @@ export function Tile({
     >
       <button
         className="tile-main"
-        aria-label={(x.trash ? 'Select to restore ' : 'Open ') + x.name}
+        aria-label={
+          (selecting
+            ? selected
+              ? 'Deselect '
+              : 'Select '
+            : x.trash
+              ? 'Select to restore '
+              : 'Open ') + x.name
+        }
         title={x.name}
         onClick={(e) => {
           if (e.ctrlKey || e.metaKey || e.shiftKey || selecting) choose(e.shiftKey)

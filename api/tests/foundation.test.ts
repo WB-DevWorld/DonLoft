@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { after, before, describe, test } from 'node:test'
 import { loadConfig } from '../src/config.ts'
 import { migrate, splitSql } from '../src/db.ts'
+import { pruneReceipts } from '../src/idempotency.ts'
 import { cleanName } from '../src/names.ts'
 import { setup } from './helpers.ts'
 
@@ -194,6 +195,27 @@ describe('folders and listing', () => {
     assert.equal(two.json().id, one.json().id)
     assert.equal((await me.post(url, { name: 'Other', parentId: null }, key)).statusCode, 409)
     assert.equal((await me.post(url, { name: 'NoKey', parentId: null }, {})).statusCode, 400)
+  })
+
+  test('expired receipts are pruned, live ones stay', async () => {
+    const me = t.as('prune')
+    const scope = await me.scope()
+    const url = `/v1/scopes/${scope}/folders`
+    await me.post(url, { name: 'Kept', parentId: null }, { 'idempotency-key': 'keep' })
+    await me.post(url, { name: 'Old', parentId: null }, { 'idempotency-key': 'old' })
+    await t.db.query(
+      `UPDATE command_receipt SET expires_at = now() - interval '1 minute' WHERE scope_id = $1 AND idempotency_key = 'old'`,
+      [scope],
+    )
+    assert.ok((await pruneReceipts(t.db)) >= 1)
+    const left = await t.db.query<{ idempotency_key: string }>(
+      `SELECT idempotency_key FROM command_receipt WHERE scope_id = $1 ORDER BY idempotency_key`,
+      [scope],
+    )
+    assert.deepEqual(
+      left.rows.map((r) => r.idempotency_key),
+      ['keep'],
+    )
   })
 
   test('rejects unknown fields and a parent that is not a folder', async () => {

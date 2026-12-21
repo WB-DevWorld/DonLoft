@@ -2,7 +2,12 @@ import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { Readable } from 'node:stream'
 import { test } from 'node:test'
-import { CreateBucketCommand, S3Client } from '@aws-sdk/client-s3'
+import {
+  CreateBucketCommand,
+  ListObjectVersionsCommand,
+  PutBucketVersioningCommand,
+  S3Client,
+} from '@aws-sdk/client-s3'
 import { s3FromEnv, s3Store } from '../src/s3.ts'
 
 const text = async (r: Readable) => {
@@ -43,4 +48,21 @@ test('S3 store writes, streams, reads ranges, sizes and removes', { skip: !endpo
   await s.remove('content/a/b')
   assert.equal(await s.size('content/a/b'), null)
   await assert.rejects(s.put('../escape', Buffer.from('x')), /Unsafe/)
+})
+
+test('removing from a versioned bucket deletes every version, not just the latest', { skip: !endpoint && 'set TEST_S3_ENDPOINT' }, async () => {
+  const bucket = `donloft-test-${randomUUID().slice(0, 8)}`
+  const creds = { accessKeyId: 'test', secretAccessKey: 'test' }
+  const raw = new S3Client({ region: 'us-east-1', endpoint, forcePathStyle: true, credentials: creds })
+  await raw.send(new CreateBucketCommand({ Bucket: bucket }))
+  await raw.send(new PutBucketVersioningCommand({ Bucket: bucket, VersioningConfiguration: { Status: 'Enabled' } }))
+  const s = s3Store({ account: 'test', bucket, region: 'us-east-1', endpoint, forcePathStyle: true, ...creds })
+  await s.put('content/a/b', Buffer.from('one'))
+  await s.put('content/a/b', Buffer.from('two'))
+  await s.put('content/a/bb', Buffer.from('neighbour'))
+  await s.remove('content/a/b')
+  const left = await raw.send(new ListObjectVersionsCommand({ Bucket: bucket }))
+  const keys = [...(left.Versions ?? []), ...(left.DeleteMarkers ?? [])].map((v) => v.Key)
+  assert.deepEqual(keys, ['content/a/bb'])
+  assert.equal(await s.size('content/a/bb'), 9)
 })

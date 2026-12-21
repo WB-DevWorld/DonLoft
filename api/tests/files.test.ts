@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { createHash, randomUUID } from 'node:crypto'
 import { after, before, describe, test } from 'node:test'
-import { expireUploads, partLength } from '../src/routes/uploads.ts'
+import { expireUploads, partLength, VERIFY_GRACE_MS } from '../src/routes/uploads.ts'
 import { parseRange } from '../src/routes/versions.ts'
 import { setup } from './helpers.ts'
 
@@ -278,6 +278,21 @@ describe('quota and lifecycle', () => {
     assert.equal(state.stage, 'expired')
     assert.equal((await me.usage()).reservedBytes, 0)
     assert.equal((await me.part(up.id, 2, Buffer.alloc(2))).statusCode, 409)
+  })
+
+  test('an upload cut off while verifying is expired after the grace period', async () => {
+    const me = client('stuck')
+    const up = (await me.start({ name: 'stuck', parentId: null, bytes: 10 })).json()
+    await me.part(up.id, 1, Buffer.alloc(8))
+    // As if the server stopped while assembling the parts.
+    await t.db.query(`UPDATE upload SET stage = 'verifying' WHERE id = $1`, [up.id])
+    const deadline = new Date(up.expiresAt).getTime()
+    await expireUploads(t.db, t.store, new Date(deadline + 1000))
+    const url = `/v1/scopes/${await me.scope()}/uploads/${up.id}`
+    assert.equal((await me.send('GET', url)).json().stage, 'verifying')
+    await expireUploads(t.db, t.store, new Date(deadline + VERIFY_GRACE_MS + 1000))
+    assert.equal((await me.send('GET', url)).json().stage, 'expired')
+    assert.equal((await me.usage()).reservedBytes, 0)
   })
 
   test('retrying the start with the same key returns the same upload', async () => {

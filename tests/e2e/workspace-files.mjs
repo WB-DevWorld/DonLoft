@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os'
 import { extname, join, resolve } from 'node:path'
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
+import { cspWithApi } from '../../scripts/csp.mjs'
 
 const API = 'http://127.0.0.1:8797'
 const WEB_PORT = 8796
@@ -32,7 +33,11 @@ const web = createServer((req, res) => {
   if (!p.startsWith(root)) return res.writeHead(403).end()
   if (existsSync(p) && statSync(p).isDirectory()) p = join(p, 'index.html')
   if (!existsSync(p)) return res.writeHead(404).end()
-  res.writeHead(200, { 'Content-Type': types[extname(p)] ?? 'application/octet-stream' })
+  res.writeHead(200, {
+    'Content-Type': types[extname(p)] ?? 'application/octet-stream',
+    // The deployed policy, so a blocked script, request or worker fails this test.
+    'Content-Security-Policy': cspWithApi(API),
+  })
   createReadStream(p).pipe(res)
 }).listen(WEB_PORT, '127.0.0.1')
 
@@ -80,6 +85,9 @@ try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } })
   const errors = []
   page.on('pageerror', (e) => errors.push(String(e)))
+  page.on('console', (m) => {
+    if (/Content Security Policy/i.test(m.text())) errors.push(m.text())
+  })
   // The list re-renders when the server answers, which can close an open menu: retry.
   const menu = async (name, item) => {
     for (let attempt = 0; ; attempt++) {
