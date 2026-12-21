@@ -1,10 +1,18 @@
-# DonLoft 0.3.3 · Private frontend review
+# DonLoft
 
-**16 December 2026 · Next.js, React, TypeScript and static PWA**
+**Updated 21 December 2026 · web app 0.3.3 · API 0.4.0**
 
-Open [Profitability](https://donloft-v033.elated-stone-6921.chatgpt.site/#profit), choose Personal if prompted and use the demo role picker. An operator can inspect, export and compare. Choose administrator for local edits. Use [Providers](https://donloft-v033.elated-stone-6921.chatgpt.site/#providers) to inspect 20 providers and 21 rate schedules. Try [Storage costs](https://donloft-v033.elated-stone-6921.chatgpt.site/#costs) and [Price list](https://donloft-v033.elated-stone-6921.chatgpt.site/#rates). Begin with the [decision and walkthrough](docs/20-profitability.md). The 30-day example is synthetic. The [examples folder](docs/examples) holds model inputs and expected exports.
+DonLoft is a file workspace (drive), storage service for other apps and media service, built as one product. This repository holds:
 
-The optional AWS and Akamai lookups read public catalogs. The [local inventory utility](docs/27-connectors.md) uses a separately configured rclone profile and outputs only aggregate JSON. Do not give the app credentials. Listing may cost money. The demo roles and browser storage are unsuitable for live customer or supplier records. No production data transfer, invoice integration or customer billing is enabled.
+- **The web app** (`app/`, `components/`, `lib/`): Next.js 16 static PWA. Without `NEXT_PUBLIC_API_URL` it is the demo: sample data kept in the browser and simulated consoles. With it, the workspace runs against the API ("connected mode", `lib/remote.ts`).
+- **The API** (`api/`): Fastify 5 and PostgreSQL. It covers files, folders, resumable uploads, versions, trash (emptied after 30 days), quota, download sharing, invitation links, review links and public pages, collections, file requests, review comments, activity, photo sizes, and AccessLobby sign-in. It stores objects on local disk or in S3-compatible storage. See [api/README.md](api/README.md).
+- **Deployment** (`deploy/`): staging runs as a Dokploy Compose service ([docs/ops/deploy.md](docs/ops/deploy.md)). The production kit is prepared but not deployed ([docs/ops/production.md](docs/ops/production.md)).
+
+**What is real and what is simulated.** Teams and organization workspaces, the Developers, Team, Operations, Costs and Profit consoles, billing and app handoffs are still demo simulations. Current status is in [docs/handoff/IMPLEMENTATION_STATUS.md](docs/handoff/IMPLEMENTATION_STATUS.md).
+
+## Demo and cost tools (0.3.3)
+
+The demo build includes the cost and profitability tools. Begin with the [decision and walkthrough](docs/20-profitability.md). The 30-day example is synthetic. The [examples folder](docs/examples) holds model inputs and expected exports. The optional AWS and Akamai lookups read public catalogs. The [local inventory utility](docs/27-connectors.md) uses a separately configured rclone profile and outputs only aggregate JSON. Do not give the app credentials.
 
 ## Earlier releases
 
@@ -20,11 +28,11 @@ The [independent v0.3.2 build](https://donloft-v032.elated-stone-6921.chatgpt.si
 4. Simulate using the same image in two Matlao posts. Withdraw just one use. Explore the developer, team and operations simulations separately.
 5. Export a workspace and inspect its manifest. Consent to including access details only for a migration test. Such an archive can contain personal information and must be protected.
 
-Use disposable samples. Local uploads can survive sign-out and disappear on clearing site data. Review links and galleries resolve within this browser profile. Image resizing, file downloads and ZIP creation run in your browser. Identity, application calls, permissions, remote processing, delivery and billing are simulations. No remote backup or cross-device access is provided. The NestJS and PostgreSQL backend remains on hold for owner review.
+Use disposable samples. Local uploads can survive sign-out and disappear on clearing site data. Review links and galleries resolve within this browser profile. Image resizing, file downloads and ZIP creation run in your browser. Identity, application calls, permissions, remote processing, delivery and billing are simulations. In the demo build nothing leaves the browser; the connected build stores files on the DonLoft API.
 
 ## Run from source
 
-Use Node 24 and npm. Run `npm ci` and `npm run verify` for type checks, tests, the production build and static export verification. Serve the generated output with `python3 -m http.server 4179 --bind 127.0.0.1 --directory out`. Open http://127.0.0.1:4179/. For interactive development run `npm run local`. The static export runs at the origin root. Use separate origins for side-by-side testing to keep the workers independent. No credentials or database are required.
+Use Node 24 and npm. Run `npm ci` and `npm run verify` for type checks, tests, the production build and static export verification. For the API, run `npm ci` and `npm run verify` in `api/` (tests use an embedded PostgreSQL; set `TEST_DATABASE_URL` for a real one). The browser journeys in `tests/e2e/` need a build with `NEXT_PUBLIC_API_URL=http://127.0.0.1:8797` and Playwright. Serve the generated output with `python3 -m http.server 4179 --bind 127.0.0.1 --directory out`. Open http://127.0.0.1:4179/. For interactive development run `npm run local`. The static export runs at the origin root. Use separate origins for side-by-side testing to keep the workers independent. No credentials or database are required.
 
 ## Project map
 
@@ -34,7 +42,7 @@ Use Node 24 and npm. Run `npm ci` and `npm run verify` for type checks, tests, t
 | [Competition](docs/02-competition.md) | Research on six products and opportunities for DonLoft |
 | [Ecosystem](docs/03-ecosystem.md) | Ownership and evidence for possible integrations |
 | [Experience](docs/04-experience.md) | 0.2 navigation and design baseline |
-| [Technical architecture](docs/05-architecture.md) | Proposed backend boundaries and connected workflows |
+| [Technical architecture](docs/05-architecture.md) | Backend boundaries and connected workflows (partly built: see the status page) |
 | [OpenAPI](docs/06-api.yaml) | Proposed contract for evaluation |
 | [Database](docs/07-data.md) | Planned PostgreSQL schema, operations and invariants |
 | [Operations](docs/08-operations.md) | Deployment, rollback, testing and production gates |
@@ -56,4 +64,6 @@ Use Node 24 and npm. Run `npm ci` and `npm run verify` for type checks, tests, t
 | [Benchmarking](docs/26-benchmarks.md) | Competitors, finance and allocation practices |
 | [Inventory](docs/27-connectors.md) | Read-only local workflow and tests |
 | [Evidence](docs/28-provider-guide.md) | Setup, unit conversion and billing evidence by provider |
+| [Media](docs/29-media.md) | Photo sizes and media delivery |
+| [Operations runbooks](docs/ops/deploy.md) | Staging deploy, [AccessLobby](docs/ops/accesslobby.md), [production kit](docs/ops/production.md) |
 | [Handoff](docs/handoff/README.md) | Current status and how to continue |
