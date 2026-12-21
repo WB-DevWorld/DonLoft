@@ -116,11 +116,19 @@ async function finish(db: Db, store: BlobStore, u: UploadRow, stage: string, rea
   await Promise.all(parts.map((p) => store.remove(p.receipt).catch(() => {})))
 }
 
+/**
+ * An upload still verifying this long after its deadline was cut off (the server stopped while
+ * assembling it). Assembly of the largest file takes minutes, so an hour is safely past it.
+ */
+export const VERIFY_GRACE_MS = 60 * 60 * 1000
+
 /** Expire uploads past their deadline. Run on a timer; safe to run on several servers at once. */
 export async function expireUploads(db: Db, store: BlobStore, now = new Date()) {
   const due = await db.query<UploadRow>(
-    `SELECT * FROM upload WHERE stage = ANY($1::text[]) AND expires_at <= $2 ORDER BY expires_at LIMIT 100`,
-    [['created', 'uploading'], now],
+    `SELECT * FROM upload
+      WHERE (stage = ANY($1::text[]) AND expires_at <= $2) OR (stage = 'verifying' AND expires_at <= $3)
+      ORDER BY expires_at LIMIT 100`,
+    [['created', 'uploading'], now, new Date(now.getTime() - VERIFY_GRACE_MS)],
   )
   for (const u of due.rows) await finish(db, store, u, 'expired', 'expired')
   return due.rows.length
