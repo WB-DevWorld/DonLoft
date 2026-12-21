@@ -49,3 +49,13 @@ export async function once(
   )
   return out
 }
+
+/** Delete expired receipts, a batch at a time. Run on a timer; safe on several servers at once. */
+export async function pruneReceipts(q: Queryable, now = new Date(), batch = 5000) {
+  const r = await q.query(
+    `DELETE FROM command_receipt WHERE ctid IN (
+       SELECT ctid FROM command_receipt WHERE expires_at < $1 LIMIT $2)`,
+    [now, batch],
+  )
+  return r.rowCount ?? 0
+}

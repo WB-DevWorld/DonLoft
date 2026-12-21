@@ -1,6 +1,7 @@
 import { buildApp } from './app.ts'
 import { loadConfig } from './config.ts'
 import { embedded, migrate, postgres } from './db.ts'
+import { pruneReceipts } from './idempotency.ts'
 import { emptyExpiredTrash, removeRetired } from './routes/lifecycle.ts'
 import { expireUploads } from './routes/uploads.ts'
 import { processMediaJobs, removeOrphanRenditions } from './renditions.ts'
@@ -27,6 +28,7 @@ const sweep = setInterval(() => {
   db.query(`DELETE FROM browser_session WHERE expires_at < now() - interval '1 day'`).catch((e) => app.log.error(e))
   db.query(`DELETE FROM auth_attempt WHERE expires_at < now()`).catch((e) => app.log.error(e))
   db.query(`DELETE FROM logout_token_seen WHERE expires_at < now()`).catch((e) => app.log.error(e))
+  pruneReceipts(db).catch((e) => app.log.error(e))
 }, 60_000)
 sweep.unref()
 const close = async () => {
