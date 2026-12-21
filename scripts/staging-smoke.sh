@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Checks a deployed DonLoft from outside, without any password:
+#   1. /health answers 200 {"status":"ok"} (API and database are up),
+#   2. the site itself is behind the staging gate (401) and sends the tested security policy,
+#   3. AccessLobby sign-in is on (the back-channel logout route refuses a fake token with 400;
+#      a server on test sign-in answers 404).
+# Usage: scripts/staging-smoke.sh https://staging.donloft.com
+set -euo pipefail
+base="${1:?base URL}"
+fail=0
+check() { if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1: expected $3, got $2"; fail=1; fi; }
+
+health=$(curl -sS --max-time 20 -o /tmp/health.json -w '%{http_code}' "$base/health" || echo 000)
+check "health status" "$health" 200
+check "health body" "$(tr -d ' \n' < /tmp/health.json 2>/dev/null || true)" '{"status":"ok"}'
+
+gate=$(curl -sS --max-time 20 -o /dev/null -D /tmp/gate.headers -w '%{http_code}' "$base/" || echo 000)
+check "password gate" "$gate" 401
+csp=$(curl -sS --max-time 20 -o /dev/null -D - -X POST "$base/auth/backchannel-logout" | tr -d '\r' | grep -i '^content-security-policy:' | cut -d' ' -f2- || true)
+want=$(node -e "import('./scripts/csp.mjs').then(m => console.log(m.CSP))")
+check "security policy" "$csp" "$want"
+
+logout=$(curl -sS --max-time 20 -o /dev/null -w '%{http_code}' -X POST \
+  -H 'content-type: application/x-www-form-urlencoded' --data 'logout_token=not-a-token' \
+  "$base/auth/backchannel-logout" || echo 000)
+check "AccessLobby sign-in on" "$logout" 400
+
+exit $fail

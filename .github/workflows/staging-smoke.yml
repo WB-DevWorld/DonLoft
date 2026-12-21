@@ -1,0 +1,62 @@
+name: Staging smoke test
+
+# After each merge to main (Dokploy deploys it within a few minutes) and every 3 hours, check
+# staging from outside. A failure opens an issue (or comments on the open one); the next pass
+# closes it. Public repository: these runs use no paid minutes.
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 */3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: staging-smoke
+  cancel-in-progress: true
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - name: Wait for the Dokploy deploy
+        if: github.event_name == 'push'
+        run: sleep 360
+      - name: Check staging (three tries, a minute apart)
+        id: smoke
+        run: |
+          for i in 1 2 3; do
+            if scripts/staging-smoke.sh https://staging.donloft.com | tee smoke.txt; then exit 0; fi
+            sleep 60
+          done
+          exit 1
+      - name: Report a failure
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          body=$(printf 'The staging smoke test failed in [run %s](%s/%s/actions/runs/%s) (commit %s).\n\n```\n%s\n```' \
+            "$GITHUB_RUN_ID" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" "$GITHUB_SHA" "$(cat smoke.txt 2>/dev/null)")
+          open=$(gh api "repos/$GITHUB_REPOSITORY/issues?state=open&labels=staging-down" --jq '.[0].number // empty')
+          if [ -n "$open" ]; then
+            gh api "repos/$GITHUB_REPOSITORY/issues/$open/comments" -f body="$body" >/dev/null
+          else
+            gh api "repos/$GITHUB_REPOSITORY/issues" -f title="Staging smoke test failing" -f body="$body" -f "labels[]=staging-down" >/dev/null
+          fi
+      - name: Close the failure issue once staging passes
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for n in $(gh api "repos/$GITHUB_REPOSITORY/issues?state=open&labels=staging-down" --jq '.[].number'); do
+            gh api "repos/$GITHUB_REPOSITORY/issues/$n/comments" -f body="Staging passes again (run $GITHUB_RUN_ID)." >/dev/null
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/$n" -f state=closed >/dev/null
+          done
