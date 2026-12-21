@@ -129,6 +129,7 @@ import {
   pinOffline,
   rememberWorkspace,
   lastWorkspace,
+  mayOpenSnapshot,
   forgetWorkspace,
   loadWorkspace,
   openSession,
@@ -142,7 +143,14 @@ import {
   DEV_PERSON_KEY,
   type RemoteSession,
 } from '../lib/remote'
-import { configuredApi, signInUrl, signOut, type Entry, type Revision } from '../lib/api'
+import {
+  ApiProblem,
+  configuredApi,
+  signInUrl,
+  signOut,
+  type Entry,
+  type Revision,
+} from '../lib/api'
 
 const nav: [Page, typeof Star][] = [
   ['Private', FolderClosed],
@@ -585,11 +593,16 @@ export default function Home() {
             await reload()
             setSigned(true)
           })
-          .catch(async () => {
-            // No connection: open what this device saw last, read-only.
+          .catch(async (e) => {
+            // No connection: open what this device saw last, read-only, if it is this account's.
             const last = await lastWorkspace()
-            if (!last) {
-              notify('DonLoft could not reach its server. Try again in a few minutes.')
+            if (!mayOpenSnapshot(e, last, remote.current) || !last) {
+              remote.current = null
+              notify(
+                e instanceof ApiProblem && e.code === 'no_scope'
+                  ? e.message
+                  : 'DonLoft could not reach its server. Try again in a few minutes.',
+              )
               return
             }
             state.current = { ...state.current, items: last.items }
