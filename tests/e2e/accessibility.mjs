@@ -1,0 +1,154 @@
+/* global window, document */
+// Accessibility ratchet (WCAG 2.2 A and AA rules of axe-core) on the main screens, signed out and
+// signed in, at desktop and phone widths, against the built API in a real browser.
+// Known problems are listed in tests/e2e/a11y-baseline.json: a new kind of problem, or more of a
+// known one, fails the run; fewer passes and prints a reminder to lower the baseline.
+// `node tests/e2e/accessibility.mjs --update` rewrites the baseline (only when it went down).
+// Prerequisites: as tests/e2e/workspace-files.mjs.
+import { spawn } from 'node:child_process'
+import {
+  createReadStream,
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs'
+import { createServer } from 'node:http'
+import { createRequire } from 'node:module'
+import { tmpdir } from 'node:os'
+import { extname, join, resolve } from 'node:path'
+import { chromium } from 'playwright'
+import { cspWithApi } from '../../scripts/csp.mjs'
+
+const API = 'http://127.0.0.1:8797'
+const WEB_PORT = 8795
+const WEB = `http://127.0.0.1:${WEB_PORT}`
+const work = mkdtempSync(join(tmpdir(), 'donloft-a11y-'))
+const baselineFile = 'tests/e2e/a11y-baseline.json'
+const update = process.argv.includes('--update')
+const axeSource = readFileSync(
+  createRequire(import.meta.url).resolve('axe-core/axe.min.js'),
+  'utf8',
+)
+
+const root = resolve('out')
+const types = {
+  '.html': 'text/html',
+  '.js': 'text/javascript',
+  '.css': 'text/css',
+  '.svg': 'image/svg+xml',
+  '.json': 'application/json',
+  '.woff2': 'font/woff2',
+  '.png': 'image/png',
+  '.webmanifest': 'application/manifest+json',
+}
+const web = createServer((req, res) => {
+  let p = resolve(root, '.' + decodeURIComponent(new URL(req.url, WEB).pathname))
+  if (!p.startsWith(root)) return res.writeHead(403).end()
+  if (existsSync(p) && statSync(p).isDirectory()) p = join(p, 'index.html')
+  if (!existsSync(p)) return res.writeHead(404).end()
+  res.writeHead(200, {
+    'Content-Type': types[extname(p)] ?? 'application/octet-stream',
+    'Content-Security-Policy': cspWithApi(API),
+  })
+  createReadStream(p).pipe(res)
+}).listen(WEB_PORT, '127.0.0.1')
+
+const api = spawn(process.execPath, ['dist/main.js'], {
+  cwd: 'api',
+  env: {
+    ...process.env,
+    PORT: '8797',
+    HOST: '127.0.0.1',
+    DONLOFT_AUTH_MODE: 'dev',
+    DONLOFT_CORS_ORIGINS: WEB,
+    DONLOFT_DATA_DIR: join(work, 'pg'),
+    DONLOFT_STORAGE_DIR: join(work, 'objects'),
+    DATABASE_URL: process.env.E2E_DATABASE_URL ?? '',
+  },
+  stdio: ['ignore', 'ignore', 'inherit'],
+})
+
+/** axe can't be injected as a file under the page's policy, so it runs through evaluate. */
+async function scan(page) {
+  await page.evaluate(axeSource)
+  const result = await page.evaluate(() =>
+    window.axe.run(document, {
+      runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] },
+    }),
+  )
+  const counts = {}
+  for (const v of result.violations) counts[v.id] = v.nodes.length
+  return counts
+}
+
+let browser
+let failed = false
+try {
+  for (let i = 0; ; i++) {
+    try {
+      if ((await fetch(API + '/health')).ok) break
+    } catch {}
+    if (i > 60) throw new Error('The API did not start')
+    await new Promise((r) => setTimeout(r, 500))
+  }
+  browser = await chromium.launch()
+  const found = {}
+  for (const [width, height, label] of [
+    [1280, 800, 'desktop'],
+    [390, 844, 'phone'],
+  ]) {
+    const context = await browser.newContext({ viewport: { width, height } })
+    const page = await context.newPage()
+    const screens = [
+      ['welcome', async () => page.goto(WEB + '/')],
+      ['sign-in', async () => page.goto(WEB + '/#signin')],
+      [
+        'workspace',
+        async () => {
+          await page.goto(WEB + '/#signin')
+          await page.fill('input', 'a11y-' + label)
+          await page.click('button:has-text("Continue")')
+          await page.waitForSelector('text=Welcome back')
+        },
+      ],
+      ['server page', async () => page.goto(WEB + '/server/')],
+      ['terms', async () => page.goto(WEB + '/legal/terms/')],
+      ['privacy', async () => page.goto(WEB + '/legal/privacy/')],
+    ]
+    for (const [name, open] of screens) {
+      await open()
+      await page.waitForLoadState('networkidle')
+      found[`${label} ${name}`] = await scan(page)
+    }
+    await context.close()
+  }
+
+  const baseline = existsSync(baselineFile) ? JSON.parse(readFileSync(baselineFile, 'utf8')) : {}
+  let lower = false
+  for (const [screen, rules] of Object.entries(found)) {
+    const known = baseline[screen] ?? {}
+    for (const [rule, n] of Object.entries(rules)) {
+      if (n > (known[rule] ?? 0)) {
+        failed = true
+        console.error(`NEW  ${screen}: ${rule} on ${n} element(s), baseline ${known[rule] ?? 0}`)
+      } else if (n < known[rule]) lower = true
+    }
+    for (const rule of Object.keys(known)) if (!(rule in rules)) lower = true
+  }
+  for (const [screen, rules] of Object.entries(found))
+    console.log(`${screen}: ${Object.keys(rules).length ? JSON.stringify(rules) : 'no problems'}`)
+  if (update && !failed) {
+    writeFileSync(baselineFile, JSON.stringify(found, null, 2) + '\n')
+    console.log('Baseline rewritten.')
+  } else if (lower)
+    console.log('Fewer problems than the baseline: run with --update to lock that in.')
+  if (failed) console.error('Accessibility got worse. Fix the new problems above.')
+  else console.log('Accessibility ratchet passed.')
+} finally {
+  await browser?.close()
+  api.kill()
+  web.close()
+}
+if (failed) process.exit(1)
