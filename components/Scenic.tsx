@@ -143,11 +143,9 @@ export function Scenic({
         <div className={list ? 'sample3 list3' : 'sample3'}>
           {files.map((x) => (
             <article key={x.id}>
-              <button
-                className="sampleOpen"
-                aria-label={'Preview sample ' + x.name}
-                onClick={() => read(x)}
-              >
+              <button className="sampleOpen" onClick={() => read(x)}>
+                {/* Named by its visible text, so speech users can say what they see (WCAG 2.5.3). */}
+                <span className="srOnly">Preview sample </span>
                 <span className="sampleImg">
                   <Thumb x={x} />
                 </span>
