@@ -2,7 +2,9 @@ import { randomUUID } from 'node:crypto'
 import { buildApp } from '../src/app.ts'
 import { loadConfig, type Config } from '../src/config.ts'
 import { embedded, migrate, postgres, type Db } from '../src/db.ts'
-import { memoryStore } from '../src/storage.ts'
+import { memoryStore, type BlobStore } from '../src/storage.ts'
+
+export type MemoryStore = ReturnType<typeof memoryStore>
 
 /**
  * Embedded PostgreSQL by default. With TEST_DATABASE_URL set (as in CI), use a real server and a
@@ -27,11 +29,14 @@ async function freshDb(): Promise<Db> {
   }
 }
 
-export async function setup(overrides: Partial<Config> = {}) {
+export async function setup<S extends BlobStore = MemoryStore>(
+  overrides: Partial<Config> = {},
+  given?: S,
+) {
+  const store = given ?? (memoryStore() as BlobStore as S)
   const db = await freshDb()
   await migrate(db)
   const config = { ...loadConfig({ DONLOFT_AUTH_MODE: 'dev' }), ...overrides }
-  const store = memoryStore()
   const app = buildApp({ db, config, store })
   await app.ready()
   const as = (person: string) => {

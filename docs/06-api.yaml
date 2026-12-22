@@ -635,6 +635,49 @@ paths:
             schema:
               type: string
               format: binary
+  /scopes/{scopeId}/uploads/{uploadId}/parts/{partNumber}/address:
+    post:
+      operationId: addressPart
+      summary: Get a signed address to send one part straight to storage
+      parameters:
+      - $ref: '#/components/parameters/scopeId'
+      - $ref: '#/components/parameters/uploadId'
+      - $ref: '#/components/parameters/partNumber'
+      - $ref: '#/components/parameters/Request'
+      responses:
+        '200':
+          description: Send a PUT with exactly these headers and the claimed bytes before expiresAt
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [url, headers, expiresAt]
+                properties:
+                  url:
+                    type: string
+                    format: uri
+                  headers:
+                    type: object
+                    additionalProperties:
+                      type: string
+                  expiresAt:
+                    type: string
+                    format: date-time
+        default:
+          $ref: '#/components/responses/Error'
+      description: Offered when the upload has direct set. Fixes the part's SHA-256. The storage refuses
+        any other bytes. Answers 409 direct_unavailable when parts must go through putPart.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [sha256]
+              properties:
+                sha256:
+                  type: string
+                  pattern: ^[a-f0-9]{64}$
   /scopes/{scopeId}/uploads/{uploadId}/complete:
     post:
       operationId: sealUpload

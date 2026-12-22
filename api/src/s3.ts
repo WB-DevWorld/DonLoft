@@ -1,13 +1,20 @@
 import {
+  AbortMultipartUploadCommand,
+  CompleteMultipartUploadCommand,
+  CreateMultipartUploadCommand,
   DeleteObjectCommand,
   GetObjectCommand,
   HeadObjectCommand,
   ListObjectVersionsCommand,
+  ListPartsCommand,
   S3Client,
+  UploadPartCommand,
 } from '@aws-sdk/client-s3'
 import { Upload } from '@aws-sdk/lib-storage'
+import { getSignedUrl } from '@aws-sdk/s3-request-presigner'
+import { SignatureV4 } from '@smithy/signature-v4'
 import { Readable } from 'node:stream'
-import type { BlobStore } from './storage.ts'
+import type { BlobStore, DirectAccess, Multipart, StoredPart } from './storage.ts'
 
 export interface S3Settings {
   /** provider_account ID recorded with each placement, e.g. "b2-eu-1". */
@@ -22,11 +29,21 @@ export interface S3Settings {
   prefix?: string
   /** Path-style URLs, needed by MinIO and some other servers. */
   forcePathStyle?: boolean
+  /**
+   * The address browsers use to reach this storage, e.g. https://files.donloft.com, a proxy that
+   * passes requests on to `endpoint` (deploy/storage-edge). Empty: browsers never reach the
+   * storage and every byte goes through the API.
+   */
+  publicEndpoint?: string
 }
 
+/** Providers accept a signed write for this long after its date; it is not adjustable. */
+export const SIGNED_WRITE_SECONDS = 15 * 60
+
 /**
- * S3-compatible object storage. Objects are private: DonLoft streams them through its own
- * gateway and never hands out bucket URLs. Credentials come from the environment only.
+ * S3-compatible object storage. Objects are private: they are streamed through the API or, when a
+ * public endpoint is set, reached with short-lived signed requests on that address. The provider's
+ * own address never leaves the API. Credentials come from the environment only.
  */
 export function s3Store(s: S3Settings): BlobStore {
   const client = new S3Client({
@@ -34,6 +51,10 @@ export function s3Store(s: S3Settings): BlobStore {
     ...(s.endpoint ? { endpoint: s.endpoint } : {}),
     forcePathStyle: s.forcePathStyle ?? false,
     credentials: { accessKeyId: s.accessKeyId, secretAccessKey: s.secretAccessKey },
+    // The SDK's newer default checksum headers are refused by some compatible providers
+    // (Backblaze B2 among them). DonLoft checks its own SHA-256 instead.
+    requestChecksumCalculation: 'WHEN_REQUIRED',
+    responseChecksumValidation: 'WHEN_REQUIRED',
   })
   const prefix = s.prefix ? s.prefix.replace(/\/+$/, '') + '/' : ''
   const Key = (key: string) => {
@@ -44,6 +65,8 @@ export function s3Store(s: S3Settings): BlobStore {
   return {
     account: s.account,
     adapter: 's3',
+    multipart: multipart(client, s.bucket, Key),
+    ...(s.publicEndpoint ? { direct: directAccess(s, Key) } : {}),
     async put(key, body) {
       // Multipart for streams of any size; 16 MiB parts keep 10,000 parts above 150 GiB.
       await new Upload({
@@ -106,6 +129,118 @@ export function s3Store(s: S3Settings): BlobStore {
   }
 }
 
+function multipart(client: S3Client, Bucket: string, Key: (key: string) => string): Multipart {
+  return {
+    minPartBytes: 5 * 1024 * 1024,
+    async begin(key) {
+      const r = await client.send(
+        new CreateMultipartUploadCommand({ Bucket, Key: Key(key), ContentType: 'application/octet-stream' }),
+      )
+      if (!r.UploadId) throw new Error('The storage did not start a multipart upload')
+      return r.UploadId
+    },
+    async putPart(key, UploadId, PartNumber, Body) {
+      await client.send(new UploadPartCommand({ Bucket, Key: Key(key), UploadId, PartNumber, Body }))
+    },
+    async parts(key, UploadId) {
+      const out: StoredPart[] = []
+      let PartNumberMarker: string | undefined
+      do {
+        const r = await client.send(new ListPartsCommand({ Bucket, Key: Key(key), UploadId, PartNumberMarker }))
+        for (const p of r.Parts ?? []) out.push({ index: p.PartNumber!, bytes: p.Size!, etag: p.ETag! })
+        PartNumberMarker = r.IsTruncated ? r.NextPartNumberMarker : undefined
+      } while (PartNumberMarker)
+      return out
+    },
+    async complete(key, UploadId, parts) {
+      await client.send(
+        new CompleteMultipartUploadCommand({
+          Bucket,
+          Key: Key(key),
+          UploadId,
+          MultipartUpload: { Parts: parts.map((p) => ({ PartNumber: p.index, ETag: p.etag })) },
+        }),
+      )
+    },
+    async abort(key, UploadId) {
+      try {
+        await client.send(new AbortMultipartUploadCommand({ Bucket, Key: Key(key), UploadId }))
+      } catch (e) {
+        if ((e as { name?: string }).name !== 'NoSuchUpload') throw e
+      }
+    },
+  }
+}
+
+/**
+ * Signed requests for browsers. They are signed for the provider's own host and handed out on the
+ * public address, whose proxy restores the host, so the provider stays out of sight.
+ */
+function directAccess(s: S3Settings, Key: (key: string) => string): DirectAccess {
+  const endpoint = new URL(s.endpoint || `https://s3.${s.region}.amazonaws.com`)
+  const publicOrigin = new URL(s.publicEndpoint!).origin
+  const credentials = { accessKeyId: s.accessKeyId, secretAccessKey: s.secretAccessKey }
+  // Path-style, so one public host serves the bucket whatever its name.
+  const client = new S3Client({ region: s.region, endpoint: endpoint.origin, forcePathStyle: true, credentials })
+  const signer = new SignatureV4({
+    service: 's3',
+    region: s.region,
+    credentials,
+    sha256: client.config.sha256,
+    uriEscapePath: false,
+    applyChecksum: false,
+  })
+  return {
+    // Signed in headers rather than in the address: only this form makes every S3-compatible
+    // server check the body against x-amz-content-sha256.
+    async signWrite(key, part, { bytes, sha256 }) {
+      const signingDate = new Date()
+      const path = `/${s.bucket}/${Key(key)}`
+      const query: Record<string, string> = part ? { partNumber: String(part.index), uploadId: part.uploadId } : {}
+      const signed = await signer.sign(
+        {
+          method: 'PUT',
+          protocol: endpoint.protocol,
+          hostname: endpoint.hostname,
+          path,
+          query,
+          headers: { host: endpoint.host, 'content-length': String(bytes), 'x-amz-content-sha256': sha256 },
+        },
+        { signingDate },
+      )
+      // The browser sets these two itself.
+      const { host: _host, 'content-length': _length, ...headers } = signed.headers
+      const search = Object.entries(query)
+        .map(([k, v]) => `${k}=${encodeURIComponent(v)}`)
+        .join('&')
+      return {
+        url: publicOrigin + path + (search ? `?${search}` : ''),
+        headers,
+        expiresAt: new Date(signingDate.getTime() + SIGNED_WRITE_SECONDS * 1000),
+      }
+    },
+    async signRead(key, { disposition, mediaType, seconds }) {
+      const signingDate = new Date()
+      const url = await getSignedUrl(
+        client,
+        new GetObjectCommand({
+          Bucket: s.bucket,
+          Key: Key(key),
+          ResponseContentDisposition: disposition,
+          ResponseContentType: mediaType,
+          ResponseCacheControl: 'private, no-store',
+        }),
+        { expiresIn: seconds, signingDate },
+      )
+      return {
+        url: publicOrigin + url.slice(endpoint.origin.length),
+        headers: {},
+        expiresAt: new Date(signingDate.getTime() + seconds * 1000),
+      }
+    },
+  }
+}
+
 /** Build the configured store: S3-compatible when DONLOFT_S3_BUCKET is set, otherwise null. */
 export function s3FromEnv(env: NodeJS.ProcessEnv = process.env): BlobStore | null {
   if (!env.DONLOFT_S3_BUCKET) return null
@@ -123,5 +258,6 @@ export function s3FromEnv(env: NodeJS.ProcessEnv = process.env): BlobStore | nul
     secretAccessKey: need('DONLOFT_S3_SECRET_ACCESS_KEY'),
     prefix: env.DONLOFT_S3_PREFIX,
     forcePathStyle: env.DONLOFT_S3_PATH_STYLE === '1',
+    publicEndpoint: env.DONLOFT_S3_PUBLIC_ENDPOINT,
   })
 }

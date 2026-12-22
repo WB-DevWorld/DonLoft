@@ -18,6 +18,8 @@ gate=$(curl -sS --max-time 20 -o /dev/null -D /tmp/gate.headers -w '%{http_code}
 check "password gate" "$gate" 401
 csp=$(curl -sS --max-time 20 -o /dev/null -D - -X POST "$base/auth/backchannel-logout" | tr -d '\r' | grep -i '^content-security-policy:' | cut -d' ' -f2- || true)
 want=$(node -e "import('./scripts/csp.mjs').then(m => console.log(m.CSP))")
+# With direct storage on, connect-src also names that one address.
+csp=$(printf '%s' "$csp" | sed -E "s#(connect-src 'self') https://[a-z0-9.-]+/?;#\1;#")
 check "security policy" "$csp" "$want"
 
 logout=$(curl -sS --max-time 20 -o /dev/null -w '%{http_code}' -X POST \
