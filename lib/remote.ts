@@ -217,6 +217,11 @@ export async function sendToDrop(token: string, files: File[], signal: AbortSign
 if (connected)
   setRemoteBlobs(async (src, thumb) => {
     const session = current
+    if (src.startsWith('export:')) {
+      if (!session) throw Error('Sign in to export your files')
+      // Read once into the ZIP, so not worth a place in the page's cache.
+      return patiently(() => session.api.exportContent(session.scope, src.slice(7)))
+    }
     if (thumb && (sizes.get(src) ?? 0) > THUMB_MAX_BYTES) throw Error('Too large for a thumbnail')
     let p = cache.get(src)
     if (!p) {
@@ -251,6 +256,35 @@ if (connected)
     }
     return p
   })
+
+/** An export reads many files in a row: when the server asks to slow down, wait and go on. */
+async function patiently<T>(run: () => Promise<T>): Promise<T> {
+  for (let tries = 0; ; tries++) {
+    try {
+      return await run()
+    } catch (e) {
+      if (!(e instanceof ApiProblem) || e.status !== 429 || tries === 8) throw e
+      await new Promise((r) => setTimeout(r, 10_000))
+    }
+  }
+}
+/**
+ * Everything an export holds. The workspace lists only current versions and the top of Trash, so
+ * the export asks the server for the rest: earlier versions and what is inside trashed folders.
+ */
+export async function exportItems(s: Pick<RemoteSession, 'api' | 'scope'>): Promise<Item[]> {
+  const entries = await s.api.exportList(s.scope)
+  return entries.map((e) => {
+    const sums = new Map(e.versions.map((r) => [r.id, r.sha256]))
+    const x = itemOf(e, e.versions)
+    const versions = x.versions.map((v) => ({
+      ...v,
+      src: 'export:' + v.id,
+      sha256: sums.get(v.id),
+    }))
+    return { ...x, versions }
+  })
+}
 
 export type LinkInfo = {
   kind: 'review' | 'public'

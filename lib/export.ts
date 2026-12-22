@@ -8,7 +8,7 @@ import { linkItem } from './access'
 
 export const exportLimit = 200 * 1024 ** 2
 type Part = { bytes: number; versions: number }
-type Task = { src: string; path: string; size: number; part: number }
+type Task = { src: string; path: string; size: number; part: number; sha256?: string }
 type Options = { signal?: AbortSignal; progress?: (done: number, total: number) => void }
 
 // Windows and macOS can alias different source names. Keep exact names in the
@@ -75,6 +75,7 @@ export function workspaceExport(
   space: Space,
   includeTrash = false,
   includePolicy = false,
+  source = 'DonLoft local preview',
 ) {
   const now = Date.now()
   const owned = items.filter(
@@ -139,20 +140,23 @@ export function workspaceExport(
       color: x.color,
       policy: includePolicy ? policy(x, now) : undefined,
       versions: x.versions.map((v, i) => {
-        if (!Number.isSafeInteger(v.size) || v.size < 0 || v.size > exportLimit)
+        // A larger version fits in a part of its own when the server has its checksum: it is then
+        // copied through in pieces, never held in memory whole.
+        if (!Number.isSafeInteger(v.size) || v.size < 0 || (v.size > exportLimit && !v.sha256))
           throw Error('A version exceeds the 200 MB preview limit or has an invalid size.')
         if (
           v.src.startsWith('/') &&
           !(v.src.startsWith('/media/') && Object.hasOwn(samples, v.src.slice(7)))
         )
           throw Error('An unknown sample file cannot be exported.')
-        if (parts.at(-1)!.bytes + v.size > exportLimit) parts.push({ bytes: 0, versions: 0 })
+        if (parts.at(-1)!.versions && parts.at(-1)!.bytes + v.size > exportLimit)
+          parts.push({ bytes: 0, versions: 0 })
         const part = parts.length
         parts[part - 1].bytes += v.size
         parts[part - 1].versions++
         const current = i === x.versions.length - 1
         const versionPath = current ? path : 'Versions/v' + (i + 1) + '/' + path
-        tasks.push({ src: v.src, size: v.size, path: versionPath, part })
+        tasks.push({ src: v.src, size: v.size, path: versionPath, part, sha256: v.sha256 })
         return {
           id: v.id,
           revision: i + 1,
@@ -170,7 +174,7 @@ export function workspaceExport(
     throw Error('Too many files for this browser export. Download smaller folders instead.')
   const catalogue = {
     format: 'donloft-archive-v1',
-    source: 'DonLoft local preview',
+    source,
     workspace: space,
     includeTrash,
     createdAt: new Date(now).toISOString(),
@@ -196,10 +200,19 @@ export function workspaceExport(
     if (!Number.isInteger(part) || part < 1 || part > parts.length || !entries.length)
       throw Error('No files or folders selected for export.')
     const checksums: Record<string, string> = Object.create(null)
-    const output: BlobPart[] = []
+    const output: Blob[] = []
+    let waiting: Uint8Array<ArrayBuffer>[] = []
+    let held = 0
+    const flush = () => {
+      if (held) output.push(new Blob(waiting))
+      waiting = []
+      held = 0
+    }
     const zip = new Zip((error, data) => {
       if (error) throw error
-      output.push(new Blob([data as Uint8Array<ArrayBuffer>]))
+      waiting.push(data as Uint8Array<ArrayBuffer>)
+      held += data.length
+      if (held > 8 * 1024 ** 2) flush()
     })
     function add(path: string, data: Uint8Array) {
       const file = new ZipPassThrough(path)
@@ -220,13 +233,30 @@ export function workspaceExport(
         })
         if (blob.size !== task.size)
           throw Error('The saved version at “' + task.path + '” has an unexpected size.')
-        const data = await blob.arrayBuffer()
-        const digest = await crypto.subtle.digest('SHA-256', data)
-        signal?.throwIfAborted()
-        checksums[task.path] = Array.from(new Uint8Array(digest), (n) =>
-          n.toString(16).padStart(2, '0'),
-        ).join('')
-        add(task.path, new Uint8Array(data))
+        if (task.size > exportLimit) {
+          const file = new ZipPassThrough(task.path)
+          zip.add(file)
+          const reader = blob.stream().getReader()
+          for (;;) {
+            const { done, value } = await reader.read()
+            signal?.throwIfAborted()
+            if (done) break
+            file.push(value)
+          }
+          file.push(new Uint8Array(), true)
+          checksums[task.path] = task.sha256!
+        } else {
+          const data = await blob.arrayBuffer()
+          const digest = await crypto.subtle.digest('SHA-256', data)
+          signal?.throwIfAborted()
+          const sum = Array.from(new Uint8Array(digest), (n) =>
+            n.toString(16).padStart(2, '0'),
+          ).join('')
+          if (task.sha256 && sum !== task.sha256)
+            throw Error('The saved version at “' + task.path + '” arrived damaged.')
+          checksums[task.path] = sum
+          add(task.path, new Uint8Array(data))
+        }
         progress?.(++done, parts[part - 1].versions)
       }
       signal?.throwIfAborted()
@@ -235,6 +265,7 @@ export function workspaceExport(
         strToU8(JSON.stringify({ ...catalogue, part, sha256: checksums }, null, 2)),
       )
       zip.end()
+      flush()
       return new Blob(output, { type: 'application/zip' })
     } catch (error) {
       zip.terminate()

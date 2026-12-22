@@ -4,8 +4,10 @@ import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { IDBFactory } from 'fake-indexeddb'
 import { unzipSync, strFromU8 } from 'fflate'
-import { saveBlob } from '../lib/blobs'
+import { saveBlob, setRemoteBlobs } from '../lib/blobs'
 import { exportLimit, workspaceExport } from '../lib/export'
+import { exportItems } from '../lib/remote'
+import type { Api, ExportEntry } from '../lib/api'
 import type { Item, Version } from '../lib/types'
 
 Object.defineProperty(globalThis, 'indexedDB', { value: new IDBFactory() })
@@ -193,4 +195,62 @@ test('optional migration policy maps roles and pinned uses without granting acce
     JSON.stringify(workspaceExport([folder, { ...a, trash: 1 }], 'personal', true, true).catalogue),
     /Matlao|@example/,
   )
+})
+
+test('a connected export has earlier versions and trashed folders, and checks what arrives', async () => {
+  const sum = (text: string) => createHash('sha256').update(text).digest('hex')
+  const at = '2026-12-01T00:00:00Z'
+  const version = (id: string, fileId: string) => ({
+    id,
+    fileId,
+    bytes: 3,
+    sha256: sum(id + '!'),
+    mediaType: 'text/plain',
+    createdAt: at,
+  })
+  const base = { parentId: null, revision: 1, state: 'ready', updatedAt: at, actions: [] }
+  const list = [
+    { ...base, id: 'f', name: 'Old', kind: 'folder', trashedAt: at, versions: [] },
+    { ...base, id: 'a', parentId: 'f', name: 'in.txt', kind: 'file', trashedAt: at },
+    { ...base, id: 'b', name: 'live.txt', kind: 'file', versionId: 'v3' },
+  ] as unknown as ExportEntry[]
+  Object.assign(list[1], { versionId: 'v1', versions: [version('v1', 'a')] })
+  list[2].versions = [version('v2', 'b'), version('v3', 'b')]
+  const items = await exportItems({
+    scope: 's',
+    api: { exportList: async () => list } as never as Api,
+  })
+  setRemoteBlobs(async (src) => new Blob([src.slice(7) + '!']))
+  const zip = await workspaceExport(items, 'personal', true).archive()
+  const files = unzipSync(new Uint8Array(await zip.arrayBuffer()))
+  assert.deepEqual(
+    Object.keys(files).sort(),
+    [
+      'Files/live.txt',
+      'Trash/Old/',
+      'Trash/Old/in.txt',
+      'Versions/v1/Files/live.txt',
+      'manifest.json',
+    ].sort(),
+  )
+  assert.equal(strFromU8(files['Versions/v1/Files/live.txt']), 'v2!')
+  assert.equal(strFromU8(files['Files/live.txt']), 'v3!')
+  setRemoteBlobs(async () => new Blob(['bad']))
+  await assert.rejects(workspaceExport(items, 'personal').archive(), /damaged/)
+})
+
+test('a file over the part size gets a part to itself when the server has its checksum', async () => {
+  const size = exportLimit + 1
+  const big = { ...first, src: 'export:big', size, sha256: 'server-checksum' }
+  const small = { ...latest, src: 'export:small' }
+  const plan = workspaceExport([folder, { ...file, versions: [big, small] }], 'personal')
+  assert.deepEqual(plan.parts, [
+    { bytes: size, versions: 1 },
+    { bytes: 4, versions: 1 },
+  ])
+  setRemoteBlobs(async () => new Blob([new Uint8Array(size)]))
+  const zip = await plan.archive(1)
+  assert.ok(zip.size > size)
+  const tail = strFromU8(new Uint8Array(await zip.slice(size).arrayBuffer()), true)
+  assert.match(tail, /server-checksum/)
 })

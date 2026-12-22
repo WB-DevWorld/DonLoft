@@ -176,6 +176,8 @@ type Upload = {
   reasonCode?: string
 }
 
+export type ExportEntry = Entry & { versions: Revision[] }
+
 export class ApiProblem extends Error {
   constructor(
     readonly status: number,
@@ -439,6 +441,27 @@ export function apiClient({ base, person, csrf, fetch: f = fetch }: ApiOptions) 
       } while (cursor)
       return items
     },
+    /** The whole workspace with every version, Trash included, for taking a copy away. */
+    async exportList(s: string) {
+      const items: ExportEntry[] = []
+      let cursor: string | undefined
+      do {
+        const q = cursor ? '?cursor=' + encodeURIComponent(cursor) : ''
+        const page = await json<{ items: ExportEntry[]; nextCursor?: string }>(
+          'GET',
+          `/scopes/${s}/export${q}`,
+        )
+        items.push(...page.items)
+        cursor = page.nextCursor
+      } while (cursor)
+      return items
+    },
+    exportContent: (s: string, versionId: string) =>
+      readContent(
+        base,
+        (query) => call('GET', `/scopes/${s}/export/versions/${versionId}/content${query}`),
+        f,
+      ),
     restoreVersion: (s: string, e: Entry, versionId: string) =>
       json<Revision>('POST', `/scopes/${s}/items/${e.id}/versions/${versionId}/restore`, {
         headers: cmd(e.revision),

@@ -121,6 +121,7 @@ import { appUses, audience, pinnedNumber } from '../lib/usage'
 import {
   connected,
   itemOf,
+  exportItems,
   loadLink,
   onLinkMoved,
   loadReviewThreads,
@@ -1979,6 +1980,14 @@ export default function Home() {
                 {...{ items, space, go, notify, quota }}
                 billing={page === 'Billing'}
                 onOpen={(id) => see(id)}
+                loadExport={
+                  connected
+                    ? async () => {
+                        if (!remote.current) throw Error('Not connected')
+                        return exportItems(remote.current)
+                      }
+                    : undefined
+                }
               />
             )
           ) : (

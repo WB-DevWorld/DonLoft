@@ -18,6 +18,7 @@ import { commentRoutes } from './routes/comments.ts'
 import { uploadRoutes } from './routes/uploads.ts'
 import { webhookRoutes } from './routes/webhooks.ts'
 import { versionRoutes } from './routes/versions.ts'
+import { exportRoutes } from './routes/export.ts'
 import type { BlobStore } from './storage.ts'
 
 export interface Deps {
@@ -131,6 +132,7 @@ export function buildApp(deps: Deps, opts: { logger?: boolean } = {}): FastifyIn
       await v1.register(itemRoutes(deps))
       await v1.register(uploadRoutes(deps))
       await v1.register(versionRoutes(deps))
+      await v1.register(exportRoutes(deps))
       await v1.register(lifecycleRoutes(deps))
       await v1.register(sharingRoutes(deps))
       await v1.register(inviteRoutes(deps))
