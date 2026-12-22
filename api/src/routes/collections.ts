@@ -3,11 +3,12 @@ import type { FastifyPluginAsync } from 'fastify'
 import { z } from 'zod'
 import { noteActivity } from '../activity.ts'
 import { actorOf, parse, type Deps } from '../app.ts'
-import { requireRole } from '../auth.ts'
+import { requireRole, type Actor } from '../auth.ts'
 import type { Queryable } from '../db.ts'
 import { liveEntry, lockTree, requireFolder } from '../entries.ts'
 import { ApiError, badRequest, notFound } from '../errors.ts'
 import { emit } from '../events.ts'
+import { once } from '../idempotency.ts'
 import { mediaTypeFor } from '../media.ts'
 import { cleanName } from '../names.ts'
 import { commit, reserve } from '../quota.ts'
@@ -308,56 +309,67 @@ export const collectionRoutes =
         const first = await drop(db, req.params.token)
         const locator = `content/${first.scope_id}/${contentId}`
         await store.put(locator, body)
+        let saved = false
         try {
           const out = await db.tx(async (q) => {
             const d = await drop(q, req.params.token, true)
             if (d.scope_id !== first.scope_id) throw new ApiError(404, 'request_closed', 'This file request is closed.')
             await lockTree(q, d.scope_id)
-            // Same name in the folder: add (1), (2)… as the frontend does.
-            const dot = name.lastIndexOf('.')
-            const base = dot > 0 ? name.slice(0, dot) : name,
-              extn = dot > 0 ? name.slice(dot) : ''
-            let final = name
-            for (let i = 1; ; i++) {
-              const taken = await q.query(
-                `SELECT 1 FROM entry WHERE scope_id = $1 AND parent_id = $2 AND normalized_name = $3 AND state = 'active'`,
-                [d.scope_id, d.folder_id, final.toLowerCase()],
-              )
-              if (!taken.rowCount) break
-              final = `${base.slice(0, 240 - extn.length)} (${i})${extn}`
-            }
-            const opId = randomUUID()
-            await reserve(q, d.scope_id, body.length, opId)
             const sha = createHash('sha256').update(body).digest()
-            await q.query(`INSERT INTO provider_account (id, adapter) VALUES ($1, $2) ON CONFLICT (id) DO NOTHING`, [store.account, store.adapter])
-            await q.query(
-              `INSERT INTO content (scope_id, id, byte_length, sha256, media_type, verified_at) VALUES ($1, $2, $3, $4, $5, now())`,
-              [d.scope_id, contentId, body.length, sha, mediaTypeFor(final)],
-            )
-            await q.query(
-              `INSERT INTO placement (scope_id, content_id, account_id, locator, status, preferred, verified_at)
-               VALUES ($1, $2, $3, $4, 'verified', true, now())`,
-              [d.scope_id, contentId, store.account, locator],
-            )
-            // The request's owner is recorded as the creator; the sender has no account here.
-            const e = await q.query<{ id: string }>(
-              `INSERT INTO entry (scope_id, kind, parent_id, display_name, normalized_name, created_by)
-               VALUES ($1, 'file', $2, $3, $4, $5) RETURNING id`,
-              [d.scope_id, d.folder_id, final, final.toLowerCase(), d.created_by],
-            )
-            const fileId = e.rows[0]!.id
-            const v = await q.query<{ id: string }>(
-              `INSERT INTO file_version (scope_id, file_id, sequence, content_id, created_by) VALUES ($1, $2, 1, $3, $4) RETURNING id`,
-              [d.scope_id, fileId, contentId, d.created_by],
-            )
-            await q.query(`UPDATE entry SET current_version_id = $3 WHERE scope_id = $1 AND id = $2`, [d.scope_id, fileId, v.rows[0]!.id])
-            await commit(q, d.scope_id, fileId, contentId, body.length, body.length, opId)
-            await q.query(`UPDATE file_request SET received = received + 1 WHERE scope_id = $1 AND id = $2`, [d.scope_id, d.id])
-            await noteActivity(q, d.scope_id, null, 'request.received', fileId, { title: d.title })
-            await emit(q, d.scope_id, 'entry.created', fileId, { requestId: d.id })
-            return { name: final }
+            const save = async () => {
+              // Same name in the folder: add (1), (2)… as the frontend does.
+              const dot = name.lastIndexOf('.')
+              const base = dot > 0 ? name.slice(0, dot) : name,
+                extn = dot > 0 ? name.slice(dot) : ''
+              let final = name
+              for (let i = 1; ; i++) {
+                const taken = await q.query(
+                  `SELECT 1 FROM entry WHERE scope_id = $1 AND parent_id = $2 AND normalized_name = $3 AND state = 'active'`,
+                  [d.scope_id, d.folder_id, final.toLowerCase()],
+                )
+                if (!taken.rowCount) break
+                final = `${base.slice(0, 240 - extn.length)} (${i})${extn}`
+              }
+              const opId = randomUUID()
+              await reserve(q, d.scope_id, body.length, opId)
+              await q.query(`INSERT INTO provider_account (id, adapter) VALUES ($1, $2) ON CONFLICT (id) DO NOTHING`, [store.account, store.adapter])
+              await q.query(
+                `INSERT INTO content (scope_id, id, byte_length, sha256, media_type, verified_at) VALUES ($1, $2, $3, $4, $5, now())`,
+                [d.scope_id, contentId, body.length, sha, mediaTypeFor(final)],
+              )
+              await q.query(
+                `INSERT INTO placement (scope_id, content_id, account_id, locator, status, preferred, verified_at)
+                 VALUES ($1, $2, $3, $4, 'verified', true, now())`,
+                [d.scope_id, contentId, store.account, locator],
+              )
+              // The request's owner is recorded as the creator; the sender has no account here.
+              const e = await q.query<{ id: string }>(
+                `INSERT INTO entry (scope_id, kind, parent_id, display_name, normalized_name, created_by)
+                 VALUES ($1, 'file', $2, $3, $4, $5) RETURNING id`,
+                [d.scope_id, d.folder_id, final, final.toLowerCase(), d.created_by],
+              )
+              const fileId = e.rows[0]!.id
+              const v = await q.query<{ id: string }>(
+                `INSERT INTO file_version (scope_id, file_id, sequence, content_id, created_by) VALUES ($1, $2, 1, $3, $4) RETURNING id`,
+                [d.scope_id, fileId, contentId, d.created_by],
+              )
+              await q.query(`UPDATE entry SET current_version_id = $3 WHERE scope_id = $1 AND id = $2`, [d.scope_id, fileId, v.rows[0]!.id])
+              await commit(q, d.scope_id, fileId, contentId, body.length, body.length, opId)
+              await q.query(`UPDATE file_request SET received = received + 1 WHERE scope_id = $1 AND id = $2`, [d.scope_id, d.id])
+              await noteActivity(q, d.scope_id, null, 'request.received', fileId, { title: d.title })
+              await emit(q, d.scope_id, 'entry.created', fileId, { requestId: d.id })
+              saved = true
+              return { status: 201, body: { name: final } }
+            }
+            // With an Idempotency-Key, sending the same file again after a lost answer returns the
+            // first result. The sender has no account, so the receipt sits under the request's owner.
+            const key = req.headers['idempotency-key']
+            if (key === undefined) return save()
+            const sender = { principalId: d.created_by } as Actor
+            return once(q, sender, d.scope_id, `drop:${d.id}`, key, { name, sha256: sha.toString('hex') }, save)
           })
-          return reply.code(201).send(out)
+          if (!saved) await store.remove(locator).catch(() => {})
+          return reply.code(out.status).send(out.body)
         } catch (e) {
           await store.remove(locator).catch(() => {})
           throw e

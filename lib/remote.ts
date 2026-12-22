@@ -196,14 +196,19 @@ export async function loadDrop(token: string): Promise<Model | null> {
     ],
   }
 }
+/** One key per chosen file, so pressing Send again never delivers a file twice. */
+const dropKeys = new WeakMap<File, string>()
 /** Send files to a file request, one at a time. */
 export async function sendToDrop(token: string, files: File[], signal: AbortSignal) {
   for (const f of files) {
+    const key = dropKeys.get(f) ?? crypto.randomUUID()
+    dropKeys.set(f, key)
     const r = await fetch(`${configuredApi}/v1/links/drop/${encodeURIComponent(token)}/files`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/octet-stream',
         'X-File-Name': encodeURIComponent(f.name),
+        'Idempotency-Key': key,
       },
       body: f,
       signal,
