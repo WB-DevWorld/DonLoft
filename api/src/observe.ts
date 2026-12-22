@@ -164,6 +164,10 @@ const QUEUES = `
     extract(epoch FROM now() - min(created_at) FILTER (WHERE state = 'pending'))::float8
   FROM webhook_delivery`
 
+const JOBS = `
+  SELECT name AS job, failures, extract(epoch FROM now() - last_finished_at)::float8 AS since
+  FROM scheduled_job`
+
 /**
  * GET /metrics in Prometheus text format. It asks for no sign-in, so it exists only when
  * DONLOFT_METRICS=1, and that belongs only where a password or private network stands in front.
@@ -177,17 +181,36 @@ export function metricsRoute(app: FastifyInstance, metrics: Metrics, db: Db) {
   const waiting = new Gauge({ name: 'donloft_queue_waiting', help: 'Background work not finished yet', labelNames, registers })
   const failed = new Gauge({ name: 'donloft_queue_failed', help: 'Background work given up on, while its record is kept', labelNames, registers })
   const oldest = new Gauge({ name: 'donloft_queue_oldest_seconds', help: 'Age of the oldest unfinished work', labelNames, registers })
+  const jobFailures = new Gauge({
+    name: 'donloft_job_failures',
+    help: 'Runs of a timed job that failed since its last good one',
+    labelNames: ['job'],
+    registers,
+  })
+  const jobSince = new Gauge({
+    name: 'donloft_job_since_finished_seconds',
+    help: 'Time since a timed job last ended; jobs run about once a minute',
+    labelNames: ['job'],
+    registers,
+  })
 
   app.get('/metrics', async (_req, reply) => {
-    for (const g of [waiting, failed, oldest]) g.reset()
+    for (const g of [waiting, failed, oldest, jobFailures, jobSince]) g.reset()
     let timer: NodeJS.Timeout | undefined
     try {
       const late = new Promise<never>((_, no) => (timer = setTimeout(() => no(new Error('The database did not answer in time')), 2000)))
-      const r = await Promise.race([
-        db.query<{ queue: string; waiting: number; failed: number; oldest: number | null }>(QUEUES),
+      const [queues, jobs] = await Promise.race([
+        Promise.all([
+          db.query<{ queue: string; waiting: number; failed: number; oldest: number | null }>(QUEUES),
+          db.query<{ job: string; failures: number; since: number | null }>(JOBS),
+        ]),
         late,
       ])
-      for (const { queue, ...q } of r.rows) {
+      for (const { job, failures, since } of jobs.rows) {
+        jobFailures.set({ job }, failures)
+        if (since !== null) jobSince.set({ job }, since)
+      }
+      for (const { queue, ...q } of queues.rows) {
         waiting.set({ queue }, q.waiting)
         failed.set({ queue }, q.failed)
         oldest.set({ queue }, q.oldest ?? 0)
@@ -196,7 +219,7 @@ export function metricsRoute(app: FastifyInstance, metrics: Metrics, db: Db) {
     } catch (e) {
       // Still answer: this page matters most when the database does not.
       up.set(0)
-      app.log.error({ err: e }, 'metrics could not read the queues')
+      app.log.error({ err: e }, 'metrics could not read the database')
     } finally {
       clearTimeout(timer)
     }

@@ -20,6 +20,7 @@ async function observed(over: { db?: Db; metrics?: boolean } = {}) {
   await app.ready()
   return {
     app,
+    db: over.db ?? s!.db,
     text: () => text,
     lines: () => text.trim().split('\n').filter(Boolean).map((l) => JSON.parse(l) as Line),
     close: async () => {
@@ -104,6 +105,10 @@ test('a missing column keeps its name in the log', async () => {
 test('metrics count requests by pattern, show the queues, and carry nothing private', async () => {
   const o = await observed()
   for (const t of ['Secret-Share-Token-1', 'Secret-Share-Token-2']) await o.app.inject(`/v1/links/${t}`)
+  await o.db.query(
+    `INSERT INTO scheduled_job (name, failures, last_error, last_finished_at)
+     VALUES ('expire-uploads', 3, 'payroll.pdf', now() - interval '10 minutes'), ('prune-events', 0, NULL, NULL)`,
+  )
   const r = await o.app.inject('/metrics')
   assert.equal(r.statusCode, 200)
   assert.match(String(r.headers['content-type']), /^text\/plain/)
@@ -112,7 +117,10 @@ test('metrics count requests by pattern, show the queues, and carry nothing priv
   assert.match(r.body, /^donloft_database_up 1$/m)
   assert.match(r.body, /^donloft_queue_waiting\{queue="photo_sizes"\} 0$/m)
   assert.match(r.body, /^donloft_queue_failed\{queue="webhook_deliveries"\} 0$/m)
-  assert.doesNotMatch(r.body, /Secret-Share/)
+  assert.match(r.body, /^donloft_job_failures\{job="expire-uploads"\} 3$/m)
+  assert.match(r.body, /^donloft_job_since_finished_seconds\{job="expire-uploads"\} 60\d/m)
+  assert.doesNotMatch(r.body, /since_finished_seconds\{job="prune-events"/, 'never ran, so no time')
+  assert.doesNotMatch(r.body, /Secret-Share|payroll/)
   await o.close()
 })
 
