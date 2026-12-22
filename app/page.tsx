@@ -11,7 +11,6 @@ import {
   WalletCards,
   ArrowDownUp,
   ArrowLeft,
-  Bell,
   Building2,
   Check,
   CheckSquare,
@@ -34,18 +33,14 @@ import {
   LayoutGrid,
   List,
   LogOut,
-  Menu,
   PenLine,
   RotateCcw,
-  Search,
   Settings,
-  SlidersHorizontal,
   Star,
   Trash2,
   Upload,
   UserRound,
   UsersRound,
-  WifiOff,
   X,
   FolderClosed,
   ArrowUp,
@@ -66,6 +61,7 @@ import {
 import { removeBlob, clearBlobs, getBlob, isRemoteSrc } from '../lib/blobs'
 import { publication, linkItem } from '../lib/access'
 import { download } from '../lib/download'
+import { Topbar } from '../components/Topbar'
 import { SignOutDialog } from '../components/SignOut'
 import { SearchFilters } from '../components/SearchFilters'
 import { Sidebar, nav } from '../components/Sidebar'
@@ -1522,119 +1518,42 @@ export default function Home() {
         openSettings={() => show('settings')}
       />
       <div className="workspace-body" inert={side}>
-        <header className="topbar">
-          <button
-            className="mobile icon"
-            aria-label="Navigation"
-            aria-expanded={side}
-            onClick={() => sidebar(true)}
-          >
-            <Menu />
-          </button>
-          <button className="mobile brand" onClick={() => go('home')}>
-            {space === 'personal' ? (
-              <Logo />
-            ) : (
-              <span className="logo">
-                <img src="/mark.svg" alt="DonLoft" />
-                CETECH
-              </span>
-            )}
-          </button>
-          <button
-            className="mobile icon msearch push"
-            aria-label="Search"
-            onClick={() => {
-              expandSearch(true)
-              setTimeout(() => searchRef.current?.focus(), 10)
-            }}
-          >
-            <Search />
-          </button>
-          <div className="searchbox">
-            <Search />
-            <input
-              ref={searchRef}
-              aria-label="Search files and folders"
-              placeholder="Search files and folders"
-              value={search}
-              onChange={(e) => {
-                startSearch()
-                query(e.target.value)
-              }}
-            />
-            {searching ? (
-              <button className="icon" aria-label="Clear search" onClick={clear}>
-                <X />
-              </button>
-            ) : (
-              <kbd>Ctrl K</kbd>
-            )}
-            <button
-              className={'icon' + (hasFilters ? ' emphasis' : '')}
-              title="Filter files"
-              aria-label="Search filters"
-              onClick={() => {
-                startSearch()
-                show('filters')
-              }}
-            >
-              <SlidersHorizontal />
-            </button>
-          </div>
-          <button
-            className="mobile icon exitSearch"
-            aria-label="Close search"
-            onClick={() => {
-              expandSearch(false)
-              clear()
-            }}
-          >
-            <X />
-          </button>
-          <div className="utilities">
-            {!online && (
-              <span title="You are offline">
-                <WifiOff />
-              </span>
-            )}
-            <button
-              className="icon transfer"
-              title="Transfers"
-              aria-label="Transfers"
-              onClick={() => transfers.current?.show()}
-            >
-              <CloudUpload />
-              {busy && <i />}
-            </button>
-            <button className="icon" title="Activity" aria-label="Activity" onClick={markRead}>
-              <Bell />
-              {events[0]?.date > notice && <i />}
-            </button>
-            <button
-              className="icon settings"
-              title="Settings"
-              aria-label="Settings"
-              onClick={() => show('settings')}
-            >
-              <Settings />
-            </button>
-            <button
-              className="account"
-              title="Account menu"
-              aria-label="Account menu"
-              onClick={trigger('account')}
-            >
-              {connected ? (
-                <span className="avatar initials" aria-hidden="true">
-                  {(who || '?').slice(0, 1).toUpperCase()}
-                </span>
-              ) : (
-                <img src="/media/emmanuel.jpg" alt="Emmanuel" />
-              )}
-            </button>
-          </div>
-        </header>
+        <Topbar
+          space={space}
+          side={side}
+          connected={connected}
+          who={who}
+          online={online}
+          busy={busy}
+          unread={events[0]?.date > notice}
+          searchRef={searchRef}
+          search={search}
+          searching={searching}
+          hasFilters={hasFilters}
+          openNav={() => sidebar(true)}
+          go={go}
+          openMobileSearch={() => {
+            expandSearch(true)
+            setTimeout(() => searchRef.current?.focus(), 10)
+          }}
+          closeMobileSearch={() => {
+            expandSearch(false)
+            clear()
+          }}
+          type={(value) => {
+            startSearch()
+            query(value)
+          }}
+          clear={clear}
+          openFilters={() => {
+            startSearch()
+            show('filters')
+          }}
+          openTransfers={() => transfers.current?.show()}
+          openActivity={markRead}
+          openSettings={() => show('settings')}
+          openAccount={trigger('account')}
+        />
         <main className="main">
           <div className={home ? 'title-row home-title' : 'title-row'}>
             <div className="title">
