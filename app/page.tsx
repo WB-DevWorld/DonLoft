@@ -1,13 +1,11 @@
 'use client'
 import { useState, useRef, useEffect, ReactNode, useCallback } from 'react'
 import {
-  House,
   Library,
   Bookmark,
   PanelRight,
   Settings2,
   Columns2,
-  Plus,
   WalletCards,
   ArrowDownUp,
   ArrowLeft,
@@ -42,7 +40,6 @@ import {
   UserRound,
   UsersRound,
   X,
-  FolderClosed,
   ArrowUp,
   ArrowDown,
 } from 'lucide-react'
@@ -64,7 +61,7 @@ import { download } from '../lib/download'
 import { Topbar } from '../components/Topbar'
 import { SignOutDialog } from '../components/SignOut'
 import { SearchFilters } from '../components/SearchFilters'
-import { Sidebar, nav } from '../components/Sidebar'
+import { BottomDock, Sidebar, nav } from '../components/Sidebar'
 import { Tile, Modal, Logo, IconDefs } from '../components/Visual'
 import { Actions, Action } from '../components/Actions'
 import Transfers, { TransferRef } from '../components/Transfers'
@@ -1911,37 +1908,7 @@ export default function Home() {
         </main>
       </div>
 
-      <nav className="bottom-dock" aria-label="Quick navigation" inert={side}>
-        {(
-          [
-            ['Home', House],
-            ['Private', FolderClosed],
-            ['Add', Plus],
-            ['Shared', UsersRound],
-            ['Public', Globe2],
-          ] as const
-        ).map(([name, I]) =>
-          name === 'Add' ? (
-            <button
-              key="add"
-              aria-label="Add to Private"
-              className="dock-add"
-              onClick={trigger('add')}
-            >
-              <I />
-            </button>
-          ) : (
-            <button
-              key={name}
-              aria-current={page === name && !searching ? 'page' : undefined}
-              onClick={() => go(name.toLowerCase())}
-            >
-              <I />
-              {name}
-            </button>
-          ),
-        )}
-      </nav>
+      <BottomDock page={page} searching={searching} inert={side} go={go} add={trigger('add')} />
       {menu && (
         <>
           <button
