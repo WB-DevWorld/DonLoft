@@ -264,12 +264,14 @@ try {
   // A webhook, from Settings: add, test, a real change, trouble and recovery, pause, remove.
   const hooked = []
   let answer = 200
+  // Slower than the page looks for news, so it must keep looking while a message is being sent.
+  let delay = 3000
   const receiver = createServer((req, res) => {
     let body = ''
     req.on('data', (c) => (body += c))
     req.on('end', () => {
       hooked.push(JSON.parse(body).type)
-      res.writeHead(answer).end()
+      setTimeout(() => res.writeHead(answer).end(), delay)
     })
   })
   await new Promise((done) => receiver.listen(0, '127.0.0.1', done))
@@ -295,10 +297,11 @@ try {
   await page.waitForSelector('text=The app answered with error 500', { timeout: 20000 })
   await page.waitForSelector('text=Having trouble')
   answer = 200
+  delay = 0
   await page.click('button:has-text("Pause")')
   await page.waitForSelector('text=Changes are kept for up to 30 days')
   await page.click('button:has-text("Switch on")')
-  await until(async () => hooked.length === 3, 'the retried test message')
+  await until(async () => hooked.length >= 3, 'the retried test message')
   await fetch(`${API}/v1/scopes/${scope}/folders`, {
     method: 'POST',
     headers: { ...H, 'Content-Type': 'application/json', 'Idempotency-Key': 'hooked' },

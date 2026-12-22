@@ -11,6 +11,7 @@ import {
   eventsSummary,
   eventWords,
   groupState,
+  nextLook,
   stateWords,
 } from '../lib/webhooks'
 import { Modal } from './Visual'
@@ -204,18 +205,18 @@ function Card({
     }
   }, [api, scope, w.id])
 
-  // Messages go out every few seconds: while the list is open and something is due, look again.
-  const due = log?.some((d) => d.state === 'pending' && Date.parse(d.nextAttemptAt!) < Date.now())
+  // While the list is open, look again until every message has its answer.
+  const wait = open && w.state === 'active' ? nextLook(log ?? []) : 0
   const again = useRef({ read, reload })
   again.current = { read, reload }
   useEffect(() => {
-    if (!open || !due || w.state !== 'active') return
+    if (!wait) return
     const timer = setInterval(() => {
       void again.current.read()
       void again.current.reload()
-    }, 2500)
+    }, wait)
     return () => clearInterval(timer)
-  }, [open, due, w.state])
+  }, [wait])
 
   async function show() {
     setOpen(!open)
