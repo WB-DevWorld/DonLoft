@@ -59,6 +59,10 @@ first=$(newest)
 says "contents identical"
 loop
 is "a restart does not take another backup" "$(newest)" "$first"
+rm "$BACKUP_DIR/UNREADABLE"
+loop
+says "restore check passed"
+grep -q '"unreadable":0}' "$STATUS_DIR/backups.json" || fail "the count of unreadable backups is published"
 passes "health check" backup.sh fresh
 
 # Access withdrawn after the backup
