@@ -133,6 +133,29 @@ export type ServerActivity = {
   detail: { from?: string; title?: string; label?: string; days?: number }
   by: string
 }
+export type Webhook = {
+  id: string
+  url: string
+  /** Event types it gets; empty means all. */
+  events: string[]
+  state: 'active' | 'paused' | 'disabled'
+  disabledReason?: 'failing' | 'gone'
+  failures: number
+  lastSuccessAt?: string
+  createdAt: string
+}
+export type WebhookDelivery = {
+  eventId: string
+  type: string
+  occurredAt: string
+  state: 'pending' | 'delivered' | 'failed'
+  attempts: number
+  nextAttemptAt?: string
+  lastAttemptAt?: string
+  lastStatus?: number
+  lastError?: string
+  deliveredAt?: string
+}
 export type Usage = {
   usedBytes: number
   reservedBytes: number
@@ -350,6 +373,31 @@ export function apiClient({ base, person, csrf, fetch: f = fetch }: ApiOptions) 
       json<{ id: string }>('PUT', `/scopes/${s}/threads/${thread}`, { body: { resolved } }),
     activity: async (s: string) =>
       (await json<{ items: ServerActivity[] }>('GET', `/scopes/${s}/activity`)).items,
+    webhooks: async (s: string) =>
+      (await json<{ items: Webhook[] }>('GET', `/scopes/${s}/webhooks`)).items,
+    addWebhook: (s: string, body: { url: string; events: string[] }) =>
+      json<Webhook & { secret: string }>('POST', `/scopes/${s}/webhooks`, {
+        body,
+        headers: cmd(),
+      }),
+    changeWebhook: (
+      s: string,
+      id: string,
+      body: { url?: string; events?: string[]; state?: 'active' | 'paused' },
+    ) => json<Webhook>('PATCH', `/scopes/${s}/webhooks/${id}`, { body }),
+    removeWebhook: (s: string, id: string) => call('DELETE', `/scopes/${s}/webhooks/${id}`),
+    newWebhookSecret: (s: string, id: string, overlapHours: number) =>
+      json<Webhook & { secret: string }>('POST', `/scopes/${s}/webhooks/${id}/secret`, {
+        body: { overlapHours },
+        headers: cmd(),
+      }),
+    testWebhook: (s: string, id: string) =>
+      json<{ eventId: string }>('POST', `/scopes/${s}/webhooks/${id}/test`),
+    webhookDeliveries: async (s: string, id: string) =>
+      (await json<{ items: WebhookDelivery[] }>('GET', `/scopes/${s}/webhooks/${id}/deliveries`))
+        .items,
+    retryWebhook: (s: string, id: string, eventId: string) =>
+      json<{ eventId: string }>('POST', `/scopes/${s}/webhooks/${id}/deliveries/${eventId}/retry`),
     me: () => json<{ principalId: string; name: string }>('GET', '/me'),
     marks: (s: string, id: string, marks: Marks) =>
       json<Entry>('PUT', `/scopes/${s}/items/${id}/marks`, { body: marks }),

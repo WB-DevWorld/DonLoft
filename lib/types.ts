@@ -76,6 +76,7 @@ export type Page =
   | 'Trash'
   | 'Storage'
   | 'Activity'
+  | 'Webhooks'
   | 'Apps'
 export const latest = (x: Item) => x.versions.at(-1)
 export const bytes = (n: number) =>

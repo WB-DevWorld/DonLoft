@@ -54,6 +54,7 @@ const api = spawn(process.execPath, ['dist/main.js'], {
     DONLOFT_DATA_DIR: join(work, 'pg'),
     DONLOFT_STORAGE_DIR: join(work, 'objects'),
     DATABASE_URL: process.env.E2E_DATABASE_URL ?? '',
+    DONLOFT_WEBHOOKS_ALLOW_LOCAL: '1',
     ...storage.env,
   },
   stdio: ['ignore', 'ignore', 'inherit'],
@@ -260,6 +261,58 @@ try {
   await page.waitForSelector('text=Published collection “Lookbook”')
   await page.waitForSelector('text=Deleted Clients forever')
 
+  // A webhook, from Settings: add, test, a real change, trouble and recovery, pause, remove.
+  const hooked = []
+  let answer = 200
+  const receiver = createServer((req, res) => {
+    let body = ''
+    req.on('data', (c) => (body += c))
+    req.on('end', () => {
+      hooked.push(JSON.parse(body).type)
+      res.writeHead(answer).end()
+    })
+  })
+  await new Promise((done) => receiver.listen(0, '127.0.0.1', done))
+  const address = `http://127.0.0.1:${receiver.address().port}/donloft`
+  await page.click('button[aria-label="Settings"]')
+  await page.click('dialog[open] button:has-text("Webhooks")')
+  await page.waitForSelector('text=No webhooks yet')
+  await page.click('button:has-text("Add webhook")')
+  await page.fill('dialog[open] input[type=url]', address)
+  await page.click('dialog[open] >> text=Only some')
+  await page.click('dialog[open] button.primary')
+  await page.waitForSelector('text=Choose at least one kind of change')
+  await page.click('dialog[open] >> text=Files and folders')
+  await page.click('dialog[open] button.primary')
+  const secret = await page.inputValue('input[aria-label="Signing secret"]')
+  assert.match(secret, /^whsec_/)
+  await page.click('button:has-text("I saved it")')
+  await page.click('button:has-text("Send a test")')
+  await page.waitForSelector('.wh-log >> text=Received', { timeout: 20000 })
+  assert.deepEqual(hooked, ['webhook.test'])
+  answer = 500
+  await page.click('button:has-text("Send a test")')
+  await page.waitForSelector('text=The app answered with error 500', { timeout: 20000 })
+  await page.waitForSelector('text=Having trouble')
+  answer = 200
+  await page.click('button:has-text("Pause")')
+  await page.waitForSelector('text=Changes are kept for up to 30 days')
+  await page.click('button:has-text("Switch on")')
+  await until(async () => hooked.length === 3, 'the retried test message')
+  await fetch(`${API}/v1/scopes/${scope}/folders`, {
+    method: 'POST',
+    headers: { ...H, 'Content-Type': 'application/json', 'Idempotency-Key': 'hooked' },
+    body: JSON.stringify({ name: 'Hooked', parentId: null }),
+  })
+  await until(async () => hooked.at(-1) === 'entry.created', 'the message about the folder')
+  await page.reload()
+  await page.waitForSelector('text=last received')
+  assert.equal(await page.locator('text=' + secret).count(), 0)
+  await page.click('.wh-card button:has-text("Remove")')
+  await page.click('dialog[open] button.danger')
+  await page.waitForSelector('text=No webhooks yet')
+  receiver.close()
+
   // Storage and plan pages count what the server holds.
   await page.evaluate("location.hash = 'billing'")
   await page.waitForSelector('text=Free during early access')
@@ -338,7 +391,7 @@ try {
   storage.check()
   assert.deepEqual(errors, [])
   console.log(
-    'Workspace journey passed: sign in, folder, upload, star, rename, move, trash, restore, preview, versions, download, delete forever, copy, invitation link, review link, public page, review comments, gallery, file request, activity, offline, shared download, sign out.',
+    'Workspace journey passed: sign in, folder, upload, star, rename, move, trash, restore, preview, versions, download, delete forever, copy, invitation link, review link, public page, review comments, gallery, file request, activity, webhook, offline, shared download, sign out.',
   )
 } finally {
   await browser?.close()

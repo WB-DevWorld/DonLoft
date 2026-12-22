@@ -4,8 +4,10 @@ import { createServer, type IncomingHttpHeaders } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { after, before, beforeEach, describe, test } from 'node:test'
 import { Webhook } from 'standardwebhooks'
+import { EVENT_GROUPS, eventWords } from '../../lib/webhooks.ts'
 import { loadConfig } from '../src/config.ts'
 import { checkWebhookUrl, isPublicAddress, MAX_ATTEMPTS, newSecret, post, pruneEvents, relayWebhooks, sign } from '../src/webhooks.ts'
+import { EVENT_TYPES } from '../src/events.ts'
 import { setup } from './helpers.ts'
 
 interface Got {
@@ -44,6 +46,11 @@ async function receiver() {
 }
 
 describe('webhook rules', () => {
+  test('the web page offers every event once and has words for it', () => {
+    assert.deepEqual(EVENT_GROUPS.flatMap((g) => g.types).sort(), [...EVENT_TYPES].sort())
+    for (const t of EVENT_TYPES) assert.notEqual(eventWords(t), t)
+  })
+
   test('the official Standard Webhooks library accepts our signatures and refuses a changed body', () => {
     const secret = newSecret()
     const at = Math.floor(Date.now() / 1000)
