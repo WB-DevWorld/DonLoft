@@ -102,6 +102,23 @@ export function deliveryProblem(d: Pick<WebhookDelivery, 'lastError' | 'lastStat
   }
 }
 
+/**
+ * How long to wait before reading the messages again, in ms; 0 when none is waiting. While a
+ * message is being sent, its next attempt is minutes ahead (docs/30-webhooks.md), so that time
+ * alone does not mean nothing is about to change.
+ */
+export function nextLook(
+  log: Pick<WebhookDelivery, 'state' | 'lastError' | 'nextAttemptAt'>[],
+  now = Date.now(),
+): number {
+  const waits = log
+    .filter((d) => d.state === 'pending')
+    .map((d) => (d.lastError ? Date.parse(d.nextAttemptAt ?? '') - now : 0))
+  if (!waits.length) return 0
+  // Two steps rather than an exact time, so the timer does not restart on every render.
+  return waits.some((ms) => !(ms > 10_000)) ? 2_500 : 20_000
+}
+
 export function stateWords(w: Pick<Webhook, 'state' | 'disabledReason' | 'failures'>): {
   label: string
   note: string
