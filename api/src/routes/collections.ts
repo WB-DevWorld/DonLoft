@@ -281,10 +281,7 @@ export const collectionRoutes =
       return { title: d.title, expiresAt: iso(d.expires_at), accept: Object.keys(DROP_TYPES), limitBytes: DROP_LIMIT }
     })
 
-    const drops = new RateLimiter(30, 60_000)
-    const sweep = setInterval(() => drops.prune(), 60_000)
-    sweep.unref()
-    app.addHook('onClose', async () => clearInterval(sweep))
+    const drops = new RateLimiter(db, 'drop', 30, 60_000)
     app.addContentTypeParser('application/octet-stream', { parseAs: 'buffer', bodyLimit: DROP_LIMIT }, (_req, body, done) =>
       done(null, body),
     )
@@ -292,7 +289,7 @@ export const collectionRoutes =
       '/links/drop/:token/files',
       { bodyLimit: DROP_LIMIT },
       async (req, reply) => {
-        enforce(drops, clientIp(req, config.clientIpHeader))
+        await enforce(drops, clientIp(req, config.clientIpHeader))
         const raw = req.headers['x-file-name']
         let name: string
         try {

@@ -231,9 +231,7 @@ interface Message {
  */
 async function claim(q: Queryable) {
   const r = await q.query<Claimed>(
-    `UPDATE webhook_delivery d
-     SET attempts = d.attempts + 1, last_attempt_at = now(), next_attempt_at = now() + interval '${LEASE}'
-     FROM (
+    `WITH due AS (
        SELECT x.scope_id, x.endpoint_id, x.event_id, w.failures,
          row_number() OVER (PARTITION BY x.scope_id, x.endpoint_id ORDER BY x.next_attempt_at, x.created_at) AS n
        FROM webhook_delivery x
@@ -241,11 +239,19 @@ async function claim(q: Queryable) {
        JOIN storage_scope s ON s.id = x.scope_id AND s.state = 'active'
        WHERE x.state = 'pending' AND x.next_attempt_at <= now()
        ORDER BY n LIMIT $1
-     ) due
-     WHERE d.scope_id = due.scope_id AND d.endpoint_id = due.endpoint_id AND d.event_id = due.event_id
-       AND due.n <= CASE WHEN due.failures > 0 THEN 1 ELSE $2::int END
-       -- Checked again on the locked row, so two workers never take the same delivery.
-       AND d.state = 'pending' AND d.next_attempt_at <= now()
+     ), mine AS (
+       SELECT d.scope_id, d.endpoint_id, d.event_id FROM webhook_delivery d
+       JOIN due ON d.scope_id = due.scope_id AND d.endpoint_id = due.endpoint_id AND d.event_id = due.event_id
+       WHERE due.n <= CASE WHEN due.failures > 0 THEN 1 ELSE $2::int END
+         -- Checked again on the locked row, so two copies never take the same delivery; rows
+         -- another copy is taking are skipped, so the two never wait on each other.
+         AND d.state = 'pending' AND d.next_attempt_at <= now()
+       FOR UPDATE OF d SKIP LOCKED
+     )
+     UPDATE webhook_delivery d
+     SET attempts = d.attempts + 1, last_attempt_at = now(), next_attempt_at = now() + interval '${LEASE}'
+     FROM mine
+     WHERE d.scope_id = mine.scope_id AND d.endpoint_id = mine.endpoint_id AND d.event_id = mine.event_id
      RETURNING d.scope_id, d.endpoint_id, d.event_id, d.attempts`,
     [BATCH, PER_ENDPOINT],
   )
