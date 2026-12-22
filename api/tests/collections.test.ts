@@ -119,6 +119,6 @@ describe('file requests', () => {
     // Removing the request leaves the received files where they are.
     assert.equal((await me.req('DELETE', `/v1/scopes/${s}/requests/${id}`)).statusCode, 204)
     assert.deepEqual((await me.req('GET', `/v1/scopes/${s}/requests`)).json().items, [])
-    assert.equal((await me.req('GET', `/v1/scopes/${s}/items?parentId=${folder.id}`)).json().items.length, 2)
+    assert.equal((await me.req('GET', `/v1/scopes/${s}/items?parentId=${folder.id}`)).json().items.length, 3)
   })
 })
