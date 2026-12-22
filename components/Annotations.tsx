@@ -1,5 +1,6 @@
 'use client'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useModalDialog } from '../lib/dialogFocus'
 import { createPortal } from 'react-dom'
 import {
   ArrowLeft,
@@ -64,11 +65,7 @@ export default function Annotations({ access, item, version, close, children, ba
   const replying = threads.find((t) => t.id === replyId)
   const visible = threads.filter((t) => filter === 'All' || (filter === 'Resolved') === t.resolved)
   const visual = visualType(version)
-  useEffect(() => {
-    const d = dialog.current!
-    d.showModal()
-    return () => d.close()
-  }, [])
+  useModalDialog(dialog)
   useLayoutEffect(() => {
     const key = scrollAfter.current
     if (!key || !list.current) return

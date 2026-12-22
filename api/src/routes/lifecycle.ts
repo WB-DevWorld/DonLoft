@@ -11,7 +11,7 @@ import { affected, emit } from '../events.ts'
 import { once, type Outcome } from '../idempotency.ts'
 import { cleanName } from '../names.ts'
 import { commit } from '../quota.ts'
-import type { BlobStore } from '../storage.ts'
+import { accountsOf, storeOf, type BlobStore } from '../storage.ts'
 import { assertNameFree } from './items.ts'
 import { revokeLinks } from './links.ts'
 
@@ -385,13 +385,13 @@ export async function emptyExpiredTrash(db: Db, store: BlobStore, days: number, 
 }
 
 export async function removeRetired(db: Db, store: BlobStore, scopeId?: string) {
-  const r = await db.query<{ scope_id: string; id: string; locator: string }>(
-    `SELECT scope_id, id, locator FROM placement WHERE status = 'retired' AND account_id = $1 AND ($2::uuid IS NULL OR scope_id = $2::uuid)
+  const r = await db.query<{ scope_id: string; id: string; account_id: string; locator: string }>(
+    `SELECT scope_id, id, account_id, locator FROM placement WHERE status = 'retired' AND account_id = ANY($1::text[]) AND ($2::uuid IS NULL OR scope_id = $2::uuid)
      LIMIT 500`,
-    [store.account, scopeId ?? null],
+    [accountsOf(store), scopeId ?? null],
   )
   for (const p of r.rows) {
-    await store.remove(p.locator)
+    await storeOf(store, p.account_id).remove(p.locator)
     await db.query(`DELETE FROM placement WHERE scope_id = $1 AND id = $2 AND status = 'retired'`, [p.scope_id, p.id])
   }
   return r.rows.length

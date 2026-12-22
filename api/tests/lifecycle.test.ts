@@ -2,11 +2,11 @@ import assert from 'node:assert/strict'
 import { createHash, randomUUID } from 'node:crypto'
 import { after, before, describe, test } from 'node:test'
 import { emptyExpiredTrash } from '../src/routes/lifecycle.ts'
-import { setup } from './helpers.ts'
+import { setup, type MemoryStore } from './helpers.ts'
 
 const sha = (b: Buffer | string) => createHash('sha256').update(b).digest('hex')
 
-let t: Awaited<ReturnType<typeof setup>>
+let t: Awaited<ReturnType<typeof setup<MemoryStore>>>
 before(async () => {
   t = await setup({ partSize: 1024, defaultQuotaBytes: 10_000 })
 })

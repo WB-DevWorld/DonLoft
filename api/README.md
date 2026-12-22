@@ -34,7 +34,7 @@ TEST_DATABASE_URL=postgres://... npm test  # the same tests on a real server (CI
 | Changes | Rename and move with `If-Match` (no cycles, no name clashes), trash (hides the whole subtree at once), restore (optionally under a new name; a clash suggests one), restore an old version as a new current version at no extra charge, and purge from trash (frees the space and deletes the bytes; owner only). |
 | Sharing | Share one pinned version with one person for download (`POST …/items/{id}/grants`), list and remove access, `GET /v1/shared` and `GET /v1/shared/{accessId}/content` for the recipient. Removing access blocks the next read at once. Preview-only sharing, review links and publications wait for safe previews and abuse controls (docs/05). |
 | Webhooks | `src/webhooks.ts`: every committed change is sent, signed and with retries over three days, to the HTTPS addresses a scope owner sets under `/v1/scopes/{id}/webhooks`. Contract: `../docs/30-webhooks.md`. |
-| Storage | `src/storage.ts`: local disk (atomic writes) and in-memory for tests. Keys are opaque and never leave the API. S3-compatible providers plug into the same interface. |
+| Storage | `src/storage.ts`: local disk (atomic writes) and in-memory for tests. Keys are opaque and never leave the API. S3-compatible providers plug into the same interface, assemble parts themselves and can serve signed addresses for direct uploads and downloads (`../docs/ops/storage.md`). |
 | Rules | Composite scope keys, case-insensitive sibling names, trashed ancestors hide their subtree, 404 for anything not yours, `Idempotency-Key` replay, `Request-ID` on every answer |
 
 ## Upload a file with curl
@@ -54,6 +54,6 @@ curl -s -H 'X-Dev-Person: jane' -H 'Idempotency-Key: 2' -H 'Content-Type: applic
 ## Rules kept from the design
 
 - Every scoped row carries `scope_id`, and references between scoped rows use composite keys.
-- Storage locations, provider names and part receipts never appear in API answers.
+- Provider names and part receipts never appear in API answers. Signed addresses are on DonLoft's own storage address.
 - A missing item and an item you may not see give the same 404.
 - Commands that change data need an `Idempotency-Key`; a retry with the same key and body gets the first answer.

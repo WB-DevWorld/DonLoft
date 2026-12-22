@@ -14,7 +14,8 @@ import { mediaTypeFor } from '../media.ts'
 import { cleanName } from '../names.ts'
 import { commit, release, reserve } from '../quota.ts'
 import { queueMedia } from '../renditions.ts'
-import type { BlobStore } from '../storage.ts'
+import { SIGNED_WRITE_SECONDS } from '../s3.ts'
+import { storeOf, type BlobStore } from '../storage.ts'
 import { assertNameFree } from './items.ts'
 
 const SHA = z.string().regex(/^[a-f0-9]{64}$/)
@@ -27,6 +28,7 @@ const Intent = z.union([
     .strict(),
 ])
 const PartRef = z.object({ index: z.number().int().min(1), bytes: z.number().int().min(0), sha256: SHA }).strict()
+const PartClaim = z.object({ sha256: SHA }).strict()
 const Seal = z.object({ parts: z.array(PartRef), sha256: SHA.optional() }).strict()
 
 export interface UploadRow {
@@ -47,12 +49,18 @@ export interface UploadRow {
   version_id: string | null
   reason_code: string | null
   expires_at: Date | string
+  /** The store this upload writes to; null for uploads begun before migration 0012. */
+  account_id: string | null
+  /** The final object, when parts go straight into it. Null: staged parts, assembled by the API. */
+  object_key: string | null
+  provider_upload_id: string | null
 }
 interface PartRow {
   index: number
   byte_length: number
   sha256: Uint8Array
   receipt: string
+  stored: boolean
 }
 
 const hex = (b: Uint8Array) => Buffer.from(b).toString('hex')
@@ -65,7 +73,12 @@ export function partLength(u: Pick<UploadRow, 'declared_bytes' | 'part_size' | '
   return n < u.part_count ? u.part_size : u.declared_bytes - (u.part_count - 1) * u.part_size
 }
 
-function toUpload(u: UploadRow, parts: PartRow[]) {
+const storeFor = (store: BlobStore, u: UploadRow) => (u.account_id ? storeOf(store, u.account_id) : store)
+
+function toUpload(u: UploadRow, all: PartRow[], store: BlobStore) {
+  const parts = all.filter((p) => p.stored)
+  // Parts may go straight to storage; ask for an address per part (…/parts/{n}/address).
+  const direct = OPEN.includes(u.stage) && u.object_key && store.account === u.account_id && store.direct
   return {
     id: u.id,
     fileId: u.file_id,
@@ -74,6 +87,7 @@ function toUpload(u: UploadRow, parts: PartRow[]) {
     partSize: u.part_size,
     partCount: u.part_count,
     parts: parts.map((p) => ({ index: p.index, bytes: p.byte_length, sha256: hex(p.sha256) })),
+    ...(direct ? { direct: true } : {}),
     ...(u.version_id ? { versionId: u.version_id } : {}),
     ...(u.reason_code ? { reasonCode: u.reason_code } : {}),
   }
@@ -92,25 +106,60 @@ async function loadUpload(q: Queryable, actor: Actor, scopeId: string, uploadId:
 async function loadParts(q: Queryable, scopeId: string, uploadId: string) {
   return (
     await q.query<PartRow>(
-      `SELECT index, byte_length, sha256, receipt FROM upload_part WHERE scope_id = $1 AND upload_id = $2 ORDER BY index`,
+      `SELECT index, byte_length, sha256, receipt, stored FROM upload_part WHERE scope_id = $1 AND upload_id = $2 ORDER BY index`,
       [scopeId, uploadId],
     )
   ).rows
 }
 
-/** End an unresolved upload: set its final stage, release the reservation, drop staged parts. */
+/** Signed writes outlive an ended upload by this much, so its object is removed once more after. */
+const SWEEP_SECONDS = SIGNED_WRITE_SECONDS + 5 * 60
+
+/** Remove everything an ended upload left in storage. Safe to repeat. */
+async function discard(store: BlobStore, u: UploadRow, parts: PartRow[]) {
+  const s = storeFor(store, u)
+  if (u.object_key) {
+    if (u.provider_upload_id) await s.multipart?.abort(u.object_key, u.provider_upload_id)
+    await s.remove(u.object_key)
+  }
+  await Promise.all(parts.filter((p) => p.receipt).map((p) => s.remove(p.receipt)))
+}
+
+/** End an unresolved upload: set its final stage, release the reservation, drop its bytes. */
 async function finish(db: Db, store: BlobStore, u: UploadRow, stage: string, reason: string | null) {
-  const parts = await db.tx(async (q) => {
-    const r = await q.query(
-      `UPDATE upload SET stage = $3, reason_code = $4 WHERE scope_id = $1 AND id = $2 AND stage = ANY($5::text[])`,
-      [u.scope_id, u.id, stage, reason, UNRESOLVED],
+  const ended = await db.tx(async (q) => {
+    const r = await q.query<UploadRow>(
+      `UPDATE upload SET stage = $3, reason_code = $4,
+         sweep_after = CASE WHEN object_key IS NULL THEN NULL ELSE now() + make_interval(secs => $6) END
+       WHERE scope_id = $1 AND id = $2 AND stage = ANY($5::text[]) RETURNING *`,
+      [u.scope_id, u.id, stage, reason, UNRESOLVED, SWEEP_SECONDS],
     )
-    if (r.rowCount === 0) return []
+    if (!r.rows[0]) return null
     await release(q, u.scope_id, u.reserved_bytes, u.id)
     await emit(q, u.scope_id, `upload.${stage}` as EventType, u.id)
-    return loadParts(q, u.scope_id, u.id)
+    return { row: r.rows[0], parts: await loadParts(q, u.scope_id, u.id) }
   })
-  await Promise.all(parts.map((p) => store.remove(p.receipt).catch(() => {})))
+  if (ended) await discard(store, ended.row, ended.parts).catch(() => {})
+}
+
+/** Clean ended uploads again once every address signed for them has expired. */
+async function sweepEnded(db: Db, store: BlobStore, now: Date) {
+  const due = await db.query<UploadRow>(
+    `SELECT * FROM upload WHERE sweep_after <= $1 ORDER BY sweep_after LIMIT 100`,
+    [now],
+  )
+  for (const u of due.rows) {
+    const done = await discard(store, u, []).then(
+      () => true,
+      () => false,
+    )
+    // When the storage does not answer, try again in an hour.
+    await db.query(
+      `UPDATE upload SET sweep_after = CASE WHEN $3::boolean THEN NULL ELSE now() + interval '1 hour' END
+       WHERE scope_id = $1 AND id = $2`,
+      [u.scope_id, u.id, done],
+    )
+  }
 }
 
 /**
@@ -128,7 +177,92 @@ export async function expireUploads(db: Db, store: BlobStore, now = new Date()) 
     [['created', 'uploading'], now, new Date(now.getTime() - VERIFY_GRACE_MS)],
   )
   for (const u of due.rows) await finish(db, store, u, 'expired', 'expired')
+  await sweepEnded(db, store, now)
   return due.rows.length
+}
+
+/**
+ * Fix one part's SHA-256 before its bytes are sent. A part keeps the first digest it was claimed
+ * with, so whatever arrives under its number can only be those bytes.
+ */
+async function claimPart(q: Queryable, actor: Actor, scopeId: string, uploadId: string, index: number, digest: string) {
+  const u = await loadUpload(q, actor, scopeId, uploadId, true)
+  if (!OPEN.includes(u.stage)) throw conflict('upload_closed', 'This upload no longer accepts parts.')
+  if (new Date(u.expires_at) <= new Date()) throw new ApiError(410, 'upload_expired', 'This upload has expired. Start again.')
+  const bytes = Number.isSafeInteger(index) ? partLength(u, index) : null
+  if (bytes === null) throw badRequest('invalid_part', `Parts are numbered 1 to ${u.part_count}.`)
+  await q.query(
+    `INSERT INTO upload_part (scope_id, upload_id, index, byte_length, sha256, receipt, stored)
+     VALUES ($1, $2, $3, $4, $5, '', false) ON CONFLICT DO NOTHING`,
+    [scopeId, uploadId, index, bytes, Buffer.from(digest, 'hex')],
+  )
+  const p = await q.query<PartRow>(`SELECT sha256 FROM upload_part WHERE scope_id = $1 AND upload_id = $2 AND index = $3`, [
+    scopeId,
+    uploadId,
+    index,
+  ])
+  if (hex(p.rows[0]!.sha256) !== digest) throw conflict('part_conflict', `Part ${index} was already sent with different bytes.`)
+  await q.query(`UPDATE upload SET stage = 'uploading' WHERE scope_id = $1 AND id = $2 AND stage = 'created'`, [scopeId, uploadId])
+  return { u, bytes }
+}
+
+/** The provider's multipart upload for this one, started with its first part. Null: one plain object. */
+async function providerUpload(db: Db, store: BlobStore, u: UploadRow): Promise<string | null> {
+  if (u.part_count === 1) return null
+  if (u.provider_upload_id) return u.provider_upload_id
+  const multipart = storeFor(store, u).multipart!
+  const id = await multipart.begin(u.object_key!)
+  const r = await db.query(
+    `UPDATE upload SET provider_upload_id = $3 WHERE scope_id = $1 AND id = $2 AND provider_upload_id IS NULL AND stage = ANY($4::text[])`,
+    [u.scope_id, u.id, id, OPEN],
+  )
+  if (r.rowCount === 1) return id
+  // Another part started it first, or the upload just ended.
+  await multipart.abort(u.object_key!, id).catch(() => {})
+  const now = await db.query<UploadRow>(`SELECT * FROM upload WHERE scope_id = $1 AND id = $2`, [u.scope_id, u.id])
+  if (!now.rows[0]?.provider_upload_id || !OPEN.includes(now.rows[0].stage))
+    throw conflict('upload_closed', 'This upload no longer accepts parts.')
+  return now.rows[0].provider_upload_id
+}
+
+/** Ask the storage which claimed parts have arrived; browsers do not report them. */
+async function confirmParts(db: Db, store: BlobStore, u: UploadRow) {
+  if (!u.object_key || !OPEN.includes(u.stage)) return
+  const waiting = (await loadParts(db, u.scope_id, u.id)).filter((p) => !p.stored)
+  if (!waiting.length) return
+  const s = storeFor(store, u)
+  const seen = new Map<number, number | null>()
+  if (u.part_count === 1) seen.set(1, await s.size(u.object_key))
+  else if (u.provider_upload_id)
+    for (const p of await s.multipart!.parts(u.object_key, u.provider_upload_id)) seen.set(p.index, p.bytes)
+  const arrived = waiting.filter((p) => seen.get(p.index) === p.byte_length).map((p) => p.index)
+  if (arrived.length)
+    await db.query(`UPDATE upload_part SET stored = true WHERE scope_id = $1 AND upload_id = $2 AND index = ANY($3::int[])`, [
+      u.scope_id,
+      u.id,
+      arrived,
+    ])
+}
+const unreachable = () => new ApiError(503, 'retry_later', 'Storage is not reachable right now. Try again in a moment.')
+
+/**
+ * Turn the parts into the final object inside the storage. Nothing is read back: every part was
+ * checked against its SHA-256 on arrival. Safe to repeat after an answer was lost.
+ */
+async function assembleInPlace(store: BlobStore, u: UploadRow, parts: PartRow[]) {
+  const s = storeFor(store, u)
+  const key = u.object_key!
+  if (u.part_count > 1) {
+    try {
+      const there = await s.multipart!.parts(key, u.provider_upload_id!)
+      const wanted = parts.map((p) => there.find((t) => t.index === p.index && t.bytes === p.byte_length))
+      if (wanted.some((t) => !t)) throw new Error('A stored part is missing')
+      await s.multipart!.complete(key, u.provider_upload_id!, wanted as NonNullable<(typeof wanted)[number]>[])
+    } catch (e) {
+      if ((await s.size(key)) !== u.declared_bytes) throw e
+    }
+  }
+  return (await s.size(key)) ?? 0
 }
 
 export const uploadRoutes =
@@ -172,11 +306,15 @@ export const uploadRoutes =
             throw new ApiError(429, 'too_many_uploads', 'Finish or cancel some uploads before starting more.', { 'Retry-After': '30' })
           const id = randomUUID()
           const partCount = Math.ceil(intent.bytes / config.partSize)
+          // Parts go straight into the final object when the provider can assemble them.
+          const inPlace =
+            store.multipart && partCount > 0 && (partCount === 1 || config.partSize >= store.multipart.minPartBytes)
           await reserve(q, scopeId, intent.bytes, id)
           const r = await q.query<UploadRow>(
             `INSERT INTO upload (scope_id, id, actor_id, file_id, is_new_file, expected_revision, display_name, parent_id,
-               declared_bytes, declared_sha256, part_size, part_count, reserved_bytes, stage, expires_at)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $9, 'created', now() + make_interval(secs => $13))
+               declared_bytes, declared_sha256, part_size, part_count, reserved_bytes, stage, expires_at,
+               account_id, object_key)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $9, 'created', now() + make_interval(secs => $13), $14, $15)
              RETURNING *`,
             [
               scopeId,
@@ -192,9 +330,11 @@ export const uploadRoutes =
               config.partSize,
               partCount,
               config.uploadTtlSeconds,
+              store.account,
+              inPlace ? `content/${scopeId}/${randomUUID()}` : null,
             ],
           )
-          return { status: 201, body: toUpload(r.rows[0]!, []) }
+          return { status: 201, body: toUpload(r.rows[0]!, [], store) }
         })
       })
       return reply.code(out.status).send(out.body)
@@ -202,11 +342,15 @@ export const uploadRoutes =
 
     app.get<{ Params: { scopeId: string; uploadId: string } }>('/scopes/:scopeId/uploads/:uploadId', async (req) => {
       const actor = actorOf(req)
-      return db.tx(async (q) => {
+      const u = await db.tx(async (q) => {
         await requireRole(q, actor, req.params.scopeId, 'editor')
-        const u = await loadUpload(q, actor, req.params.scopeId, req.params.uploadId)
-        return toUpload(u, await loadParts(q, u.scope_id, u.id))
+        return loadUpload(q, actor, req.params.scopeId, req.params.uploadId)
       })
+      await confirmParts(db, store, u).catch((e) => {
+        req.log.error(e)
+        throw unreachable()
+      })
+      return toUpload(u, await loadParts(db, u.scope_id, u.id), store)
     })
 
     app.delete<{ Params: { scopeId: string; uploadId: string } }>('/scopes/:scopeId/uploads/:uploadId', async (req, reply) => {
@@ -219,6 +363,32 @@ export const uploadRoutes =
       await finish(db, store, u, 'aborted', 'aborted')
       return reply.code(204).send()
     })
+
+    // An address the browser sends one part to, skipping this server. The storage accepts only
+    // the exact bytes named here, and the address lapses after SIGNED_WRITE_SECONDS.
+    app.post<{ Params: { scopeId: string; uploadId: string; partNumber: string } }>(
+      '/scopes/:scopeId/uploads/:uploadId/parts/:partNumber/address',
+      async (req) => {
+        const actor = actorOf(req)
+        const { scopeId, uploadId } = req.params
+        const index = Number(req.params.partNumber)
+        const { sha256 } = parse(PartClaim, req.body)
+        const { u, bytes } = await db.tx(async (q) => {
+          await requireRole(q, actor, scopeId, 'editor')
+          const u = await loadUpload(q, actor, scopeId, uploadId)
+          if (!u.object_key || u.account_id !== store.account || !store.direct)
+            throw conflict('direct_unavailable', 'Send this part to the server instead.')
+          return claimPart(q, actor, scopeId, uploadId, index, sha256)
+        })
+        const providerId = await providerUpload(db, store, u).catch((e) => {
+          if (e instanceof ApiError) throw e
+          req.log.error(e)
+          throw unreachable()
+        })
+        const a = await store.direct!.signWrite(u.object_key!, providerId ? { uploadId: providerId, index } : null, { bytes, sha256 })
+        return { url: a.url, headers: a.headers, expiresAt: a.expiresAt.toISOString() }
+      },
+    )
 
     app.put<{ Params: { scopeId: string; uploadId: string; partNumber: string } }>(
       '/scopes/:scopeId/uploads/:uploadId/parts/:partNumber',
@@ -243,9 +413,28 @@ export const uploadRoutes =
         const digest = createHash('sha256').update(body).digest('hex')
         if (digest !== claimed) throw new ApiError(422, 'digest_mismatch', 'The part does not match its SHA-256.')
 
+        if (u.object_key) {
+          await db.tx((q) => claimPart(q, actor, scopeId, uploadId, index, digest))
+          const providerId = await providerUpload(db, store, u)
+          try {
+            const s = storeFor(store, u)
+            if (providerId) await s.multipart!.putPart(u.object_key, providerId, index, body)
+            else await s.put(u.object_key, body)
+          } catch (e) {
+            req.log.error(e)
+            throw unreachable()
+          }
+          await db.query(`UPDATE upload_part SET stored = true WHERE scope_id = $1 AND upload_id = $2 AND index = $3`, [
+            scopeId,
+            uploadId,
+            index,
+          ])
+          return { index, bytes: body.length, sha256: digest }
+        }
+
         // Write outside any transaction, under a key unique to these bytes, then record it.
         const receipt = `staging/${scopeId}/${uploadId}/${index}-${digest}`
-        await store.put(receipt, body)
+        await storeFor(store, u).put(receipt, body)
         const prior = await db.tx(async (q) => {
           const live = await loadUpload(q, actor, scopeId, uploadId, true)
           if (!OPEN.includes(live.stage)) throw conflict('upload_closed', 'This upload no longer accepts parts.')
@@ -259,13 +448,13 @@ export const uploadRoutes =
             uploadId,
           ])
           const r = await q.query<PartRow>(
-            `SELECT index, byte_length, sha256, receipt FROM upload_part WHERE scope_id = $1 AND upload_id = $2 AND index = $3`,
+            `SELECT index, byte_length, sha256, receipt, stored FROM upload_part WHERE scope_id = $1 AND upload_id = $2 AND index = $3`,
             [scopeId, uploadId, index],
           )
           return r.rows[0]!
         })
         if (hex(prior.sha256) !== digest) {
-          await store.remove(receipt).catch(() => {})
+          await storeFor(store, u).remove(receipt).catch(() => {})
           throw conflict('part_conflict', `Part ${index} was already sent with different bytes.`)
         }
         return { index, bytes: body.length, sha256: digest }
@@ -276,11 +465,19 @@ export const uploadRoutes =
       const actor = actorOf(req)
       const { scopeId, uploadId } = req.params
       const seal = parse(Seal, req.body)
+      const open = await db.tx(async (q) => {
+        await requireRole(q, actor, scopeId, 'editor')
+        return loadUpload(q, actor, scopeId, uploadId)
+      })
+      await confirmParts(db, store, open).catch((e) => {
+        req.log.error(e)
+        throw unreachable()
+      })
       // 1. Freeze the part set and enter verification.
       const { u, parts } = await db.tx(async (q) => {
         await requireRole(q, actor, scopeId, 'editor')
         const u = await loadUpload(q, actor, scopeId, uploadId, true)
-        const parts = await loadParts(q, scopeId, uploadId)
+        const parts = (await loadParts(q, scopeId, uploadId)).filter((p) => p.stored)
         if (!OPEN.includes(u.stage)) return { u, parts }
         if (new Date(u.expires_at) <= new Date()) throw new ApiError(410, 'upload_expired', 'This upload has expired. Start again.')
         const listed = seal.parts.map((p) => `${p.index}:${p.bytes}:${p.sha256}`).join(',')
@@ -292,16 +489,19 @@ export const uploadRoutes =
         await q.query(`UPDATE upload SET stage = 'verifying' WHERE scope_id = $1 AND id = $2`, [scopeId, uploadId])
         return { u: { ...u, stage: 'verifying' }, parts }
       })
-      if (u.stage !== 'verifying') return reply.code(u.stage === 'ready' ? 200 : 409).send(toUpload(u, parts))
+      if (u.stage !== 'verifying') return reply.code(u.stage === 'ready' ? 200 : 409).send(toUpload(u, parts, store))
 
-      // 2. Assemble the parts into one object while hashing every byte (no transaction open).
+      // 2. Assemble the parts into one object (no transaction open). In place, the storage joins
+      // them; otherwise the staged parts are copied into the object while every byte is hashed.
       const contentId = randomUUID()
-      const locator = `content/${scopeId}/${contentId}`
+      const s = storeFor(store, u)
+      const locator = u.object_key ?? `content/${scopeId}/${contentId}`
+      const wanted = seal.sha256 ?? (u.declared_sha256 ? hex(u.declared_sha256) : null)
       const hash = createHash('sha256')
       let length = 0
-      async function* bytes() {
-        for (const p of parts) {
-          for await (const chunk of await store.read(p.receipt)) {
+      async function* bytes(keys: string[]) {
+        for (const key of keys) {
+          for await (const chunk of await s.read(key)) {
             const b = chunk as Buffer
             hash.update(b)
             length += b.length
@@ -309,17 +509,32 @@ export const uploadRoutes =
           }
         }
       }
+      let digest: Buffer
+      let basis: 'whole' | 'parts' = 'whole'
       try {
-        await store.put(locator, Readable.from(bytes()))
+        if (!u.object_key) {
+          await s.put(locator, Readable.from(bytes(parts.map((p) => p.receipt))))
+          digest = hash.digest()
+        } else {
+          const size = await assembleInPlace(store, u, parts)
+          if (u.part_count === 1) digest = Buffer.from(parts[0]!.sha256)
+          else if (wanted) {
+            digest = Buffer.from(wanted, 'hex')
+            basis = 'parts'
+          } else {
+            // The uploader gave no SHA-256 for the whole file: read it once to compute it.
+            for await (const _ of bytes([locator]));
+            digest = hash.digest()
+          }
+          length = size
+        }
       } catch (e) {
         req.log.error(e)
         await finish(db, store, u, 'failed', 'storage_unavailable')
         throw new ApiError(503, 'retry_later', 'Storage is not reachable right now. Start the upload again.')
       }
-      const digest = hash.digest()
-      const wanted = seal.sha256 ?? (u.declared_sha256 ? hex(u.declared_sha256) : null)
       if (length !== u.declared_bytes || (wanted && wanted !== digest.toString('hex'))) {
-        await store.remove(locator).catch(() => {})
+        await s.remove(locator).catch(() => {})
         await finish(db, store, u, 'rejected', 'digest_mismatch')
         throw new ApiError(422, 'digest_mismatch', 'The assembled file does not match its declared size or SHA-256.')
       }
@@ -330,11 +545,9 @@ export const uploadRoutes =
         if (live.stage !== 'verifying') return { stage: live.stage, versionId: live.version_id, reason: live.reason_code }
         await lockTree(q, scopeId)
         const reject = async (reason: string) => {
-          await q.query(`UPDATE upload SET stage = 'conflict', reason_code = $3 WHERE scope_id = $1 AND id = $2`, [
-            scopeId,
-            uploadId,
-            reason,
-          ])
+          await q.query(`UPDATE upload SET stage = 'conflict', reason_code = $3,
+               sweep_after = CASE WHEN object_key IS NULL THEN NULL ELSE now() + make_interval(secs => $4) END
+             WHERE scope_id = $1 AND id = $2`, [scopeId, uploadId, reason, SWEEP_SECONDS])
           await release(q, scopeId, u.reserved_bytes, u.id)
           return { stage: 'conflict', versionId: null, reason }
         }
@@ -365,16 +578,16 @@ export const uploadRoutes =
         }
         await q.query(
           `INSERT INTO provider_account (id, adapter) VALUES ($1, $2) ON CONFLICT (id) DO NOTHING`,
-          [store.account, store.adapter],
+          [s.account, s.adapter],
         )
         await q.query(
-          `INSERT INTO content (scope_id, id, byte_length, sha256, media_type, verified_at) VALUES ($1, $2, $3, $4, $5, now())`,
-          [scopeId, contentId, length, digest, mediaTypeFor(name)],
+          `INSERT INTO content (scope_id, id, byte_length, sha256, media_type, verified_at, digest_basis) VALUES ($1, $2, $3, $4, $5, now(), $6)`,
+          [scopeId, contentId, length, digest, mediaTypeFor(name), basis],
         )
         await q.query(
           `INSERT INTO placement (scope_id, content_id, account_id, locator, status, preferred, verified_at)
            VALUES ($1, $2, $3, $4, 'verified', true, now())`,
-          [scopeId, contentId, store.account, locator],
+          [scopeId, contentId, s.account, locator],
         )
         await queueMedia(q, scopeId, contentId)
         const v = await q.query<{ id: string }>(
@@ -399,12 +612,12 @@ export const uploadRoutes =
         await noteActivity(q, scopeId, actor.principalId, u.is_new_file ? 'file.uploaded' : 'file.updated', u.file_id)
         return { stage: 'ready', versionId, reason: null }
       })
-      if (result.stage !== 'ready') await store.remove(locator).catch(() => {})
+      if (result.stage !== 'ready') await s.remove(locator).catch(() => {})
       else onMediaQueued?.()
-      await Promise.all(parts.map((p) => store.remove(p.receipt).catch(() => {})))
+      await Promise.all(parts.filter((p) => p.receipt).map((p) => s.remove(p.receipt).catch(() => {})))
       const final = await db.tx(async (q) => {
         const done = await loadUpload(q, actor, scopeId, uploadId)
-        return toUpload(done, await loadParts(q, scopeId, uploadId))
+        return toUpload(done, await loadParts(q, scopeId, uploadId), store)
       })
       return reply.code(result.stage === 'ready' ? 202 : 409).send(final)
     })

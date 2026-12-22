@@ -14,7 +14,7 @@ export interface ByteRange {
 /**
  * Where bytes live. Keys are opaque locators chosen by DonLoft; they are stored in `placement`
  * and `upload_part.receipt` and never leave the API. A provider adapter (S3, B2, R2) implements
- * the same four calls.
+ * the same four calls, and optionally multipart assembly and signed addresses.
  */
 export interface BlobStore {
   /** The provider_account ID this store writes to. */
@@ -24,7 +24,53 @@ export interface BlobStore {
   read(key: string, range?: ByteRange): Promise<Readable>
   size(key: string): Promise<number | null>
   remove(key: string): Promise<void>
+  /** Present when the provider can assemble numbered parts itself, so nothing is read back. */
+  readonly multipart?: Multipart
+  /** Present when browsers may reach the storage themselves (DONLOFT_S3_PUBLIC_ENDPOINT). */
+  readonly direct?: DirectAccess
+  /** Stores used before this one. Their files stay readable; new files never go there. */
+  readonly older?: readonly BlobStore[]
 }
+
+export interface StoredPart {
+  index: number
+  bytes: number
+  etag: string
+}
+export interface Multipart {
+  /** Smallest allowed part, except the last. */
+  readonly minPartBytes: number
+  begin(key: string): Promise<string>
+  putPart(key: string, uploadId: string, index: number, body: Buffer): Promise<void>
+  parts(key: string, uploadId: string): Promise<StoredPart[]>
+  complete(key: string, uploadId: string, parts: StoredPart[]): Promise<void>
+  /** Safe to repeat, also after the upload is gone. */
+  abort(key: string, uploadId: string): Promise<void>
+}
+
+export interface SignedRequest {
+  url: string
+  /** Send exactly these headers. Empty for reads, where the address carries the signature. */
+  headers: Record<string, string>
+  expiresAt: Date
+}
+export interface DirectAccess {
+  /** One write of exactly these bytes: the storage refuses any other length or SHA-256. */
+  signWrite(
+    key: string,
+    part: { uploadId: string; index: number } | null,
+    content: { bytes: number; sha256: string },
+  ): Promise<SignedRequest>
+  signRead(key: string, as: { disposition: string; mediaType: string; seconds: number }): Promise<SignedRequest>
+}
+
+/** The store that holds a file, from the provider account recorded with it. */
+export function storeOf(store: BlobStore, account: string): BlobStore {
+  const found = [store, ...(store.older ?? [])].find((s) => s.account === account)
+  if (!found) throw new Error(`No store is configured for provider account ${account}`)
+  return found
+}
+export const accountsOf = (store: BlobStore) => [store, ...(store.older ?? [])].map((s) => s.account)
 
 const KEY = /^[a-z0-9][a-z0-9/_.-]{0,500}$/
 function checkKey(key: string) {
