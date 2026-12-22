@@ -67,7 +67,6 @@ import {
 import { Item, Model, Page, Space, Version, latest, uid, bytes } from '../lib/types'
 import {
   label,
-  seed,
   unique,
   upload,
   relocate,
@@ -75,7 +74,6 @@ import {
   types,
   occupied,
   lifecycle,
-  key,
   ancestry,
   capacity,
   clean,
@@ -145,6 +143,7 @@ import {
   type Op,
 } from '../lib/remote'
 import { lifecycleIntent, moveIntent, renameIntent, starIntent } from '../lib/intents'
+import { DEMO_KEY, changedElsewhere, forgetModels, keepModel, openModel } from '../lib/store'
 import {
   ApiProblem,
   configuredApi,
@@ -183,8 +182,6 @@ const groups = [
 const sorts = ['Modified', 'Name', 'Size', 'Type']
 type MenuState = { kind: string; rect: DOMRect; opener: HTMLButtonElement; id?: string }
 const empty: Model = { items: [], events: [] }
-/** Connected mode keeps only what the server does not hold yet (views, drafts) in the browser. */
-const connectedKey = key + '.connected'
 export default function Home() {
   const [model, setModel] = useState<Model>(empty),
     state = useRef<Model>(empty)
@@ -560,16 +557,7 @@ export default function Home() {
 
   useEffect(() => {
     function update() {
-      if (connected) {
-        const data = localStorage.getItem(connectedKey)
-        const value: Model = { ...(data ? JSON.parse(data) : empty), items: state.current.items }
-        state.current = value
-        setModel(value)
-        return
-      }
-      const data = localStorage.getItem(key)
-      const value: Model = data ? JSON.parse(data) : seed()
-      if (!data) localStorage.setItem(key, JSON.stringify(value))
+      const value = openModel(connected, state.current.items)
       state.current = value
       setModel(value)
     }
@@ -654,7 +642,7 @@ export default function Home() {
         setSigned(e.newValue === 'active')
         if (e.newValue !== 'active') closed()
       }
-      if (e.key !== key && e.key !== null) return
+      if (e.key !== DEMO_KEY && e.key !== null) return
       try {
         update()
       } catch {
@@ -809,16 +797,16 @@ export default function Home() {
       notify(ops)
       return false
     }
-    let stored: string | null
+    let elsewhere: boolean
     try {
-      stored = localStorage.getItem(connected ? connectedKey : key)
+      elsewhere = changedElsewhere(connected, prev)
     } catch {
       const msg = 'Storage is unavailable. No change was saved.'
       if (quiet) throw Error(msg)
       notify(msg)
       return false
     }
-    if (!connected && JSON.stringify(prev) !== stored) {
+    if (elsewhere) {
       const msg = 'Workspace changed in another tab. Reload and try again.'
       if (quiet) throw Error(msg)
       notify(msg)
@@ -848,8 +836,7 @@ export default function Home() {
       ),
     }
     try {
-      if (connected) localStorage.setItem(connectedKey, JSON.stringify({ ...val, items: [] }))
-      else localStorage.setItem(key, JSON.stringify(val))
+      keepModel(connected, val)
     } catch {
       const err = 'Browser storage full. Changes were not saved.'
       if (quiet) throw Error(err)
@@ -2653,8 +2640,7 @@ export default function Home() {
                 await clearBlobs()
                 for (const k of Object.keys(localStorage))
                   if (k.startsWith('dl33-')) localStorage.removeItem(k)
-                localStorage.removeItem(key)
-                localStorage.removeItem(connectedKey)
+                forgetModels()
                 sessionStorage.removeItem('donloft:transfers:v33')
                 localStorage.removeItem(workspaceKey)
                 localStorage.removeItem(sessionKey)
