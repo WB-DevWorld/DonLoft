@@ -93,22 +93,26 @@ checksum() {
   (cd "$(dirname "$1")" && sha256sum --quiet -c "$(basename "$1").sha256") || die "$1 is damaged: checksum differs"
 }
 
-# Everything that lets somebody in right now, one "kind id" line each. Read-only.
+# access FILE: everything that lets somebody in right now, one "kind id" line each. Read-only.
+# No pipelines here: a query that fails must fail the caller, not shorten the list.
 access() {
-  while IFS='|' read -r kind table key active; do
-    [ -n "$(psql -X -At -c "select to_regclass('public.$table')")" ] || continue
-    psql -X -At -v ON_ERROR_STOP=1 -c "set default_transaction_read_only = on" \
-      -c "select '$kind ' || $key from $table where $active" | grep -v '^SET$' || [ $? = 1 ]
-  done <<'KINDS' | LC_ALL=C sort
-share|access_grant|id|revoked_at is null and (expires_at is null or expires_at > now())
-invitation|access_invite|id|revoked_at is null and claimed_at is null and expires_at > now()
-link|file_link|id|revoked_at is null and (expires_at is null or expires_at > now())
-gallery|collection|token|token is not null
-file-request|file_request|token|token is not null and expires_at > now()
-member|scope_binding|scope_id || '/' || principal_id|status = 'active'
-account|principal|id|status = 'active'
-session|browser_session|encode(token_digest, 'hex')|expires_at > now()
+  : >"$1.raw"
+  while IFS='~' read -r kind table key active; do
+    [ -n "$(psql -X -At -v ON_ERROR_STOP=1 -c "select to_regclass('public.$table')")" ] || continue
+    PGOPTIONS="$PGOPTIONS -c default_transaction_read_only=on" \
+      psql -X -At -v ON_ERROR_STOP=1 -c "select '$kind ' || $key from $table where $active" >>"$1.raw"
+  done <<'KINDS'
+share~access_grant~id~revoked_at is null and (expires_at is null or expires_at > now())
+invitation~access_invite~id~revoked_at is null and claimed_at is null and expires_at > now()
+link~file_link~id~revoked_at is null and (expires_at is null or expires_at > now())
+gallery~collection~token~token is not null
+file-request~file_request~token~token is not null and expires_at > now()
+member~scope_binding~scope_id || '/' || principal_id~status = 'active'
+account~principal~id~status = 'active'
+session~browser_session~encode(token_digest, 'hex')~expires_at > now()
+webhook~webhook_endpoint~id~state = 'active'
 KINDS
+  LC_ALL=C sort "$1.raw" >"$1"
 }
 
 # returned BEFORE AFTER: count, per kind, what AFTER lets in and BEFORE does not.
@@ -155,9 +159,9 @@ SQL
     log "verified $file: $tables tables restored (older backup without fingerprints, contents not compared)"
   fi
 
-  access >"$WORK/live"
-  in_throwaway access >"$WORK/restored"
-  back=$(returned "$WORK/live" "$WORK/restored")
+  access "$WORK/live"
+  in_throwaway access "$WORK/restored-access"
+  back=$(returned "$WORK/live" "$WORK/restored-access")
   [ -z "$back" ] || log "WARNING restoring $file would bring back access withdrawn since: $back"
   stop_throwaway
 }
@@ -165,7 +169,13 @@ SQL
 check() {
   touch "$DIR/RESTORE_CHECK_FAILED" # until proved otherwise, also when killed half way
   [ -n "$(newest)" ] || die "no backup to check"
-  # Backups from before checksums existed do not occur: every version wrote one.
+  # Up to 21 Dec 2026 a failed dump could be kept as an empty file with a matching checksum.
+  unreadable=0
+  for f in $(dumps); do
+    pg_restore --list "$f" >/dev/null 2>&1 || { log "unreadable: $f ($(wc -c <"$f") bytes)"; unreadable=$((unreadable + 1)); }
+  done
+  echo "$unreadable" >"$DIR/UNREADABLE"
+  [ "$unreadable" = 0 ] || die "$unreadable of $(dumps | wc -l) kept backups cannot be read"
   for f in $(dumps); do checksum "$f"; done
   verify "$(newest)"
   oldest=$(dumps | head -n 1)
@@ -184,7 +194,7 @@ restore() {
   log "wrote $safety (the database as it was)"
   tmp=$(mktemp -d)
   trap 'rm -rf "$tmp"' EXIT
-  access >"$tmp/before"
+  access "$tmp/before"
   # Start from an empty schema: tables added by later migrations would otherwise survive and stop
   # the API's next start. One transaction, so a failure leaves the live database as it was.
   {
@@ -193,7 +203,7 @@ restore() {
   } >"$tmp/restore.sql"
   pg_restore --no-owner --exit-on-error --file=- "$file" >>"$tmp/restore.sql"
   psql -X -q -o /dev/null -v ON_ERROR_STOP=1 --single-transaction -f "$tmp/restore.sql"
-  access >"$tmp/after"
+  access "$tmp/after"
   log "restored $file into $DB"
   back=$(returned "$tmp/before" "$tmp/after")
   [ -z "$back" ] || log "WARNING access withdrawn since this backup is open again: $back"
@@ -201,14 +211,15 @@ restore() {
 
 fresh() { ! older "$DIR/LAST_SUCCESS" "$((INTERVAL * 2))" && [ ! -f "$DIR/RESTORE_CHECK_FAILED" ]; }
 
-# Times and pass/fail only: this file is served without a password.
+# Times, counts and pass/fail only: this file is served without a password.
 publish() {
   [ -d "$STATUS" ] || return 0
   status=failing
   # A day's grace, so a check that is merely due is not a failure.
   if fresh && ! older "$DIR/LAST_RESTORE_CHECK" "$((CHECK_INTERVAL + 86400))"; then status=ok; fi
-  printf '{"status":"%s","at":"%s","lastBackup":"%s","lastRestoreCheck":"%s"}\n' "$status" "$(now)" \
-    "$(cat "$DIR/LAST_SUCCESS" 2>/dev/null || true)" "$(cat "$DIR/LAST_RESTORE_CHECK" 2>/dev/null || true)" >"$STATUS/.backups.json"
+  printf '{"status":"%s","at":"%s","lastBackup":"%s","lastRestoreCheck":"%s","kept":%d,"unreadable":%d}\n' "$status" "$(now)" \
+    "$(cat "$DIR/LAST_SUCCESS" 2>/dev/null || true)" "$(cat "$DIR/LAST_RESTORE_CHECK" 2>/dev/null || true)" \
+    "$(dumps | wc -l)" "$(cat "$DIR/UNREADABLE" 2>/dev/null || echo 0)" >"$STATUS/.backups.json"
   mv "$STATUS/.backups.json" "$STATUS/backups.json"
 }
 

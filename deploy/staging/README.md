@@ -55,7 +55,7 @@ the backup is old, the check failed or the container stopped. CI runs [test.sh](
 which feeds it damaged, cut-off and altered backups, and restores one for real under the app.
 
 **Restoring brings back withdrawn access.** A backup holds the shares, links, invitations,
-memberships and sign-ins of its own moment, so anything withdrawn since is open again after a
+memberships, sign-ins and webhooks of its own moment, so anything withdrawn since is open again after a
 restore. The check and `restore` both log how many of each (`WARNING ... access withdrawn since`).
 Nothing closes them automatically yet: until that is decided, review them before starting `api`.
 The database as it was stays in `/backups/before-restore-<time>.dump` to compare with; delete that
