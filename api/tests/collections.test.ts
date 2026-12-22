@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
 import { createHash, randomUUID } from 'node:crypto'
 import { after, before, describe, test } from 'node:test'
-import { setup } from './helpers.ts'
+import { setup, type MemoryStore } from './helpers.ts'
 
 const sha = (b: Buffer | string) => createHash('sha256').update(b).digest('hex')
-let t: Awaited<ReturnType<typeof setup>>
+let t: Awaited<ReturnType<typeof setup<MemoryStore>>>
 before(async () => {
   t = await setup({ partSize: 1024, defaultQuotaBytes: 10_000 })
 })
@@ -83,10 +83,11 @@ describe('file requests', () => {
     const token = r.json().token
     assert.equal((await anon('GET', `/v1/links/drop/${token}`)).json().title, 'Photos please')
 
-    const send = (name: string, data: string) =>
+    const send = (name: string, data: string, key?: string) =>
       anon('POST', `/v1/links/drop/${token}/files`, Buffer.from(data), {
         'content-type': 'application/octet-stream',
         'x-file-name': encodeURIComponent(name),
+        ...(key ? { 'idempotency-key': key } : {}),
       })
     assert.equal((await send('photo.jpg', 'jpeg bytes')).statusCode, 201)
     assert.equal((await send('photo.jpg', 'again')).json().name, 'photo (1).jpg')
@@ -94,6 +95,21 @@ describe('file requests', () => {
     const listed = (await me.req('GET', `/v1/scopes/${s}/items?parentId=${folder.id}`)).json().items.map((x: { name: string }) => x.name)
     assert.deepEqual(listed.sort(), ['photo (1).jpg', 'photo.jpg'])
     assert.equal((await me.req('GET', `/v1/scopes/${s}/requests`)).json().items[0].received, 2)
+
+    // Sending again with the same key, one after another or at once, delivers one file.
+    const key = randomUUID()
+    const used = async () => (await me.req('GET', `/v1/scopes/${s}/usage`)).json().usedBytes
+    const before = await used()
+    const stored = t.store.keys().length
+    for (const sent of [await send('retry.jpg', '12345', key), ...(await Promise.all([1, 2, 3].map(() => send('retry.jpg', '12345', key))))]) {
+      assert.equal(sent.statusCode, 201, sent.body)
+      assert.equal(sent.json().name, 'retry.jpg')
+    }
+    assert.equal(await used(), before + 5)
+    assert.equal(t.store.keys().length, stored + 1)
+    assert.equal((await me.req('GET', `/v1/scopes/${s}/requests`)).json().items[0].received, 3)
+    assert.equal((await send('retry.jpg', 'other', key)).json().code, 'idempotency_key_reused')
+    assert.equal(t.store.keys().length, stored + 1)
 
     // Closing ends the link for good.
     r = await me.req('PUT', `/v1/scopes/${s}/requests/${id}`, { title: 'Photos please', folderId: folder.id, expiresAt, open: false })

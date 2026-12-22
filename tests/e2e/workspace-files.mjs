@@ -371,6 +371,17 @@ try {
   await page.goto(dropUrl)
   await page.waitForSelector('text=Campaign photos')
   await page.setInputFiles('input[aria-label="Select request files"]', join(work, 'note2.txt'))
+  // The first answer is lost on the way back; pressing Send again must not deliver it twice.
+  await page.route(
+    '**/links/drop/*/files',
+    async (route) => {
+      await route.fetch()
+      await route.abort()
+    },
+    { times: 1 },
+  )
+  await page.click('button:has-text("Send file")')
+  await page.waitForSelector('[role="alert"]')
   await page.click('button:has-text("Send file")')
   await page.waitForSelector('text=Files received')
   await until(
@@ -378,6 +389,7 @@ try {
       (await server()).some((x) => x.parentId === request.folderId && x.name === 'note2.txt'),
     'the received file',
   )
+  assert.equal((await server()).filter((x) => x.parentId === request.folderId).length, 1)
 
   // The friend opens the link, signs in and finds the file under Shared.
   await page.goto(link.replace(/^https?:\/\/[^/]+/, WEB))

@@ -27,7 +27,7 @@ export async function release(q: Queryable, scopeId: string, bytes: number, oper
 
 /**
  * Convert a reservation into stored bytes. Content is charged once per file: only a retained
- * reference count going from zero to one adds storage.
+ * reference count going from zero to one adds storage. Repeating an operation changes nothing.
  */
 export async function commit(
   q: Queryable,
@@ -45,7 +45,14 @@ export async function commit(
     [scopeId, fileId, contentId],
   )
   const charge = ref.rows[0]!.ref_count === 1 ? bytes : 0
-  if (!(await ledger(q, scopeId, 'commit', operationId, charge, -reserved))) return
+  if (!(await ledger(q, scopeId, 'commit', operationId, charge, -reserved))) {
+    // Already committed: take back the reference this replay just added.
+    await q.query(
+      `UPDATE file_content_ref SET ref_count = ref_count - 1 WHERE scope_id = $1 AND file_id = $2 AND content_id = $3`,
+      [scopeId, fileId, contentId],
+    )
+    return
+  }
   await q.query(
     `UPDATE quota SET reserved_bytes = reserved_bytes - $2, committed_bytes = committed_bytes + $3, updated_at = now()
      WHERE scope_id = $1`,

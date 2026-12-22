@@ -12,7 +12,7 @@ info:
     **Every answer** carries `Request-ID`. Send your own UUID in a `Request-ID` header, or the server makes one.
     Every GET also answers HEAD.
 
-    **Commands** that list the `Idempotency-Key` header need one. Repeating a command with the same key and
+    **Commands** that list the `Idempotency-Key` header as required need one. Repeating a command with the same key and
     the same body within 24 hours returns the first answer. The same key with another body is refused.
 
     **Revisions.** Commands that list `If-Match` need the quoted revision last seen, from `ETag` or `revision`.
@@ -1371,6 +1371,10 @@ paths:
         required: true
         description: The file name, URI-encoded.
         schema: {type: string}
+      - name: Idempotency-Key
+        in: header
+        description: Optional here. Sending the same file again with the same key returns the first answer.
+        schema: {type: string, minLength: 1, maxLength: 128}
       requestBody:
         required: true
         content:
