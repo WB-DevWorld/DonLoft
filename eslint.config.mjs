@@ -34,6 +34,8 @@ export default tseslint.config(
         process: 'readonly',
         console: 'readonly',
         URL: 'readonly',
+        Headers: 'readonly',
+        Request: 'readonly',
         fetch: 'readonly',
         Buffer: 'readonly',
         setTimeout: 'readonly',

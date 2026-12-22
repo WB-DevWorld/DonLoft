@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import sharp, { type Metadata } from 'sharp'
 import type { Db, Queryable } from './db.ts'
-import type { BlobStore } from './storage.ts'
+import { accountsOf, storeOf, type BlobStore } from './storage.ts'
 
 /**
  * Served sizes ("renditions"), made once per content by the media worker (docs/29-media.md).
@@ -145,8 +145,8 @@ async function renderOne(
   scopeId: string,
   contentId: string,
 ): Promise<boolean> {
-  const r = await db.query<{ media_type: string; byte_length: number; locator: string }>(
-    `SELECT c.media_type, c.byte_length, p.locator FROM content c
+  const r = await db.query<{ media_type: string; byte_length: number; account_id: string; locator: string }>(
+    `SELECT c.media_type, c.byte_length, p.account_id, p.locator FROM content c
      JOIN placement p ON p.scope_id = c.scope_id AND p.content_id = c.id AND p.preferred AND p.status = 'verified'
      WHERE c.scope_id = $1 AND c.id = $2`,
     [scopeId, contentId],
@@ -157,7 +157,7 @@ async function renderOne(
   if (c.byte_length > MAX_SOURCE_BYTES)
     throw new Unrenderable('Original is too large to make sizes from')
   const chunks: Buffer[] = []
-  for await (const part of await store.read(c.locator)) chunks.push(Buffer.from(part as Uint8Array))
+  for await (const part of await storeOf(store, c.account_id).read(c.locator)) chunks.push(Buffer.from(part as Uint8Array))
   const made = await makePhotoRenditions(Buffer.concat(chunks))
   await db.query(
     `INSERT INTO provider_account (id, adapter) VALUES ($1, $2) ON CONFLICT (id) DO NOTHING`,
@@ -191,15 +191,15 @@ async function renderOne(
 
 /** Remove sizes whose content no longer has a live copy (purged files). Safe to repeat. */
 export async function removeOrphanRenditions(db: Db, store: BlobStore) {
-  const r = await db.query<{ scope_id: string; id: string; locator: string }>(
-    `SELECT r.scope_id, r.id, r.locator FROM rendition r
-     WHERE r.account_id = $1 AND NOT EXISTS (
+  const r = await db.query<{ scope_id: string; id: string; account_id: string; locator: string }>(
+    `SELECT r.scope_id, r.id, r.account_id, r.locator FROM rendition r
+     WHERE r.account_id = ANY($1::text[]) AND NOT EXISTS (
        SELECT 1 FROM placement p WHERE p.scope_id = r.scope_id AND p.content_id = r.content_id AND p.status <> 'retired')
      LIMIT 500`,
-    [store.account],
+    [accountsOf(store)],
   )
   for (const x of r.rows) {
-    await store.remove(x.locator)
+    await storeOf(store, x.account_id).remove(x.locator)
     await db.query(`DELETE FROM rendition WHERE scope_id = $1 AND id = $2`, [x.scope_id, x.id])
   }
   return r.rows.length

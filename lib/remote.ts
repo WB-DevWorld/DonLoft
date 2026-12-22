@@ -6,6 +6,7 @@ import {
   apiClient,
   authSession,
   configuredApi,
+  readContent,
   type Api,
   type Entry,
   type Revision,
@@ -84,11 +85,12 @@ let current: RemoteSession | null = null
 function bindBlobs(session: RemoteSession | null) {
   current = session
 }
-async function anonBlob(path: string) {
-  const r = await fetch(configuredApi + path)
-  if (!r.ok) throw new ApiProblem(r.status, 'link_unavailable', 'This link has ended.')
-  return r.blob()
-}
+const anonBlob = (path: string) =>
+  readContent(configuredApi, async (query) => {
+    const r = await fetch(configuredApi + path + query)
+    if (!r.ok) throw new ApiProblem(r.status, 'link_unavailable', 'This link has ended.')
+    return r
+  })
 /** Anyone with a review link or public page reads its version here, signed in or not. */
 export const linkContent = (token: string) =>
   anonBlob(`/v1/links/${encodeURIComponent(token)}/content`)

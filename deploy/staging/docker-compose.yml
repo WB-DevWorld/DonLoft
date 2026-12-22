@@ -77,6 +77,8 @@ services:
     environment:
       SITE_HOST: ${SITE_HOST}
       SITE_ADDRESS: ${SITE_ADDRESS:-${SITE_HOST}}
+      # Lets the page reach the storage address, when one is set (docs/ops/storage.md).
+      STORAGE_CONNECT: "${DONLOFT_S3_PUBLIC_ENDPOINT:+ ${DONLOFT_S3_PUBLIC_ENDPOINT}}"
       STAGING_USER: ${STAGING_USER:?set STAGING_USER in .env}
       STAGING_PASSWORD_HASH: ${STAGING_PASSWORD_HASH:?set STAGING_PASSWORD_HASH in .env}
     volumes:
