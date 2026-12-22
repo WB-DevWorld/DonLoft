@@ -14,7 +14,7 @@ Matlao controls ownership of posts, audience, membership, blocks, moderation, na
 4. **Withdraw one use.** Call `revokeAccess`. Block new authorizations, invalidate the related publication, emit a revisioned event and poll `readWithdrawal`. Remove stale URLs, thumbnails and projections. Track failed targets and retry. A delayed ready event cannot reverse withdrawal. Keep other valid uses available. Do not promise to recall copies saved by recipients.
 5. **Recover and exit.** Restore into an isolated environment. Verify bytes, catalogue, grants, per-use references and withdrawal history. Compare the exported manifest against authorized content and flag unsupported mappings. Do not resurrect a withdrawn use during recovery.
 
-The [draft interface](06-api.yaml) covers the DonLoft side. The Matlao event authentication contract, mapping from grants to publication IDs and public delivery route still need bilateral definition and testing. The preview developer examples are illustrative.
+The [planned interface](06-api-planned.yaml) covers the DonLoft side. The Matlao event authentication contract, mapping from grants to publication IDs and public delivery route still need bilateral definition and testing. The preview developer examples are illustrative.
 
 ## Acceptance and rollback
 

@@ -1,6 +1,6 @@
 # PostgreSQL data design and API handoff
 
-**0.3.0 · 16 December 2026 · Design only.** The browser preview runs without PostgreSQL. These table names and the [OpenAPI 3.1 contract](06-api.yaml) are proposals for review. They are independent of fixture IDs, current UI state and actual AccessLobby or peer endpoints.
+**0.3.0 · 16 December 2026 · Design only.** The browser preview runs without PostgreSQL. These table names and the [planned API](06-api-planned.yaml) are proposals for review. They are independent of fixture IDs, current UI state and actual AccessLobby or peer endpoints.
 
 ## 1. Mapping from the preview
 
@@ -140,7 +140,7 @@ Do not keep a database transaction open across object transfers. An unconfirmed 
 
 ## 4. Contract and SDK notes
 
-The [proposed service contract](06-api.yaml) covers 41 operations. The example origin intentionally uses the reserved `.invalid` suffix. A browser would call a same-origin session layer. Do not point the current demo at these URLs. Authentication redirects, anonymous publication delivery, secret exchange, administration, target credential registration and actual peer APIs require separate verification.
+[06-api.yaml](06-api.yaml) lists what the server has today and [06-api-planned.yaml](06-api-planned.yaml) what is designed but not built. The notes below are the original design; `createHandoff`, `createReview`, `createPublication`, `startExport` and `readExport` are among the planned operations. Authentication redirects, anonymous publication delivery, secret exchange, administration, target credential registration and actual peer APIs require separate verification.
 
 1. Get `listScopes`, select a verified scope, then call `listItems`. Binding a cursor to scope, filters, actor and policy generation prevents reuse across workspaces.
 2. For a new upload call `startUpload` with, for example, `{"name":"manual.pdf","parentId":null,"bytes":84091}`. A replacement uses `fileId` and `expectedRevision` instead of name and parent. Record the returned upload ID, part size and expiry.

@@ -65,7 +65,7 @@ The user can begin inside POII instead. The four-peer specification calls for co
 
 ## 4. Minimum exchange and failure handling
 
-This is a design proposal. The [draft DonLoft contract](06-api.yaml) and [architecture](05-architecture.md) define the intended service direction. No new peer endpoint is asserted here.
+This is a design proposal. The [planned DonLoft contract](06-api-planned.yaml) and [architecture](05-architecture.md) define the intended service direction. No new peer endpoint is asserted here.
 
 - **Request.** Identify the calling app, authenticated actor or service, acting scope, explicit operation, file, revision, intended use, requested duration and idempotency key. Verify the caller and destination. A supplied workspace ID is a request, never proof of entitlement.
 - **Decision.** Intersect current app permissions, owner grant, permitted action, scope, revision eligibility, security state and relevant policy. Do not disclose metadata for excluded files. Confirm the handoff in the destination context before transmitting bytes.

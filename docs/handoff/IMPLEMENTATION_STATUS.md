@@ -45,4 +45,4 @@ Organization scopes from AccessLobby, API keys and app identities, metering per 
 
 See the [current checks](../20-profitability.md) for the demo's test scope. API tests are in `api/tests`, browser journeys in `tests/e2e`.
 
-[Architecture](../05-architecture.md), [OpenAPI](../06-api.yaml) and [PostgreSQL design](../07-data.md) describe the full design; the API implements part of it, as listed above. Still to settle with the owner: guest rights, organization succession, retention, device cleanup, quota pricing and withdrawal targets.
+[Architecture](../05-architecture.md), [planned API](../06-api-planned.yaml) and [PostgreSQL design](../07-data.md) describe the full design; the API implements part of it, as listed above. [OpenAPI](../06-api.yaml) lists exactly what the server has. Still to settle with the owner: guest rights, organization succession, retention, device cleanup, quota pricing and withdrawal targets.

@@ -3,6 +3,7 @@ import { buildApp } from '../src/app.ts'
 import { loadConfig, type Config } from '../src/config.ts'
 import { embedded, migrate, postgres, type Db } from '../src/db.ts'
 import { memoryStore, type BlobStore } from '../src/storage.ts'
+import { watch } from './contract.ts'
 
 export type MemoryStore = ReturnType<typeof memoryStore>
 
@@ -38,6 +39,8 @@ export async function setup<S extends BlobStore = MemoryStore>(
   await migrate(db)
   const config = { ...loadConfig({ DONLOFT_AUTH_MODE: 'dev' }), ...overrides }
   const app = buildApp({ db, config, store })
+  // Every request and answer in every test is compared with docs/06-api.yaml.
+  watch(app)
   await app.ready()
   const as = (person: string) => {
     const headers = (extra: Record<string, string> = {}) => ({ 'x-dev-person': person, ...extra })
