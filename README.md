@@ -43,7 +43,8 @@ Use Node 24 and npm. Run `npm ci` and `npm run verify` for type checks, tests, t
 | [Ecosystem](docs/03-ecosystem.md) | Ownership and evidence for possible integrations |
 | [Experience](docs/04-experience.md) | 0.2 navigation and design baseline |
 | [Technical architecture](docs/05-architecture.md) | Backend boundaries and connected workflows (partly built: see the status page) |
-| [OpenAPI](docs/06-api.yaml) | Proposed contract for evaluation |
+| [OpenAPI](docs/06-api.yaml) | What the server answers today; tests keep it in step |
+| [Planned API](docs/06-api-planned.yaml) | Designed operations that are not built |
 | [Database](docs/07-data.md) | Planned PostgreSQL schema, operations and invariants |
 | [Operations](docs/08-operations.md) | Deployment, rollback, testing and production gates |
 | [QA history](docs/09-review.md) | Automated checks by version and archived 0.1.1 results |

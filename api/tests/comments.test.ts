@@ -73,6 +73,7 @@ describe('review comments', () => {
     const all = r.json().items as { id: string; messages: { author: string; text: string }[] }[]
     assert.equal(all.length, 3)
     assert.deepEqual(all.find((x) => x.id === shared.id)!.messages.map((m) => m.author), ['owner', 'reviewer'])
+    assert.equal((await me.req('POST', `/v1/scopes/${s}/threads/${shared.id}/messages`, { id: randomUUID(), text: 'Done' })).statusCode, 201)
     assert.equal((await me.req('PUT', `/v1/scopes/${s}/threads/${mine.id}`, { resolved: true })).statusCode, 200)
     assert.equal((await anon('POST', `/v1/links/${token}/threads/${mine.id}/messages`, { id: randomUUID(), text: 'x' })).statusCode, 409)
     assert.equal((await me.req('POST', `/v1/scopes/${s}/threads/${mine.id}/messages`, { id: randomUUID(), text: 'x' })).statusCode, 409)

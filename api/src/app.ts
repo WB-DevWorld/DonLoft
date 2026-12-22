@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify'
+import Fastify, { type FastifyInstance, type FastifyRequest, type RouteOptions } from 'fastify'
 import type { ZodType } from 'zod'
 import { authenticate, type Actor } from './auth.ts'
 import type { Config } from './config.ts'
@@ -37,7 +37,13 @@ declare module 'fastify' {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-export function buildApp(deps: Deps, opts: { logger?: boolean } = {}): FastifyInstance {
+export interface AppOptions {
+  logger?: boolean
+  /** Told about every route as it is added. The contract test compares them with docs/06-api.yaml. */
+  onRoute?: (route: RouteOptions) => void
+}
+
+export function buildApp(deps: Deps, opts: AppOptions = {}): FastifyInstance {
   const app = Fastify({
     logger: opts.logger ?? false,
     // Request-ID is unique per attempt (docs/06). Accept a client UUID, otherwise mint one.
@@ -46,6 +52,7 @@ export function buildApp(deps: Deps, opts: { logger?: boolean } = {}): FastifyIn
       return typeof h === 'string' && UUID.test(h) ? h.toLowerCase() : randomUUID()
     },
   })
+  if (opts.onRoute) app.addHook('onRoute', opts.onRoute)
   app.decorateRequest('actor', null)
 
   // Browsers may call the API only from the configured web origins (DONLOFT_CORS_ORIGINS).

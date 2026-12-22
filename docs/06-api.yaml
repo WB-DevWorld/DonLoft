@@ -1,372 +1,481 @@
 openapi: 3.1.0
 info:
-  title: DonLoft · file and transfer API proposal
-  version: 0.3.0
-  description: Design contract only. The review frontend uses local data. A future session service or registered
-    client calls these routes. The server derives actor identity from authenticated context and authorizes
-    the scope, resource and operation independently. Responses never expose private storage locations.
+  title: DonLoft API
+  version: 0.4.0
+  description: |
+    What the DonLoft server answers today. Everything here is built. Designs that are not built yet are in
+    `06-api-planned.yaml`.
+
+    `api/tests/contract.test.ts` fails when a route is missing from this file, or when this file lists a
+    route the server does not have. The other API tests compare their requests and answers with it too.
+
+    **Every answer** carries `Request-ID`. Send your own UUID in a `Request-ID` header, or the server makes one.
+    Every GET also answers HEAD.
+
+    **Commands** that list the `Idempotency-Key` header as required need one. Repeating a command with the same key and
+    the same body within 24 hours returns the first answer. The same key with another body is refused.
+
+    **Revisions.** Commands that list `If-Match` need the quoted revision last seen, from `ETag` or `revision`.
+
+    **Access.** Something missing and something you may not see give the same 404. Roles in a scope are
+    viewer, editor and owner. Each includes the ones before it. The role an operation needs is in its description.
 servers:
-- url: https://api.donloft.invalid/v1
-  description: Reserved example origin. No service deployed.
+- url: /
+  description: The site's own address. The pages and the API share one host.
 security:
-- accessToken: []
+- session: []
+- testPerson: []
+tags:
+- name: Service
+- name: Sign-in
+- name: Files
+- name: Uploads
+- name: Versions
+- name: Sharing
+- name: Links
+  description: Opened with a secret token, without signing in.
+- name: Collections and requests
+- name: Comments
+- name: Export
+- name: Webhooks
 paths:
-  /scopes:
+  /health:
     get:
-      operationId: listScopes
-      summary: List available acting scopes
-      parameters:
-      - $ref: '#/components/parameters/Request'
+      operationId: readHealth
+      tags: [Service]
+      summary: Whether the server and its database answer
+      security: []
       responses:
         '200':
-          description: List available acting scopes
+          description: Both answer
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [status]
+                properties:
+                  status: {const: ok}
+        default: {$ref: '#/components/responses/Error'}
+
+  /auth/session:
+    get:
+      operationId: readSession
+      tags: [Sign-in]
+      summary: Whether this browser is signed in, and its CSRF token
+      security: []
+      responses:
+        '200':
+          description: The session. name and csrfToken are there only when signed in.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [mode, signedIn]
+                properties:
+                  mode:
+                    enum: [oidc, dev]
+                    description: dev is the test sign-in used on closed test servers.
+                  signedIn: {type: boolean}
+                  name: {type: string}
+                  csrfToken:
+                    type: string
+                    description: Send it as X-CSRF-Token with every change.
+        default: {$ref: '#/components/responses/Error'}
+  /auth/login:
+    get:
+      operationId: startSignIn
+      tags: [Sign-in]
+      summary: Send the browser to AccessLobby to sign in
+      description: Answers 404 on a server with test sign-in.
+      security: []
+      parameters:
+      - name: returnTo
+        in: query
+        description: A path on this site to open afterwards. Anything else is ignored.
+        schema: {type: string, maxLength: 501}
+      - name: intent
+        in: query
+        description: join opens the sign-up form.
+        schema: {type: string}
+      responses:
+        '302': {$ref: '#/components/responses/Redirect'}
+        default: {$ref: '#/components/responses/Error'}
+  /auth/callback:
+    get:
+      operationId: finishSignIn
+      tags: [Sign-in]
+      summary: Where AccessLobby returns the browser after sign-in
+      description: >-
+        Sets the session cookie and opens the page asked for at the start. When AccessLobby does not admit the
+        person, it opens /server/?signin=<reason> without a session. Each state works once, for 10 minutes.
+      security: []
+      parameters:
+      - name: state
+        in: query
+        required: true
+        schema: {type: string}
+      - name: code
+        in: query
+        schema: {type: string}
+      - name: iss
+        in: query
+        schema: {type: string}
+      - name: session_state
+        in: query
+        schema: {type: string}
+      - name: error
+        in: query
+        schema: {type: string}
+      - name: error_description
+        in: query
+        schema: {type: string}
+      responses:
+        '302': {$ref: '#/components/responses/Redirect'}
+        default: {$ref: '#/components/responses/Error'}
+  /auth/logout:
+    post:
+      operationId: signOut
+      tags: [Sign-in]
+      summary: Sign out of DonLoft, or of every connected app
+      description: Needs X-CSRF-Token when there is a session. Without one it still clears the cookie.
+      security:
+      - {}
+      - session: []
+        csrf: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                everywhere:
+                  type: boolean
+                  default: false
+                  description: Also end the AccessLobby session.
+      responses:
+        '200':
+          description: Signed out here
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [signedOut, redirect]
+                properties:
+                  signedOut: {const: true}
+                  redirect:
+                    type: [string, 'null']
+                    description: With everywhere, the AccessLobby address to open next to finish signing out.
+        default: {$ref: '#/components/responses/Error'}
+  /auth/backchannel-logout:
+    post:
+      operationId: backchannelLogout
+      tags: [Sign-in]
+      summary: AccessLobby tells DonLoft that a person signed out (OpenID Connect back-channel logout)
+      description: Called by AccessLobby, not by browsers or apps. The signed logout token is the proof.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [logout_token]
+              properties:
+                logout_token: {type: string}
+      responses:
+        '200':
+          description: The sessions it names have ended. A token seen before changes nothing.
+        '400':
+          description: The token is missing, invalid or too old
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [error]
+                properties:
+                  error: {const: invalid_request}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/me:
+    get:
+      operationId: readMe
+      tags: [Sign-in]
+      summary: The signed-in person
+      responses:
+        '200':
+          description: The person
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Person'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/people/lookup:
+    get:
+      operationId: lookupPerson
+      tags: [Sharing]
+      summary: Find a person to share with by test sign-in name
+      description: >-
+        Works only with test sign-in. With AccessLobby sign-in it answers 501 directory_unavailable; use an
+        invitation instead.
+      parameters:
+      - name: name
+        in: query
+        required: true
+        schema: {type: string, minLength: 1, maxLength: 64}
+      responses:
+        '200':
+          description: The person
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Person'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /v1/scopes:
+    get:
+      operationId: listScopes
+      tags: [Files]
+      summary: The storage scopes you can work in, your personal one first
+      responses:
+        '200':
+          description: Scopes
           content:
             application/json:
               schema:
                 type: array
-                items:
-                  $ref: '#/components/schemas/Scope'
-        default:
-          $ref: '#/components/responses/Error'
-  /scopes/{scopeId}/usage:
+                items: {$ref: '#/components/schemas/Scope'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/scopes/{scopeId}/usage:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
     get:
       operationId: readUsage
-      summary: Read logical usage and reserved capacity
-      parameters:
-      - $ref: '#/components/parameters/scopeId'
-      - $ref: '#/components/parameters/Request'
+      tags: [Files]
+      summary: Storage used, reserved by open uploads, and allowed
+      description: Viewer.
       responses:
         '200':
-          description: Read logical usage and reserved capacity
+          description: Usage
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Usage'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/scopes/{scopeId}/activity:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
+    get:
+      operationId: listActivity
+      tags: [Files]
+      summary: The workspace history, newest first, 300 at a time
+      description: Viewer.
+      parameters:
+      - name: before
+        in: query
+        description: Only what happened before this time. Pass the last entry's at to read further back.
+        schema: {type: string, format: date-time}
+      responses:
+        '200':
+          description: Activity
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Usage'
-        default:
-          $ref: '#/components/responses/Error'
-  /scopes/{scopeId}/items:
+                type: object
+                additionalProperties: false
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    maxItems: 300
+                    items: {$ref: '#/components/schemas/Activity'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/scopes/{scopeId}/items:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
     get:
       operationId: listItems
-      summary: Browse or search authorized items
+      tags: [Files]
+      summary: Browse a folder, search, or list Trash
+      description: Viewer. Folders come first, then files, each by name.
       parameters:
-      - $ref: '#/components/parameters/scopeId'
-      - $ref: '#/components/parameters/Request'
-      - $ref: '#/components/parameters/Cursor'
-      - $ref: '#/components/parameters/Limit'
       - name: view
         in: query
-        required: false
+        description: >-
+          private is one folder (the top level without parentId), or every live item when query is given.
+          all is every live item. starred is those you starred. trash is what was moved to Trash directly,
+          without what is inside those folders. shared, public and recent are accepted and always empty; use
+          listShared and the publication on each item.
         schema:
           type: string
-          enum:
-          - private
-          - all
-          - shared
-          - public
-          - starred
-          - recent
-          - trash
+          enum: [private, all, shared, public, starred, recent, trash]
+          default: private
       - name: parentId
         in: query
-        required: false
-        schema:
-          type: string
-          format: uuid
+        description: The folder to list, in the private view.
+        schema: {type: string, format: uuid}
       - name: query
         in: query
-        required: false
-        schema:
-          type: string
-          minLength: 1
-          maxLength: 256
-      - name: sort
-        in: query
-        required: false
-        schema:
-          type: string
-          enum:
-          - name
-          - updatedAt
-          - bytes
-      - name: direction
-        in: query
-        required: false
-        schema:
-          type: string
-          enum:
-          - asc
-          - desc
+        description: Part of a name, in any letter case. Used by the private, all and starred views.
+        schema: {type: string, minLength: 1, maxLength: 256}
       - name: kind
         in: query
-        required: false
         schema:
           type: string
-          enum:
-          - file
-          - folder
+          enum: [file, folder]
+      - $ref: '#/components/parameters/Cursor'
+      - $ref: '#/components/parameters/Limit'
       responses:
         '200':
-          description: Browse or search authorized items
+          description: One page of items
           content:
             application/json:
-              schema:
-                $ref: '#/components/schemas/Entries'
-        default:
-          $ref: '#/components/responses/Error'
-      description: Default to Private at the root. A query searches the active view recursively. Results are
-        permission-filtered before counting or pagination.
-  /scopes/{scopeId}/folders:
+              schema: {$ref: '#/components/schemas/Entries'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/scopes/{scopeId}/folders:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
     post:
       operationId: createFolder
-      summary: Create a logical folder
+      tags: [Files]
+      summary: Create a folder
+      description: Editor.
+      security: &change
+      - session: []
+        csrf: []
+      - testPerson: []
       parameters:
-      - $ref: '#/components/parameters/scopeId'
-      - $ref: '#/components/parameters/Request'
       - $ref: '#/components/parameters/Key'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/NewFolder'}
       responses:
-        '201':
-          description: Create a logical folder
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Entry'
-          headers:
-            ETag:
-              description: Quoted entry revision.
-              schema:
-                type: string
-        default:
-          $ref: '#/components/responses/Error'
+        '201': {$ref: '#/components/responses/Entry'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/scopes/{scopeId}/items/{itemId}:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
+    - $ref: '#/components/parameters/itemId'
+    get:
+      operationId: readItem
+      tags: [Files]
+      summary: Read one item and its current revision
+      description: Viewer. Items in Trash answer 404.
+      responses:
+        '200': {$ref: '#/components/responses/Entry'}
+        default: {$ref: '#/components/responses/Error'}
+    patch:
+      operationId: updateItem
+      tags: [Files]
+      summary: Rename or move an item
+      description: >-
+        Editor. Fields left out stay as they are; parentId null is the top level. A name already used in the
+        folder, or a folder moved inside itself, answers 409.
+      security: *change
+      parameters:
+      - $ref: '#/components/parameters/Key'
+      - $ref: '#/components/parameters/Revision'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Change'}
+      responses:
+        '200': {$ref: '#/components/responses/Entry'}
+        default: {$ref: '#/components/responses/Error'}
+    delete:
+      operationId: purgeItem
+      tags: [Files]
+      summary: Delete an item in Trash for good, with everything inside it
+      description: Owner. Frees its space at once and then removes the bytes. It cannot be undone.
+      security: *change
+      parameters:
+      - $ref: '#/components/parameters/Key'
+      - $ref: '#/components/parameters/Revision'
+      responses:
+        '202': {$ref: '#/components/responses/Entry'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/scopes/{scopeId}/items/{itemId}/trash:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
+    - $ref: '#/components/parameters/itemId'
+    post:
+      operationId: trashItem
+      tags: [Files]
+      summary: Move an item to Trash, with everything inside it
+      description: >-
+        Editor. Its review links and public pages end and do not come back on restore. Trash is emptied
+        automatically after the server's retention period, 30 days unless set otherwise.
+      security: *change
+      parameters:
+      - $ref: '#/components/parameters/Key'
+      - $ref: '#/components/parameters/Revision'
+      responses:
+        '200': {$ref: '#/components/responses/Entry'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/scopes/{scopeId}/items/{itemId}/restore:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
+    - $ref: '#/components/parameters/itemId'
+    post:
+      operationId: restoreItem
+      tags: [Files]
+      summary: Bring an item back from Trash
+      description: >-
+        Editor. When its name has been taken since, it answers 409 name_taken and the message suggests a free
+        name to send.
+      security: *change
+      parameters:
+      - $ref: '#/components/parameters/Key'
+      - $ref: '#/components/parameters/Revision'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                name: {$ref: '#/components/schemas/Name'}
+      responses:
+        '200': {$ref: '#/components/responses/Entry'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/scopes/{scopeId}/items/{itemId}/copy:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
+    - $ref: '#/components/parameters/itemId'
+    post:
+      operationId: copyFile
+      tags: [Files]
+      summary: Copy a file's current version into a folder
+      description: Editor. The copy counts against storage like an upload. It has no history, sharing or links.
+      security: *change
+      parameters:
+      - $ref: '#/components/parameters/Key'
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/NewFolder'
-  /scopes/{scopeId}/items/{itemId}/copy:
-    post:
-      operationId: copyFile
-      summary: Copy a file's current version into a folder (charges storage like an upload; no history or access is copied)
+              type: object
+              additionalProperties: false
+              required: [parentId]
+              properties:
+                parentId: {$ref: '#/components/schemas/ParentId'}
+                name: {$ref: '#/components/schemas/Name'}
       responses:
-        '201':
-          description: The new file
-  /scopes/{scopeId}/items/{itemId}/invites:
-    post:
-      operationId: createInvite
-      summary: Make a one-person invitation link for one version (the token is returned once)
-      responses:
-        '201':
-          description: The invitation, with its token
-    get:
-      operationId: listInvites
-      summary: Invitations for a file and their state (pending, claimed, expired, revoked)
-      responses:
-        '200':
-          description: Invitations
-  /scopes/{scopeId}/items/{itemId}/invites/{inviteId}:
-    delete:
-      operationId: withdrawInvite
-      summary: Withdraw an unused invitation
-      responses:
-        '204':
-          description: Withdrawn
-  /invites/claim:
-    post:
-      operationId: claimInvite
-      summary: Turn an invitation token into a grant for the signed-in person
-      responses:
-        '200':
-          description: The new access ID and file ID
-  /scopes/{scopeId}/items/{itemId}/review-link:
-    put:
-      operationId: setReviewLink
-      summary: Create or replace the file's review link (mode pinned, latest or approved; 1, 7 or 30 days)
-      responses:
-        '200':
-          description: The review link
-    delete:
-      operationId: endReviewLink
-      summary: End the file's review link
-      responses:
-        '204':
-          description: Ended
-  /scopes/{scopeId}/items/{itemId}/publication:
-    put:
-      operationId: publish
-      summary: Publish one version as the file's public page (republishing keeps the address)
-      responses:
-        '200':
-          description: The publication
-    delete:
-      operationId: unpublish
-      summary: Withdraw the public page and any review link that follows it
-      responses:
-        '204':
-          description: Withdrawn
-  /links/{token}:
-    get:
-      operationId: readLink
-      summary: What a review link or public page shows (no sign-in)
-      security: []
-      responses:
-        '200':
-          description: Name, kind and the one version it resolves to
-  /links/{token}/content:
-    get:
-      operationId: readLinkContent
-      summary: The bytes of the version a link shows (no sign-in; Range supported)
-      security: []
-      parameters:
-        - name: version
-          in: query
-          required: false
-          description: The version ID the link was read with; refused if the link shows another one now
-          schema: { type: string }
-      responses:
-        '200':
-          description: The file
-        '409':
-          description: version_changed, the link has moved to another version; read the link again
-  /links/gallery/{token}:
-    get:
-      operationId: readGallery
-      summary: A published collection's title, description and pinned files (no sign-in)
-      security: []
-      responses:
-        '200':
-          description: The gallery
-  /links/gallery/{token}/files/{versionId}:
-    get:
-      operationId: readGalleryFile
-      summary: The bytes of one pinned version in a published collection (no sign-in; Range supported)
-      security: []
-      responses:
-        '200':
-          description: The file
-  /scopes/{scopeId}/export:
-    get:
-      operationId: listExport
-      summary: Every item the owner can take away, Trash and its contents included, each with all its versions (owner only; paged)
-      parameters:
-        - $ref: '#/components/parameters/scopeId'
-      responses:
-        '200':
-          description: Items with their versions, oldest version first
-  /scopes/{scopeId}/export/versions/{versionId}/content:
-    get:
-      operationId: readExportBytes
-      summary: The bytes of any version in the export, also of a file in Trash (owner only; Range supported)
-      parameters:
-        - $ref: '#/components/parameters/scopeId'
-        - $ref: '#/components/parameters/versionId'
-      responses:
-        '200':
-          description: The file
-  /scopes/{scopeId}/requests:
-    get:
-      operationId: listFileRequests
-      summary: The scope's file requests (upload-only links), open and closed
-      responses:
-        '200':
-          description: File requests
-  /scopes/{scopeId}/requests/{requestId}:
-    put:
-      operationId: saveFileRequest
-      summary: Create or update a file request (title, destination folder, expiry within 31 days); open false closes it for good
-      responses:
-        '200':
-          description: The file request
-    delete:
-      operationId: deleteFileRequest
-      summary: Remove a file request (files already received stay in the folder)
-      responses:
-        '204':
-          description: Removed
-  /links/drop/{token}:
-    get:
-      operationId: readDrop
-      summary: An open request's title, expiry, accepted types and size limit (no sign-in)
-      security: []
-      responses:
-        '200':
-          description: The request
-  /links/drop/{token}/files:
-    post:
-      operationId: sendToDrop
-      summary: Send one file (raw body, name in X-File-Name, URI-encoded) into the request's folder; charged to the owner's storage; 25 MB and allowed types only. With an optional Idempotency-Key, sending the same file again returns the first result
-      security: []
-      responses:
-        '201':
-          description: The stored name
-  /scopes/{scopeId}/activity:
-    get:
-      operationId: listActivity
-      summary: The workspace history, newest first (300 at a time; before=<time> for older). by is you, a name, or guest
-      responses:
-        '200':
-          description: Activity
-  /scopes/{scopeId}/threads:
-    get:
-      operationId: listThreads
-      summary: Every comment thread on the scope's files, with messages; room is the review link token when shared
-      responses:
-        '200':
-          description: Threads
-    post:
-      operationId: startThread
-      summary: Start a thread on one version (optional point or area anchor); shared puts it on the file's current review link
-      responses:
-        '201':
-          description: The thread
-  /scopes/{scopeId}/threads/{threadId}/messages:
-    post:
-      operationId: replyThread
-      summary: Reply to an open thread
-      responses:
-        '201':
-          description: Saved
-  /scopes/{scopeId}/threads/{threadId}:
-    put:
-      operationId: resolveThread
-      summary: Resolve or reopen a thread (workspace only)
-      responses:
-        '200':
-          description: Saved
-  /links/{token}/threads:
-    get:
-      operationId: readLinkThreads
-      summary: Threads on a review link that allows comments (no sign-in; private notes are never included)
-      security: []
-      responses:
-        '200':
-          description: Threads
-    post:
-      operationId: startLinkThread
-      summary: A reviewer starts a thread on the link's version (no sign-in; at most 500 per link)
-      security: []
-      responses:
-        '201':
-          description: Saved
-  /links/{token}/threads/{threadId}/messages:
-    post:
-      operationId: replyLinkThread
-      summary: A reviewer replies to an open thread on the link
-      security: []
-      responses:
-        '201':
-          description: Saved
-  /scopes/{scopeId}/items/{itemId}/marks:
+        '201': {$ref: '#/components/responses/Entry'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/scopes/{scopeId}/items/{itemId}/marks:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
+    - $ref: '#/components/parameters/itemId'
     put:
       operationId: setMarks
-      summary: Set the caller's own star, colour and tags on an item (fields left out keep their value)
-      parameters:
-      - $ref: '#/components/parameters/scopeId'
-      - name: itemId
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
+      tags: [Files]
+      summary: Set your own star, colour and tags on an item
+      description: Viewer. Nobody else sees them. Fields left out keep their value.
+      security: *change
       requestBody:
         required: true
         content:
@@ -375,1992 +484,1946 @@ paths:
               type: object
               additionalProperties: false
               properties:
-                starred:
-                  type: boolean
+                starred: {type: boolean}
                 color:
-                  type: string
-                  nullable: true
+                  type: [string, 'null']
+                  minLength: 1
                   maxLength: 32
+                  description: null removes it.
                 tags:
                   type: array
                   maxItems: 15
-                  items:
-                    type: string
-                    maxLength: 64
+                  items: {type: string, minLength: 1, maxLength: 64}
       responses:
         '200':
-          description: The item with the caller's marks
-  /scopes/{scopeId}/items/{itemId}:
-    get:
-      operationId: readItem
-      summary: Read one item and its current revision
-      parameters:
-      - $ref: '#/components/parameters/scopeId'
-      - $ref: '#/components/parameters/itemId'
-      - $ref: '#/components/parameters/Request'
-      responses:
-        '200':
-          description: Read one item and its current revision
+          description: The item with your marks. Its links, shares and sizes are left out here; readItem has them.
           content:
             application/json:
-              schema:
-                $ref: '#/components/schemas/Entry'
-          headers:
-            ETag:
-              description: Quoted entry revision.
-              schema:
-                type: string
-        default:
-          $ref: '#/components/responses/Error'
-    patch:
-      operationId: updateItem
-      summary: Rename, move or retag an item
-      parameters:
-      - $ref: '#/components/parameters/scopeId'
-      - $ref: '#/components/parameters/itemId'
-      - $ref: '#/components/parameters/Request'
-      - $ref: '#/components/parameters/Key'
-      - $ref: '#/components/parameters/Revision'
-      responses:
-        '200':
-          description: Rename, move or retag an item
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Entry'
-          headers:
-            ETag:
-              description: Quoted entry revision.
-              schema:
-                type: string
-        default:
-          $ref: '#/components/responses/Error'
-      description: An explicit null parentId means the root. Omitted fields remain unchanged. Reject duplicate
-        names, cycles and cross-scope targets.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/Change'
-    delete:
-      operationId: purgeItem
-      summary: Queue a policy-checked purge of a trashed item
-      parameters:
-      - $ref: '#/components/parameters/scopeId'
-      - $ref: '#/components/parameters/itemId'
-      - $ref: '#/components/parameters/Request'
-      - $ref: '#/components/parameters/Key'
-      - $ref: '#/components/parameters/Revision'
-      responses:
-        '202':
-          description: Queue a policy-checked purge of a trashed item
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Entry'
-          headers:
-            ETag:
-              description: Quoted entry revision.
-              schema:
-                type: string
-        default:
-          $ref: '#/components/responses/Error'
-  /scopes/{scopeId}/items/{itemId}/trash:
-    post:
-      operationId: trashItem
-      summary: Trash an item with a revision check
-      parameters:
-      - $ref: '#/components/parameters/scopeId'
-      - $ref: '#/components/parameters/itemId'
-      - $ref: '#/components/parameters/Request'
-      - $ref: '#/components/parameters/Key'
-      - $ref: '#/components/parameters/Revision'
-      responses:
-        '200':
-          description: Trash an item with a revision check
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Entry'
-          headers:
-            ETag:
-              description: Quoted entry revision.
-              schema:
-                type: string
-        default:
-          $ref: '#/components/responses/Error'
-      description: Access grants and publications do not reactivate on restore.
-  /scopes/{scopeId}/items/{itemId}/restore:
-    post:
-      operationId: restoreItem
-      summary: Restore an item with a revision check
-      parameters:
-      - $ref: '#/components/parameters/scopeId'
-      - $ref: '#/components/parameters/itemId'
-      - $ref: '#/components/parameters/Request'
-      - $ref: '#/components/parameters/Key'
-      - $ref: '#/components/parameters/Revision'
-      responses:
-        '200':
-          description: Restore an item with a revision check
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Entry'
-          headers:
-            ETag:
-              description: Quoted entry revision.
-              schema:
-                type: string
-        default:
-          $ref: '#/components/responses/Error'
-      description: Access grants and publications do not reactivate on restore.
-  /scopes/{scopeId}/items/{itemId}/copies:
-    post:
-      operationId: copyVersion
-      summary: Copy one eligible version to a new private file in the same scope
-      parameters:
-      - $ref: '#/components/parameters/scopeId'
-      - $ref: '#/components/parameters/itemId'
-      - $ref: '#/components/parameters/Request'
-      - $ref: '#/components/parameters/Key'
-      - $ref: '#/components/parameters/Revision'
-      responses:
-        '201':
-          description: Copy one eligible version to a new private file in the same scope
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Entry'
-          headers:
-            ETag:
-              description: Quoted entry revision.
-              schema:
-                type: string
-        default:
-          $ref: '#/components/responses/Error'
-      description: Require permission to copy and enough quota. Never copy invitations, active application
-        grants or published state.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/Copy'
-  /scopes/{scopeId}/items/{itemId}/star:
-    put:
-      operationId: starItem
-      summary: Star for the current actor
-      parameters:
-      - $ref: '#/components/parameters/scopeId'
-      - $ref: '#/components/parameters/itemId'
-      - $ref: '#/components/parameters/Request'
-      - $ref: '#/components/parameters/Key'
-      responses:
-        '204':
-          description: Star for the current actor
-        default:
-          $ref: '#/components/responses/Error'
-    delete:
-      operationId: unstarItem
-      summary: Remove the current actor’s star
-      parameters:
-      - $ref: '#/components/parameters/scopeId'
-      - $ref: '#/components/parameters/itemId'
-      - $ref: '#/components/parameters/Request'
-      - $ref: '#/components/parameters/Key'
-      responses:
-        '204':
-          description: Remove the current actor’s star
-        default:
-          $ref: '#/components/responses/Error'
-  /scopes/{scopeId}/uploads:
+              schema: {$ref: '#/components/schemas/Entry'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /v1/scopes/{scopeId}/uploads:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
     post:
       operationId: startUpload
-      summary: Reserve quota and start an upload
+      tags: [Uploads]
+      summary: Start uploading a new file or a new version of one
+      description: >-
+        Editor. Reserves the space. Then send partCount parts of partSize bytes, the last one shorter, and
+        finish with sealUpload. Unfinished uploads expire at expiresAt and give the space back.
+      security: *change
       parameters:
-      - $ref: '#/components/parameters/scopeId'
-      - $ref: '#/components/parameters/Request'
       - $ref: '#/components/parameters/Key'
-      responses:
-        '201':
-          description: Reserve quota and start an upload
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Upload'
-        default:
-          $ref: '#/components/responses/Error'
       requestBody:
         required: true
         content:
           application/json:
-            schema:
-              $ref: '#/components/schemas/UploadIntent'
-  /scopes/{scopeId}/uploads/{uploadId}:
-    get:
-      operationId: readUpload
-      summary: Read status and previously accepted parts
-      parameters:
-      - $ref: '#/components/parameters/scopeId'
-      - $ref: '#/components/parameters/uploadId'
-      - $ref: '#/components/parameters/Request'
+            schema: {$ref: '#/components/schemas/UploadIntent'}
       responses:
-        '200':
-          description: Read status and previously accepted parts
+        '201':
+          description: The upload
           content:
             application/json:
-              schema:
-                $ref: '#/components/schemas/Upload'
-        default:
-          $ref: '#/components/responses/Error'
+              schema: {$ref: '#/components/schemas/Upload'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/scopes/{scopeId}/uploads/{uploadId}:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
+    - $ref: '#/components/parameters/uploadId'
+    get:
+      operationId: readUpload
+      tags: [Uploads]
+      summary: An upload's stage and the parts that arrived
+      description: Editor, and only the person who started it.
+      responses:
+        '200':
+          description: The upload
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Upload'}
+        default: {$ref: '#/components/responses/Error'}
     delete:
       operationId: abortUpload
-      summary: Abort an unfinished transfer and schedule cleanup
-      parameters:
-      - $ref: '#/components/parameters/scopeId'
-      - $ref: '#/components/parameters/uploadId'
-      - $ref: '#/components/parameters/Request'
-      - $ref: '#/components/parameters/Key'
+      tags: [Uploads]
+      summary: Cancel an unfinished upload and give its space back
+      description: Editor, and only the person who started it. A finished upload answers 409.
+      security: *change
       responses:
-        '204':
-          description: Abort an unfinished transfer and schedule cleanup
-        default:
-          $ref: '#/components/responses/Error'
-  /scopes/{scopeId}/uploads/{uploadId}/parts/{partNumber}:
+        '204': {description: Cancelled}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/scopes/{scopeId}/uploads/{uploadId}/parts/{partNumber}:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
+    - $ref: '#/components/parameters/uploadId'
+    - $ref: '#/components/parameters/partNumber'
     put:
       operationId: putPart
-      summary: Write or confirm one numbered part
+      tags: [Uploads]
+      summary: Send one part through the server
+      description: >-
+        Editor, and only the person who started it. The length must be exact and the bytes must match the
+        SHA-256. Sending the same part again is safe; other bytes under the same number answer 409.
+      security: *change
       parameters:
-      - $ref: '#/components/parameters/scopeId'
-      - $ref: '#/components/parameters/uploadId'
-      - $ref: '#/components/parameters/partNumber'
-      - $ref: '#/components/parameters/Request'
-      - $ref: '#/components/parameters/Key'
       - name: X-Part-SHA256
         in: header
         required: true
-        schema:
-          type: string
-          pattern: ^[a-f0-9]{64}$
-      responses:
-        '200':
-          description: Write or confirm one numbered part
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Part'
-        default:
-          $ref: '#/components/responses/Error'
-      description: Route through the DonLoft transfer gateway. Match body length and SHA-256 to the reserved
-        slot. Reject an index reused with different bytes.
+        schema: {$ref: '#/components/schemas/Sha256'}
       requestBody:
         required: true
         content:
-          application/octet-stream:
-            schema:
-              type: string
-              format: binary
-  /scopes/{scopeId}/uploads/{uploadId}/parts/{partNumber}/address:
-    post:
-      operationId: addressPart
-      summary: Get a signed address to send one part straight to storage
-      parameters:
-      - $ref: '#/components/parameters/scopeId'
-      - $ref: '#/components/parameters/uploadId'
-      - $ref: '#/components/parameters/partNumber'
-      - $ref: '#/components/parameters/Request'
+          application/octet-stream: {}
       responses:
         '200':
-          description: Send a PUT with exactly these headers and the claimed bytes before expiresAt
+          description: The part is stored
           content:
             application/json:
-              schema:
-                type: object
-                required: [url, headers, expiresAt]
-                properties:
-                  url:
-                    type: string
-                    format: uri
-                  headers:
-                    type: object
-                    additionalProperties:
-                      type: string
-                  expiresAt:
-                    type: string
-                    format: date-time
-        default:
-          $ref: '#/components/responses/Error'
-      description: Offered when the upload has direct set. Fixes the part's SHA-256. The storage refuses
-        any other bytes. Answers 409 direct_unavailable when parts must go through putPart.
+              schema: {$ref: '#/components/schemas/Part'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/scopes/{scopeId}/uploads/{uploadId}/parts/{partNumber}/address:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
+    - $ref: '#/components/parameters/uploadId'
+    - $ref: '#/components/parameters/partNumber'
+    post:
+      operationId: addressPart
+      tags: [Uploads]
+      summary: Get a signed address to send one part straight to storage
+      description: >-
+        Editor, and only the person who started it. Offered when the upload has direct set. It fixes the
+        part's SHA-256, and the storage refuses any other bytes. Answers 409 direct_unavailable when parts
+        must go through putPart.
+      security: *change
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
+              additionalProperties: false
               required: [sha256]
               properties:
-                sha256:
-                  type: string
-                  pattern: ^[a-f0-9]{64}$
-  /scopes/{scopeId}/uploads/{uploadId}/complete:
+                sha256: {$ref: '#/components/schemas/Sha256'}
+      responses:
+        '200':
+          description: Send a PUT with exactly these headers and the bytes before expiresAt
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [url, headers, expiresAt]
+                properties:
+                  url: {type: string, format: uri}
+                  headers:
+                    type: object
+                    additionalProperties: {type: string}
+                  expiresAt: {type: string, format: date-time}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/scopes/{scopeId}/uploads/{uploadId}/complete:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
+    - $ref: '#/components/parameters/uploadId'
     post:
       operationId: sealUpload
-      summary: Seal the ordered set for verification
-      parameters:
-      - $ref: '#/components/parameters/scopeId'
-      - $ref: '#/components/parameters/uploadId'
-      - $ref: '#/components/parameters/Request'
-      - $ref: '#/components/parameters/Key'
-      responses:
-        '202':
-          description: Seal the ordered set for verification
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Upload'
-        default:
-          $ref: '#/components/responses/Error'
-      description: Poll readUpload. Acknowledgment of completion does not grant read access. No version is
-        usable until ready.
+      tags: [Uploads]
+      summary: Finish an upload
+      description: >-
+        Editor, and only the person who started it. List every part in order. The server checks the file and
+        saves the version before it answers, so there is nothing to poll. If the answer is lost, send it again.
+      security: *change
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/Seal'
-  /scopes/{scopeId}/items/{itemId}/versions:
+              type: object
+              additionalProperties: false
+              required: [parts]
+              properties:
+                parts:
+                  type: array
+                  items: {$ref: '#/components/schemas/Part'}
+                sha256:
+                  $ref: '#/components/schemas/Sha256'
+                  description: Of the whole file.
+      responses:
+        '200':
+          description: It had already finished
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Upload'}
+        '202':
+          description: The version is saved, and stage is ready
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Upload'}
+        '409':
+          description: >-
+            Parts are missing (an error), or the upload ended another way (the upload, with its stage and
+            reasonCode; conflict means the file, folder or name changed meanwhile)
+          content:
+            application/json:
+              schema:
+                anyOf:
+                - $ref: '#/components/schemas/Upload'
+                - $ref: '#/components/schemas/Problem'
+        default: {$ref: '#/components/responses/Error'}
+
+  /v1/scopes/{scopeId}/items/{itemId}/versions:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
+    - $ref: '#/components/parameters/itemId'
     get:
       operationId: listVersions
-      summary: List permitted revisions newest first
+      tags: [Versions]
+      summary: A file's versions, newest first
+      description: Viewer.
       parameters:
-      - $ref: '#/components/parameters/scopeId'
-      - $ref: '#/components/parameters/itemId'
-      - $ref: '#/components/parameters/Request'
       - $ref: '#/components/parameters/Cursor'
       - $ref: '#/components/parameters/Limit'
       responses:
         '200':
-          description: List permitted revisions newest first
+          description: One page of versions
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Revisions'
-        default:
-          $ref: '#/components/responses/Error'
-  /scopes/{scopeId}/items/{itemId}/versions/{versionId}/renditions:
-    get:
-      operationId: listRenditions
-      summary: List ready renditions allowed for this caller
-      parameters:
-      - $ref: '#/components/parameters/scopeId'
-      - $ref: '#/components/parameters/itemId'
-      - $ref: '#/components/parameters/versionId'
-      - $ref: '#/components/parameters/Request'
-      responses:
-        '200':
-          description: List ready renditions allowed for this caller
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/Rendition'
-        default:
-          $ref: '#/components/responses/Error'
-  /scopes/{scopeId}/items/{itemId}/versions/{versionId}/renditions/{renditionId}/content:
-    get:
-      operationId: readRendition
-      summary: Read a safe authorized rendition
-      parameters:
-      - $ref: '#/components/parameters/scopeId'
-      - $ref: '#/components/parameters/itemId'
-      - $ref: '#/components/parameters/versionId'
-      - $ref: '#/components/parameters/renditionId'
-      - $ref: '#/components/parameters/Request'
-      - $ref: '#/components/parameters/Range'
-      responses:
-        '200':
-          description: Read a safe authorized rendition
-          content:
-            application/octet-stream:
-              schema:
-                type: string
-                format: binary
-        default:
-          $ref: '#/components/responses/Error'
-        '206':
-          description: Authorized byte range
-          headers:
-            Content-Range:
-              schema:
-                type: string
-          content:
-            application/octet-stream:
-              schema:
-                type: string
-                format: binary
-        '416':
-          description: Requested range unavailable
-          headers:
-            Content-Range:
-              schema:
-                type: string
-  /scopes/{scopeId}/items/{itemId}/versions/{versionId}/content:
+                type: object
+                additionalProperties: false
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: {$ref: '#/components/schemas/Revision'}
+                  nextCursor: {$ref: '#/components/schemas/NextCursor'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/scopes/{scopeId}/items/{itemId}/versions/{versionId}/content:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
+    - $ref: '#/components/parameters/itemId'
+    - $ref: '#/components/parameters/versionId'
     get:
       operationId: readBytes
-      summary: Read an exact authorized version
+      tags: [Versions]
+      summary: Download one version
+      description: Viewer.
       parameters:
-      - $ref: '#/components/parameters/scopeId'
-      - $ref: '#/components/parameters/itemId'
-      - $ref: '#/components/parameters/versionId'
-      - $ref: '#/components/parameters/Request'
       - $ref: '#/components/parameters/Range'
+      - $ref: '#/components/parameters/Address'
+      responses:
+        '200': {$ref: '#/components/responses/File'}
+        '206': {$ref: '#/components/responses/FilePart'}
+        '416': {$ref: '#/components/responses/BadRange'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/scopes/{scopeId}/items/{itemId}/versions/{versionId}/renditions/{variant}:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
+    - $ref: '#/components/parameters/itemId'
+    - $ref: '#/components/parameters/versionId'
+    - name: variant
+      in: path
+      required: true
+      description: A name from the item's media.variants. Those entries also hold this whole address.
+      schema: {type: string, pattern: '^[a-z0-9]{1,16}$'}
+    get:
+      operationId: readRendition
+      tags: [Versions]
+      summary: One smaller size of a photo
+      description: Viewer.
+      parameters:
+      - name: If-None-Match
+        in: header
+        schema: {type: string}
       responses:
         '200':
-          description: Read an exact authorized version
-          content:
-            application/octet-stream:
-              schema:
-                type: string
-                format: binary
-        default:
-          $ref: '#/components/responses/Error'
-        '206':
-          description: Authorized byte range
+          description: The image
           headers:
-            Content-Range:
-              schema:
-                type: string
+            ETag: {$ref: '#/components/headers/ContentTag'}
           content:
-            application/octet-stream:
-              schema:
-                type: string
-                format: binary
-        '416':
-          description: Requested range unavailable
-          headers:
-            Content-Range:
-              schema:
-                type: string
-      description: Stream through the DonLoft gateway. A restricted preview requires a separate approved rendition.
-  /scopes/{scopeId}/items/{itemId}/versions/{versionId}/restore:
+            image/*: {}
+        '304': {description: Not changed}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/scopes/{scopeId}/items/{itemId}/versions/{versionId}/restore:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
+    - $ref: '#/components/parameters/itemId'
+    - $ref: '#/components/parameters/versionId'
     post:
       operationId: restoreVersion
-      summary: Create a new current version from an earlier one
-      description: Reuse the retained content in this file without a second quota charge. Do not reissue grants or publications.
+      tags: [Versions]
+      summary: Make an earlier version the current one again
+      description: Editor. Adds a new version with the same content and costs no storage. Sharing does not change.
+      security: *change
       parameters:
-      - $ref: '#/components/parameters/scopeId'
-      - $ref: '#/components/parameters/itemId'
-      - $ref: '#/components/parameters/versionId'
-      - $ref: '#/components/parameters/Request'
       - $ref: '#/components/parameters/Key'
       - $ref: '#/components/parameters/Revision'
       responses:
         '201':
-          description: Create a new current version from an earlier one
+          description: The new version. ETag is the file's new revision.
+          headers:
+            ETag: {$ref: '#/components/headers/RevisionTag'}
           content:
             application/json:
-              schema:
-                $ref: '#/components/schemas/Revision'
-        default:
-          $ref: '#/components/responses/Error'
-  /scopes/{scopeId}/items/{itemId}/access:
+              schema: {$ref: '#/components/schemas/Revision'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /v1/scopes/{scopeId}/items/{itemId}/access:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
+    - $ref: '#/components/parameters/itemId'
     get:
       operationId: listAccess
-      summary: List authorized access records without link secrets
-      parameters:
-      - $ref: '#/components/parameters/scopeId'
-      - $ref: '#/components/parameters/itemId'
-      - $ref: '#/components/parameters/Request'
-      - $ref: '#/components/parameters/Cursor'
-      - $ref: '#/components/parameters/Limit'
+      tags: [Sharing]
+      summary: The people a file is or was shared with, newest first (at most 200)
+      description: Editor.
       responses:
         '200':
-          description: List authorized access records without link secrets
+          description: Grants, ended ones included
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/AccessPage'
-        default:
-          $ref: '#/components/responses/Error'
-  /scopes/{scopeId}/items/{itemId}/grants:
-    post:
-      operationId: createGrant
-      summary: Grant a person access to this version
-      parameters:
-      - $ref: '#/components/parameters/scopeId'
-      - $ref: '#/components/parameters/itemId'
-      - $ref: '#/components/parameters/Request'
-      - $ref: '#/components/parameters/Key'
-      - $ref: '#/components/parameters/Revision'
-      responses:
-        '201':
-          description: Grant a person access to this version
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Access'
-        default:
-          $ref: '#/components/responses/Error'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/NewGrant'
-  /scopes/{scopeId}/items/{itemId}/reviews:
-    post:
-      operationId: createReview
-      summary: Create an expiring review link
-      description: Resolve the chosen mode on every read. Missing or ineligible targets return unavailable.
-        Bind a published review to its publication identity. Withdrawal permanently ends dependent reviews.
-        All representations and downloads use the same authorized version and policy.
-      parameters:
-      - $ref: '#/components/parameters/scopeId'
-      - $ref: '#/components/parameters/itemId'
-      - $ref: '#/components/parameters/Request'
-      - $ref: '#/components/parameters/Key'
-      - $ref: '#/components/parameters/Revision'
-      responses:
-        '201':
-          description: Create an expiring review link
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/NewReviewResult'
-        default:
-          $ref: '#/components/responses/Error'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/NewReview'
-  /scopes/{scopeId}/items/{itemId}/publications:
-    post:
-      operationId: createPublication
-      summary: Publish an approved version of a rendition
-      description: With an active publicationId, publish the next revision under that same handle and update
-        its approved reviews. Without one, create a fresh publication. Reject a withdrawn handle.
-        For an application use, verify the use grant, purpose, app decision, file and version match.
-      parameters:
-      - $ref: '#/components/parameters/scopeId'
-      - $ref: '#/components/parameters/itemId'
-      - $ref: '#/components/parameters/Request'
-      - $ref: '#/components/parameters/Key'
-      - $ref: '#/components/parameters/Revision'
-      responses:
-        '201':
-          description: Publish an approved version of a rendition
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Access'
-        default:
-          $ref: '#/components/responses/Error'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/NewPublication'
-  /scopes/{scopeId}/items/{itemId}/handoffs:
-    post:
-      operationId: createHandoff
-      summary: Grant one registered application one version for one external use
-      description: Authorize the named application, scoped target, pinned revision, purpose, action and expiry.
-        Reject conflicting active references. Repeat an identical command with its original key for retry.
-        Reuse of the same bytes in a second post requires a different external reference and grant.
-      parameters:
-      - $ref: '#/components/parameters/scopeId'
-      - $ref: '#/components/parameters/itemId'
-      - $ref: '#/components/parameters/Request'
-      - $ref: '#/components/parameters/Key'
-      - $ref: '#/components/parameters/Revision'
-      responses:
-        '201':
-          description: Grant a registered application a scoped reference
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Access'
-        default:
-          $ref: '#/components/responses/Error'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/NewHandoff'
-  /scopes/{scopeId}/items/{itemId}/access/{accessId}:
+                type: object
+                additionalProperties: false
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: {$ref: '#/components/schemas/Access'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/scopes/{scopeId}/items/{itemId}/access/{accessId}:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
+    - $ref: '#/components/parameters/itemId'
+    - name: accessId
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
     delete:
       operationId: revokeAccess
-      summary: Revoke a grant, review, publication or handoff
+      tags: [Sharing]
+      summary: Stop sharing with a person
+      description: Editor. The next read is refused at once. Copies already downloaded cannot be recalled.
+      security: *change
       parameters:
-      - $ref: '#/components/parameters/scopeId'
-      - $ref: '#/components/parameters/itemId'
-      - $ref: '#/components/parameters/accessId'
-      - $ref: '#/components/parameters/Request'
       - $ref: '#/components/parameters/Key'
       responses:
         '202':
-          description: Further authorizations blocked. Follow the receipt for outstanding delivery or peer cleanup.
+          description: The withdrawal, already complete
           content:
             application/json:
-              schema:
-                $ref: '#/components/schemas/Withdrawal'
-        default:
-          $ref: '#/components/responses/Error'
-      description: Block new authorized reads immediately and enqueue any cache invalidations. Previously saved
-        copies cannot be recalled.
-  /scopes/{scopeId}/exports:
+              schema: {$ref: '#/components/schemas/Withdrawal'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/scopes/{scopeId}/items/{itemId}/grants:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
+    - $ref: '#/components/parameters/itemId'
     post:
-      operationId: startExport
-      summary: Queue an authorized archive snapshot
+      operationId: createGrant
+      tags: [Sharing]
+      summary: Share one version of a file with one person
+      description: >-
+        Editor. Replaces an earlier grant of the same version to the same person. Folders cannot be shared yet.
+      security: *change
       parameters:
-      - $ref: '#/components/parameters/scopeId'
-      - $ref: '#/components/parameters/Request'
       - $ref: '#/components/parameters/Key'
-      responses:
-        '202':
-          description: Queue an authorized archive snapshot
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ExportJob'
-        default:
-          $ref: '#/components/responses/Error'
+      - $ref: '#/components/parameters/Revision'
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ExportIntent'
-  /scopes/{scopeId}/exports/{exportId}:
+              type: object
+              additionalProperties: false
+              required: [principalId, versionId, role]
+              properties:
+                principalId: {type: string, format: uuid}
+                versionId: {type: string, format: uuid}
+                role: {$ref: '#/components/schemas/ShareRole'}
+                expiresAt: {type: string, format: date-time, description: In the future. Without it the grant does not expire.}
+      responses:
+        '201':
+          description: The grant
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Access'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/scopes/{scopeId}/items/{itemId}/invites:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
+    - $ref: '#/components/parameters/itemId'
     get:
-      operationId: readExport
-      summary: Read export status and totals
-      parameters:
-      - $ref: '#/components/parameters/scopeId'
-      - $ref: '#/components/parameters/exportId'
-      - $ref: '#/components/parameters/Request'
+      operationId: listInvites
+      tags: [Sharing]
+      summary: A file's invitations, newest first (at most 200)
+      description: Editor.
       responses:
         '200':
-          description: Read export status and totals
+          description: Invitations, without their tokens
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ExportJob'
-        default:
-          $ref: '#/components/responses/Error'
-    delete:
-      operationId: cancelExport
-      summary: Cancel export or expire its download
+                type: object
+                additionalProperties: false
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: {$ref: '#/components/schemas/Invite'}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: createInvite
+      tags: [Sharing]
+      summary: Make an invitation to one version for one person
+      description: Editor. Whoever signs in with the token first gets the access.
+      security: *change
       parameters:
-      - $ref: '#/components/parameters/scopeId'
-      - $ref: '#/components/parameters/exportId'
-      - $ref: '#/components/parameters/Request'
       - $ref: '#/components/parameters/Key'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [versionId, label]
+              properties:
+                versionId: {type: string, format: uuid}
+                label:
+                  type: string
+                  minLength: 1
+                  maxLength: 254
+                  description: Who it is for, as a note to yourself. It is not checked.
+                role:
+                  $ref: '#/components/schemas/ShareRole'
+                  default: downloader
+                days: {type: integer, minimum: 1, maximum: 30, default: 14}
       responses:
-        '204':
-          description: Cancel export or expire its download
-        default:
-          $ref: '#/components/responses/Error'
-  /scopes/{scopeId}/exports/{exportId}/content:
-    get:
-      operationId: downloadExport
-      summary: Download verified archive with manifest and exceptions
-      parameters:
-      - $ref: '#/components/parameters/scopeId'
-      - $ref: '#/components/parameters/exportId'
-      - $ref: '#/components/parameters/Request'
-      - $ref: '#/components/parameters/Range'
+        '201':
+          description: The invitation with its token. No later listing shows the token.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Invite'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/scopes/{scopeId}/items/{itemId}/invites/{inviteId}:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
+    - $ref: '#/components/parameters/itemId'
+    - name: inviteId
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    delete:
+      operationId: withdrawInvite
+      tags: [Sharing]
+      summary: Withdraw an unused invitation
+      description: Editor. For one already used, end the grant with revokeAccess.
+      security: *change
+      responses:
+        '204': {description: Withdrawn}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/invites/claim:
+    post:
+      operationId: claimInvite
+      tags: [Sharing]
+      summary: Use an invitation, which shares the file with you
+      security: *change
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [token]
+              properties:
+                token: {type: string, minLength: 20, maxLength: 100}
       responses:
         '200':
-          description: Download verified archive with manifest and exceptions
-          content:
-            application/octet-stream:
-              schema:
-                type: string
-                format: binary
-        default:
-          $ref: '#/components/responses/Error'
-        '206':
-          description: Authorized byte range
-          headers:
-            Content-Range:
-              schema:
-                type: string
-          content:
-            application/octet-stream:
-              schema:
-                type: string
-                format: binary
-        '416':
-          description: Requested range unavailable
-          headers:
-            Content-Range:
-              schema:
-                type: string
-      description: Recheck every selected right before delivery. Ready or explicitly partial archives only.
-        Rebuild if the selected permissions changed.
-  /scopes/{scopeId}/events:
-    get:
-      operationId: listEvents
-      summary: Reconcile events for this actor or registered application
-      parameters:
-      - $ref: '#/components/parameters/scopeId'
-      - $ref: '#/components/parameters/Request'
-      - $ref: '#/components/parameters/Cursor'
-      - $ref: '#/components/parameters/Limit'
-      responses:
-        '200':
-          description: Reconcile events for this actor or registered application
+          description: The access. Claiming again as the same person gives the same answer.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Feed'
-        default:
-          $ref: '#/components/responses/Error'
-      description: Consume by opaque cursor. Dedupe by event ID. Re-list authorized items if the cursor expires.
-  /scopes/{scopeId}/webhooks:
+                type: object
+                additionalProperties: false
+                required: [accessId, fileId]
+                properties:
+                  accessId: {type: string, format: uuid}
+                  fileId: {type: string, format: uuid}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/shared:
+    get:
+      operationId: listShared
+      tags: [Sharing]
+      summary: Files other people shared with you, newest first (at most 200)
+      responses:
+        '200':
+          description: What you can open now
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [access, name, bytes, mediaType, sharedBy, sharedAt]
+                      properties:
+                        access: {$ref: '#/components/schemas/Access'}
+                        name: {type: string}
+                        bytes: {$ref: '#/components/schemas/Bytes'}
+                        mediaType: {type: string}
+                        sharedBy: {type: string}
+                        sharedAt: {type: string, format: date-time}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/shared/{accessId}/content:
+    parameters:
+    - name: accessId
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    get:
+      operationId: readSharedBytes
+      tags: [Sharing]
+      summary: Download a file shared with you
+      parameters:
+      - $ref: '#/components/parameters/Range'
+      - $ref: '#/components/parameters/Address'
+      responses:
+        '200': {$ref: '#/components/responses/File'}
+        '206': {$ref: '#/components/responses/FilePart'}
+        '416': {$ref: '#/components/responses/BadRange'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /v1/scopes/{scopeId}/items/{itemId}/review-link:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
+    - $ref: '#/components/parameters/itemId'
+    put:
+      operationId: setReviewLink
+      tags: [Links]
+      summary: Make the file's review link, replacing the one it had
+      description: Editor. Anyone with the token can open it. A file has one review link at a time.
+      security: *change
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [mode, days]
+              properties:
+                mode: {$ref: '#/components/schemas/ReviewMode'}
+                days: {enum: [1, 7, 30]}
+                versionId:
+                  type: string
+                  format: uuid
+                  description: For pinned. The current version when left out.
+                comments:
+                  type: boolean
+                  default: false
+                  description: Let reviewers comment. Only for pinned.
+      responses:
+        '200':
+          description: The review link
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ReviewLink'}
+        default: {$ref: '#/components/responses/Error'}
+    delete:
+      operationId: endReviewLink
+      tags: [Links]
+      summary: End the file's review link
+      description: Editor.
+      security: *change
+      responses:
+        '204': {description: Ended}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/scopes/{scopeId}/items/{itemId}/publication:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
+    - $ref: '#/components/parameters/itemId'
+    put:
+      operationId: publish
+      tags: [Links]
+      summary: Publish one version as the file's public page
+      description: Editor. Publishing again changes the version and keeps the address.
+      security: *change
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [versionId]
+              properties:
+                versionId: {type: string, format: uuid}
+                name:
+                  $ref: '#/components/schemas/Name'
+                  description: Shown on the page. The file's name when left out.
+      responses:
+        '200':
+          description: The publication
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Publication'}
+        default: {$ref: '#/components/responses/Error'}
+    delete:
+      operationId: unpublish
+      tags: [Links]
+      summary: Withdraw the public page, and a review link that follows it
+      description: Editor.
+      security: *change
+      responses:
+        '204': {description: Withdrawn}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/links/{token}:
+    parameters:
+    - $ref: '#/components/parameters/token'
+    get:
+      operationId: readLink
+      tags: [Links]
+      summary: What a review link or public page shows
+      security: []
+      responses:
+        '200':
+          description: The name and the one version it shows now
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [kind, mode, name, comments, version]
+                properties:
+                  kind: {enum: [review, public]}
+                  mode: {$ref: '#/components/schemas/ReviewMode'}
+                  name: {type: string}
+                  comments: {type: boolean}
+                  expiresAt: {type: string, format: date-time}
+                  version:
+                    type: object
+                    additionalProperties: false
+                    required: [id, bytes, mediaType, createdAt]
+                    properties:
+                      id: {type: string, format: uuid}
+                      bytes: {$ref: '#/components/schemas/Bytes'}
+                      mediaType: {type: string}
+                      createdAt: {type: string, format: date-time}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/links/{token}/content:
+    parameters:
+    - $ref: '#/components/parameters/token'
+    get:
+      operationId: readLinkContent
+      tags: [Links]
+      summary: Download the version a link shows
+      security: []
+      parameters:
+      - name: version
+        in: query
+        description: The version ID the link was read with. Answers 409 version_changed when it shows another one now.
+        schema: {type: string}
+      - $ref: '#/components/parameters/Range'
+      - $ref: '#/components/parameters/Address'
+      responses:
+        '200': {$ref: '#/components/responses/File'}
+        '206': {$ref: '#/components/responses/FilePart'}
+        '416': {$ref: '#/components/responses/BadRange'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /v1/scopes/{scopeId}/collections:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
+    get:
+      operationId: listCollections
+      tags: [Collections and requests]
+      summary: The scope's collections, last changed first
+      description: Viewer.
+      responses:
+        '200':
+          description: Collections
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: {$ref: '#/components/schemas/Collection'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/scopes/{scopeId}/collections/{collectionId}:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
+    - name: collectionId
+      in: path
+      required: true
+      description: The caller chooses it when saving a new collection.
+      schema: {type: string, format: uuid}
+    put:
+      operationId: saveCollection
+      tags: [Collections and requests]
+      summary: Save a collection, publish it or withdraw it
+      description: >-
+        Editor. Replaces the whole collection, so an edition left out or null is removed. Removing published
+        withdraws the gallery. Publishing again keeps its address.
+      security: *change
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                draft:
+                  anyOf:
+                  - $ref: '#/components/schemas/Edition'
+                  - type: 'null'
+                published:
+                  description: Needs at least one file.
+                  anyOf:
+                  - $ref: '#/components/schemas/Edition'
+                  - type: 'null'
+      responses:
+        '200':
+          description: The collection
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Collection'}
+        default: {$ref: '#/components/responses/Error'}
+    delete:
+      operationId: deleteCollection
+      tags: [Collections and requests]
+      summary: Delete a collection and its gallery. The files stay.
+      description: Editor. Deleting one that does not exist also answers 204.
+      security: *change
+      responses:
+        '204': {description: Deleted}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/links/gallery/{token}:
+    parameters:
+    - $ref: '#/components/parameters/token'
+    get:
+      operationId: readGallery
+      tags: [Links]
+      summary: A published collection
+      description: Files that are no longer available are left out. When none is left it answers 404.
+      security: []
+      responses:
+        '200':
+          description: The gallery
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [title, description, files]
+                properties:
+                  title: {type: string}
+                  description: {type: string}
+                  files:
+                    type: array
+                    minItems: 1
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [versionId, name, bytes, mediaType, createdAt]
+                      properties:
+                        versionId: {type: string, format: uuid}
+                        name: {type: string}
+                        bytes: {$ref: '#/components/schemas/Bytes'}
+                        mediaType: {type: string}
+                        createdAt: {type: string, format: date-time}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/links/gallery/{token}/files/{versionId}:
+    parameters:
+    - $ref: '#/components/parameters/token'
+    - $ref: '#/components/parameters/versionId'
+    get:
+      operationId: readGalleryFile
+      tags: [Links]
+      summary: Download one file of a published collection
+      security: []
+      parameters:
+      - $ref: '#/components/parameters/Range'
+      - $ref: '#/components/parameters/Address'
+      responses:
+        '200': {$ref: '#/components/responses/File'}
+        '206': {$ref: '#/components/responses/FilePart'}
+        '416': {$ref: '#/components/responses/BadRange'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/scopes/{scopeId}/requests:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
+    get:
+      operationId: listFileRequests
+      tags: [Collections and requests]
+      summary: The scope's file requests, newest first
+      description: Viewer. A closed request has no token.
+      responses:
+        '200':
+          description: File requests
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: {$ref: '#/components/schemas/FileRequest'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/scopes/{scopeId}/requests/{requestId}:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
+    - name: requestId
+      in: path
+      required: true
+      description: The caller chooses it when making a new request.
+      schema: {type: string, format: uuid}
+    put:
+      operationId: saveFileRequest
+      tags: [Collections and requests]
+      summary: Create, change or close a file request (an upload-only link to one folder)
+      description: Editor. open false closes it for good; a closed request cannot be opened again.
+      security: *change
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [title, folderId, expiresAt]
+              properties:
+                title: {type: string, minLength: 1, maxLength: 80}
+                folderId: {type: string, format: uuid}
+                expiresAt:
+                  type: string
+                  format: date-time
+                  description: In the future and within 31 days, while open.
+                open: {type: boolean, default: true}
+      responses:
+        '200':
+          description: The file request
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/FileRequest'}
+        default: {$ref: '#/components/responses/Error'}
+    delete:
+      operationId: deleteFileRequest
+      tags: [Collections and requests]
+      summary: Remove a file request. Files already received stay.
+      description: Editor. Removing one that does not exist also answers 204.
+      security: *change
+      responses:
+        '204': {description: Removed}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/links/drop/{token}:
+    parameters:
+    - $ref: '#/components/parameters/token'
+    get:
+      operationId: readDrop
+      tags: [Links]
+      summary: What an open file request asks for
+      security: []
+      responses:
+        '200':
+          description: The request
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [title, expiresAt, accept, limitBytes]
+                properties:
+                  title: {type: string}
+                  expiresAt: {type: string, format: date-time}
+                  accept:
+                    type: array
+                    description: File name endings, without the dot.
+                    items: {type: string}
+                  limitBytes: {$ref: '#/components/schemas/Bytes'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/links/drop/{token}/files:
+    parameters:
+    - $ref: '#/components/parameters/token'
+    post:
+      operationId: sendToDrop
+      tags: [Links]
+      summary: Send one file to a file request
+      description: >-
+        At most 25 MB, and only the types the request accepts. It counts against the owner's storage. One
+        address can send 30 a minute.
+      security: []
+      parameters:
+      - name: X-File-Name
+        in: header
+        required: true
+        description: The file name, URI-encoded.
+        schema: {type: string}
+      - name: Idempotency-Key
+        in: header
+        description: Optional here. Sending the same file again with the same key returns the first answer.
+        schema: {type: string, minLength: 1, maxLength: 128}
+      requestBody:
+        required: true
+        content:
+          application/octet-stream: {}
+      responses:
+        '201':
+          description: Saved. A name already in the folder gets a number.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [name]
+                properties:
+                  name: {$ref: '#/components/schemas/Name'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /v1/scopes/{scopeId}/threads:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
+    get:
+      operationId: listThreads
+      tags: [Comments]
+      summary: Every comment thread on the scope's files, oldest first
+      description: Viewer.
+      responses:
+        '200':
+          description: Threads with their messages
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: {$ref: '#/components/schemas/Thread'}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: startThread
+      tags: [Comments]
+      summary: Start a thread on one version
+      description: Editor. The caller chooses both IDs. Using one again answers 409 duplicate, so a retry is safe.
+      security: *change
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [id, messageId, text, itemId, versionId]
+              properties:
+                id: {type: string, format: uuid}
+                messageId: {type: string, format: uuid}
+                text: {$ref: '#/components/schemas/CommentText'}
+                anchor: {$ref: '#/components/schemas/Anchor'}
+                itemId: {type: string, format: uuid}
+                versionId: {type: string, format: uuid}
+                shared:
+                  type: boolean
+                  default: false
+                  description: Show it to everyone on the file's current review link, which must allow comments on this version.
+      responses:
+        '201':
+          description: The thread
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Thread'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/scopes/{scopeId}/threads/{threadId}:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
+    - $ref: '#/components/parameters/threadId'
+    put:
+      operationId: resolveThread
+      tags: [Comments]
+      summary: Resolve or reopen a thread
+      description: Editor.
+      security: *change
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [resolved]
+              properties:
+                resolved: {type: boolean}
+      responses:
+        '200':
+          description: Saved
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [id, resolved]
+                properties:
+                  id: {type: string, format: uuid}
+                  resolved: {type: boolean}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/scopes/{scopeId}/threads/{threadId}/messages:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
+    - $ref: '#/components/parameters/threadId'
+    post:
+      operationId: replyThread
+      tags: [Comments]
+      summary: Reply to an open thread
+      description: Editor. A thread holds 200 messages.
+      security: *change
+      requestBody: {$ref: '#/components/requestBodies/Reply'}
+      responses:
+        '201': {$ref: '#/components/responses/Saved'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/links/{token}/threads:
+    parameters:
+    - $ref: '#/components/parameters/token'
+    get:
+      operationId: readLinkThreads
+      tags: [Comments]
+      summary: The threads on a review link that allows comments
+      description: The workspace's private threads are never included.
+      security: []
+      responses:
+        '200':
+          description: Threads with their messages
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: {$ref: '#/components/schemas/ReviewThread'}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: startLinkThread
+      tags: [Comments]
+      summary: Start a thread as a reviewer
+      description: A review link holds 500 threads.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [id, messageId, text]
+              properties:
+                id: {type: string, format: uuid}
+                messageId: {type: string, format: uuid}
+                text: {$ref: '#/components/schemas/CommentText'}
+                anchor: {$ref: '#/components/schemas/Anchor'}
+      responses:
+        '201': {$ref: '#/components/responses/Saved'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/links/{token}/threads/{threadId}/messages:
+    parameters:
+    - $ref: '#/components/parameters/token'
+    - $ref: '#/components/parameters/threadId'
+    post:
+      operationId: replyLinkThread
+      tags: [Comments]
+      summary: Reply to an open thread as a reviewer
+      security: []
+      requestBody: {$ref: '#/components/requestBodies/Reply'}
+      responses:
+        '201': {$ref: '#/components/responses/Saved'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /v1/scopes/{scopeId}/export:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
+    get:
+      operationId: listExport
+      tags: [Export]
+      summary: Everything the owner can take away, Trash included, with every version
+      description: Owner. Items inside a trashed folder have trashedAt too.
+      parameters:
+      - $ref: '#/components/parameters/Cursor'
+      - name: limit
+        in: query
+        schema: {type: integer, minimum: 1, maximum: 200, default: 200}
+      responses:
+        '200':
+          description: One page of items, each with its versions, oldest first
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/EntryFields'
+                      required: [versions]
+                      properties:
+                        versions:
+                          type: array
+                          items: {$ref: '#/components/schemas/Revision'}
+                      unevaluatedProperties: false
+                  nextCursor: {$ref: '#/components/schemas/NextCursor'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/scopes/{scopeId}/export/versions/{versionId}/content:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
+    - $ref: '#/components/parameters/versionId'
+    get:
+      operationId: readExportBytes
+      tags: [Export]
+      summary: Download any version in the export, also of a file in Trash
+      description: Owner.
+      parameters:
+      - $ref: '#/components/parameters/Range'
+      - $ref: '#/components/parameters/Address'
+      responses:
+        '200': {$ref: '#/components/responses/File'}
+        '206': {$ref: '#/components/responses/FilePart'}
+        '416': {$ref: '#/components/responses/BadRange'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /v1/scopes/{scopeId}/webhooks:
     parameters:
     - $ref: '#/components/parameters/scopeId'
     get:
       operationId: listWebhooks
-      summary: The scope's webhooks and every event type (owner only; see 30-webhooks.md)
+      tags: [Webhooks]
+      summary: The scope's webhooks and every event type (see 30-webhooks.md)
+      description: Owner.
       responses:
         '200':
           description: Webhooks, without their secrets
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [items, eventTypes]
+                properties:
+                  items:
+                    type: array
+                    items: {$ref: '#/components/schemas/Webhook'}
+                  eventTypes:
+                    type: array
+                    items: {$ref: '#/components/schemas/EventType'}
+        default: {$ref: '#/components/responses/Error'}
     post:
       operationId: createWebhook
-      summary: Send this scope's events to a public HTTPS address (url, events; empty events means all). Needs Idempotency-Key
+      tags: [Webhooks]
+      summary: Send this scope's events to a public HTTPS address
+      description: Owner. A scope has at most 10; one more answers 409.
+      security: *change
+      parameters:
+      - $ref: '#/components/parameters/Key'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [url]
+              properties:
+                url: {type: string, minLength: 1, maxLength: 2048}
+                events:
+                  type: array
+                  default: []
+                  description: Empty means every event.
+                  items: {$ref: '#/components/schemas/EventType'}
       responses:
         '201':
-          description: The webhook with its signing secret, shown only here
-        '409':
-          description: The scope already has 10
-  /scopes/{scopeId}/webhooks/{webhookId}:
-    parameters: &webhookParameters
+          description: The webhook with its signing secret. No later listing shows the secret.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/WebhookWithSecret'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/scopes/{scopeId}/webhooks/{webhookId}:
+    parameters: &webhook
     - $ref: '#/components/parameters/scopeId'
-    - name: webhookId
-      in: path
-      required: true
-      schema:
-        type: string
-        format: uuid
+    - $ref: '#/components/parameters/webhookId'
     patch:
       operationId: updateWebhook
-      summary: Change url, events or state (active or paused); active also switches a disabled one back on
+      tags: [Webhooks]
+      summary: Change a webhook's address or events, pause it or switch it on
+      description: Owner. active also switches on one that DonLoft disabled.
+      security: *change
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              minProperties: 1
+              properties:
+                url: {type: string, minLength: 1, maxLength: 2048}
+                events:
+                  type: array
+                  items: {$ref: '#/components/schemas/EventType'}
+                state: {enum: [active, paused]}
       responses:
         '200':
           description: The webhook
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Webhook'}
+        default: {$ref: '#/components/responses/Error'}
     delete:
       operationId: deleteWebhook
+      tags: [Webhooks]
       summary: Remove a webhook and everything it had waiting
+      description: Owner.
+      security: *change
       responses:
-        '204':
-          description: Removed
-  /scopes/{scopeId}/webhooks/{webhookId}/secret:
-    parameters: *webhookParameters
+        '204': {description: Removed}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/scopes/{scopeId}/webhooks/{webhookId}/secret:
+    parameters: *webhook
     post:
       operationId: rotateWebhookSecret
-      summary: Issue a new signing secret; both sign for overlapHours (0 to 72, default 24). Needs Idempotency-Key
+      tags: [Webhooks]
+      summary: Make a new signing secret
+      description: Owner. Messages carry both signatures during the overlap. Use 0 when the old secret leaked.
+      security: *change
+      parameters:
+      - $ref: '#/components/parameters/Key'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                overlapHours: {type: integer, minimum: 0, maximum: 72, default: 24}
       responses:
         '200':
-          description: The webhook with its new secret, shown only here
-  /scopes/{scopeId}/webhooks/{webhookId}/test:
-    parameters: *webhookParameters
+          description: The webhook with its new secret. No later listing shows the secret.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/WebhookWithSecret'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/scopes/{scopeId}/webhooks/{webhookId}/test:
+    parameters: *webhook
     post:
       operationId: testWebhook
-      summary: Queue a webhook.test message to this webhook only
+      tags: [Webhooks]
+      summary: Send a webhook.test message to this webhook only
+      description: Owner. Answers 409 when the webhook is paused or disabled.
+      security: *change
       responses:
-        '202':
-          description: The event ID
-        '409':
-          description: The webhook is paused or disabled
-  /scopes/{scopeId}/webhooks/{webhookId}/deliveries:
-    parameters: *webhookParameters
+        '202': {$ref: '#/components/responses/Queued'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/scopes/{scopeId}/webhooks/{webhookId}/deliveries:
+    parameters: *webhook
     get:
       operationId: listWebhookDeliveries
-      summary: The latest 100 deliveries (state=pending, delivered or failed) with attempts, last status and error
+      tags: [Webhooks]
+      summary: The latest 100 deliveries, newest first
+      description: Owner.
+      parameters:
+      - name: state
+        in: query
+        schema:
+          type: string
+          enum: [pending, delivered, failed]
       responses:
         '200':
           description: Deliveries
-  /scopes/{scopeId}/webhooks/{webhookId}/deliveries/{eventId}/retry:
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    maxItems: 100
+                    items: {$ref: '#/components/schemas/Delivery'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/scopes/{scopeId}/webhooks/{webhookId}/deliveries/{eventId}/retry:
     parameters:
     - $ref: '#/components/parameters/scopeId'
-    - name: webhookId
-      in: path
-      required: true
-      schema:
-        type: string
-        format: uuid
+    - $ref: '#/components/parameters/webhookId'
     - name: eventId
       in: path
       required: true
-      schema:
-        type: string
-        format: uuid
+      schema: {type: string, format: uuid}
     post:
       operationId: retryWebhookDelivery
-      summary: Send a failed delivery again with fresh retries and the same event ID
+      tags: [Webhooks]
+      summary: Send a failed delivery again, with the same event ID and fresh retries
+      description: Owner. Answers 409 when it has not failed.
+      security: *change
       responses:
-        '202':
-          description: Queued
-        '409':
-          description: Only a failed delivery can be sent again
-  /scopes/{scopeId}/collections:
-    get:
-      operationId: listCollections
-      summary: List authorized collections for management
-      parameters:
-      - $ref: '#/components/parameters/scopeId'
-      - $ref: '#/components/parameters/Request'
-      - $ref: '#/components/parameters/Cursor'
-      - $ref: '#/components/parameters/Limit'
-      responses:
-        '200':
-          description: List authorized collections for management
-          content:
-            application/json:
-              schema: {$ref: '#/components/schemas/CollectionPage'}
-        default:
-          $ref: '#/components/responses/Error'
-    post:
-      operationId: createCollection
-      summary: Create a private draft
-      parameters:
-      - $ref: '#/components/parameters/scopeId'
-      - $ref: '#/components/parameters/Request'
-      - $ref: '#/components/parameters/Key'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: {$ref: '#/components/schemas/CollectionDraft'}
-      responses:
-        '201':
-          description: Create a private draft
-          content:
-            application/json:
-              schema: {$ref: '#/components/schemas/Collection'}
-        default:
-          $ref: '#/components/responses/Error'
-  /scopes/{scopeId}/collections/{collectionId}:
-    get:
-      operationId: readCollection
-      summary: Read the current draft and any active snapshot
-      parameters:
-      - $ref: '#/components/parameters/scopeId'
-      - $ref: '#/components/parameters/collectionId'
-      - $ref: '#/components/parameters/Request'
-      responses:
-        '200':
-          description: Read the current draft and any active snapshot
-          content:
-            application/json:
-              schema: {$ref: '#/components/schemas/Collection'}
-        default:
-          $ref: '#/components/responses/Error'
-    put:
-      operationId: replaceCollectionDraft
-      summary: 'Built now: PUT {draft?, published?} saves the draft and publishes or withdraws (published: null) in one call; the gallery token is kept on republish. Planned: draft only, with publication below'
-      parameters:
-      - $ref: '#/components/parameters/scopeId'
-      - $ref: '#/components/parameters/collectionId'
-      - $ref: '#/components/parameters/Request'
-      - $ref: '#/components/parameters/Key'
-      - $ref: '#/components/parameters/Revision'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: {$ref: '#/components/schemas/CollectionDraft'}
-      responses:
-        '200':
-          description: Replace only the draft and retain the current publication
-          content:
-            application/json:
-              schema: {$ref: '#/components/schemas/Collection'}
-        default:
-          $ref: '#/components/responses/Error'
-  /scopes/{scopeId}/collections/{collectionId}/publication:
-    post:
-      operationId: publishCollection
-      summary: Validate all entries and atomically publish the nonempty draft as a fixed snapshot
-      parameters:
-      - $ref: '#/components/parameters/scopeId'
-      - $ref: '#/components/parameters/collectionId'
-      - $ref: '#/components/parameters/Request'
-      - $ref: '#/components/parameters/Key'
-      - $ref: '#/components/parameters/Revision'
-      responses:
-        '201':
-          description: Validate all entries and atomically publish the nonempty draft as a fixed snapshot
-          content:
-            application/json:
-              schema: {$ref: '#/components/schemas/Collection'}
-        default:
-          $ref: '#/components/responses/Error'
-    delete:
-      operationId: withdrawCollection
-      summary: Block the public handle and track cleanup without deleting originals
-      parameters:
-      - $ref: '#/components/parameters/scopeId'
-      - $ref: '#/components/parameters/collectionId'
-      - $ref: '#/components/parameters/Request'
-      - $ref: '#/components/parameters/Key'
-      - $ref: '#/components/parameters/Revision'
-      responses:
-        '202':
-          description: Block the public handle and track cleanup without deleting originals
-          content:
-            application/json:
-              schema: {$ref: '#/components/schemas/Withdrawal'}
-        default:
-          $ref: '#/components/responses/Error'
-  /scopes/{scopeId}/withdrawals/{withdrawalId}:
-    get:
-      operationId: readWithdrawal
-      summary: Check outstanding cleanup after a withdrawal
-      parameters:
-      - $ref: '#/components/parameters/scopeId'
-      - $ref: '#/components/parameters/withdrawalId'
-      - $ref: '#/components/parameters/Request'
-      responses:
-        '200':
-          description: Check outstanding cleanup after a withdrawal
-          content:
-            application/json:
-              schema: {$ref: '#/components/schemas/Withdrawal'}
-        default:
-          $ref: '#/components/responses/Error'
-  /scopes/{scopeId}/items/{itemId}/versions/{versionId}/processing:
-    get:
-      operationId: readProcessing
-      summary: Inspect processing jobs for one authorized version
-      parameters:
-      - $ref: '#/components/parameters/scopeId'
-      - $ref: '#/components/parameters/itemId'
-      - $ref: '#/components/parameters/versionId'
-      - $ref: '#/components/parameters/Request'
-      responses:
-        '200':
-          description: Inspect processing jobs for one authorized version
-          content:
-            application/json:
-              schema: {$ref: '#/components/schemas/Processing'}
-        default:
-          $ref: '#/components/responses/Error'
+        '202': {$ref: '#/components/responses/Queued'}
+        default: {$ref: '#/components/responses/Error'}
+
 components:
   securitySchemes:
-    accessToken:
-      type: http
-      scheme: bearer
-      description: Short-lived DonLoft audience access token obtained by the session service or approved application.
+    session:
+      type: apiKey
+      in: cookie
+      name: __Host-donloft_session
+      description: Set by AccessLobby sign-in (startSignIn). There are no access tokens for apps yet.
+    csrf:
+      type: apiKey
+      in: header
+      name: X-CSRF-Token
+      description: The csrfToken from readSession. Every change needs it with the session cookie.
+    testPerson:
+      type: apiKey
+      in: header
+      name: X-Dev-Person
+      description: >-
+        Test sign-in on closed test servers and in local development; refused everywhere else. Any name of
+        lowercase letters, digits, dots, dashes and underscores. X-Dev-Name sets the display name.
   parameters:
-    collectionId:
-      name: collectionId
-      in: path
-      required: true
-      schema: {type: string, format: uuid}
-    withdrawalId:
-      name: withdrawalId
-      in: path
-      required: true
-      schema: {type: string, format: uuid}
     scopeId:
       name: scopeId
       in: path
       required: true
-      schema:
-        type: string
-        format: uuid
+      schema: {type: string, format: uuid}
     itemId:
       name: itemId
       in: path
       required: true
-      schema:
-        type: string
-        format: uuid
-    uploadId:
-      name: uploadId
-      in: path
-      required: true
-      schema:
-        type: string
-        format: uuid
+      schema: {type: string, format: uuid}
     versionId:
       name: versionId
       in: path
       required: true
-      schema:
-        type: string
-        format: uuid
-    accessId:
-      name: accessId
+      schema: {type: string, format: uuid}
+    uploadId:
+      name: uploadId
       in: path
       required: true
-      schema:
-        type: string
-        format: uuid
-    exportId:
-      name: exportId
+      schema: {type: string, format: uuid}
+    threadId:
+      name: threadId
       in: path
       required: true
-      schema:
-        type: string
-        format: uuid
-    renditionId:
-      name: renditionId
+      schema: {type: string, format: uuid}
+    webhookId:
+      name: webhookId
       in: path
       required: true
-      schema:
-        type: string
-        format: uuid
-    Request:
-      name: Request-ID
-      in: header
-      required: true
-      schema:
-        type: string
-        format: uuid
-      description: Unique per attempt.
-    Key:
-      name: Idempotency-Key
-      in: header
-      required: true
-      schema:
-        type: string
-        minLength: 1
-        maxLength: 128
-      description: Reuse only for the same command and payload within one actor and scope.
-    Revision:
-      name: If-Match
-      in: header
-      required: true
-      schema:
-        type: string
-        pattern: ^"[1-9][0-9]*"$
-      description: Quoted current resource revision, for example "7".
-    Cursor:
-      name: cursor
-      in: query
-      required: false
-      schema:
-        type: string
-        minLength: 1
-        maxLength: 4096
-    Limit:
-      name: limit
-      in: query
-      required: false
-      schema:
-        type: integer
-        minimum: 1
-        maximum: 200
-        default: 50
+      schema: {type: string, format: uuid}
     partNumber:
       name: partNumber
       in: path
       required: true
-      schema:
-        type: integer
-        minimum: 1
-        format: int64
+      schema: {type: integer, minimum: 1}
+    token:
+      name: token
+      in: path
+      required: true
+      description: The secret in the link's address.
+      schema: {type: string, pattern: '^[A-Za-z0-9_-]{16,64}$'}
+    Key:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: One per command. Keep it for retries of the same command.
+      schema: {type: string, minLength: 1, maxLength: 128}
+    Revision:
+      name: If-Match
+      in: header
+      required: true
+      description: The quoted revision last seen, for example "7". Answers 412 when it changed since, 428 when missing.
+      schema: {type: string, pattern: '^"[1-9][0-9]*"$'}
+    Cursor:
+      name: cursor
+      in: query
+      description: nextCursor from the page before.
+      schema: {type: string, minLength: 1, maxLength: 4096}
+    Limit:
+      name: limit
+      in: query
+      schema: {type: integer, minimum: 1, maximum: 200, default: 50}
     Range:
       name: Range
       in: header
-      required: false
-      schema:
-        type: string
-        minLength: 1
-        maxLength: 128
-      description: One bytes range only.
-  responses:
-    Error:
-      description: A safe error with a unique request ID. Typical statuses are 400 invalid input, 401 unauthenticated,
-        403 forbidden, 404 inaccessible, 409 conflict, 410 expired, 412 stale revision, 413 excessive size,
-        422 digest mismatch, 429 throttled or 503 retry later.
+      description: One byte range, such as bytes=0-1023. Anything else gets the whole file.
+      schema: {type: string}
+    Address:
+      name: address
+      in: query
+      description: >-
+        1 accepts a short-lived storage address instead of the bytes. The answer is then
+        application/vnd.donloft.address+json, or still the file when the storage cannot be reached directly.
+      schema: {type: string}
+  headers:
+    RevisionTag:
+      description: The item's quoted revision, for If-Match.
+      schema: {type: string}
+    ContentTag:
+      description: The quoted SHA-256 of the content.
+      schema: {type: string}
+    ContentRange:
+      schema: {type: string}
+  requestBodies:
+    Reply:
+      required: true
       content:
         application/json:
           schema:
-            $ref: '#/components/schemas/Problem'
+            type: object
+            additionalProperties: false
+            required: [id, text]
+            properties:
+              id: {type: string, format: uuid, description: Chosen by the caller. Using it again answers 409 duplicate.}
+              text: {$ref: '#/components/schemas/CommentText'}
+  responses:
+    Error:
+      description: >-
+        What went wrong. 400 invalid input, 401 not signed in, 403 missing CSRF token, 404 missing or not yours,
+        409 conflict, 410 expired, 412 changed since, 413 too large or no storage left, 415 wrong type,
+        422 SHA-256 mismatch, 428 If-Match missing, 429 too many requests (with Retry-After), 500 a fault in
+        DonLoft, 501 not available on this server, 503 storage unreachable.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Problem'}
+    Redirect:
+      description: Follow Location
+      headers:
+        Location:
+          schema: {type: string}
+    Entry:
+      description: The item
+      headers:
+        ETag: {$ref: '#/components/headers/RevisionTag'}
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Entry'}
+    File:
+      description: The whole file as a download, or an address for it (see the address parameter)
+      headers:
+        ETag: {$ref: '#/components/headers/ContentTag'}
+        Repr-Digest:
+          description: The SHA-256 of the whole file, as in RFC 9530.
+          schema: {type: string}
+        Accept-Ranges:
+          schema: {type: string}
+        Content-Disposition:
+          schema: {type: string}
+      content:
+        application/vnd.donloft.address+json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [url, expiresAt, mediaType]
+            properties:
+              url: {type: string, format: uri}
+              expiresAt: {type: string, format: date-time}
+              mediaType: {type: string}
+        '*/*': {}
+    FilePart:
+      description: The range asked for
+      headers:
+        Content-Range: {$ref: '#/components/headers/ContentRange'}
+      content:
+        '*/*': {}
+    BadRange:
+      description: The range is outside the file
+      headers:
+        Content-Range: {$ref: '#/components/headers/ContentRange'}
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Problem'}
+    Saved:
+      description: Saved
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [id]
+            properties:
+              id: {type: string, format: uuid}
+    Queued:
+      description: Queued for sending
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [eventId]
+            properties:
+              eventId: {type: string, format: uuid}
   schemas:
-    Withdrawal:
+    Problem:
       type: object
       additionalProperties: false
-      description: Issued after authorization is closed. Completion covers managed targets only. Saved client copies may survive.
-      required: [id, targetId, revision, blockedAt, state, outstanding]
+      required: [code, requestId, message]
+      properties:
+        code: {type: string, minLength: 1, maxLength: 64, description: 'Stable, for programs.'}
+        requestId: {type: string, format: uuid}
+        message: {type: string, minLength: 1, maxLength: 512, description: 'For people. It may be reworded.'}
+    Name:
+      type: string
+      minLength: 1
+      maxLength: 255
+      description: >-
+        One name, without slashes or control characters, and not "." or "..". Spaces around it are removed.
+        Names in a folder are unique in any letter case.
+    ParentId:
+      type: [string, 'null']
+      format: uuid
+      description: The folder, or null for the top level.
+    Sha256:
+      type: string
+      pattern: '^[a-f0-9]{64}$'
+    Bytes:
+      type: integer
+      minimum: 0
+    NextCursor:
+      type: string
+      minLength: 1
+      description: Pass it as cursor for the next page. The last page has none.
+    Person:
+      type: object
+      additionalProperties: false
+      required: [principalId, name]
+      properties:
+        principalId: {type: string, format: uuid}
+        name: {type: string}
+    Scope:
+      type: object
+      additionalProperties: false
+      required: [id, label, kind]
       properties:
         id: {type: string, format: uuid}
-        targetId: {type: string, format: uuid}
-        revision: {type: integer, minimum: 1}
-        blockedAt: {type: string, format: date-time}
-        state: {enum: [pending, partial, complete]}
-        outstanding:
-          type: array
-          uniqueItems: true
-          items: {enum: [peer, cache, index, rendition]}
-      if: {properties: {state: {const: complete}}}
-      then: {properties: {outstanding: {maxItems: 0}}}
-      else: {properties: {outstanding: {minItems: 1}}}
-    CollectionMember:
+        label: {type: string, minLength: 1, maxLength: 256}
+        kind:
+          enum: [personal, organization, application]
+          description: Only personal scopes are made today.
+    Usage:
       type: object
       additionalProperties: false
-      required: [fileId, versionId, renditionId]
+      required: [usedBytes, reservedBytes, limitBytes, maxUploadBytes, asOf]
       properties:
-        fileId: {type: string, format: uuid}
-        versionId: {type: string, format: uuid}
-        renditionId: {type: string, format: uuid}
-        label: {type: string, maxLength: 256}
-    CollectionDraft:
+        usedBytes:
+          $ref: '#/components/schemas/Bytes'
+          description: Every kept version, Trash included. The same content in one file counts once; copies count separately.
+        reservedBytes: {$ref: '#/components/schemas/Bytes'}
+        limitBytes: {$ref: '#/components/schemas/Bytes'}
+        maxUploadBytes:
+          $ref: '#/components/schemas/Bytes'
+          description: The largest single file this server takes.
+        asOf: {type: string, format: date-time}
+    Activity:
       type: object
       additionalProperties: false
-      required: [title, members]
-      properties:
-        title: {type: string, minLength: 1, maxLength: 80}
-        description: {type: string, maxLength: 420}
-        members:
-          type: array
-          description: Ordered, unique by file. Verify every file-version-rendition relationship in this scope.
-          items: {$ref: '#/components/schemas/CollectionMember'}
-          maxItems: 500
-    Collection:
-      type: object
-      additionalProperties: false
-      description: Owner response only. Anonymous visitors receive a separate allowlisted published view.
-      required: [id, revision]
-      anyOf:
-      - required: [draft]
-      - required: [published]
+      required: [id, at, action, detail, by]
       properties:
         id: {type: string, format: uuid}
+        at: {type: string, format: date-time}
+        action: {type: string, description: 'Such as file.uploaded or item.renamed. More are added over time.'}
+        itemId: {type: string, format: uuid}
+        itemName: {type: string}
+        detail: {type: object, description: Depends on the action.}
+        by: {type: string, description: 'you, a person''s name, or guest for someone who used a link.'}
+    EntryFields:
+      type: object
+      required: [id, parentId, name, kind, revision, state, updatedAt, starred, tags, actions]
+      properties:
+        id: {type: string, format: uuid}
+        parentId: {$ref: '#/components/schemas/ParentId'}
+        name: {$ref: '#/components/schemas/Name'}
+        kind: {enum: [file, folder]}
         revision: {type: integer, minimum: 1}
-        draft: {$ref: '#/components/schemas/CollectionDraft'}
-        published:
-          type: object
-          additionalProperties: false
-          required: [snapshot, publicPath, revision]
-          properties:
-            snapshot:
-              $ref: '#/components/schemas/CollectionDraft'
-              properties:
-                members: {minItems: 1}
-            publicPath: {type: string, minLength: 1, maxLength: 2048}
-            revision: {type: integer, minimum: 1}
-    CollectionPage:
+        state:
+          enum: [ready, trashed, purging]
+          description: purging is the answer to purgeItem. The item is gone after it.
+        updatedAt: {type: string, format: date-time}
+        trashedAt: {type: string, format: date-time}
+        starred: {type: boolean, description: Your own star.}
+        color: {type: string, description: Your own colour.}
+        tags:
+          type: array
+          description: Your own tags.
+          items: {type: string}
+        sharedWith:
+          type: array
+          description: The names of people with access now.
+          items: {type: string}
+        review: {$ref: '#/components/schemas/ReviewLink'}
+        publication: {$ref: '#/components/schemas/Publication'}
+        versionId: {type: string, format: uuid, description: The current version of a file.}
+        bytes: {$ref: '#/components/schemas/Bytes'}
+        mediaType: {type: string}
+        actions:
+          type: array
+          description: What your role allows here.
+          items: {enum: [preview, download, replace, manage, publish, export]}
+        media: {$ref: '#/components/schemas/Media'}
+    Entry:
+      $ref: '#/components/schemas/EntryFields'
+      unevaluatedProperties: false
+    Entries:
       type: object
       additionalProperties: false
       required: [items]
       properties:
         items:
           type: array
-          items: {$ref: '#/components/schemas/Collection'}
-        nextCursor: {type: string, minLength: 1}
-    Processing:
+          items: {$ref: '#/components/schemas/Entry'}
+        nextCursor: {$ref: '#/components/schemas/NextCursor'}
+    Media:
       type: object
       additionalProperties: false
-      required: [versionId, jobs]
+      description: Smaller sizes of a photo's current version.
+      required: [state]
       properties:
-        versionId: {type: string, format: uuid}
-        jobs:
+        state:
+          enum: [ready, pending, none, failed]
+          description: pending is being made, none is a kind of file without sizes, failed could not be made.
+        width: {type: integer, minimum: 1, description: Of the largest size.}
+        height: {type: integer, minimum: 1}
+        variants:
           type: array
+          description: Smallest first.
           items:
             type: object
             additionalProperties: false
-            required: [id, recipe, revision, state]
+            required: [name, mediaType, width, height, bytes, url]
             properties:
-              id: {type: string, format: uuid}
-              recipe: {type: string, minLength: 1, maxLength: 128}
-              revision: {type: integer, minimum: 1}
-              state: {enum: [queued, processing, retrying, ready, failed, restricted, withdrawn]}
-              renditionId: {type: string, format: uuid}
-            if: {properties: {state: {const: ready}}}
-            then: {required: [renditionId]}
-    Problem:
-      type: object
-      additionalProperties: false
-      properties:
-        code:
-          type: string
-          minLength: 1
-          maxLength: 64
-        requestId:
-          type: string
-          format: uuid
-        message:
-          type: string
-          minLength: 1
-          maxLength: 512
-        retryAfterSeconds:
-          type: integer
-          minimum: 0
-          format: int64
-      required:
-      - code
-      - requestId
-      - message
-    Scope:
-      type: object
-      additionalProperties: false
-      properties:
-        id:
-          type: string
-          format: uuid
-        label:
-          type: string
-          minLength: 1
-          maxLength: 256
-        kind:
-          type: string
-          enum:
-          - personal
-          - organization
-          - application
-      required:
-      - id
-      - label
-      - kind
-    Usage:
-      type: object
-      additionalProperties: false
-      properties:
-        usedBytes:
-          description: Sum of distinct retained content sizes per owned file, including Trash. Copies count independently.
-          type: integer
-          minimum: 0
-          format: int64
-        reservedBytes:
-          type: integer
-          minimum: 0
-          format: int64
-        limitBytes:
-          type: integer
-          minimum: 0
-          format: int64
-        asOf:
-          type: string
-          format: date-time
-      required:
-      - usedBytes
-      - reservedBytes
-      - limitBytes
-      - asOf
-    Entry:
-      type: object
-      additionalProperties: false
-      properties:
-        id:
-          type: string
-          format: uuid
-        parentId:
-          oneOf:
-          - type: string
-            format: uuid
-          - type: 'null'
-        name:
-          type: string
-          minLength: 1
-          maxLength: 255
-          description: A single display name. Reject dot segments, separators and control characters. Apply
-            server normalization.
-        kind:
-          type: string
-          enum:
-          - file
-          - folder
-        revision:
-          type: integer
-          minimum: 1
-          format: int64
-        state:
-          type: string
-          enum:
-          - ready
-          - trashed
-          - purging
-        updatedAt:
-          type: string
-          format: date-time
-        starred:
-          type: boolean
-        versionId:
-          type: string
-          format: uuid
-        bytes:
-          type: integer
-          minimum: 0
-          format: int64
-        mediaType:
-          type: string
-          minLength: 1
-          maxLength: 256
-        tags:
-          type: array
-          items:
-            type: string
-            minLength: 1
-            maxLength: 64
-          uniqueItems: true
-          maxItems: 30
-        actions:
-          type: array
-          items:
-            type: string
-            enum:
-            - preview
-            - download
-            - replace
-            - manage
-            - publish
-            - export
-          uniqueItems: true
-      required:
-      - id
-      - parentId
-      - name
-      - kind
-      - revision
-      - state
-      - updatedAt
-      - starred
-    Entries:
-      type: object
-      additionalProperties: false
-      properties:
-        items:
-          type: array
-          items:
-            $ref: '#/components/schemas/Entry'
-        nextCursor:
-          type: string
-          minLength: 1
-          maxLength: 4096
-      required:
-      - items
+              name: {type: string}
+              mediaType: {type: string}
+              width: {type: integer, minimum: 1}
+              height: {type: integer, minimum: 1}
+              bytes: {$ref: '#/components/schemas/Bytes'}
+              url: {type: string, description: A path on this server (readRendition).}
+        srcset: {type: string, description: Ready for an img srcset attribute.}
     NewFolder:
       type: object
       additionalProperties: false
+      required: [name, parentId]
       properties:
-        name:
-          type: string
-          minLength: 1
-          maxLength: 255
-          description: A single display name. Reject dot segments, separators and control characters. Apply
-            server normalization.
-        parentId:
-          oneOf:
-          - type: string
-            format: uuid
-          - type: 'null'
-      required:
-      - name
-      - parentId
-    Copy:
-      type: object
-      additionalProperties: false
-      properties:
-        name:
-          type: string
-          minLength: 1
-          maxLength: 255
-          description: A single display name. Reject dot segments, separators and control characters. Apply
-            server normalization.
-        parentId:
-          oneOf:
-          - type: string
-            format: uuid
-          - type: 'null'
-        versionId:
-          type: string
-          format: uuid
-      required:
-      - name
-      - parentId
-      - versionId
-    Rendition:
-      type: object
-      additionalProperties: false
-      properties:
-        id:
-          type: string
-          format: uuid
-        versionId:
-          type: string
-          format: uuid
-        purpose:
-          type: string
-          enum:
-          - thumbnail
-          - preview
-          - public
-        bytes:
-          type: integer
-          minimum: 0
-          format: int64
-        mediaType:
-          type: string
-          minLength: 1
-          maxLength: 256
-      required:
-      - id
-      - versionId
-      - purpose
-      - bytes
-      - mediaType
+        name: {$ref: '#/components/schemas/Name'}
+        parentId: {$ref: '#/components/schemas/ParentId'}
     Change:
       type: object
       additionalProperties: false
-      properties:
-        name:
-          type: string
-          minLength: 1
-          maxLength: 255
-          description: A single display name. Reject dot segments, separators and control characters. Apply
-            server normalization.
-        parentId:
-          oneOf:
-          - type: string
-            format: uuid
-          - type: 'null'
-        tags:
-          type: array
-          items:
-            type: string
-            minLength: 1
-            maxLength: 64
-          uniqueItems: true
-          maxItems: 30
       minProperties: 1
-    Revision:
-      type: object
-      additionalProperties: false
       properties:
-        id:
-          type: string
-          format: uuid
-        fileId:
-          type: string
-          format: uuid
-        bytes:
-          type: integer
-          minimum: 0
-          format: int64
-        sha256:
-          type: string
-          pattern: ^[a-f0-9]{64}$
-        mediaType:
-          type: string
-          minLength: 1
-          maxLength: 256
-        createdAt:
-          type: string
-          format: date-time
-        restoredFrom:
-          type: string
-          format: uuid
-      required:
-      - id
-      - fileId
-      - bytes
-      - sha256
-      - mediaType
-      - createdAt
-    Revisions:
-      type: object
-      additionalProperties: false
-      properties:
-        items:
-          type: array
-          items:
-            $ref: '#/components/schemas/Revision'
-        nextCursor:
-          type: string
-          minLength: 1
-          maxLength: 4096
-      required:
-      - items
+        name: {$ref: '#/components/schemas/Name'}
+        parentId: {$ref: '#/components/schemas/ParentId'}
     UploadIntent:
       oneOf:
       - type: object
+        title: New file
         additionalProperties: false
+        required: [name, parentId, bytes]
         properties:
-          name:
-            type: string
-            minLength: 1
-            maxLength: 255
-            description: A single display name. Reject dot segments, separators and control characters. Apply
-              server normalization.
-          parentId:
-            oneOf:
-            - type: string
-              format: uuid
-            - type: 'null'
-          bytes:
-            type: integer
-            minimum: 0
-            format: int64
+          name: {$ref: '#/components/schemas/Name'}
+          parentId: {$ref: '#/components/schemas/ParentId'}
+          bytes: {$ref: '#/components/schemas/Bytes'}
           sha256:
-            type: string
-            pattern: ^[a-f0-9]{64}$
-        required:
-        - name
-        - parentId
-        - bytes
+            $ref: '#/components/schemas/Sha256'
+            description: Of the whole file.
       - type: object
+        title: New version
         additionalProperties: false
+        required: [fileId, expectedRevision, bytes]
         properties:
-          fileId:
-            type: string
-            format: uuid
-          expectedRevision:
-            type: integer
-            minimum: 1
-            format: int64
-          bytes:
-            type: integer
-            minimum: 0
-            format: int64
+          fileId: {type: string, format: uuid}
+          expectedRevision: {type: integer, minimum: 1, description: The file's revision last seen.}
+          bytes: {$ref: '#/components/schemas/Bytes'}
           sha256:
-            type: string
-            pattern: ^[a-f0-9]{64}$
-        required:
-        - fileId
-        - expectedRevision
-        - bytes
+            $ref: '#/components/schemas/Sha256'
+            description: Of the whole file.
     Part:
       type: object
       additionalProperties: false
+      required: [index, bytes, sha256]
       properties:
-        index:
-          type: integer
-          minimum: 1
-          format: int64
-        bytes:
-          type: integer
-          minimum: 0
-          format: int64
-        sha256:
-          type: string
-          pattern: ^[a-f0-9]{64}$
-      required:
-      - index
-      - bytes
-      - sha256
+        index: {type: integer, minimum: 1}
+        bytes: {$ref: '#/components/schemas/Bytes'}
+        sha256: {$ref: '#/components/schemas/Sha256'}
     Upload:
       type: object
       additionalProperties: false
+      description: An empty file has no parts.
+      required: [id, fileId, stage, expiresAt, partSize, partCount, parts]
       properties:
-        id:
-          type: string
-          format: uuid
-        fileId:
-          type: string
-          format: uuid
+        id: {type: string, format: uuid}
+        fileId: {type: string, format: uuid}
         stage:
-          type: string
-          enum:
-          - created
-          - uploading
-          - verifying
-          - scanning
-          - ready
-          - rejected
-          - expired
-          - aborted
-          - failed
-          - conflict
-        expiresAt:
-          type: string
-          format: date-time
-        partSize:
-          type: integer
-          minimum: 1
-          format: int64
-        partCount:
-          type: integer
-          minimum: 0
-          format: int64
-        parts:
-          type: array
-          items:
-            $ref: '#/components/schemas/Part'
-        versionId:
-          type: string
-          format: uuid
-        reasonCode:
-          type: string
-          minLength: 1
-          maxLength: 64
-      required:
-      - id
-      - fileId
-      - stage
-      - expiresAt
-      - partSize
-      - partCount
-      - parts
-      description: A zero-byte file has no parts. Otherwise indices begin at 1. Only the final part may be
-        short. A ready session includes versionId.
-    Seal:
-      type: object
-      additionalProperties: false
-      properties:
-        parts:
-          type: array
-          items:
-            $ref: '#/components/schemas/Part'
-          uniqueItems: true
-        sha256:
-          type: string
-          pattern: ^[a-f0-9]{64}$
-      required:
-      - parts
-    NewGrant:
-      type: object
-      additionalProperties: false
-      properties:
-        principalId:
-          type: string
-          format: uuid
-        versionId:
-          type: string
-          format: uuid
-        role:
-          type: string
-          enum:
-          - viewer
-          - downloader
-          - editor
-        expiresAt:
-          type: string
-          format: date-time
-      required:
-      - principalId
-      - versionId
-      - role
-    NewHandoff:
-      type: object
-      additionalProperties: false
-      properties:
-        applicationId:
-          type: string
-          format: uuid
-        externalRef:
-          type: string
-          minLength: 1
-          maxLength: 160
-          description: Opaque stable identifier of the use within the application. No titles, user data or credentials.
-        purpose:
-          type: string
-          minLength: 1
-          maxLength: 256
-        versionId:
-          type: string
-          format: uuid
-        expiresAt:
-          type: string
-          format: date-time
-        action:
-          type: string
-          enum:
-          - preview
-          - download
-          - process
-      required:
-      - applicationId
-      - externalRef
-      - purpose
-      - versionId
-      - expiresAt
-      - action
-    ReviewMode:
-      type: string
-      enum: [pinned, latest, approved]
-      default: pinned
-      description: Pin one version by default. Latest follows edits. Approved follows one active publication only.
-    NewReview:
-      type: object
-      additionalProperties: false
-      properties:
-        mode:
-          $ref: '#/components/schemas/ReviewMode'
-        versionId: {type: string, format: uuid}
-        publicationId: {type: string, format: uuid}
+          enum: [created, uploading, verifying, scanning, ready, rejected, expired, aborted, failed, conflict]
+          description: scanning is reserved and not used yet.
         expiresAt: {type: string, format: date-time}
-      required: [expiresAt]
-      oneOf:
-      - properties:
-          mode: {const: pinned}
-        required: [versionId]
-        not: {required: [publicationId]}
-      - properties:
-          mode: {const: latest}
-        required: [mode]
-        not:
-          anyOf:
-          - required: [versionId]
-          - required: [publicationId]
-      - properties:
-          mode: {const: approved}
-        required: [mode, publicationId]
-        not: {required: [versionId]}
-    NewPublication:
+        partSize: {type: integer, minimum: 1}
+        partCount: {type: integer, minimum: 0}
+        parts:
+          type: array
+          description: The parts that arrived.
+          items: {$ref: '#/components/schemas/Part'}
+        direct: {const: true, description: Parts can go straight to storage (addressPart).}
+        versionId: {type: string, format: uuid, description: 'The saved version, once ready.'}
+        reasonCode: {type: string, description: Why it did not finish.}
+    Revision:
       type: object
       additionalProperties: false
+      description: One version of a file.
+      required: [id, fileId, bytes, sha256, mediaType, createdAt]
       properties:
-        publicationId:
-          type: string
-          format: uuid
-          description: Access ID of an existing active publication being updated in place.
-        handoffId:
-          type: string
-          format: uuid
-          description: Required for a peer application. Server checks the authenticated client and its authorization for this use.
-        versionId:
-          type: string
-          format: uuid
-        renditionId:
-          type: string
-          format: uuid
-      required:
-      - versionId
-      - renditionId
+        id: {type: string, format: uuid}
+        fileId: {type: string, format: uuid}
+        bytes: {$ref: '#/components/schemas/Bytes'}
+        sha256: {$ref: '#/components/schemas/Sha256'}
+        mediaType: {type: string}
+        createdAt: {type: string, format: date-time}
+        restoredFrom: {type: string, format: uuid, description: The earlier version it brought back.}
+    ShareRole:
+      const: downloader
+      description: The only role so far. viewer and editor are planned and answer 400 role_unavailable.
     Access:
       type: object
       additionalProperties: false
+      description: One version of a file shared with one person.
+      required: [id, kind, fileId, versionId, state, principalId, role]
       properties:
-        handoffId:
-          type: string
-          format: uuid
-          description: If present, this publication depends on the indicated app use. Revoke either independently of other uses.
-        id:
-          type: string
-          format: uuid
-        kind:
-          type: string
-          enum:
-          - grant
-          - handoff
-          - review
-          - publication
-        fileId:
-          type: string
-          format: uuid
-        mode:
-          $ref: '#/components/schemas/ReviewMode'
-        publicationId: {type: string, format: uuid}
-        externalRef: {type: string, minLength: 1, maxLength: 160}
-        versionId:
-          description: Pinned revision or current resolution of an active moving review. Never use as a permanent authorization.
-          type: string
-          format: uuid
-        state:
-          type: string
-          enum:
-          - active
-          - revoked
-          - expired
-          - unavailable
-        principalId:
-          type: string
-          format: uuid
-        applicationId:
-          type: string
-          format: uuid
-        purpose:
-          type: string
-          minLength: 1
-          maxLength: 256
-        role:
-          type: string
-          enum:
-          - viewer
-          - downloader
-          - editor
-        action:
-          type: string
-          enum:
-          - preview
-          - download
-          - process
-        expiresAt:
-          type: string
-          format: date-time
-        publicPath:
-          type: string
-          minLength: 1
-          maxLength: 2048
-      required:
-      - id
-      - kind
-      - fileId
-      - state
-      allOf:
-      - if: {properties: {kind: {const: handoff}}}
-        then: {required: [applicationId, externalRef, versionId, purpose, action, expiresAt]}
-      - if: {properties: {kind: {const: review}}}
-        then:
-          required: [mode]
-          if: {properties: {mode: {const: approved}}}
-          then: {required: [publicationId]}
-      - if:
-          anyOf:
-          - properties: {state: {const: active}}
-          - properties: {kind: {enum: [grant, publication]}}
-          - properties: {kind: {const: review}, mode: {const: pinned}}
-        then: {required: [versionId]}
-    AccessPage:
+        id: {type: string, format: uuid}
+        kind: {const: grant}
+        fileId: {type: string, format: uuid}
+        versionId: {type: string, format: uuid}
+        state: {enum: [active, revoked, expired]}
+        principalId: {type: string, format: uuid}
+        role: {$ref: '#/components/schemas/ShareRole'}
+        expiresAt: {type: string, format: date-time}
+        name: {type: string, description: 'The person''s name, in listAccess.'}
+    Withdrawal:
       type: object
       additionalProperties: false
+      required: [id, targetId, revision, blockedAt, state, outstanding]
       properties:
-        items:
+        id: {type: string, format: uuid}
+        targetId: {type: string, format: uuid, description: The access that ended.}
+        revision: {type: integer, minimum: 1}
+        blockedAt: {type: string, format: date-time}
+        state: {const: complete}
+        outstanding:
           type: array
-          items:
-            $ref: '#/components/schemas/Access'
-        nextCursor:
-          type: string
-          minLength: 1
-          maxLength: 4096
-      required:
-      - items
-    NewReviewResult:
+          maxItems: 0
+          description: Always empty today.
+    Invite:
       type: object
       additionalProperties: false
+      required: [id, kind, fileId, versionId, label, role, state, createdAt, expiresAt]
       properties:
-        access:
-          $ref: '#/components/schemas/Access'
-        reviewUrl:
-          type: string
-          format: uri
-          description: Sensitive DonLoft URL shown once. Never include in logs or subsequent list responses.
-      required:
-      - access
-      - reviewUrl
-    ExportIntent:
+        id: {type: string, format: uuid}
+        kind: {const: invite}
+        fileId: {type: string, format: uuid}
+        versionId: {type: string, format: uuid}
+        label: {type: string}
+        role: {$ref: '#/components/schemas/ShareRole'}
+        state: {enum: [pending, claimed, expired, revoked]}
+        createdAt: {type: string, format: date-time}
+        expiresAt: {type: string, format: date-time}
+        claimedBy: {type: string, description: The name of the person who used it.}
+        token: {type: string, description: Only in createInvite's answer.}
+    ReviewMode:
+      enum: [pinned, latest, approved]
+      description: pinned shows one version, latest the current one, approved the published one.
+    ReviewLink:
       type: object
       additionalProperties: false
+      required: [token, mode, name, comments, expiresAt]
       properties:
-        selection:
-          oneOf:
-          - type: string
-            enum:
-            - entireScope
-          - type: array
-            items:
-              type: string
-              format: uuid
-            minItems: 1
-            maxItems: 500
-            uniqueItems: true
-        versions:
-          type: string
-          enum:
-          - current
-          - allRetained
-        includePermissions:
-          description: Requires separate owner authorization. Produce inert permission mappings and exceptions only. Never emit credentials or bearer links.
-          type: boolean
-        includeAudit:
-          type: boolean
-      required:
-      - selection
-      - versions
-      - includePermissions
-    ExportJob:
+        token: {type: string}
+        mode: {$ref: '#/components/schemas/ReviewMode'}
+        name: {type: string}
+        comments: {type: boolean}
+        expiresAt: {type: string, format: date-time}
+        versionId: {type: string, format: uuid, description: For pinned.}
+    Publication:
       type: object
       additionalProperties: false
+      required: [id, versionId, name]
       properties:
-        id:
-          type: string
-          format: uuid
-        state:
-          type: string
-          enum:
-          - queued
-          - writing
-          - verifying
-          - ready
-          - partial
-          - failed
-          - cancelled
-          - expired
-        verified:
-          type: integer
-          minimum: 0
-          format: int64
-        failed:
-          type: integer
-          minimum: 0
-          format: int64
-        excluded:
-          type: integer
-          minimum: 0
-          format: int64
-        expiresAt:
-          type: string
-          format: date-time
-      required:
-      - id
-      - state
-      - verified
-      - failed
-      - excluded
-    Fact:
+        id: {type: string, description: The token in the page's address.}
+        versionId: {type: string, format: uuid}
+        name: {type: string}
+    Edition:
       type: object
       additionalProperties: false
+      required: [title, pins]
       properties:
-        id:
-          type: string
-          format: uuid
-        eventType:
-          type: string
-          minLength: 1
-          maxLength: 128
-        version:
-          type: integer
-          minimum: 1
-          format: int64
-        occurredAt:
-          type: string
-          format: date-time
-        scopeId:
-          type: string
-          format: uuid
-        resourceId:
-          type: string
-          format: uuid
-        revision:
-          type: integer
-          minimum: 1
-          format: int64
-        applicationId:
-          type: string
-          format: uuid
-      required:
-      - id
-      - eventType
-      - version
-      - occurredAt
-      - scopeId
-      - resourceId
-      - revision
-    Feed:
-      type: object
-      additionalProperties: false
-      properties:
-        items:
+        title: {type: string, minLength: 1, maxLength: 80}
+        description: {type: string, maxLength: 420, default: ''}
+        pins:
           type: array
+          description: In order. Each file once, at one version.
+          maxItems: 200
           items:
-            $ref: '#/components/schemas/Fact'
-        nextCursor:
-          type: string
-          minLength: 1
-          maxLength: 4096
-      required:
-      - items
+            type: object
+            additionalProperties: false
+            required: [itemId, versionId, name]
+            properties:
+              itemId: {type: string, format: uuid}
+              versionId: {type: string, format: uuid}
+              name: {$ref: '#/components/schemas/Name'}
+    Collection:
+      type: object
+      additionalProperties: false
+      required: [id, updatedAt]
+      properties:
+        id: {type: string, format: uuid}
+        updatedAt: {type: string, format: date-time}
+        draft: {$ref: '#/components/schemas/Edition'}
+        published:
+          type: object
+          additionalProperties: false
+          required: [title, description, pins, token, date]
+          properties:
+            title: {type: string}
+            description: {type: string}
+            pins:
+              $ref: '#/components/schemas/Edition/properties/pins'
+              minItems: 1
+            token: {type: string, description: The secret in the gallery's address.}
+            date: {type: string, format: date-time, description: When this edition was published.}
+    FileRequest:
+      type: object
+      additionalProperties: false
+      required: [id, title, folderId, expiresAt, received]
+      properties:
+        id: {type: string, format: uuid}
+        title: {type: string}
+        folderId: {type: string, format: uuid}
+        expiresAt: {type: string, format: date-time}
+        received: {type: integer, minimum: 0, description: How many files arrived.}
+        token: {type: string, description: The secret in the request's address. Not there once closed.}
+    CommentText:
+      type: string
+      minLength: 1
+      maxLength: 2000
+    Anchor:
+      type: object
+      additionalProperties: false
+      description: >-
+        A point (width and height 0) or an area on a page, as fractions of its size. It must fit inside the page.
+        page is 1 except in a PDF.
+      required: [page, x, y, width, height]
+      properties:
+        page: {type: integer, minimum: 1, maximum: 10000}
+        x: {type: number, minimum: 0, maximum: 1}
+        y: {type: number, minimum: 0, maximum: 1}
+        width: {type: number, minimum: 0, maximum: 1}
+        height: {type: number, minimum: 0, maximum: 1}
+    ReviewThread:
+      $ref: '#/components/schemas/ThreadFields'
+      unevaluatedProperties: false
+    Thread:
+      $ref: '#/components/schemas/ThreadFields'
+      required: [itemId]
+      properties:
+        itemId: {type: string, format: uuid}
+        room: {type: string, description: 'The review link''s token, when reviewers see this thread.'}
+      unevaluatedProperties: false
+    ThreadFields:
+      type: object
+      required: [id, versionId, resolved, createdAt, messages]
+      properties:
+        id: {type: string, format: uuid}
+        versionId: {type: string, format: uuid}
+        anchor: {$ref: '#/components/schemas/Anchor'}
+        resolved: {type: boolean}
+        createdAt: {type: string, format: date-time}
+        messages:
+          type: array
+          description: Oldest first.
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, author, text, createdAt]
+            properties:
+              id: {type: string, format: uuid}
+              author: {enum: [owner, reviewer], description: owner is anyone in the workspace.}
+              text: {$ref: '#/components/schemas/CommentText'}
+              createdAt: {type: string, format: date-time}
+    EventType:
+      enum:
+      - entry.created
+      - entry.updated
+      - entry.trashed
+      - entry.restored
+      - entry.purged
+      - version.created
+      - version.restored
+      - grant.created
+      - grant.revoked
+      - review.created
+      - review.ended
+      - page.published
+      - page.withdrawn
+      - upload.aborted
+      - upload.expired
+      - upload.rejected
+      - upload.conflict
+      - upload.failed
+    WebhookFields:
+      type: object
+      required: [id, url, events, state, failures, createdAt]
+      properties:
+        id: {type: string, format: uuid}
+        url: {type: string, format: uri}
+        events:
+          type: array
+          description: Empty means every event.
+          items: {$ref: '#/components/schemas/EventType'}
+        state: {enum: [active, paused, disabled]}
+        disabledReason: {enum: [failing, gone], description: Retries ran out or the receiver answered 410.}
+        failures: {type: integer, minimum: 0}
+        lastSuccessAt: {type: string, format: date-time}
+        createdAt: {type: string, format: date-time}
+    Webhook:
+      $ref: '#/components/schemas/WebhookFields'
+      unevaluatedProperties: false
+    WebhookWithSecret:
+      $ref: '#/components/schemas/WebhookFields'
+      required: [secret]
+      properties:
+        secret: {type: string}
+      unevaluatedProperties: false
+    Delivery:
+      type: object
+      additionalProperties: false
+      required: [eventId, type, occurredAt, state, attempts]
+      properties:
+        eventId: {type: string, format: uuid}
+        type: {type: string, description: An event type or webhook.test.}
+        resourceId: {type: string, format: uuid}
+        occurredAt: {type: string, format: date-time}
+        state: {enum: [pending, delivered, failed]}
+        attempts: {type: integer, minimum: 0}
+        nextAttemptAt: {type: string, format: date-time}
+        lastAttemptAt: {type: string, format: date-time}
+        lastStatus: {type: integer}
+        lastError: {type: string}
+        deliveredAt: {type: string, format: date-time}
