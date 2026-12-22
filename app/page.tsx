@@ -66,6 +66,7 @@ import {
 import { removeBlob, clearBlobs, getBlob, isRemoteSrc } from '../lib/blobs'
 import { publication, linkItem } from '../lib/access'
 import { download } from '../lib/download'
+import { SignOutDialog } from '../components/SignOut'
 import { SearchFilters } from '../components/SearchFilters'
 import { Sidebar, nav } from '../components/Sidebar'
 import { Tile, Modal, Logo, IconDefs } from '../components/Visual'
@@ -2434,43 +2435,15 @@ export default function Home() {
         />
       )}
 
-      {modal === 'exit' &&
-        (connected ? (
-          <Modal title="Sign out of DonLoft?" close={() => show('')}>
-            <p>Your files stay safe on DonLoft. Sign in again with AccessLobby to reach them.</p>
-            <p>
-              On a shared computer, also sign out of AccessLobby so nobody else can use your account
-              in this browser.
-            </p>
-            <footer>
-              <button className="btn" disabled={busy} onClick={() => exitWorkspace(true)}>
-                Sign out everywhere
-              </button>
-              <button className="btn primary" disabled={busy} onClick={() => exitWorkspace()}>
-                Sign out of DonLoft
-              </button>
-            </footer>
-          </Modal>
-        ) : (
-          <Modal title="Sign out of this preview?" close={() => show('')}>
-            <p>
-              Your uploads and changes stay in this browser. Anyone using this browser profile can
-              reopen both sample workspaces.
-            </p>
-            <p>
-              On a shared device, save any files you need, then use <b>Reset local preview</b> in
-              Settings to remove local data.
-            </p>
-            <footer>
-              <button className="btn" onClick={() => show('settings')}>
-                Open Settings
-              </button>
-              <button className="btn primary" disabled={busy} onClick={() => exitWorkspace()}>
-                Sign out
-              </button>
-            </footer>
-          </Modal>
-        ))}
+      {modal === 'exit' && (
+        <SignOutDialog
+          connected={connected}
+          busy={busy}
+          signOut={exitWorkspace}
+          openSettings={() => show('settings')}
+          close={() => show('')}
+        />
+      )}
       {(modal === 'settings' || modal === 'help') && (
         <Modal title={modal === 'help' ? 'Help' : 'Settings'} close={() => show('')}>
           {modal === 'settings' && (
