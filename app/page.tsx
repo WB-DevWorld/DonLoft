@@ -2,22 +2,13 @@
 import { useState, useRef, useEffect, ReactNode, useCallback } from 'react'
 import {
   House,
-  Images,
   Library,
-  Inbox,
-  Terminal,
-  Shield,
-  Gauge,
   Bookmark,
-  FolderSearch,
   PanelRight,
   Settings2,
   Columns2,
   Plus,
   WalletCards,
-  ShieldCheck,
-  LayoutDashboard,
-  Activity,
   ArrowDownUp,
   ArrowLeft,
   Bell,
@@ -26,9 +17,7 @@ import {
   CheckSquare,
   ChevronDown,
   ChevronRight,
-  ChevronsUpDown,
   CircleHelp,
-  Cloud,
   CloudCheck,
   CloudUpload,
   Copy,
@@ -40,7 +29,6 @@ import {
   FolderUp,
   Globe2,
   Grid2X2,
-  HardDrive,
   History,
   Info,
   LayoutGrid,
@@ -59,12 +47,11 @@ import {
   UsersRound,
   WifiOff,
   X,
-  Clock3,
   FolderClosed,
   ArrowUp,
   ArrowDown,
 } from 'lucide-react'
-import { Item, Model, Page, Space, Version, latest, uid, bytes } from '../lib/types'
+import { Item, Model, Space, Version, latest, uid } from '../lib/types'
 import {
   label,
   unique,
@@ -80,7 +67,8 @@ import {
 import { removeBlob, clearBlobs, getBlob, isRemoteSrc } from '../lib/blobs'
 import { publication, linkItem } from '../lib/access'
 import { download } from '../lib/download'
-import { Tile, Modal, Logo, Thumb, Choice, IconDefs } from '../components/Visual'
+import { Sidebar, nav } from '../components/Sidebar'
+import { Tile, Modal, Logo, Choice, IconDefs } from '../components/Visual'
 import { Actions, Action } from '../components/Actions'
 import Transfers, { TransferRef } from '../components/Transfers'
 import { canCompare, comparisonChange } from '../lib/compare'
@@ -156,32 +144,6 @@ import {
   type Revision,
 } from '../lib/api'
 
-const nav: [Page, typeof Star][] = [
-  ['Private', FolderClosed],
-  ['Shared', UsersRound],
-  ['Public', Globe2],
-  ['Recent', Clock3],
-  ['Starred', Star],
-  ['Offline', CloudCheck],
-  ['Trash', Trash2],
-  ['Apps', LayoutGrid],
-  ['Activity', Activity],
-  ['Storage', HardDrive],
-  ['Home', House],
-  ['Billing', WalletCards],
-  ['Media', Images],
-  ['Collections', Library],
-  ['Requests', Inbox],
-  ['Developers', Terminal],
-  ['Team', Shield],
-  ['Operations', Gauge],
-]
-const groups = [
-  [nav[10], ...nav.slice(0, 3)],
-  [nav[12], nav[13], ...nav.slice(3, 7)],
-  [nav[7], nav[14], nav[8]],
-  nav.slice(15),
-]
 const sorts = ['Modified', 'Name', 'Size', 'Type']
 type MenuState = { kind: string; rect: DOMRect; opener: HTMLButtonElement; id?: string }
 const empty: Model = { items: [], events: [] }
@@ -1540,78 +1502,24 @@ export default function Home() {
           onClick={() => sidebar(false)}
         />
       )}
-      <aside className="sidebar">
-        <button className="brand" onClick={() => go('home')}>
-          <Logo />
-        </button>
-        <button
-          className="workspace"
-          onClick={trigger('space')}
-          aria-label={label(space) + ', switch workspace'}
-        >
-          <span className="spaceIcon">{space === 'personal' ? <UserRound /> : <Building2 />}</span>
-          {label(space)}
-          <ChevronsUpDown size={16} className="push" />
-        </button>
-        <nav>
-          {groups.map((g, i) => (
-            <div key={i}>
-              {i !== 0 && (
-                <span className="nav-label">
-                  {i === 1 ? 'Library' : i === 2 ? 'Workspace' : 'Consoles'}
-                </span>
-              )}
-              {g.map(([name, Icon]) => (
-                <button
-                  key={name}
-                  aria-current={!searching && page === name ? 'page' : undefined}
-                  onClick={() => (name === 'Activity' ? markRead() : go(name.toLowerCase()))}
-                >
-                  <Icon />
-                  {name}
-                  {name === 'Shared' && (
-                    <span className="badge">
-                      {items.filter((x) => x.from && !x.trash).length || ''}
-                    </span>
-                  )}
-                </button>
-              ))}
-              {i === 1 && (
-                <button
-                  onClick={() => {
-                    sidebar(false)
-                    show('views')
-                  }}
-                >
-                  <Bookmark />
-                  Saved views
-                  {saved.some((v) => v.space === space) && (
-                    <span className="badge">{saved.filter((v) => v.space === space).length}</span>
-                  )}
-                </button>
-              )}
-            </div>
-          ))}
-        </nav>
-        <div className="sidebottom">
-          <button className="storage" onClick={() => go('storage')}>
-            <span>
-              <Cloud />
-              Storage
-            </span>
-            <span className="meter">
-              <i style={{ width: Math.min(100, (100 * used) / limit) + '%' }} />
-            </span>
-            <small>
-              {bytes(used)} of {bytes(limit)} used
-            </small>
-          </button>
-          <button className="previewNotice" onClick={() => show('settings')}>
-            <Info size={16} />
-            {connected ? 'DonLoft · Settings' : 'Local preview · v0.3.3'}
-          </button>
-        </div>
-      </aside>
+      <Sidebar
+        space={space}
+        page={page}
+        searching={searching}
+        sharedCount={items.filter((x) => x.from && !x.trash).length}
+        savedCount={saved.filter((v) => v.space === space).length}
+        used={used}
+        limit={limit}
+        connected={connected}
+        go={go}
+        switchSpace={trigger('space')}
+        openActivity={markRead}
+        openViews={() => {
+          sidebar(false)
+          show('views')
+        }}
+        openSettings={() => show('settings')}
+      />
       <div className="workspace-body" inert={side}>
         <header className="topbar">
           <button

@@ -1,0 +1,141 @@
+// The workspace sidebar: brand, workspace switcher, page groups, saved views and the storage meter.
+// Moved out of app/page.tsx unchanged.
+import type { MouseEvent } from 'react'
+import {
+  Activity,
+  Bookmark,
+  Building2,
+  ChevronsUpDown,
+  Clock3,
+  Cloud,
+  CloudCheck,
+  FolderClosed,
+  Gauge,
+  Globe2,
+  HardDrive,
+  House,
+  Images,
+  Inbox,
+  Info,
+  LayoutGrid,
+  Library,
+  Shield,
+  Star,
+  Terminal,
+  Trash2,
+  UserRound,
+  UsersRound,
+  WalletCards,
+} from 'lucide-react'
+import { label } from '../lib/model'
+import { bytes, type Page, type Space } from '../lib/types'
+import { Logo } from './Visual'
+
+export const nav: [Page, typeof Star][] = [
+  ['Private', FolderClosed],
+  ['Shared', UsersRound],
+  ['Public', Globe2],
+  ['Recent', Clock3],
+  ['Starred', Star],
+  ['Offline', CloudCheck],
+  ['Trash', Trash2],
+  ['Apps', LayoutGrid],
+  ['Activity', Activity],
+  ['Storage', HardDrive],
+  ['Home', House],
+  ['Billing', WalletCards],
+  ['Media', Images],
+  ['Collections', Library],
+  ['Requests', Inbox],
+  ['Developers', Terminal],
+  ['Team', Shield],
+  ['Operations', Gauge],
+]
+const groups = [
+  [nav[10], ...nav.slice(0, 3)],
+  [nav[12], nav[13], ...nav.slice(3, 7)],
+  [nav[7], nav[14], nav[8]],
+  nav.slice(15),
+]
+
+export function Sidebar(p: {
+  space: Space
+  page: Page
+  searching: boolean
+  /** Files shared with me that are not in Trash. */
+  sharedCount: number
+  /** Saved views in this workspace. */
+  savedCount: number
+  used: number
+  limit: number
+  connected: boolean
+  go: (dest: string) => void
+  switchSpace: (e: MouseEvent<HTMLButtonElement>) => void
+  openActivity: () => void
+  openViews: () => void
+  openSettings: () => void
+}) {
+  return (
+    <aside className="sidebar">
+      <button className="brand" onClick={() => p.go('home')}>
+        <Logo />
+      </button>
+      <button
+        className="workspace"
+        onClick={p.switchSpace}
+        aria-label={label(p.space) + ', switch workspace'}
+      >
+        <span className="spaceIcon">{p.space === 'personal' ? <UserRound /> : <Building2 />}</span>
+        {label(p.space)}
+        <ChevronsUpDown size={16} className="push" />
+      </button>
+      <nav>
+        {groups.map((g, i) => (
+          <div key={i}>
+            {i !== 0 && (
+              <span className="nav-label">
+                {i === 1 ? 'Library' : i === 2 ? 'Workspace' : 'Consoles'}
+              </span>
+            )}
+            {g.map(([name, Icon]) => (
+              <button
+                key={name}
+                aria-current={!p.searching && p.page === name ? 'page' : undefined}
+                onClick={() => (name === 'Activity' ? p.openActivity() : p.go(name.toLowerCase()))}
+              >
+                <Icon />
+                {name}
+                {name === 'Shared' && <span className="badge">{p.sharedCount || ''}</span>}
+              </button>
+            ))}
+            {i === 1 && (
+              <button onClick={p.openViews}>
+                <Bookmark />
+                Saved views
+                {p.savedCount > 0 && <span className="badge">{p.savedCount}</span>}
+              </button>
+            )}
+          </div>
+        ))}
+      </nav>
+      <div className="sidebottom">
+        <button className="storage" onClick={() => p.go('storage')}>
+          <span>
+            <Cloud />
+            Storage
+          </span>
+          <span className="meter">
+            <i style={{ width: Math.min(100, (100 * p.used) / p.limit) + '%' }} />
+          </span>
+          <small>
+            {bytes(p.used)} of {bytes(p.limit)} used
+          </small>
+        </button>
+        <button className="previewNotice" onClick={p.openSettings}>
+          <Info size={16} />
+          {p.connected ? 'DonLoft · Settings' : 'Local preview · v0.3.3'}
+        </button>
+      </div>
+    </aside>
+  )
+}
