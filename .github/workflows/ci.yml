@@ -120,7 +120,7 @@ jobs:
     if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-ci')
     runs-on: ubuntu-latest
     env:
-      # High ports: GitHub's ubuntu-26.04 runners already have something on 443.
+      # High ports: since 21 Dec 2026 Docker often cannot open 443 on GitHub's runners.
       BASE: https://localhost:18443
     defaults:
       run:
@@ -151,7 +151,6 @@ jobs:
             caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
       - name: Start the stack on localhost
         run: |
-          sudo ss -ltnp | grep -E ":(80|443) " || true
           PASS=$(openssl rand -hex 12)
           echo "::add-mask::$PASS"
           echo "STAGE_AUTH=ci:$PASS" >> "$GITHUB_ENV"

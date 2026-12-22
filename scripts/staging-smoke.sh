@@ -36,6 +36,7 @@ backups=$(node -e '
   const stale = !(Date.now() - Date.parse(s.at) < 3 * 3600_000)
   console.log(stale ? `stale since ${s.at}` : s.status === "ok" ? "ok" : `${s.status}, last backup ${s.lastBackup || "never"}, last restore check ${s.lastRestoreCheck || "never"}`)
 ' 2>/dev/null || echo "no answer")
+if [ -s /tmp/backups.json ]; then head -c 400 /tmp/backups.json; fi
 check "backups restore" "$backups" ok
 
 exit $fail
