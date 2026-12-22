@@ -6,6 +6,7 @@ import type { Config } from './config.ts'
 import type { Db } from './db.ts'
 import { clientIp, enforce, RateLimiter } from './ratelimit.ts'
 import { ApiError, badRequest } from './errors.ts'
+import { createMetrics, logOptions, metricsRoute, observeRequests } from './observe.ts'
 import { oidcRoutes } from './oidc.ts'
 import { itemRoutes } from './routes/items.ts'
 import { lifecycleRoutes } from './routes/lifecycle.ts'
@@ -32,20 +33,23 @@ export interface Deps {
 declare module 'fastify' {
   interface FastifyRequest {
     actor: Actor | null
+    /** The error code answered, for the request log. */
+    errorCode: string | null
   }
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 export interface AppOptions {
-  logger?: boolean
+  logger?: boolean | { write(line: string): void }
   /** Told about every route as it is added. The contract test compares them with docs/06-api.yaml. */
   onRoute?: (route: RouteOptions) => void
 }
 
 export function buildApp(deps: Deps, opts: AppOptions = {}): FastifyInstance {
+  const metrics = createMetrics()
   const app = Fastify({
-    logger: opts.logger ?? false,
+    ...logOptions(metrics, opts.logger ?? false),
     // Request-ID is unique per attempt (docs/06). Accept a client UUID, otherwise mint one.
     genReqId: (req) => {
       const h = req.headers['request-id']
@@ -54,6 +58,7 @@ export function buildApp(deps: Deps, opts: AppOptions = {}): FastifyInstance {
   })
   if (opts.onRoute) app.addHook('onRoute', opts.onRoute)
   app.decorateRequest('actor', null)
+  observeRequests(app, metrics)
 
   // Browsers may call the API only from the configured web origins (DONLOFT_CORS_ORIGINS).
   const origins = new Set(deps.config.corsOrigins)
@@ -79,12 +84,13 @@ export function buildApp(deps: Deps, opts: AppOptions = {}): FastifyInstance {
   })
 
   // Abuse limits: per address on every request, per person once signed in, and tighter on
-  // sign-in starts. Health checks are not counted.
+  // sign-in starts. Health checks and metrics are not counted: counting needs the database, and
+  // metrics must answer without it.
   const perIp = new RateLimiter(deps.db, 'ip', deps.config.rateLimitPerIp, 60_000)
   const perPerson = new RateLimiter(deps.db, 'person', deps.config.rateLimitPerPerson, 60_000)
   const signIns = new RateLimiter(deps.db, 'sign-in', deps.config.signInLimitPerIp, 60_000)
   app.addHook('onRequest', async (req) => {
-    if (req.url === '/health') return
+    if (req.url === '/health' || (deps.config.metrics && req.url === '/metrics')) return
     const ip = clientIp(req, deps.config.clientIpHeader)
     await enforce(perIp, ip)
     if (req.url.startsWith('/auth/login')) await enforce(signIns, ip)
@@ -99,17 +105,22 @@ export function buildApp(deps: Deps, opts: AppOptions = {}): FastifyInstance {
 
   app.setErrorHandler((err, req, reply) => {
     if (err instanceof ApiError) {
+      req.errorCode = err.code
       reply.headers(err.headers)
       return reply.code(err.status).send({ code: err.code, requestId: req.id, message: err.message })
     }
     // A unique index caught a race the up-front checks could not see.
-    if ((err as { code?: string }).code === '23505')
+    if ((err as { code?: string }).code === '23505') {
+      req.errorCode = 'conflict'
       return reply.code(409).send({ code: 'conflict', requestId: req.id, message: 'This changed at the same time. Try again.' })
+    }
     const status = (err as { statusCode?: number }).statusCode
     if (status && status >= 400 && status < 500) {
       const code = status === 413 ? 'too_large' : status === 415 ? 'unsupported_media_type' : 'invalid_request'
+      req.errorCode = code
       return reply.code(status).send({ code, requestId: req.id, message: 'The request could not be read.' })
     }
+    req.errorCode = 'internal'
     req.log.error(err)
     if (process.env.DONLOFT_DEBUG) console.error(err)
     return reply.code(500).send({ code: 'internal', requestId: req.id, message: 'Something went wrong. Try again.' })
@@ -122,6 +133,7 @@ export function buildApp(deps: Deps, opts: AppOptions = {}): FastifyInstance {
     await deps.db.query('SELECT 1')
     return { status: 'ok' }
   })
+  if (deps.config.metrics) metricsRoute(app, metrics, deps.db)
 
   app.register(async (auth) => oidcRoutes(auth, deps.db, deps.config))
   app.register(

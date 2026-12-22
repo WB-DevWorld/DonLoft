@@ -40,6 +40,7 @@ optional route is switched on in that test, so it is listed too.
 | Webhooks | `src/webhooks.ts`: every committed change is sent, signed and with retries over three days, to the HTTPS addresses a scope owner sets under `/v1/scopes/{id}/webhooks`. Contract: `../docs/30-webhooks.md`. |
 | Several copies | Migrations, timed jobs, photo sizes, webhooks and request limits are coordinated in PostgreSQL, so more than one copy can run on one database (`../docs/ops/copies.md`). |
 | Storage | `src/storage.ts`: local disk (atomic writes) and in-memory for tests. Keys are opaque and never leave the API. S3-compatible providers plug into the same interface, assemble parts themselves and can serve signed addresses for direct uploads and downloads (`../docs/ops/storage.md`). |
+| Watching | `src/observe.ts`: one JSON log line per request (route pattern, status, time, error code, `Request-ID`) without names, addresses or tokens, and `GET /metrics` when `DONLOFT_METRICS=1`. See `../docs/ops/monitoring.md`. |
 | Rules | Composite scope keys, case-insensitive sibling names, trashed ancestors hide their subtree, 404 for anything not yours, `Idempotency-Key` replay, `Request-ID` on every answer |
 
 ## Upload a file with curl

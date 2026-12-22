@@ -58,6 +58,24 @@ paths:
                   status: {const: ok}
         default: {$ref: '#/components/responses/Error'}
 
+  /metrics:
+    get:
+      operationId: readMetrics
+      tags: [Service]
+      summary: Request counts, times and background work, for operators
+      description: |
+        For the people running the server, not for connected apps; names may change. It exists only
+        where DONLOFT_METRICS=1, behind a password or on a private network, and is a 404 elsewhere.
+        It answers even when the database does not (docs/ops/monitoring.md).
+      security: []
+      responses:
+        '200':
+          description: Prometheus text format
+          content:
+            text/plain:
+              schema: {type: string}
+        default: {$ref: '#/components/responses/Error'}
+
   /auth/session:
     get:
       operationId: readSession

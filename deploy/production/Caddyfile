@@ -1,4 +1,15 @@
 # Production: no password gate. People sign in with AccessLobby; the API refuses test sign-in.
+{
+	# When the API is down, Caddy logs each failed request. Leave out its address and headers: they
+	# hold share-link tokens and file names (docs/ops/monitoring.md).
+	log default {
+		format filter {
+			request>uri delete
+			request>headers delete
+		}
+	}
+}
+
 {$SITE_ADDRESS} {
 	encode zstd gzip
 

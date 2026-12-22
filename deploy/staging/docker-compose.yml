@@ -37,6 +37,8 @@ services:
       PORT: "8787"
       NODE_ENV: production
       DONLOFT_STORAGE_DIR: /data/objects
+      # /metrics, which Caddy serves behind the staging password (docs/ops/monitoring.md).
+      DONLOFT_METRICS: "1"
     volumes:
       - objects:/data/objects
     healthcheck:

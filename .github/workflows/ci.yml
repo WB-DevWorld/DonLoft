@@ -176,6 +176,9 @@ jobs:
           test "$(code -u "$STAGE_AUTH" $BASE/)" = 200
           test "$(code -u "$STAGE_AUTH" $BASE/server/)" = 200
           curl -sfk -u "$STAGE_AUTH" $BASE/health | grep -q ok
+          # Metrics answer with the password only.
+          test "$(code $BASE/metrics)" = 401
+          curl -sfk -u "$STAGE_AUTH" $BASE/metrics | grep '^donloft_database_up 1'
           curl -sfk -u "$STAGE_AUTH" -H 'X-Dev-Person: ci' $BASE/v1/scopes | grep -q personal
       - name: Upload and download one file through the stack
         run: |
@@ -210,6 +213,10 @@ jobs:
           grep -q hello.txt before.json
           docker compose exec -T db psql -q -U donloft -d donloft -c "update entry set display_name = 'lost.txt'"
           docker compose stop api
+          # While the API is down, the web server's log must not hold share-link tokens.
+          curl -sk -o /dev/null -u "$STAGE_AUTH" $BASE/v1/links/not-to-be-logged
+          docker compose logs web | grep -q '"status":502'
+          test "$(docker compose logs web | grep -c not-to-be-logged || true)" = 0
           docker compose exec -T backup backup.sh restore "$FILE"
           docker compose up -d --wait api
           api $BASE/v1/scopes/$S/items | jq -S . | diff before.json -

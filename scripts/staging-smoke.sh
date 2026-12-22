@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Checks a deployed DonLoft from outside, without any password:
 #   1. /health answers 200 {"status":"ok"} (API and database are up),
-#   2. the site itself is behind the staging gate (401) and sends the tested security policy,
+#   2. the site itself and /metrics are behind the staging gate (401) and the site sends the tested security policy,
 #   3. AccessLobby sign-in is on (the back-channel logout route refuses a fake token with 400;
 #      a server on test sign-in answers 404).
 #   4. the nightly backup is recent and the weekly restore check passed (/health/backups).
@@ -17,6 +17,8 @@ check "health body" "$(tr -d ' \n' < /tmp/health.json 2>/dev/null || true)" '{"s
 
 gate=$(curl -sS --max-time 20 -o /dev/null -D /tmp/gate.headers -w '%{http_code}' "$base/" || echo 000)
 check "password gate" "$gate" 401
+metrics=$(curl -sS --max-time 20 -o /dev/null -w '%{http_code}' "$base/metrics" || echo 000)
+check "metrics closed to the public" "$metrics" 401
 csp=$(curl -sS --max-time 20 -o /dev/null -D - -X POST "$base/auth/backchannel-logout" | tr -d '\r' | grep -i '^content-security-policy:' | cut -d' ' -f2- || true)
 want=$(node -e "import('./scripts/csp.mjs').then(m => console.log(m.CSP))")
 # With direct storage on, connect-src also names that one address.
