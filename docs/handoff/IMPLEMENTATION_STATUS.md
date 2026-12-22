@@ -11,6 +11,7 @@
 | Trash | `api/src/routes/lifecycle.ts` | Emptied automatically after 30 days. |
 | Sharing | `api/src/routes/sharing.ts`, `invites.ts`, `links.ts` | Download grants for named people, invitation links, review links, public pages. |
 | Collections, file requests, comments, activity | `api/src/routes/collections.ts`, `comments.ts`, `api/src/activity.ts` | Working end to end. |
+| Webhooks | `api/src/webhooks.ts`, `api/src/routes/webhooks.ts`, [contract](../30-webhooks.md) | Signed change messages with retries, set by a scope owner through the API. No settings page yet and no app connected. |
 | Photo sizes | `api/src/renditions.ts` | WebP sizes made in the API process; private, never cached. |
 | Offline copies | `lib/remote.ts`, `lib/blobs.ts` | Pinned files and a read-only file list on the device; wiped on sign-out. |
 | Limits and backups | `api/src/ratelimit.ts`, `deploy/backup` | Per-person and per-address limits; nightly database dumps on the same host (stored files are not yet backed up). |

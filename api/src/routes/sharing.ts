@@ -6,6 +6,7 @@ import { requireRole } from '../auth.ts'
 import type { Queryable } from '../db.ts'
 import { liveEntry, lockTree } from '../entries.ts'
 import { ApiError, badRequest, conflict, notFound } from '../errors.ts'
+import { emit } from '../events.ts'
 import { once } from '../idempotency.ts'
 import { liveVersion, sendVersion } from './versions.ts'
 
@@ -115,11 +116,13 @@ export const sharingRoutes =
           const person = await q.query(`SELECT 1 FROM principal WHERE id = $1 AND status = 'active' AND kind = 'person'`, [body.principalId])
           if (person.rowCount === 0) throw notFound()
           // A new grant for the same person and version replaces the earlier one.
-          await q.query(
+          const replaced = await q.query<{ id: string }>(
             `UPDATE access_grant SET revoked_at = now()
-             WHERE scope_id = $1 AND file_id = $2 AND version_id = $3 AND principal_id = $4 AND revoked_at IS NULL`,
+             WHERE scope_id = $1 AND file_id = $2 AND version_id = $3 AND principal_id = $4 AND revoked_at IS NULL RETURNING id`,
             [scopeId, file.id, body.versionId, body.principalId],
           )
+          for (const old of replaced.rows)
+            await emit(q, scopeId, 'grant.revoked', file.id, { accessId: old.id, versionId: body.versionId })
           const g = await q.query<GrantRow>(
             `INSERT INTO access_grant (scope_id, file_id, version_id, principal_id, role, created_by, expires_at)
              VALUES ($1, $2, $3, $4, $5, $6, $7)
@@ -132,11 +135,7 @@ export const sharingRoutes =
             [scopeId, actor.principalId, grant.id, req.id],
           )
           await noteActivity(q, scopeId, actor.principalId, 'access.granted', file.id)
-          await q.query(`INSERT INTO outbox (scope_id, resource_id, event_type, payload) VALUES ($1, $2, 'grant.created', $3)`, [
-            scopeId,
-            file.id,
-            JSON.stringify({ accessId: grant.id }),
-          ])
+          await emit(q, scopeId, 'grant.created', file.id, { accessId: grant.id, versionId: grant.version_id })
           return { status: 201, body: toAccess(grant) }
         })
       })
@@ -170,6 +169,7 @@ export const sharingRoutes =
             if (!grant.revoked_at) {
               await q.query('UPDATE access_grant SET revoked_at = now() WHERE scope_id = $1 AND id = $2', [scopeId, grant.id])
               await q.query('UPDATE storage_scope SET policy_generation = policy_generation + 1 WHERE id = $1', [scopeId])
+              await emit(q, scopeId, 'grant.revoked', grant.file_id, { accessId: grant.id, versionId: grant.version_id })
             }
             const gen = (await q.query<{ g: number }>('SELECT policy_generation AS g FROM storage_scope WHERE id = $1', [scopeId])).rows[0]!.g
             // Named grants have no caches or peers to clean up, so the withdrawal completes at once.

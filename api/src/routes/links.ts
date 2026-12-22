@@ -7,6 +7,7 @@ import { requireRole } from '../auth.ts'
 import type { Queryable } from '../db.ts'
 import { liveEntry, lockTree } from '../entries.ts'
 import { ApiError, badRequest, notFound } from '../errors.ts'
+import { emit } from '../events.ts'
 import { cleanName } from '../names.ts'
 import { liveVersion, sendVersion } from './versions.ts'
 
@@ -147,6 +148,7 @@ export const linkRoutes =
           [scopeId, file.id, token(), body.mode, versionId, file.display_name, body.mode === 'pinned' && body.comments, actor.principalId, body.days],
         )
         await noteActivity(q, scopeId, actor.principalId, 'review.created', file.id, { days: body.days })
+        await emit(q, scopeId, 'review.created', file.id, { mode: body.mode, ...(versionId ? { versionId } : {}) })
         return (await linksFor(q, scopeId, [file.id])).get(file.id)!.review
       })
     })
@@ -155,7 +157,8 @@ export const linkRoutes =
       const actor = actorOf(req)
       await db.tx(async (q) => {
         const file = await ownerFile(q, req, actor)
-        await end(q, req.params.scopeId, file.id, 'review')
+        const was = await end(q, req.params.scopeId, file.id, 'review')
+        if (was.rowCount) await emit(q, req.params.scopeId, 'review.ended', file.id)
         await noteActivity(q, req.params.scopeId, actor.principalId, 'review.ended', file.id)
       })
       return reply.code(204).send()
@@ -186,6 +189,7 @@ export const linkRoutes =
             [scopeId, file.id, token(), body.versionId, name, actor.principalId],
           )
         await noteActivity(q, scopeId, actor.principalId, 'page.published', file.id)
+        await emit(q, scopeId, 'page.published', file.id, { versionId: body.versionId })
         return (await linksFor(q, scopeId, [file.id])).get(file.id)!.publication
       })
     })
@@ -194,13 +198,15 @@ export const linkRoutes =
       const actor = actorOf(req)
       await db.tx(async (q) => {
         const file = await ownerFile(q, req, actor)
-        await end(q, req.params.scopeId, file.id, 'public')
+        const was = await end(q, req.params.scopeId, file.id, 'public')
+        if (was.rowCount) await emit(q, req.params.scopeId, 'page.withdrawn', file.id)
         await noteActivity(q, req.params.scopeId, actor.principalId, 'page.withdrawn', file.id)
         // A review link that follows the publication ends with it.
-        await q.query(
+        const review = await q.query(
           `UPDATE file_link SET revoked_at = now() WHERE scope_id = $1 AND file_id = $2 AND kind = 'review' AND mode = 'approved' AND revoked_at IS NULL`,
           [req.params.scopeId, file.id],
         )
+        if (review.rowCount) await emit(q, req.params.scopeId, 'review.ended', file.id)
       })
       return reply.code(204).send()
     })

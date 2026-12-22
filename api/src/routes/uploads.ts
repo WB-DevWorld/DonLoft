@@ -8,6 +8,7 @@ import { requireRole, type Actor } from '../auth.ts'
 import type { Db, Queryable } from '../db.ts'
 import { liveEntry, lockTree, requireFolder } from '../entries.ts'
 import { ApiError, badRequest, conflict, notFound } from '../errors.ts'
+import { emit, type EventType } from '../events.ts'
 import { once } from '../idempotency.ts'
 import { mediaTypeFor } from '../media.ts'
 import { cleanName } from '../names.ts'
@@ -106,11 +107,7 @@ async function finish(db: Db, store: BlobStore, u: UploadRow, stage: string, rea
     )
     if (r.rowCount === 0) return []
     await release(q, u.scope_id, u.reserved_bytes, u.id)
-    await q.query(`INSERT INTO outbox (scope_id, resource_id, event_type) VALUES ($1, $2, $3)`, [
-      u.scope_id,
-      u.id,
-      `upload.${stage}`,
-    ])
+    await emit(q, u.scope_id, `upload.${stage}` as EventType, u.id)
     return loadParts(q, u.scope_id, u.id)
   })
   await Promise.all(parts.map((p) => store.remove(p.receipt).catch(() => {})))
@@ -398,10 +395,7 @@ export const uploadRoutes =
           uploadId,
           versionId,
         ])
-        await q.query(
-          `INSERT INTO outbox (scope_id, resource_id, event_type, payload) VALUES ($1, $2, 'version.created', $3)`,
-          [scopeId, u.file_id, JSON.stringify({ versionId })],
-        )
+        await emit(q, scopeId, 'version.created', u.file_id, { versionId, newFile: u.is_new_file })
         await noteActivity(q, scopeId, actor.principalId, u.is_new_file ? 'file.uploaded' : 'file.updated', u.file_id)
         return { stage: 'ready', versionId, reason: null }
       })
