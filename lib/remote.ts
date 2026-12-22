@@ -86,12 +86,27 @@ function bindBlobs(session: RemoteSession | null) {
 }
 async function anonBlob(path: string) {
   const r = await fetch(configuredApi + path)
+  if (r.status === 409)
+    throw new ApiProblem(409, 'version_changed', 'This link now shows a newer version.')
   if (!r.ok) throw new ApiProblem(r.status, 'link_unavailable', 'This link has ended.')
   return r.blob()
 }
-/** Anyone with a review link or public page reads its version here, signed in or not. */
-export const linkContent = (token: string) =>
-  anonBlob(`/v1/links/${encodeURIComponent(token)}/content`)
+let linkMoved: ((token: string) => void) | undefined
+/** Called when a link has moved to another version since it was opened, so it can be read again. */
+export function onLinkMoved(f: ((token: string) => void) | undefined) {
+  linkMoved = f
+}
+/**
+ * Anyone with a review link or public page reads its version here, signed in or not. Naming the
+ * version keeps one version's name and date from being shown with another one's contents.
+ */
+export const linkContent = (token: string, versionId: string) =>
+  anonBlob(
+    `/v1/links/${encodeURIComponent(token)}/content?version=${encodeURIComponent(versionId)}`,
+  ).catch((e) => {
+    if (e instanceof ApiProblem && e.code === 'version_changed') linkMoved?.(token)
+    throw e
+  })
 
 /** A published collection as the gallery shows it, for anyone with its token. */
 export async function loadGallery(
@@ -193,7 +208,8 @@ if (connected)
     let p = cache.get(src)
     if (!p) {
       if (src.startsWith('link:')) {
-        p = linkContent(src.slice(5))
+        const [token, versionId] = src.slice(5).split('/')
+        p = linkContent(token!, versionId!)
       } else if (src.startsWith('gallery:')) {
         p = anonBlob(`/v1/links/gallery/${src.slice(8)}`)
       } else if (!session) {
@@ -235,7 +251,7 @@ export async function loadLink(token: string): Promise<Item> {
   const r = await fetch(`${configuredApi}/v1/links/${encodeURIComponent(token)}`)
   if (!r.ok) throw new ApiProblem(r.status, 'link_unavailable', 'This link has ended.')
   const l = (await r.json()) as LinkInfo
-  const src = 'link:' + token
+  const src = `link:${token}/${l.version.id}`
   sizes.set(src, l.version.bytes)
   const date = Date.parse(l.version.createdAt)
   return {

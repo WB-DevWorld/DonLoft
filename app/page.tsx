@@ -123,6 +123,7 @@ import {
   connected,
   itemOf,
   loadLink,
+  onLinkMoved,
   loadReviewThreads,
   planNotes,
   sendReviewNotes,
@@ -327,6 +328,19 @@ export default function Home() {
       () => setLinked({ token: slug, done: true }),
     )
   }, [section, slug, linked])
+  // The file got a newer version while its link was open: show that version's details and contents.
+  useEffect(() => {
+    onLinkMoved((token) => {
+      loadLink(token).then(
+        (item) => setLinked((l) => (l?.token === token ? { ...l, item } : l)),
+        (e) => {
+          if (e instanceof ApiProblem)
+            setLinked((l) => (l?.token === token ? { token, done: true } : l))
+        },
+      )
+    })
+    return () => onLinkMoved(undefined)
+  }, [])
   // A reviewer's comments on a connected review link: shown at once, then sent through the link.
   function linkNotes(): AnnotationAccess | undefined {
     const x = linked?.item

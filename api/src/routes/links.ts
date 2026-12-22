@@ -6,7 +6,7 @@ import { actorOf, parse, type Deps } from '../app.ts'
 import { requireRole } from '../auth.ts'
 import type { Queryable } from '../db.ts'
 import { liveEntry, lockTree } from '../entries.ts'
-import { ApiError, badRequest, notFound } from '../errors.ts'
+import { ApiError, badRequest, conflict, notFound } from '../errors.ts'
 import { cleanName } from '../names.ts'
 import { liveVersion, sendVersion } from './versions.ts'
 
@@ -222,8 +222,12 @@ export const linkRoutes =
       }
     })
 
-    app.get<{ Params: { token: string } }>('/links/:token/content', async (req, reply) => {
+    // Pass ?version= with the version that was shown: a link that has moved on since answers 409
+    // instead of sending another version's bytes under the first one's details.
+    app.get<{ Params: { token: string }; Querystring: { version?: string } }>('/links/:token/content', async (req, reply) => {
       const { version, name } = await resolveLink(db, req.params.token)
+      if (req.query.version !== undefined && req.query.version !== version.id)
+        throw conflict('version_changed', 'This link now shows a newer version. Open it again.')
       return sendVersion(req, reply, store, version, name)
     })
   }

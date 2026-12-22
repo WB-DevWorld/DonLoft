@@ -97,6 +97,7 @@ jobs:
       - run: npm install --no-save --no-audit --no-fund playwright@1.63.0 && npx playwright install --with-deps chromium
       - run: node tests/e2e/server-files.mjs
       - run: node tests/e2e/workspace-files.mjs
+      - run: node --import tsx tests/e2e/stability.mjs
       # WCAG 2.2 A/AA ratchet (axe-core); known problems in tests/e2e/a11y-baseline.json.
       - run: node tests/e2e/accessibility.mjs
 
