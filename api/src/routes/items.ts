@@ -26,7 +26,7 @@ import { commit, reserve } from '../quota.ts'
 import { randomUUID } from 'node:crypto'
 
 /** The caller's marks plus each file's live links, by entry id. */
-async function decorate(q: Queryable, scopeId: string, principalId: string, ids: string[]) {
+export async function decorate(q: Queryable, scopeId: string, principalId: string, ids: string[]) {
   const marks = await marksFor(q, scopeId, principalId, ids)
   for (const [id, l] of await linksFor(q, scopeId, ids))
     marks.set(id, { ...(marks.get(id) ?? { starred: false, color: null, tags: [] }), ...l })

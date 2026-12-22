@@ -34,6 +34,8 @@ type Props = {
   onOpen?: (id: string) => void
   /** Connected mode: what the server counts for this workspace. */
   quota?: { used: number; limit: number; maxUpload?: number }
+  /** Connected mode: everything to export, read from the server when the export opens. */
+  loadExport?: () => Promise<Item[]>
 }
 
 const categories = [
@@ -50,10 +52,23 @@ function ExportDialog({
   items,
   space,
   notify,
+  loadExport,
   close,
-}: Pick<Props, 'items' | 'space' | 'notify'> & { close: () => void }) {
+}: Pick<Props, 'items' | 'space' | 'notify' | 'loadExport'> & { close: () => void }) {
   // Freeze the set while the dialog is open, so each ZIP part uses the same paths.
-  const [snapshot] = useState(items)
+  const [snapshot, freeze] = useState(loadExport ? undefined : items)
+  const [unread, setUnread] = useState(false)
+  const [load] = useState(() => loadExport)
+  useEffect(() => {
+    let open = true
+    load?.().then(
+      (all) => open && freeze(all),
+      () => open && setUnread(true),
+    )
+    return () => {
+      open = false
+    }
+  }, [load])
   const [includeTrash, include] = useState(false)
   const [includePolicy, setPolicy] = useState(false)
   const [busy, setBusy] = useState(0)
@@ -63,8 +78,10 @@ function ExportDialog({
   const abort = useRef<AbortController | null>(null)
   useEffect(() => () => abort.current?.abort(), [])
   const result = useMemo(() => {
+    if (!snapshot) return {}
     try {
-      return { plan: workspaceExport(snapshot, space, includeTrash, includePolicy) }
+      const source = connected ? 'DonLoft' : undefined
+      return { plan: workspaceExport(snapshot, space, includeTrash, includePolicy, source) }
     } catch (e) {
       return { message: e instanceof Error ? e.message : 'Could not read the local catalogue.' }
     }
@@ -80,7 +97,7 @@ function ExportDialog({
     plan?.catalogue.createdAt.slice(0, 10) +
     (includeTrash ? '-with-trash' : '') +
     (includePolicy ? '-private-policy' : '')
-  const hasTrash = snapshot.some((x) => x.trash)
+  const hasTrash = snapshot?.some((x) => x.trash)
 
   function dismiss() {
     abort.current?.abort()
@@ -141,11 +158,15 @@ function ExportDialog({
           names, tags and checksums. Repeated versions are written separately and may increase the
           ZIP size.
         </p>
-        <div className="dl-export-summary">
+        <div className="dl-export-summary" role={plan ? undefined : 'status'}>
           <Archive size={22} />
           <div>
             <strong>
-              {count(files.length, 'file')} · {count(versions, 'version')}
+              {plan || !load
+                ? count(files.length, 'file') + ' · ' + count(versions, 'version')
+                : unread || result.message
+                  ? 'Your files could not be listed'
+                  : 'Listing your files and their versions…'}
             </strong>
             <small>
               {count(entries.length - files.length, 'folder')} ·{' '}
@@ -204,7 +225,10 @@ function ExportDialog({
             {plan.parts.length > 1 && (
               <p>
                 Download all {plan.parts.length} parts for a complete copy. Each holds up to{' '}
-                {bytes(exportLimit)} of file data.
+                {bytes(exportLimit)} of file data
+                {plan.parts.some((p) => p.bytes > exportLimit)
+                  ? '; a larger file has a part to itself.'
+                  : '.'}
               </p>
             )}
             {plan.parts.map((p, i) => (
@@ -229,9 +253,11 @@ function ExportDialog({
           </>
         )}
         {status && <p role="status">{status}</p>}
-        {(error || result.message) && (
+        {(error || result.message || unread) && (
           <p role="alert" className="red">
-            {error || result.message}
+            {error ||
+              result.message ||
+              'Could not read your files from DonLoft. Check your connection, close this and try again.'}
           </p>
         )}
         {busy > 0 && (
@@ -249,7 +275,7 @@ export default function StoragePlan(props: Props) {
   return <WorkspaceStorage key={props.space} {...props} />
 }
 
-function WorkspaceStorage({ items, space, go, notify, onOpen, billing, quota }: Props) {
+function WorkspaceStorage({ items, space, go, notify, onOpen, billing, quota, loadExport }: Props) {
   const capacity = quota?.limit ?? localCapacity
   const [filter, pick] = useState('All files')
   const [expanded, expand] = useState(false)
@@ -463,7 +489,13 @@ function WorkspaceStorage({ items, space, go, notify, onOpen, billing, quota }: 
         </>
       )}
       {show && (
-        <ExportDialog items={owned} space={space} notify={notify} close={() => exporting(false)} />
+        <ExportDialog
+          items={owned}
+          loadExport={loadExport}
+          space={space}
+          notify={notify}
+          close={() => exporting(false)}
+        />
       )}
     </div>
   )

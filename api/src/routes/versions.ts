@@ -10,7 +10,7 @@ import { PHOTO_PROFILE } from '../renditions.ts'
 import { storeOf, type BlobStore, type ByteRange } from '../storage.ts'
 import type { FastifyReply, FastifyRequest } from 'fastify'
 
-interface VersionRow {
+export interface VersionRow {
   id: string
   file_id: string
   sequence: number
@@ -20,10 +20,10 @@ interface VersionRow {
   sha256: Uint8Array
   media_type: string
 }
-const VERSION_SELECT = `SELECT v.id, v.file_id, v.sequence, v.created_at, v.restored_from, c.byte_length, c.sha256, c.media_type
+export const VERSION_SELECT = `SELECT v.id, v.file_id, v.sequence, v.created_at, v.restored_from, c.byte_length, c.sha256, c.media_type
   FROM file_version v JOIN content c ON c.scope_id = v.scope_id AND c.id = v.content_id`
 
-const toRevision = (v: VersionRow) => ({
+export const toRevision = (v: VersionRow) => ({
   id: v.id,
   fileId: v.file_id,
   bytes: v.byte_length,

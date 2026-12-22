@@ -5,10 +5,11 @@
 // Run with `node --import tsx tests/e2e/stability.mjs`. Prerequisites: as workspace-files.mjs.
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
-import { createReadStream, existsSync, mkdtempSync, statSync } from 'node:fs'
+import { createReadStream, existsSync, mkdtempSync, readFileSync, statSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { extname, join, resolve } from 'node:path'
+import { strFromU8, unzipSync } from 'fflate'
 import { chromium } from 'playwright'
 import { apiClient } from '../../lib/api.ts'
 
@@ -149,6 +150,31 @@ try {
   await page.reload()
   await shown('shared.txt')
 
+  // An export holds earlier versions and what is inside trashed folders, not just what is listed.
+  const old = await api.createFolder(scope, 'Old', null)
+  await api.upload(scope, new Blob(['inside trash']), { name: 'inside.txt', parentId: old.id })
+  await api.trash(scope, old)
+  await show('storage')
+  await page.click('button:has-text("Export workspace")')
+  await page.check('dialog[open] label:has-text("Include items in Trash") input')
+  const [saved] = await Promise.all([
+    page.waitForEvent('download'),
+    page.click('dialog[open] button:has-text("Download ZIP")'),
+  ])
+  const zip = unzipSync(readFileSync(await saved.path()))
+  const texts = Object.fromEntries(
+    Object.entries(zip)
+      .filter(([name]) => name.endsWith('.txt'))
+      .map(([name, data]) => [name, strFromU8(data)]),
+  )
+  assert.deepEqual(texts, {
+    'Files/plan.txt': 'plan version two',
+    'Files/poster.txt': 'poster draft two, longer',
+    'Trash/Old/inside.txt': 'inside trash',
+    'Versions/v1/Files/plan.txt': 'plan version one',
+    'Versions/v1/Files/poster.txt': 'poster draft one',
+  })
+
   // Signing out while a copy is downloading leaves nothing of the account on the device.
   let release
   const held = new Promise((r) => (release = r))
@@ -180,7 +206,7 @@ try {
   assert.deepEqual(left, { keys: [], pins: null })
 
   console.log(
-    'Stability journey passed: link moved on while open, failed copy refresh, unreadable shared list, sign-out during a copy.',
+    'Stability journey passed: link moved on while open, failed copy refresh, unreadable shared list, export, sign-out during a copy.',
   )
 } finally {
   await browser?.close()

@@ -6,6 +6,8 @@ export type Version = {
   size: number
   date: number
   by: string
+  /** The server's checksum of the contents, where it has one. */
+  sha256?: string
 }
 export type Grant = { email: string; role: 'Viewer' | 'Editor' }
 export type ReviewMode = 'pinned' | 'latest' | 'approved'

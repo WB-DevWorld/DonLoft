@@ -243,6 +243,25 @@ paths:
       responses:
         '200':
           description: The file
+  /scopes/{scopeId}/export:
+    get:
+      operationId: listExport
+      summary: Every item the owner can take away, Trash and its contents included, each with all its versions (owner only; paged)
+      parameters:
+        - $ref: '#/components/parameters/scopeId'
+      responses:
+        '200':
+          description: Items with their versions, oldest version first
+  /scopes/{scopeId}/export/versions/{versionId}/content:
+    get:
+      operationId: readExportBytes
+      summary: The bytes of any version in the export, also of a file in Trash (owner only; Range supported)
+      parameters:
+        - $ref: '#/components/parameters/scopeId'
+        - $ref: '#/components/parameters/versionId'
+      responses:
+        '200':
+          description: The file
   /scopes/{scopeId}/requests:
     get:
       operationId: listFileRequests
