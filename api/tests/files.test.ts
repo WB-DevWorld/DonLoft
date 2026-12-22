@@ -3,11 +3,11 @@ import { createHash, randomUUID } from 'node:crypto'
 import { after, before, describe, test } from 'node:test'
 import { expireUploads, partLength, VERIFY_GRACE_MS } from '../src/routes/uploads.ts'
 import { parseRange } from '../src/routes/versions.ts'
-import { setup } from './helpers.ts'
+import { setup, type MemoryStore } from './helpers.ts'
 
 const sha = (b: Buffer | string) => createHash('sha256').update(b).digest('hex')
 
-let t: Awaited<ReturnType<typeof setup>>
+let t: Awaited<ReturnType<typeof setup<MemoryStore>>>
 before(async () => {
   // Tiny parts and allowance so the rules are easy to exercise.
   t = await setup({ partSize: 8, defaultQuotaBytes: 64 })

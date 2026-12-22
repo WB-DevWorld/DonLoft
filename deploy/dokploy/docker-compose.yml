@@ -58,7 +58,8 @@ services:
       interval: 10s
       retries: 10
 
-  # Nightly database dumps into the `backups` volume (deploy/backup/backup.sh), newest 14 kept.
+  # Nightly database dumps into the `backups` volume (deploy/backup/backup.sh), newest 14 kept,
+  # and a weekly restore of the newest and oldest into a throwaway server inside this container.
   backup:
     build: ../backup
     restart: unless-stopped
@@ -74,6 +75,8 @@ services:
       BACKUP_KEEP: ${BACKUP_KEEP:-14}
     volumes:
       - backups:/backups
+      # Times and pass/fail only, for /health/backups; the dumps stay out of the web server.
+      - backup-status:/status
 
   web:
     build:
@@ -89,9 +92,13 @@ services:
     environment:
       SITE_ADDRESS: ':80'
       API_UPSTREAM: donloft-api:8787
+      # Lets the page reach the storage address, when one is set (docs/ops/storage.md).
+      STORAGE_CONNECT: "${DONLOFT_S3_PUBLIC_ENDPOINT:+ ${DONLOFT_S3_PUBLIC_ENDPOINT}}"
       SITE_HOST: ${SITE_HOST}
       STAGING_USER: ${STAGING_USER:?set STAGING_USER}
       STAGING_PASSWORD_HASH: ${STAGING_PASSWORD_HASH:?set STAGING_PASSWORD_HASH}
+    volumes:
+      - backup-status:/status:ro
     networks:
       - default
       - dokploy-network
@@ -100,6 +107,7 @@ volumes:
   db:
   objects:
   backups:
+  backup-status:
 
 networks:
   dokploy-network:

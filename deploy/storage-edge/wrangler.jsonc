@@ -1,0 +1,10 @@
+{
+  // Deployed by hand once the storage exists: see docs/ops/storage.md.
+  "name": "donloft-storage-edge",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  // "routes": [{ "pattern": "files-staging.donloft.com", "custom_domain": true }],
+  "vars": { "STORAGE_ENDPOINT": "", "BUCKET": "" },
+}

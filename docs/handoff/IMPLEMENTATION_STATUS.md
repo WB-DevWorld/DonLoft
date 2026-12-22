@@ -11,8 +11,10 @@
 | Trash | `api/src/routes/lifecycle.ts` | Emptied automatically after 30 days. |
 | Sharing | `api/src/routes/sharing.ts`, `invites.ts`, `links.ts` | Download grants for named people, invitation links, review links, public pages. |
 | Collections, file requests, comments, activity | `api/src/routes/collections.ts`, `comments.ts`, `api/src/activity.ts` | Working end to end. |
+| Webhooks | `api/src/webhooks.ts`, `api/src/routes/webhooks.ts`, [contract](../30-webhooks.md) | Signed change messages with retries, set by a scope owner through the API. No settings page yet and no app connected. |
 | Photo sizes | `api/src/renditions.ts` | WebP sizes made in the API process; private, never cached. |
 | Offline copies | `lib/remote.ts`, `lib/blobs.ts` | Pinned files and a read-only file list on the device; wiped on sign-out. |
+| Storage | `api/src/s3.ts`, `deploy/storage-edge`, [runbook](../ops/storage.md) | Disk on staging. With a bucket, parts go into the final object without read-back; with a storage address too, files skip the API. Tested on a local S3 server, waiting for the B2 keys and the address. |
 | Limits and backups | `api/src/ratelimit.ts`, `deploy/backup` | Per-person and per-address limits; nightly database dumps on the same host (stored files are not yet backed up). |
 | Staging | `deploy/dokploy`, [deploy runbook](../ops/deploy.md) | Live at staging.donloft.com behind a password gate, deployed by Dokploy from `main`. |
 

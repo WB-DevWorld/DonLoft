@@ -4,7 +4,7 @@ import { after, before, describe, test } from 'node:test'
 import sharp from 'sharp'
 import { makePhotoRenditions, processMediaJobs, removeOrphanRenditions } from '../src/renditions.ts'
 import { removeRetired } from '../src/routes/lifecycle.ts'
-import { setup } from './helpers.ts'
+import { setup, type MemoryStore } from './helpers.ts'
 
 const sha = (b: Buffer) => createHash('sha256').update(b).digest('hex')
 
@@ -81,7 +81,7 @@ describe('photo sizes', () => {
 })
 
 describe('sizes through the API', () => {
-  let t: Awaited<ReturnType<typeof setup>>
+  let t: Awaited<ReturnType<typeof setup<MemoryStore>>>
   before(async () => {
     t = await setup({ partSize: 1024 * 1024, defaultQuotaBytes: 64 * 1024 * 1024 })
   })

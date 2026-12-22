@@ -1,6 +1,8 @@
 // Client for the DonLoft API (api/ in this repository, contract in docs/06-api.yaml).
 // Used by the Server page. The local review workspace keeps working without it.
 
+import { sha256Stream } from './sha256'
+
 export type Entry = {
   id: string
   parentId: string | null
@@ -145,6 +147,8 @@ type Upload = {
   partSize: number
   partCount: number
   parts: { index: number; bytes: number; sha256: string }[]
+  /** Parts may go straight to storage, at an address asked for per part. */
+  direct?: boolean
   versionId?: string
   reasonCode?: string
 }
@@ -166,6 +170,40 @@ const hex = (b: ArrayBuffer) =>
   [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('')
 export async function sha256(data: ArrayBuffer | Uint8Array) {
   return hex(await crypto.subtle.digest('SHA-256', data as BufferSource))
+}
+
+// Networks that block the storage address get everything through the API, for this page's lifetime.
+const storageBlocked = new Set<string>()
+const ADDRESS_TYPE = 'application/vnd.donloft.address+json'
+
+/** Let the page draw between pieces of long work. */
+const breathe = () => new Promise<void>((done) => setTimeout(done))
+
+/**
+ * Read a file's bytes. `get` calls the content route with the given query: asked for an address,
+ * the API answers with a short-lived storage address when browsers can reach the storage, and
+ * with the file itself when they cannot. If the storage does not answer, read through the API.
+ */
+export async function readContent(
+  base: string,
+  get: (query: string) => Promise<Response>,
+  f: typeof fetch = fetch,
+): Promise<Blob> {
+  if (!storageBlocked.has(base)) {
+    const r = await get('?address=1')
+    if (!r.headers.get('content-type')?.startsWith(ADDRESS_TYPE)) return r.blob()
+    const a = (await r.json()) as { url: string; mediaType: string }
+    try {
+      const got = await f(a.url, { credentials: 'omit', referrerPolicy: 'no-referrer' })
+      if (got.ok) {
+        const blob = await got.blob()
+        return blob.type === a.mediaType ? blob : blob.slice(0, blob.size, a.mediaType)
+      }
+    } catch {
+      storageBlocked.add(base)
+    }
+  }
+  return (await get('')).blob()
 }
 
 export interface ApiOptions {
@@ -376,7 +414,7 @@ export function apiClient({ base, person, csrf, fetch: f = fetch }: ApiOptions) 
       }),
     shared: async () => (await json<{ items: SharedItem[] }>('GET', '/shared')).items,
     downloadShared: async (accessId: string) =>
-      (await call('GET', `/shared/${accessId}/content`)).blob(),
+      readContent(base, (query) => call('GET', `/shared/${accessId}/content${query}`), f),
     /**
      * A served size by the URL the API listed: a small, ready-made copy instead of the whole
      * original. Every read is checked by the API and nothing is kept on the device.
@@ -385,15 +423,19 @@ export function apiClient({ base, person, csrf, fetch: f = fetch }: ApiOptions) 
       if (!url.startsWith('/v1/')) throw new ApiProblem(400, 'invalid_url', 'Not a DonLoft size.')
       return (await call('GET', url.slice(3))).blob()
     },
-    async download(s: string, fileId: string, versionId: string) {
-      return (
-        await call('GET', `/scopes/${s}/items/${fileId}/versions/${versionId}/content`)
-      ).blob()
-    },
+    download: (s: string, fileId: string, versionId: string) =>
+      readContent(
+        base,
+        (query) =>
+          call('GET', `/scopes/${s}/items/${fileId}/versions/${versionId}/content${query}`),
+        f,
+      ),
 
     /**
-     * Upload a file in the server's part size. Each part is hashed in the browser and checked by
-     * the server; only one part is in memory at a time. Pass `replace` to add a new version.
+     * Upload a file in the server's part size. Each part is hashed in the browser and checked on
+     * arrival; only one part is in memory at a time. Parts go straight to storage when the server
+     * offers it, and through the server otherwise or when the storage cannot be reached from here.
+     * Pass `replace` to add a new version.
      */
     async upload(
       s: string,
@@ -415,29 +457,60 @@ export function apiClient({ base, person, csrf, fetch: f = fetch }: ApiOptions) 
         headers: cmd(),
       })
       const parts: Upload['parts'] = []
+      const partPath = (index: number) => `/scopes/${s}/uploads/${up.id}/parts/${index}`
+      const cancelled = () => {
+        if (signal?.aborted) throw new DOMException('Upload cancelled', 'AbortError')
+      }
+      /** Send one part straight to storage; false means send it through the server. */
+      const sendDirect = async (index: number, bytes: Uint8Array, digest: string) => {
+        if (!up.direct || storageBlocked.has(base)) return false
+        const a = await json<{ url: string; headers: Record<string, string> }>(
+          'POST',
+          `${partPath(index)}/address`,
+          { body: { sha256: digest } },
+        )
+        try {
+          const r = await f(a.url, {
+            method: 'PUT',
+            headers: a.headers,
+            body: bytes as BodyInit,
+            credentials: 'omit',
+            referrerPolicy: 'no-referrer',
+            signal,
+          })
+          return r.ok
+        } catch {
+          cancelled()
+          storageBlocked.add(base)
+          return false
+        }
+      }
+      // The whole file's SHA-256, so the server need not read a large file back to compute it.
+      const whole = up.partCount > 1 ? sha256Stream() : null
       try {
         let sent = 0
         onProgress?.(0, file.size)
         for (let i = 0; i < up.partCount; i++) {
-          if (signal?.aborted) throw new DOMException('Upload cancelled', 'AbortError')
+          cancelled()
           const bytes = new Uint8Array(
             await file.slice(i * up.partSize, (i + 1) * up.partSize).arrayBuffer(),
           )
           const digest = await sha256(bytes)
-          const part = await json<Upload['parts'][number]>(
-            'PUT',
-            `/scopes/${s}/uploads/${up.id}/parts/${i + 1}`,
-            {
+          for (let at = 0; whole && at < bytes.length; at += 1024 * 1024) {
+            whole.update(bytes.subarray(at, at + 1024 * 1024))
+            await breathe()
+          }
+          if (!(await sendDirect(i + 1, bytes, digest)))
+            await call('PUT', partPath(i + 1), {
               raw: bytes as BodyInit,
               headers: { 'Content-Type': 'application/octet-stream', 'X-Part-SHA256': digest },
-            },
-          )
-          parts.push(part)
+            })
+          parts.push({ index: i + 1, bytes: bytes.length, sha256: digest })
           sent += bytes.length
           onProgress?.(sent, file.size)
         }
         const done = await json<Upload>('POST', `/scopes/${s}/uploads/${up.id}/complete`, {
-          body: { parts },
+          body: { parts, ...(whole ? { sha256: whole.hex() } : {}) },
           headers: cmd(),
         })
         if (done.stage !== 'ready')

@@ -7,7 +7,7 @@ import { decodeCursor, encodeCursor, liveEntry } from '../entries.ts'
 import { ApiError, notFound } from '../errors.ts'
 import { attachment } from '../media.ts'
 import { PHOTO_PROFILE } from '../renditions.ts'
-import type { BlobStore, ByteRange } from '../storage.ts'
+import { storeOf, type BlobStore, type ByteRange } from '../storage.ts'
 import type { FastifyReply, FastifyRequest } from 'fastify'
 
 interface VersionRow {
@@ -66,8 +66,8 @@ export async function liveVersion(
 ) {
   const file = await liveEntry(q, scopeId, itemId)
   if (file.kind !== 'file' || !/^[0-9a-f-]{36}$/i.test(versionId)) throw notFound()
-  const r = await q.query<VersionRow & { locator: string }>(
-    `${VERSION_SELECT.replace('SELECT', 'SELECT p.locator,')}
+  const r = await q.query<VersionRow & { account_id: string; locator: string }>(
+    `${VERSION_SELECT.replace('SELECT', 'SELECT p.account_id, p.locator,')}
      JOIN placement p ON p.scope_id = c.scope_id AND p.content_id = c.id AND p.preferred AND p.status = 'verified'
      WHERE v.scope_id = $1 AND v.file_id = $2 AND v.id = $3 AND c.verified_at IS NOT NULL`,
     [scopeId, file.id, versionId],
@@ -137,9 +137,10 @@ export const versionRoutes =
             media_type: string
             byte_length: number
             sha256: Uint8Array
+            account_id: string
             locator: string
           }>(
-            `SELECT r.media_type, r.byte_length, r.sha256, r.locator FROM rendition r
+            `SELECT r.media_type, r.byte_length, r.sha256, r.account_id, r.locator FROM rendition r
              JOIN file_version v ON v.scope_id = r.scope_id AND v.content_id = r.content_id
              WHERE v.scope_id = $1 AND v.id = $2 AND r.profile = $3 AND r.variant = $4`,
             [req.params.scopeId, version.id, PHOTO_PROFILE, req.params.variant],
@@ -155,21 +156,40 @@ export const versionRoutes =
         reply.header('Cross-Origin-Resource-Policy', 'same-site')
         if (req.headers['if-none-match'] === etag) return reply.code(304).send()
         reply.header('Content-Length', String(r.byte_length))
-        return reply.send(await store.read(r.locator))
+        return reply.send(await storeOf(store, r.account_id).read(r.locator))
       },
     )
   }
 
-/** Stream one verified version as a safe attachment, honouring a single byte range. */
+/** How long a download address works: long enough to start, short enough for withdrawal. */
+export const READ_ADDRESS_SECONDS = 120
+export const ADDRESS_TYPE = 'application/vnd.donloft.address+json'
+
+/**
+ * Stream one verified version as a safe attachment, honouring a single byte range. With
+ * ?address=1 the caller accepts a short-lived storage address instead: the answer is then
+ * ADDRESS_TYPE when browsers can reach the storage, and the file itself when they cannot.
+ */
 export async function sendVersion(
   req: FastifyRequest,
   reply: FastifyReply,
   store: BlobStore,
-  version: { byte_length: number; sha256: Uint8Array; media_type: string; locator: string },
+  version: { byte_length: number; sha256: Uint8Array; media_type: string; account_id: string; locator: string },
   name: string,
 ) {
   const size = version.byte_length
   const sha = Buffer.from(version.sha256)
+  const from = storeOf(store, version.account_id)
+  if ((req.query as { address?: string }).address === '1' && from.direct && size > 0) {
+    const a = await from.direct.signRead(version.locator, {
+      disposition: attachment(name),
+      mediaType: version.media_type,
+      seconds: READ_ADDRESS_SECONDS,
+    })
+    return reply
+      .header('Content-Type', ADDRESS_TYPE)
+      .send(JSON.stringify({ url: a.url, expiresAt: a.expiresAt.toISOString(), mediaType: version.media_type }))
+  }
   const range = parseRange(req.headers.range, size)
   reply.header('Accept-Ranges', 'bytes')
   reply.header('ETag', `"${sha.toString('hex')}"`)
@@ -186,5 +206,5 @@ export async function sendVersion(
     reply.header('Content-Length', String(range.end - range.start + 1))
   } else reply.header('Content-Length', String(size))
   if (size === 0) return reply.send(Buffer.alloc(0))
-  return reply.send(await store.read(version.locator, range ?? undefined))
+  return reply.send(await from.read(version.locator, range ?? undefined))
 }

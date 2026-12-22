@@ -43,19 +43,36 @@ Staging at `staging.donloft.com` is a Dokploy Compose service built from `main`,
 
 The `backup` service ([deploy/backup](../backup/backup.sh)) dumps the database two minutes after
 it starts and then every 24 hours into the `backups` volume. It checks that each dump can be
-read, writes a SHA-256 next to it and keeps the newest 14. CI takes a backup, restores it into a
-scratch database and compares every table's row count with the live one.
+read, writes a SHA-256 next to it and keeps the newest 14. A restart
+does not take an extra backup, so many deploys in a day cannot push out the older days.
+
+**Restore check, every week.** The same container checks every kept backup's checksum, then
+restores the newest and the oldest into a throwaway PostgreSQL server that exists only inside the
+container. The restored contents must match the fingerprint of every table taken with the backup.
+The live database is only read. `https://SITE_HOST/health/backups` answers without the password
+with times and pass or fail, and the staging smoke test (every 3 hours) opens a GitHub issue when
+the backup is old, the check failed or the container stopped. CI runs [test.sh](../backup/test.sh),
+which feeds it damaged, cut-off and altered backups, and restores one for real under the app.
+
+**Restoring brings back withdrawn access.** A backup holds the shares, links, invitations,
+memberships and sign-ins of its own moment, so anything withdrawn since is open again after a
+restore. The check and `restore` both log how many of each (`WARNING ... access withdrawn since`).
+Nothing closes them automatically yet: until that is decided, review them before starting `api`.
+The database as it was stays in `/backups/before-restore-<time>.dump` to compare with; delete that
+file by hand when the restore is accepted.
 
 | Task | Command (in the compose folder, or Dokploy's terminal for the `backup` container) |
 |---|---|
 | Back up now | `docker compose exec backup backup.sh once` |
 | List backups | `docker compose exec backup ls -l /backups` |
-| Test a restore (scratch database, live data untouched) | `docker compose exec backup backup.sh verify` |
-| Restore into the live database | `docker compose stop api && docker compose exec backup backup.sh restore /backups/donloft-<time>.dump && docker compose start api` |
+| Run the weekly restore check now (live data untouched) | `docker compose exec backup backup.sh check` |
+| Check one backup | `docker compose exec backup backup.sh verify /backups/donloft-<time>.dump` |
+| Restore into the live database | `docker compose stop api && docker compose exec backup backup.sh restore /backups/donloft-<time>.dump`, review the access it lists as open again, then `docker compose start api` |
 | Copy a backup off the server | `docker compose cp backup:/backups/donloft-<time>.dump .` |
 
-Settings: `BACKUP_INTERVAL_SECONDS` (default 86400) and `BACKUP_KEEP` (default 14). The container
-reports unhealthy when no backup succeeded within two intervals.
+Settings: `BACKUP_INTERVAL_SECONDS` (default 86400), `BACKUP_KEEP` (default 14) and
+`RESTORE_CHECK_INTERVAL_SECONDS` (default 604800). The container reports unhealthy when no backup
+succeeded within two intervals or the last restore check failed.
 
 These copies sit on the same server as the database, so they protect against mistakes and bad
 migrations, not against losing the server. Off-server copies come next: once the B2 bucket

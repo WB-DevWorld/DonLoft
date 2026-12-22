@@ -70,6 +70,8 @@ services:
       BACKUP_KEEP: ${BACKUP_KEEP:-14}
     volumes:
       - backups:/backups
+      # Times and pass/fail only, for /health/backups; the dumps stay out of the web server.
+      - backup-status:/status
 
   web:
     build:
@@ -86,6 +88,10 @@ services:
     environment:
       SITE_ADDRESS: ':80'
       API_UPSTREAM: donloft-api:8787
+      # Lets the page reach the storage address, when one is set (docs/ops/storage.md).
+      STORAGE_CONNECT: "${DONLOFT_S3_PUBLIC_ENDPOINT:+ ${DONLOFT_S3_PUBLIC_ENDPOINT}}"
+    volumes:
+      - backup-status:/status:ro
     networks:
       - default
       - dokploy-network
@@ -93,6 +99,7 @@ services:
 volumes:
   db:
   backups:
+  backup-status:
 
 networks:
   dokploy-network:

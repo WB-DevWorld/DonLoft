@@ -6,6 +6,7 @@ import { actorOf, parse, type Deps } from '../app.ts'
 import { requireRole } from '../auth.ts'
 import { liveEntry, lockTree } from '../entries.ts'
 import { ApiError, badRequest, conflict, notFound } from '../errors.ts'
+import { emit } from '../events.ts'
 import { once } from '../idempotency.ts'
 import { liveVersion } from './versions.ts'
 
@@ -160,11 +161,13 @@ export const inviteRoutes =
         } catch {
           throw new ApiError(404, 'not_found', 'The shared file is no longer available.')
         }
-        await q.query(
+        const replaced = await q.query<{ id: string }>(
           `UPDATE access_grant SET revoked_at = now()
-           WHERE scope_id = $1 AND file_id = $2 AND version_id = $3 AND principal_id = $4 AND revoked_at IS NULL`,
+           WHERE scope_id = $1 AND file_id = $2 AND version_id = $3 AND principal_id = $4 AND revoked_at IS NULL RETURNING id`,
           [i.scope_id, i.file_id, i.version_id, actor.principalId],
         )
+        for (const old of replaced.rows)
+          await emit(q, i.scope_id, 'grant.revoked', i.file_id, { accessId: old.id, versionId: i.version_id })
         const g = await q.query<{ id: string }>(
           `INSERT INTO access_grant (scope_id, file_id, version_id, principal_id, role, created_by)
            VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
@@ -180,6 +183,7 @@ export const inviteRoutes =
           [i.scope_id, actor.principalId, i.id, req.id],
         )
         await noteActivity(q, i.scope_id, actor.principalId, 'invite.claimed', i.file_id)
+        await emit(q, i.scope_id, 'grant.created', i.file_id, { accessId: grantId, versionId: i.version_id })
         return { accessId: grantId, fileId: i.file_id }
       })
     })

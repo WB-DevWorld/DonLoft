@@ -6,6 +6,7 @@ import {
   apiClient,
   authSession,
   configuredApi,
+  readContent,
   type Api,
   type Entry,
   type Revision,
@@ -84,13 +85,18 @@ let current: RemoteSession | null = null
 function bindBlobs(session: RemoteSession | null) {
   current = session
 }
-async function anonBlob(path: string) {
-  const r = await fetch(configuredApi + path)
-  if (r.status === 409)
-    throw new ApiProblem(409, 'version_changed', 'This link now shows a newer version.')
-  if (!r.ok) throw new ApiProblem(r.status, 'link_unavailable', 'This link has ended.')
-  return r.blob()
-}
+/** Read a public address, of the given version only if one is named. */
+const anonBlob = (path: string, versionId?: string) =>
+  readContent(configuredApi, async (query) => {
+    const version = versionId
+      ? (query ? '&' : '?') + 'version=' + encodeURIComponent(versionId)
+      : ''
+    const r = await fetch(configuredApi + path + query + version)
+    if (r.status === 409)
+      throw new ApiProblem(409, 'version_changed', 'This link now shows a newer version.')
+    if (!r.ok) throw new ApiProblem(r.status, 'link_unavailable', 'This link has ended.')
+    return r
+  })
 let linkMoved: ((token: string) => void) | undefined
 /** Called when a link has moved to another version since it was opened, so it can be read again. */
 export function onLinkMoved(f: ((token: string) => void) | undefined) {
@@ -101,9 +107,7 @@ export function onLinkMoved(f: ((token: string) => void) | undefined) {
  * version keeps one version's name and date from being shown with another one's contents.
  */
 export const linkContent = (token: string, versionId: string) =>
-  anonBlob(
-    `/v1/links/${encodeURIComponent(token)}/content?version=${encodeURIComponent(versionId)}`,
-  ).catch((e) => {
+  anonBlob(`/v1/links/${encodeURIComponent(token)}/content`, versionId).catch((e) => {
     if (e instanceof ApiProblem && e.code === 'version_changed') linkMoved?.(token)
     throw e
   })
