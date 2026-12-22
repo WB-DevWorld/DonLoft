@@ -58,6 +58,7 @@ import {
 import { removeBlob, clearBlobs, getBlob, isRemoteSrc } from '../lib/blobs'
 import { publication, linkItem } from '../lib/access'
 import { download } from '../lib/download'
+import { Popup } from '../components/Popup'
 import { Topbar } from '../components/Topbar'
 import { SignOutDialog } from '../components/SignOut'
 import { SearchFilters } from '../components/SearchFilters'
@@ -1910,221 +1911,192 @@ export default function Home() {
 
       <BottomDock page={page} searching={searching} inert={side} go={go} add={trigger('add')} />
       {menu && (
-        <>
-          <button
-            aria-label="Close menu"
-            tabIndex={-1}
-            className="shade"
-            onClick={() => pop(undefined)}
-          />
-          <div
-            className="popup"
-            onKeyDown={(e) => {
-              if (['ArrowDown', 'ArrowUp', 'Tab', 'Home', 'End'].includes(e.key)) {
-                e.preventDefault()
-                const opts = Array.from(e.currentTarget.querySelectorAll('button'))
-                const forward = e.key === 'ArrowDown' || (e.key === 'Tab' && !e.shiftKey)
-                opts[
-                  e.key === 'Home'
-                    ? 0
-                    : e.key === 'End'
-                      ? opts.length - 1
-                      : (opts.indexOf(document.activeElement as HTMLButtonElement) +
-                          (forward ? 1 : opts.length - 1)) %
-                        opts.length
-                ]?.focus()
-              }
-            }}
-            style={menuPos}
-            role="group"
-            aria-label="Actions"
-          >
-            {menu.kind === 'add' && (
-              <>
-                <small>
-                  {label(space)} · {folder?.name || 'Private'}
-                </small>
-                {menuBtn(<FolderPlus />, 'New folder', () => ask('new', []))}
-                {menuBtn(<FilePlus2 />, 'Upload files', () => picker('files'))}
-                {menuBtn(<FolderUp />, 'Upload folder', () => picker('folder'))}
-                {menuBtn(<CloudUpload />, 'Transfers', () => transfers.current?.show())}
-              </>
-            )}
-            {menu.kind === 'upload' && (
-              <>
-                {menuBtn(<FilePlus2 />, 'Upload files', () => picker('files'))}
-                {menuBtn(<FolderUp />, 'Upload folder', () => picker('folder'))}
-                {menuBtn(<CloudUpload />, 'Transfers', () => transfers.current?.show())}
-                <hr />
-                {!connected && <small>Local preview · 200 MB per file</small>}
-              </>
-            )}
-            {menu.kind === 'space' && (
-              <>
-                <small>Switch workspace</small>
-                {(connected ? (['personal'] as Space[]) : (['personal', 'cetech'] as Space[])).map(
-                  (s) =>
-                    menuBtn(
-                      s === space ? <Check /> : s === 'personal' ? <UserRound /> : <Building2 />,
-                      label(s),
-                      () => switchTo(s),
-                    ),
-                )}
-              </>
-            )}
-            {menu.kind === 'account' && (
-              <>
-                <div className="profile">
-                  {connected ? (
-                    <span className="avatar initials" aria-hidden="true">
-                      {(who || '?').slice(0, 1).toUpperCase()}
-                    </span>
-                  ) : (
-                    <img className="avatar" src="/media/emmanuel.jpg" alt="" />
-                  )}
-                  <div>
-                    <b>{connected ? who : 'Emmanuel'}</b>
-                    <small>
-                      {label(space)} · {connected ? 'AccessLobby account' : 'Local preview'}
-                    </small>
-                  </div>
-                </div>
-                <hr />
-                {menuBtn(<WalletCards />, 'Plan & billing', () => go('billing'))}
-                {menuBtn(<Globe2 />, 'DonLoft website', () =>
-                  busy ? notify('Finish or cancel active transfers first.') : go('welcome'),
-                )}
-                {menuBtn(<Settings />, 'Settings', () => show('settings'))}
-                {menuBtn(<CloudUpload />, 'Transfers', () => transfers.current?.show())}
-                {menuBtn(<CircleHelp />, 'Help', () => show('help'))}
-                {menuBtn(<LogOut />, 'Sign out', () => show('exit'))}
-              </>
-            )}
-            {menu.kind === 'sort' && (
-              <>
-                <small>Sort by</small>
-                {sorts.map((s) =>
-                  menuBtn(s === sort ? <Check /> : <span />, s, () => {
-                    sortBy(s)
-                    direction(s === 'Name' || s === 'Type')
-                  }),
-                )}
-                <hr />
-                {menuBtn(
-                  asc ? <ArrowDown /> : <ArrowUp />,
-                  asc ? 'Sort descending' : 'Sort ascending',
-                  () => direction(!asc),
-                )}
-              </>
-            )}
-            {cur && (
-              <>
-                {!home &&
-                  menuBtn(<CheckSquare />, selected.includes(cur.id) ? 'Deselect' : 'Select', () =>
-                    chooseTile(cur, false),
-                  )}
-                {cur.trash ? (
-                  <>
-                    {menuBtn(<RotateCcw />, 'Restore', () => restore([cur.id]))}
-                    {menuBtn(<Trash2 />, 'Delete forever', () => ask('purge', [cur.id]), true)}
-                  </>
+        <Popup style={menuPos} close={() => pop(undefined)}>
+          {menu.kind === 'add' && (
+            <>
+              <small>
+                {label(space)} · {folder?.name || 'Private'}
+              </small>
+              {menuBtn(<FolderPlus />, 'New folder', () => ask('new', []))}
+              {menuBtn(<FilePlus2 />, 'Upload files', () => picker('files'))}
+              {menuBtn(<FolderUp />, 'Upload folder', () => picker('folder'))}
+              {menuBtn(<CloudUpload />, 'Transfers', () => transfers.current?.show())}
+            </>
+          )}
+          {menu.kind === 'upload' && (
+            <>
+              {menuBtn(<FilePlus2 />, 'Upload files', () => picker('files'))}
+              {menuBtn(<FolderUp />, 'Upload folder', () => picker('folder'))}
+              {menuBtn(<CloudUpload />, 'Transfers', () => transfers.current?.show())}
+              <hr />
+              {!connected && <small>Local preview · 200 MB per file</small>}
+            </>
+          )}
+          {menu.kind === 'space' && (
+            <>
+              <small>Switch workspace</small>
+              {(connected ? (['personal'] as Space[]) : (['personal', 'cetech'] as Space[])).map(
+                (s) =>
+                  menuBtn(
+                    s === space ? <Check /> : s === 'personal' ? <UserRound /> : <Building2 />,
+                    label(s),
+                    () => switchTo(s),
+                  ),
+              )}
+            </>
+          )}
+          {menu.kind === 'account' && (
+            <>
+              <div className="profile">
+                {connected ? (
+                  <span className="avatar initials" aria-hidden="true">
+                    {(who || '?').slice(0, 1).toUpperCase()}
+                  </span>
                 ) : (
-                  <>
-                    {!cur.folder &&
-                      !cur.from &&
-                      !publicView &&
-                      menuBtn(<PanelRight />, 'Inspect file', () => inspecting(cur.id))}
-                    {menuBtn(<Download />, 'Download', () => dl([cur]))}
-                    {menuBtn(<Star />, cur.star ? 'Remove from Starred' : 'Add to Starred', () =>
-                      star(cur),
-                    )}
-                    {!cur.folder &&
-                      menuBtn(
-                        <CloudCheck />,
-                        cur.offline ? 'Remove from Offline' : 'Make available offline',
-                        async () => {
-                          if (connected) {
-                            const on = !cur.offline
-                            try {
-                              await pinOffline(cur, on)
-                              showKept()
-                              // The file may have changed while its copy was downloading.
-                              const old =
-                                on && !state.current.items.find((y) => y.id === cur.id)?.offline
-                              if (old) reload().catch(() => {})
-                              notify(
-                                old
-                                  ? 'This file just changed. Keeping its new version instead.'
-                                  : on
-                                    ? 'Kept on this device'
-                                    : 'Removed from this device',
-                              )
-                            } catch {
-                              notify(
-                                on
-                                  ? 'Could not keep a copy. Check your connection and storage.'
-                                  : 'Could not remove the copy.',
-                              )
-                            }
-                            return
-                          }
+                  <img className="avatar" src="/media/emmanuel.jpg" alt="" />
+                )}
+                <div>
+                  <b>{connected ? who : 'Emmanuel'}</b>
+                  <small>
+                    {label(space)} · {connected ? 'AccessLobby account' : 'Local preview'}
+                  </small>
+                </div>
+              </div>
+              <hr />
+              {menuBtn(<WalletCards />, 'Plan & billing', () => go('billing'))}
+              {menuBtn(<Globe2 />, 'DonLoft website', () =>
+                busy ? notify('Finish or cancel active transfers first.') : go('welcome'),
+              )}
+              {menuBtn(<Settings />, 'Settings', () => show('settings'))}
+              {menuBtn(<CloudUpload />, 'Transfers', () => transfers.current?.show())}
+              {menuBtn(<CircleHelp />, 'Help', () => show('help'))}
+              {menuBtn(<LogOut />, 'Sign out', () => show('exit'))}
+            </>
+          )}
+          {menu.kind === 'sort' && (
+            <>
+              <small>Sort by</small>
+              {sorts.map((s) =>
+                menuBtn(s === sort ? <Check /> : <span />, s, () => {
+                  sortBy(s)
+                  direction(s === 'Name' || s === 'Type')
+                }),
+              )}
+              <hr />
+              {menuBtn(
+                asc ? <ArrowDown /> : <ArrowUp />,
+                asc ? 'Sort descending' : 'Sort ascending',
+                () => direction(!asc),
+              )}
+            </>
+          )}
+          {cur && (
+            <>
+              {!home &&
+                menuBtn(<CheckSquare />, selected.includes(cur.id) ? 'Deselect' : 'Select', () =>
+                  chooseTile(cur, false),
+                )}
+              {cur.trash ? (
+                <>
+                  {menuBtn(<RotateCcw />, 'Restore', () => restore([cur.id]))}
+                  {menuBtn(<Trash2 />, 'Delete forever', () => ask('purge', [cur.id]), true)}
+                </>
+              ) : (
+                <>
+                  {!cur.folder &&
+                    !cur.from &&
+                    !publicView &&
+                    menuBtn(<PanelRight />, 'Inspect file', () => inspecting(cur.id))}
+                  {menuBtn(<Download />, 'Download', () => dl([cur]))}
+                  {menuBtn(<Star />, cur.star ? 'Remove from Starred' : 'Add to Starred', () =>
+                    star(cur),
+                  )}
+                  {!cur.folder &&
+                    menuBtn(
+                      <CloudCheck />,
+                      cur.offline ? 'Remove from Offline' : 'Make available offline',
+                      async () => {
+                        if (connected) {
+                          const on = !cur.offline
                           try {
-                            if (!cur.offline) await getBlob(latest(display(cur))!.src)
-                            patch(
-                              cur,
-                              { offline: !cur.offline },
-                              cur.offline ? 'Removed offline pin' : 'Pinned on this device',
+                            await pinOffline(cur, on)
+                            showKept()
+                            // The file may have changed while its copy was downloading.
+                            const old =
+                              on && !state.current.items.find((y) => y.id === cur.id)?.offline
+                            if (old) reload().catch(() => {})
+                            notify(
+                              old
+                                ? 'This file just changed. Keeping its new version instead.'
+                                : on
+                                  ? 'Kept on this device'
+                                  : 'Removed from this device',
                             )
                           } catch {
-                            notify('Could not open the local copy.')
+                            notify(
+                              on
+                                ? 'Could not keep a copy. Check your connection and storage.'
+                                : 'Could not remove the copy.',
+                            )
                           }
-                        },
-                      )}
-                    {!cur.from &&
-                      publicView &&
-                      menuBtn(<Globe2 />, 'Manage publication', () => ask('publish', [cur.id]))}
-                    {!cur.from && !publicView && (
-                      <>
-                        <hr />
-                        {!cur.folder && (
-                          <>
-                            {menuBtn(
-                              <UsersRound />,
-                              describe(cur).length ? 'Manage access' : 'Share',
-                              () => ask('share', [cur.id]),
-                            )}
-                            {menuBtn(
-                              <Globe2 />,
-                              cur.publicId ? 'Manage publication' : 'Publish',
-                              () => ask('publish', [cur.id]),
-                            )}
-                            {canCompare(cur) &&
-                              menuBtn(<Columns2 />, 'Compare versions', () => {
-                                see(cur.id)
-                                show('compare')
-                              })}
-                            {menuBtn(<LayoutGrid />, 'Use in app', () => ask('peer', [cur.id]))}
-                            {!publicView &&
-                              menuBtn(<History />, 'Versions', () => {
-                                see(cur.id)
-                                show('versions')
-                              })}
-                            <hr />
-                          </>
-                        )}
-                        {menuBtn(<PenLine />, 'Rename', () => ask('rename', [cur.id]))}
-                        {menuBtn(<FolderInput />, 'Move', () => ask('move', [cur.id]))}
-                        {menuBtn(<Copy />, 'Copy', () => ask('copy', [cur.id]))}
-                        {menuBtn(<Info />, 'Details & tags', () => ask('details', [cur.id]))}
-                        {menuBtn(<Trash2 />, 'Move to Trash', () => ask('trash', [cur.id]), true)}
-                      </>
+                          return
+                        }
+                        try {
+                          if (!cur.offline) await getBlob(latest(display(cur))!.src)
+                          patch(
+                            cur,
+                            { offline: !cur.offline },
+                            cur.offline ? 'Removed offline pin' : 'Pinned on this device',
+                          )
+                        } catch {
+                          notify('Could not open the local copy.')
+                        }
+                      },
                     )}
-                  </>
-                )}
-              </>
-            )}
-          </div>
-        </>
+                  {!cur.from &&
+                    publicView &&
+                    menuBtn(<Globe2 />, 'Manage publication', () => ask('publish', [cur.id]))}
+                  {!cur.from && !publicView && (
+                    <>
+                      <hr />
+                      {!cur.folder && (
+                        <>
+                          {menuBtn(
+                            <UsersRound />,
+                            describe(cur).length ? 'Manage access' : 'Share',
+                            () => ask('share', [cur.id]),
+                          )}
+                          {menuBtn(
+                            <Globe2 />,
+                            cur.publicId ? 'Manage publication' : 'Publish',
+                            () => ask('publish', [cur.id]),
+                          )}
+                          {canCompare(cur) &&
+                            menuBtn(<Columns2 />, 'Compare versions', () => {
+                              see(cur.id)
+                              show('compare')
+                            })}
+                          {menuBtn(<LayoutGrid />, 'Use in app', () => ask('peer', [cur.id]))}
+                          {!publicView &&
+                            menuBtn(<History />, 'Versions', () => {
+                              see(cur.id)
+                              show('versions')
+                            })}
+                          <hr />
+                        </>
+                      )}
+                      {menuBtn(<PenLine />, 'Rename', () => ask('rename', [cur.id]))}
+                      {menuBtn(<FolderInput />, 'Move', () => ask('move', [cur.id]))}
+                      {menuBtn(<Copy />, 'Copy', () => ask('copy', [cur.id]))}
+                      {menuBtn(<Info />, 'Details & tags', () => ask('details', [cur.id]))}
+                      {menuBtn(<Trash2 />, 'Move to Trash', () => ask('trash', [cur.id]), true)}
+                    </>
+                  )}
+                </>
+              )}
+            </>
+          )}
+        </Popup>
       )}
       {mode && (mode === 'new' || acting.length > 0) && (
         <Actions
