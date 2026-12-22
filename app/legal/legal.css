@@ -6,7 +6,8 @@
 }
 .legal header {
   display: flex;
-  gap: 24px;
+  flex-wrap: wrap;
+  gap: 8px 24px;
   align-items: center;
   padding: 24px 0;
   font-weight: 570;

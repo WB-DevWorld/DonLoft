@@ -9,6 +9,7 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from 'react'
+import { useModalDialog } from '../lib/dialogFocus'
 import {
   AlertCircle,
   AppWindow,
@@ -668,11 +669,7 @@ function FileDialog({
     else if (previous) setSelectedId('')
     else onClose()
   }
-  useEffect(() => {
-    const el = dialog.current
-    el?.showModal()
-    return () => el?.close()
-  }, [])
+  useModalDialog(dialog)
   function keyDown(e: KeyboardEvent<HTMLDialogElement>) {
     e.stopPropagation()
     if (e.key === 'Escape') {
