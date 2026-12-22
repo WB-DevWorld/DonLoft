@@ -8,11 +8,15 @@ export type MemoryStore = ReturnType<typeof memoryStore>
 
 /**
  * Embedded PostgreSQL by default. With TEST_DATABASE_URL set (as in CI), use a real server and a
- * fresh schema per setup, so tests never see each other's rows.
+ * fresh schema per setup, so tests never see each other's rows. `another` opens a second pool on the
+ * same data, as another copy of the API would (the embedded server has one connection to share).
  */
-async function freshDb(): Promise<Db> {
+export async function freshDb(): Promise<{ db: Db; another: () => Db; url?: string }> {
   const url = process.env.TEST_DATABASE_URL
-  if (!url) return embedded()
+  if (!url) {
+    const db = await embedded()
+    return { db, another: () => ({ ...db, close: async () => {} }) }
+  }
   const schema = `t_${randomUUID().replaceAll('-', '')}`
   const admin = postgres(url, 1)
   await admin.exec(`CREATE SCHEMA ${schema}`)
@@ -21,11 +25,15 @@ async function freshDb(): Promise<Db> {
   u.searchParams.set('options', `-c search_path=${schema}`)
   const db = postgres(u.toString(), 4)
   return {
-    ...db,
-    close: async () => {
-      await db.exec(`DROP SCHEMA ${schema} CASCADE`)
-      await db.close()
+    db: {
+      ...db,
+      close: async () => {
+        await db.exec(`DROP SCHEMA ${schema} CASCADE`)
+        await db.close()
+      },
     },
+    another: () => postgres(u.toString(), 4),
+    url: u.toString(),
   }
 }
 
@@ -34,7 +42,7 @@ export async function setup<S extends BlobStore = MemoryStore>(
   given?: S,
 ) {
   const store = given ?? (memoryStore() as BlobStore as S)
-  const db = await freshDb()
+  const { db, another } = await freshDb()
   await migrate(db)
   const config = { ...loadConfig({ DONLOFT_AUTH_MODE: 'dev' }), ...overrides }
   const app = buildApp({ db, config, store })
@@ -54,6 +62,7 @@ export async function setup<S extends BlobStore = MemoryStore>(
   }
   return {
     db,
+    another,
     app,
     store,
     config,
