@@ -1,3 +1,14 @@
+{
+	# When the API is down, Caddy logs each failed request. Leave out its address and headers: they
+	# hold share-link tokens and file names (docs/ops/monitoring.md).
+	log default {
+		format filter {
+			request>uri delete
+			request>headers delete
+		}
+	}
+}
+
 # SITE_ADDRESS is the host name (Caddy gets HTTPS itself) or :80 behind another proxy.
 {$SITE_ADDRESS} {
 	encode zstd gzip
@@ -38,6 +49,10 @@
 		rewrite * /backups.json
 		header Cache-Control "no-store"
 		file_server
+	}
+	# Behind the password above: it is not on the @gated exception list, and must never be.
+	handle /metrics {
+		reverse_proxy {$API_UPSTREAM:api:8787}
 	}
 	handle /health {
 		reverse_proxy {$API_UPSTREAM:api:8787}

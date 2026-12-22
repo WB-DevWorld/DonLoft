@@ -35,6 +35,7 @@ TEST_DATABASE_URL=postgres://... npm test  # the same tests on a real server (CI
 | Sharing | Share one pinned version with one person for download (`POST …/items/{id}/grants`), list and remove access, `GET /v1/shared` and `GET /v1/shared/{accessId}/content` for the recipient. Removing access blocks the next read at once. Preview-only sharing, review links and publications wait for safe previews and abuse controls (docs/05). |
 | Webhooks | `src/webhooks.ts`: every committed change is sent, signed and with retries over three days, to the HTTPS addresses a scope owner sets under `/v1/scopes/{id}/webhooks`. Contract: `../docs/30-webhooks.md`. |
 | Storage | `src/storage.ts`: local disk (atomic writes) and in-memory for tests. Keys are opaque and never leave the API. S3-compatible providers plug into the same interface, assemble parts themselves and can serve signed addresses for direct uploads and downloads (`../docs/ops/storage.md`). |
+| Watching | `src/observe.ts`: one JSON log line per request (route pattern, status, time, error code, `Request-ID`) without names, addresses or tokens, and `GET /metrics` when `DONLOFT_METRICS=1`. See `../docs/ops/monitoring.md`. |
 | Rules | Composite scope keys, case-insensitive sibling names, trashed ancestors hide their subtree, 404 for anything not yours, `Idempotency-Key` replay, `Request-ID` on every answer |
 
 ## Upload a file with curl

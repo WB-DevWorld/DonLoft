@@ -19,6 +19,8 @@ export interface Config {
   clientIpHeader: string
   /** Let webhooks go to http:// and private addresses. For local tests only; refused in production. */
   webhooksAllowLocal: boolean
+  /** Answer GET /metrics, which asks for no sign-in. Only where a password or private network stands in front. */
+  metrics: boolean
   /** Web origins allowed to call the API from a browser, e.g. https://donloft.example. */
   corsOrigins: string[]
   /** AccessLobby (or any OpenID Connect provider) settings, required in oidc mode. */
@@ -80,6 +82,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     maxOpenUploads: int(env.DONLOFT_MAX_OPEN_UPLOADS, 20),
     clientIpHeader: (env.DONLOFT_CLIENT_IP_HEADER ?? '').trim().toLowerCase(),
     webhooksAllowLocal: env.DONLOFT_WEBHOOKS_ALLOW_LOCAL === '1' && env.NODE_ENV !== 'production',
+    metrics: env.DONLOFT_METRICS === '1',
     corsOrigins: (env.DONLOFT_CORS_ORIGINS ?? '')
       .split(',')
       .map((o) => o.trim().replace(/\/+$/, ''))

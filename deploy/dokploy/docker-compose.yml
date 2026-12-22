@@ -6,7 +6,7 @@
 #   Domains: host = SITE_HOST, service = web, container port = 80, HTTPS on, certificate letsencrypt
 #
 # Traefik (managed by Dokploy) terminates HTTPS and routes the domain to Caddy in `web`.
-# Caddy serves the static site, keeps the password gate and proxies /v1, /auth and /health.
+# Caddy serves the static site, keeps the password gate and proxies /v1, /auth, /health and /metrics.
 # Nothing publishes host ports, so the other apps on the server are not affected.
 services:
   db:
@@ -41,6 +41,8 @@ services:
       DONLOFT_STORAGE_DIR: /data/objects
       # Staging is reached only through Cloudflare, which puts the visitor's address here.
       DONLOFT_CLIENT_IP_HEADER: ${DONLOFT_CLIENT_IP_HEADER:-cf-connecting-ip}
+      # /metrics, which Caddy serves behind the staging password (docs/ops/monitoring.md).
+      DONLOFT_METRICS: '1'
     volumes:
       - objects:/data/objects
     networks:
