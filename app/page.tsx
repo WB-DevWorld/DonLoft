@@ -127,7 +127,15 @@ import {
   type RemoteSession,
   type Op,
 } from '../lib/remote'
-import { lifecycleIntent, moveIntent, renameIntent, starIntent } from '../lib/intents'
+import {
+  copyIntent,
+  lifecycleIntent,
+  moveIntent,
+  newFolderIntent,
+  renameIntent,
+  starIntent,
+  tagsIntent,
+} from '../lib/intents'
 import { isPublicView, listItems, shown, type Listing } from '../lib/listing'
 import { DEMO_KEY, changedElsewhere, forgetModels, keepModel, openModel } from '../lib/store'
 import {
@@ -770,7 +778,7 @@ export default function Home() {
     additions: Partial<Pick<Model, 'collections' | 'requests' | 'views' | 'threads'>> = {},
     withdraw: string[] = [],
     /** The server commands this action means; without them they are worked out from the change. */
-    intents?: Op[],
+    intents?: Op[] | string,
   ) {
     if (connected && !remote.current) {
       const msg = 'You’re offline. You can change files when DonLoft is back online.'
@@ -953,24 +961,18 @@ export default function Home() {
         )
       else {
         const id = uid()
+        const made: Item = {
+          name,
+          id,
+          parent,
+          space,
+          folder: true,
+          color: extra,
+          date: Date.now(),
+          versions: [],
+        }
         requireSave(
-          save(
-            [
-              ...all,
-              {
-                name,
-                id,
-                parent,
-                space,
-                folder: true,
-                color: extra,
-                date: Date.now(),
-                versions: [],
-              },
-            ],
-            'Created ' + name,
-            id,
-          ),
+          save([...all, made], 'Created ' + name, id, space, false, {}, [], newFolderIntent(made)),
         )
       }
     }
@@ -985,7 +987,7 @@ export default function Home() {
           false,
           {},
           [],
-          mode === 'move' ? moveIntent(all, next, target, val || null) : undefined,
+          mode === 'move' ? moveIntent(all, next, target, val || null) : copyIntent(all, next),
         ),
       )
     }
@@ -1012,20 +1014,14 @@ export default function Home() {
             removeBlob(src).catch(() => notify('Could not clear local bytes.'))
       }
     }
-    if (mode === 'details')
-      requireSave(
-        patch(
-          x,
-          {
-            tags: val
-              .split(',')
-              .map((s) => s.trim())
-              .filter(Boolean)
-              .slice(0, 15),
-          },
-          'Updated tags',
-        ),
-      )
+    if (mode === 'details') {
+      const tags = val
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean)
+        .slice(0, 15)
+      requireSave(patch(x, { tags }, 'Updated tags', tagsIntent(x, tags)))
+    }
     finish()
     if (page === 'Apps' && slug) go('apps')
     select([])

@@ -1,7 +1,15 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import 'fake-indexeddb/auto'
-import { lifecycleIntent, moveIntent, renameIntent, starIntent } from '../lib/intents'
+import {
+  copyIntent,
+  lifecycleIntent,
+  moveIntent,
+  newFolderIntent,
+  renameIntent,
+  starIntent,
+  tagsIntent,
+} from '../lib/intents'
 import { lifecycle, relocate } from '../lib/model'
 import { plan } from '../lib/remote'
 import type { Item } from '../lib/types'
@@ -73,4 +81,41 @@ test('star: one marks command with the new state', () => {
   assert.deepEqual(starIntent(x), [
     { kind: 'marks', id: 'top', starred: true, color: null, tags: ['x'] },
   ])
+})
+
+test('copy: a folder and its files, parents first, the same as the comparison gives', () => {
+  const prev = items()
+  const next = relocate(prev, 'personal', ['A'], 'B', true)
+  const intents = copyIntent(prev, next)
+  assert.deepEqual(intents, plan(prev, next))
+  assert.ok(Array.isArray(intents))
+  assert.deepEqual(
+    intents.map((o) => o.kind),
+    ['folder', 'copy', 'copy'],
+  )
+  const made = intents.find((o) => o.kind === 'folder')!
+  assert.ok(intents.every((o) => o.kind === 'folder' || ('parent' in o && o.parent === made.id)))
+})
+
+test('copy: a file not stored on the server gives a reason instead of commands', () => {
+  const prev = [
+    ...items(),
+    { ...file('local', 'draft.txt'), versions: [{ ...v('x'), src: 'blob:x' }] },
+  ]
+  const next = relocate(prev, 'personal', ['local'], 'B', true)
+  assert.equal(typeof copyIntent(prev, next), 'string')
+})
+
+test('new folder and tags: one command each', () => {
+  const f = folder('N', 'Plans', 'A')
+  assert.deepEqual(newFolderIntent({ ...f, color: 'red' }), [
+    { kind: 'folder', id: 'N', name: 'Plans', parent: 'A', color: 'red' },
+  ])
+  assert.deepEqual(tagsIntent(items()[5]!, ['tax', '2026']), [
+    { kind: 'marks', id: 'top', starred: false, color: null, tags: ['tax', '2026'] },
+  ])
+  const prev = items()
+  assert.deepEqual(plan(prev, [...prev, f]), newFolderIntent(f))
+  const tagged = prev.map((x) => (x.id === 'top' ? { ...x, tags: ['tax', '2026'] } : x))
+  assert.deepEqual(plan(prev, tagged), tagsIntent(prev[5]!, ['tax', '2026']))
 })
