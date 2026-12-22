@@ -217,9 +217,9 @@ publish() {
   status=failing
   # A day's grace, so a check that is merely due is not a failure.
   if fresh && ! older "$DIR/LAST_RESTORE_CHECK" "$((CHECK_INTERVAL + 86400))"; then status=ok; fi
-  printf '{"status":"%s","at":"%s","lastBackup":"%s","lastRestoreCheck":"%s","kept":%d,"unreadable":%d}\n' "$status" "$(now)" \
+  printf '{"status":"%s","at":"%s","lastBackup":"%s","lastRestoreCheck":"%s","kept":%d,"unreadable":%s}\n' "$status" "$(now)" \
     "$(cat "$DIR/LAST_SUCCESS" 2>/dev/null || true)" "$(cat "$DIR/LAST_RESTORE_CHECK" 2>/dev/null || true)" \
-    "$(dumps | wc -l)" "$(cat "$DIR/UNREADABLE" 2>/dev/null || echo 0)" >"$STATUS/.backups.json"
+    "$(dumps | wc -l)" "$(cat "$DIR/UNREADABLE" 2>/dev/null || echo null)" >"$STATUS/.backups.json"
   mv "$STATUS/.backups.json" "$STATUS/backups.json"
 }
 
@@ -229,6 +229,8 @@ backup_due() {
 }
 check_due() {
   failed="$DIR/RESTORE_CHECK_FAILED"
+  # Never counted yet: checked by a version that did not read every kept backup.
+  [ -f "$DIR/UNREADABLE" ] || [ -f "$failed" ] || return 0
   [ -f "$failed" ] || { older "$DIR/LAST_RESTORE_CHECK" "$((CHECK_INTERVAL - 60))"; return; }
   # After a failure: again with the next backup, or after six hours.
   older "$failed" 21600 || [ -n "$(find "$(newest)" -newer "$failed" 2>/dev/null)" ]
