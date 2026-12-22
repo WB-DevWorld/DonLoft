@@ -4,6 +4,8 @@
 //   own key, never a file list, and never reads the demo's key or its sample data.
 // So demo data can't show up in a real account, and a real account's files never sit in
 // localStorage.
+import { clearBlobs } from './blobs'
+import { sessionKey, workspaceKey } from './journeys'
 import { key, seed } from './model'
 import type { Model } from './types'
 
@@ -42,4 +44,18 @@ export function keepModel(connected: boolean, value: Model) {
 export function forgetModels() {
   localStorage.removeItem(DEMO_KEY)
   localStorage.removeItem(CONNECTED_KEY)
+}
+
+/**
+ * "Reset local preview" in Settings: remove everything this browser keeps for DonLoft (stored
+ * file bytes, preferences, both models, the transfer list and the preview session). The caller
+ * reloads the page afterwards.
+ */
+export async function resetLocalData() {
+  await clearBlobs()
+  for (const k of Object.keys(localStorage)) if (k.startsWith('dl33-')) localStorage.removeItem(k)
+  forgetModels()
+  sessionStorage.removeItem('donloft:transfers:v33')
+  localStorage.removeItem(workspaceKey)
+  localStorage.removeItem(sessionKey)
 }

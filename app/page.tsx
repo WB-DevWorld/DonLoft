@@ -55,7 +55,7 @@ import {
   capacity,
   clean,
 } from '../lib/model'
-import { removeBlob, clearBlobs, getBlob, isRemoteSrc } from '../lib/blobs'
+import { removeBlob, getBlob, isRemoteSrc } from '../lib/blobs'
 import { publication, linkItem } from '../lib/access'
 import { download } from '../lib/download'
 import { Popup } from '../components/Popup'
@@ -138,7 +138,7 @@ import {
   tagsIntent,
 } from '../lib/intents'
 import { isPublicView, listItems, shown, type Listing } from '../lib/listing'
-import { DEMO_KEY, changedElsewhere, forgetModels, keepModel, openModel } from '../lib/store'
+import { DEMO_KEY, changedElsewhere, keepModel, openModel, resetLocalData } from '../lib/store'
 import {
   ApiProblem,
   configuredApi,
@@ -2317,13 +2317,7 @@ export default function Home() {
             }}
             reset={async () => {
               try {
-                await clearBlobs()
-                for (const k of Object.keys(localStorage))
-                  if (k.startsWith('dl33-')) localStorage.removeItem(k)
-                forgetModels()
-                sessionStorage.removeItem('donloft:transfers:v33')
-                localStorage.removeItem(workspaceKey)
-                localStorage.removeItem(sessionKey)
+                await resetLocalData()
                 location.hash = 'welcome'
                 location.reload()
               } catch {
