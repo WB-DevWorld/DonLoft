@@ -6,8 +6,9 @@
 	# because the API uses test sign-in until AccessLobby is connected.
 	# AccessLobby's server posts signed logout tokens here; it cannot know the gate password,
 	# and the API itself verifies each token. /health says only whether the API and its database
-	# answer, so the smoke test (.github/workflows/staging-smoke.yml) can check it from outside.
-	@gated not path /auth/backchannel-logout /health
+	# answer, and /health/backups only when backups last passed, so the smoke test
+	# (.github/workflows/staging-smoke.yml) can check both from outside.
+	@gated not path /auth/backchannel-logout /health /health/backups
 	basic_auth @gated {
 		{$STAGING_USER} {$STAGING_PASSWORD_HASH}
 	}
@@ -30,6 +31,13 @@
 	}
 	handle /auth/* {
 		reverse_proxy {$API_UPSTREAM:api:8787}
+	}
+	# Written by the backup container: when the last backup and the last restore check passed.
+	handle /health/backups {
+		root * /status
+		rewrite * /backups.json
+		header Cache-Control "no-store"
+		file_server
 	}
 	handle /health {
 		reverse_proxy {$API_UPSTREAM:api:8787}

@@ -44,7 +44,8 @@ services:
       interval: 10s
       retries: 10
 
-  # Nightly database dumps into the `backups` volume (deploy/backup/backup.sh), newest 14 kept.
+  # Nightly database dumps into the `backups` volume (deploy/backup/backup.sh), newest 14 kept,
+  # and a weekly restore of the newest and oldest into a throwaway server inside this container.
   backup:
     build: ../backup
     restart: unless-stopped
@@ -60,6 +61,8 @@ services:
       BACKUP_KEEP: ${BACKUP_KEEP:-14}
     volumes:
       - backups:/backups
+      # Times and pass/fail only, for /health/backups; the dumps stay out of the web server.
+      - backup-status:/status
 
   web:
     build:
@@ -80,10 +83,12 @@ services:
       STAGING_USER: ${STAGING_USER:?set STAGING_USER in .env}
       STAGING_PASSWORD_HASH: ${STAGING_PASSWORD_HASH:?set STAGING_PASSWORD_HASH in .env}
     volumes:
+      - backup-status:/status:ro
       - caddy:/data
 
 volumes:
   db:
   objects:
   backups:
+  backup-status:
   caddy:

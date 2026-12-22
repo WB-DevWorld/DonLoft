@@ -4,6 +4,7 @@
 #   2. the site itself is behind the staging gate (401) and sends the tested security policy,
 #   3. AccessLobby sign-in is on (the back-channel logout route refuses a fake token with 400;
 #      a server on test sign-in answers 404).
+#   4. the nightly backup is recent and the weekly restore check passed (/health/backups).
 # Usage: scripts/staging-smoke.sh https://staging.donloft.com
 set -euo pipefail
 base="${1:?base URL}"
@@ -24,5 +25,15 @@ logout=$(curl -sS --max-time 20 -o /dev/null -w '%{http_code}' -X POST \
   -H 'content-type: application/x-www-form-urlencoded' --data 'logout_token=not-a-token' \
   "$base/auth/backchannel-logout" || echo 000)
 check "AccessLobby sign-in on" "$logout" 400
+
+# The backup container rewrites this every hour; a stale answer means it stopped.
+rm -f /tmp/backups.json
+curl -sS --max-time 20 -o /tmp/backups.json "$base/health/backups" || true
+backups=$(node -e '
+  const s = JSON.parse(require("fs").readFileSync("/tmp/backups.json", "utf8"))
+  const stale = !(Date.now() - Date.parse(s.at) < 3 * 3600_000)
+  console.log(stale ? `stale since ${s.at}` : s.status === "ok" ? "ok" : `${s.status}, last backup ${s.lastBackup || "never"}, last restore check ${s.lastRestoreCheck || "never"}`)
+' 2>/dev/null || echo "no answer")
+check "backups restore" "$backups" ok
 
 exit $fail
