@@ -231,7 +231,7 @@ case "${1:-loop}" in
     ;;
 esac
 case "${1:-loop}" in
-  once) take; publish ;;
+  once) take ;;
   check) check; publish ;;
   verify) verify "${2:-$(newest)}" ;;
   restore) restore "${2:?usage: backup.sh restore FILE}" ;;

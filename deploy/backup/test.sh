@@ -17,7 +17,7 @@ fail() { echo "FAIL $*"; cat /tmp/out; exit 1; }
 passes() { what=$1; shift; "$@" >/tmp/out 2>&1 || fail "$what"; echo "ok   $what"; }
 refuses() { what=$1; want=$2; shift 2; ! "$@" >/tmp/out 2>&1 || fail "$what (it passed)"; [ -z "$want" ] || grep -q "$want" /tmp/out || fail "$what (wrong reason)"; echo "ok   $what"; }
 says() { grep -q "$1" /tmp/out || fail "expected: $1"; echo "ok   says: $1"; }
-is() { [ "$2" = "$3" ] || { : >/tmp/out; fail "$1: expected '$3', got '$2'"; }; echo "ok   $1"; }
+is() { [ "$2" = "$3" ] || fail "$1: expected '$3', got '$2'"; echo "ok   $1"; }
 newest() { find "$BACKUP_DIR" -name 'donloft-*.dump' | sort | tail -n 1; }
 migrate() { sql --single-transaction -f "$1" -c "insert into schema_migration (name) values ('$(basename "$1")')"; }
 state() { sed 's/.*"status":"\([a-z]*\)".*/\1/' "$STATUS_DIR/backups.json"; }
