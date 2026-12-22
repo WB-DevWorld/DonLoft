@@ -216,9 +216,17 @@ paths:
       operationId: readLinkContent
       summary: The bytes of the version a link shows (no sign-in; Range supported)
       security: []
+      parameters:
+        - name: version
+          in: query
+          required: false
+          description: The version ID the link was read with; refused if the link shows another one now
+          schema: { type: string }
       responses:
         '200':
           description: The file
+        '409':
+          description: version_changed, the link has moved to another version; read the link again
   /links/gallery/{token}:
     get:
       operationId: readGallery
