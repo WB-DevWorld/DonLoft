@@ -15,13 +15,17 @@ import {
   type SharedItem,
 } from './api'
 import {
+  assertStay,
+  deviceStay,
   dropOffline,
   forgetDevice,
+  hasOffline,
   keepOffline,
   readSnapshot,
   saveSnapshot,
   setPinned,
   setRemoteBlobs,
+  verifyKept,
 } from './blobs'
 import { latest, type Activity, type Item, type Model, type Version } from './types'
 import type { Collection } from './collections'
@@ -39,6 +43,8 @@ export type RemoteSession = {
   name: string
   mode: 'dev' | 'oidc'
   csrf?: string
+  /** This device's stay the session belongs to; nothing is saved here after it ends. */
+  stay: string
 }
 
 /** How the server signs people in: 'oidc' (AccessLobby) or 'dev' (test names). */
@@ -48,6 +54,7 @@ export async function signInMode() {
 
 /** The signed-in session, or null when nobody is signed in on this browser. */
 export async function openSession(): Promise<RemoteSession | null> {
+  const stay = deviceStay()
   const s = await authSession(configuredApi)
   let api: Api, csrf: string | undefined
   if (s.mode === 'oidc') {
@@ -65,7 +72,9 @@ export async function openSession(): Promise<RemoteSession | null> {
   const [me, scopes] = await Promise.all([api.me(), api.scopes()])
   const scope = scopes.find((x) => x.kind === 'personal') ?? scopes[0]
   if (!scope) throw new ApiProblem(403, 'no_scope', 'This account has no storage yet.')
-  const session: RemoteSession = { api, scope: scope.id, name: me.name, mode: s.mode, csrf }
+  // Signed out while this was loading.
+  if (deviceStay() !== stay) return null
+  const session: RemoteSession = { api, scope: scope.id, name: me.name, mode: s.mode, csrf, stay }
   bindBlobs(session)
   return session
 }
@@ -227,6 +236,7 @@ if (connected)
       cache.set(src, p)
       p.then(
         (b) => {
+          if (cache.get(src) !== p) return
           cached += b.size
           // Drop the oldest entries once the cache is over budget.
           for (const k of cache.keys()) {
@@ -367,7 +377,7 @@ export function sharedItemOf(x: SharedItem): Item {
   const src = sharedSrc(x.access.id)
   sizes.set(src, x.bytes)
   return {
-    id: 'shared-' + x.access.id,
+    id: sharedId + x.access.id,
     space: 'personal',
     parent: null,
     name: x.name,
@@ -386,12 +396,31 @@ export function sharedItemOf(x: SharedItem): Item {
   }
 }
 
-/** Everything the workspace shows: live entries, trashed roots and files shared with me. */
-export async function loadWorkspace(s: RemoteSession, history: Map<string, Revision[]>) {
+/** Files shared with me, or undefined when the list could not be read just now. */
+const sharedNow = (s: RemoteSession) =>
+  s.api.shared().catch((e) => {
+    const refused = e instanceof ApiProblem && e.status < 500 && e.status !== 429
+    return refused ? ([] as SharedItem[]) : undefined
+  })
+/** The shared files this device saw last, to keep showing them while their list can't be read. */
+async function sharedBefore(s: RemoteSession) {
+  const last = await snapshot()
+  return last?.scope === s.scope ? last.items.filter((x) => x.id.startsWith(sharedId)) : []
+}
+
+/**
+ * Everything the workspace shows: live entries, trashed roots and files shared with me. `kept` is
+ * called when an offline copy has been brought up to date afterwards.
+ */
+export async function loadWorkspace(
+  s: RemoteSession,
+  history: Map<string, Revision[]>,
+  kept?: () => void,
+) {
   const [live, trashed, shared, cols, reqs, notes, log] = await Promise.all([
     s.api.list(s.scope, { view: 'all' }),
     s.api.list(s.scope, { view: 'trash' }),
-    s.api.shared().catch(() => [] as SharedItem[]),
+    sharedNow(s),
     s.api.collections(s.scope),
     s.api.requests(s.scope),
     s.api.threads(s.scope).catch(() => [] as ServerThread[]),
@@ -420,10 +449,15 @@ export async function loadWorkspace(s: RemoteSession, history: Map<string, Revis
     const h = history.get(e.id)
     if (h && !h.some((r) => r.id === e.versionId)) history.delete(e.id)
   }
-  const items = applyPins([
-    ...[...entries.values()].map((e) => itemOf(e, history.get(e.id))),
-    ...shared.filter((x) => x.access.state === 'active').map(sharedItemOf),
-  ])
+  const received = shared
+    ? shared.filter((x) => x.access.state === 'active').map(sharedItemOf)
+    : await sharedBefore(s)
+  const items = await applyPins(
+    s,
+    [...[...entries.values()].map((e) => itemOf(e, history.get(e.id))), ...received],
+    !!shared,
+    kept,
+  )
   const threads = notes.map((t) => threadOf(t, t.itemId!))
   const events = log?.map(activityOf)
   return { items, entries, collections, requests, threads, events }
@@ -473,64 +507,121 @@ export function activityOf(a: ServerActivity): Activity {
 // Offline: the files a person pinned on this device (file ID → the content kept for it), and a
 // snapshot of the last file list, so the workspace opens read-only without a connection.
 const PINS_KEY = 'donloft.offline'
-type Pins = Record<string, string>
+/** The content kept for a file. `version` describes it, for when the file has moved on since. */
+type Pin = { src: string; version?: Version }
+type Pins = Record<string, Pin>
 function readPins(): Pins {
   try {
     const p = JSON.parse(localStorage.getItem(PINS_KEY) || '{}')
-    return p && typeof p === 'object' ? p : {}
+    if (!p || typeof p !== 'object') return {}
+    // Earlier releases stored the content name alone.
+    return Object.fromEntries(
+      Object.entries(p as Record<string, string | Pin>).map(([id, v]) => [
+        id,
+        typeof v === 'string' ? { src: v } : v,
+      ]),
+    )
   } catch {
     return {}
   }
 }
 const writePins = (p: Pins) => localStorage.setItem(PINS_KEY, JSON.stringify(p))
-if (connected && typeof window !== 'undefined') setPinned(Object.values(readPins()))
+if (connected && typeof window !== 'undefined')
+  setPinned(Object.values(readPins()).map((p) => p.src))
 
 const newest = (x: Item) => latest(x)
+const sharedId = 'shared-'
+
+/** Mark as offline only the files whose current version has its copy on this device. */
+export function markKept(items: Item[], pins = readPins()): Item[] {
+  return items.map((x) => {
+    const src = newest(x)?.src
+    const kept = !!src && pins[x.id]?.src === src && hasOffline(src)
+    return !!x.offline === kept ? x : { ...x, offline: kept || undefined }
+  })
+}
 
 /** Keep (or stop keeping) a copy of a file's current version on this device. */
 export async function pinOffline(x: Item, on: boolean) {
-  const pins = readPins()
+  const stay = current?.stay ?? deviceStay()
   const v = newest(x)
   if (on) {
     if (!v) throw Error('Nothing to keep offline yet.')
-    await keepOffline(v.src)
-    pins[x.id] = v.src
-  } else {
-    if (pins[x.id]) await dropOffline(pins[x.id]!).catch(() => {})
-    delete pins[x.id]
+    await keepOffline(v.src, stay)
   }
+  // Read after the download: other files may have been pinned, or the person may have signed out.
+  assertStay(stay)
+  const pins = readPins()
+  const old = pins[x.id]
+  if (on) pins[x.id] = { src: v!.src, version: v }
+  else delete pins[x.id]
   writePins(pins)
+  if (old && old.src !== pins[x.id]?.src) await dropOffline(old.src).catch(() => {})
 }
 
-/** After a load: mark pinned files, and refresh copies whose file has a newer version. */
-function applyPins(items: Item[]) {
+// New versions of pinned files are copied one at a time, in the order they were seen.
+let refreshing: Promise<void> = Promise.resolve()
+/** Replace a pinned file's copy with its newer version. The old copy stays until that worked. */
+async function refreshPin(x: Item, stay: string) {
+  const v = newest(x)!
+  const before = readPins()[x.id]
+  if (!before || (before.src === v.src && hasOffline(v.src))) return
+  await keepOffline(v.src, stay)
+  assertStay(stay)
+  const pins = readPins()
+  const now = pins[x.id]
+  if (now?.src !== before.src) {
+    // Unpinned, or pinned again, while the copy was downloading.
+    if (now?.src !== v.src) await dropOffline(v.src)
+    return
+  }
+  pins[x.id] = { src: v.src, version: v }
+  writePins(pins)
+  if (before.src !== v.src) await dropOffline(before.src)
+}
+
+/**
+ * After a load: drop the copies of files that are gone, mark the rest, and fetch copies that are
+ * missing or whose file has a newer version. `kept` is called as each of those is ready.
+ */
+async function applyPins(
+  s: RemoteSession,
+  items: Item[],
+  sharedKnown: boolean,
+  kept?: () => void,
+): Promise<Item[]> {
+  await verifyKept().catch(() => {})
+  if (deviceStay() !== s.stay) return items
   const pins = readPins()
   const live = new Map(items.map((x) => [x.id, x]))
   let changed = false
-  for (const [id, src] of Object.entries(pins)) {
+  for (const [id, pin] of Object.entries(pins)) {
     const x = live.get(id)
     if (!x || x.trash) {
-      dropOffline(src).catch(() => {})
+      // Not listed because the list could not be read is not the same as gone.
+      if (!x && !sharedKnown && id.startsWith(sharedId)) continue
+      dropOffline(pin.src).catch(() => {})
       delete pins[id]
       changed = true
       continue
     }
     const v = newest(x)
-    if (v && v.src !== src) {
-      pins[id] = v.src
-      changed = true
-      keepOffline(v.src)
-        .then(() => dropOffline(src))
+    if (v && (v.src !== pin.src || !hasOffline(v.src)))
+      refreshing = refreshing
+        .then(() => refreshPin(x, s.stay))
+        .then(kept)
         .catch(() => {})
-    }
   }
   if (changed) writePins(pins)
-  return items.map((x) => (pins[x.id] ? { ...x, offline: true } : x))
+  return markKept(items, pins)
 }
 
 type Snapshot = { name: string; scope: string; items: Item[]; at: number }
 export async function rememberWorkspace(s: RemoteSession, items: Item[]) {
-  await saveSnapshot({ name: s.name, scope: s.scope, items, at: Date.now() } satisfies Snapshot)
+  await saveSnapshot(
+    { name: s.name, scope: s.scope, items, at: Date.now() } satisfies Snapshot,
+    s.stay,
+  )
 }
 /**
  * Whether a failed sign-in or load may open this device's last file list read-only.
@@ -549,12 +640,30 @@ export function mayOpenSnapshot(
   return true
 }
 
-/** The last file list this device saw, for opening without a connection. */
-export async function lastWorkspace(): Promise<Snapshot | undefined> {
+async function snapshot(): Promise<Snapshot | undefined> {
   const s = (await readSnapshot().catch(() => undefined)) as Snapshot | undefined
   return s && Array.isArray(s.items) ? s : undefined
 }
+/**
+ * The last file list this device saw, for opening without a connection. A pinned file whose newer
+ * version never reached this device is listed as the older version that did, with its own date.
+ */
+export async function lastWorkspace(): Promise<Snapshot | undefined> {
+  const s = await snapshot()
+  if (!s) return
+  await verifyKept().catch(() => {})
+  const pins = readPins()
+  const items = s.items.map((x) => {
+    const pin = pins[x.id]
+    if (!pin?.version || pin.src === newest(x)?.src || !hasOffline(pin.src)) return x
+    return { ...x, date: pin.version.date, versions: [pin.version] }
+  })
+  return { ...s, items: markKept(items, pins) }
+}
 export async function forgetWorkspace() {
+  current = null
+  cache.clear()
+  cached = 0
   try {
     localStorage.removeItem(PINS_KEY)
   } catch {}

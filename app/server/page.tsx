@@ -35,6 +35,7 @@ import {
   type Usage,
 } from '../../lib/api'
 import { saveAs } from '../../lib/blobs'
+import { forgetWorkspace } from '../../lib/remote'
 import { Preview, PREVIEW_MAX_BYTES, previewKind } from './Preview'
 import { Thumb } from './Thumb'
 import './server.css'
@@ -359,6 +360,7 @@ export default function ServerFiles() {
               className="btn"
               title="Leaves your AccessLobby sign-in and other apps as they are"
               onClick={async () => {
+                await forgetWorkspace()
                 await signOut(configuredApi, auth.csrfToken).catch(() => null)
                 setAuth({ mode: 'oidc', signedIn: false })
                 setPerson('')
@@ -372,6 +374,7 @@ export default function ServerFiles() {
               className="btn"
               title="Ends your AccessLobby sign-in in this browser, for every connected app"
               onClick={async () => {
+                await forgetWorkspace()
                 const to = await signOut(configuredApi, auth.csrfToken, true).catch(() => null)
                 if (to) location.assign(to)
                 else {
@@ -387,6 +390,7 @@ export default function ServerFiles() {
           <button
             className="btn"
             onClick={() => {
+              void forgetWorkspace()
               localStorage.removeItem(PERSON_KEY)
               setPerson('')
               setScope('')

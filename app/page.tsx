@@ -125,6 +125,7 @@ import {
   loadReviewThreads,
   planNotes,
   sendReviewNotes,
+  markKept,
   pinOffline,
   rememberWorkspace,
   lastWorkspace,
@@ -201,13 +202,21 @@ export default function Home() {
     [stranded, strand] = useState(false),
     [authMode, setAuthMode] = useState<'oidc' | 'dev' | ''>(''),
     [quota, setQuota] = useState<{ used: number; limit: number; maxUpload?: number }>()
+  /** Show again which files have their current version on this device. */
+  function showKept() {
+    const val = { ...state.current, items: markKept(state.current.items) }
+    state.current = val
+    setModel(val)
+  }
   async function reload() {
     const s = remote.current
     if (!s) return
     const [r, u] = await Promise.all([
-      loadWorkspace(s, history.current),
+      loadWorkspace(s, history.current, showKept),
       s.api.usage(s.scope).catch(() => undefined),
     ])
+    // Signed out, or signed in as someone else, while this was loading.
+    if (remote.current !== s) return
     if (u) setQuota({ used: u.usedBytes, limit: u.limitBytes, maxUpload: u.maxUploadBytes })
     entries.current = r.entries
     const val = {
@@ -282,7 +291,7 @@ export default function Home() {
         if (!live) return
         const val = {
           ...state.current,
-          items: state.current.items.map((x) => (x.id === e.id ? itemOf(e, h) : x)),
+          items: state.current.items.map((x) => (x.id === e.id ? markKept([itemOf(e, h)])[0]! : x)),
         }
         state.current = val
         setModel(val)
@@ -498,19 +507,23 @@ export default function Home() {
   // Back online after opening from the device: reconnect and load the real list.
   useEffect(() => {
     if (!stranded || !online) return
+    let live = true
     const retry = () =>
       openSession()
         .then(async (s) => {
-          if (!s) return
+          if (!s || !live) return
           remote.current = s
           setWho(s.name)
           await reload()
-          strand(false)
+          if (live) strand(false)
         })
         .catch(() => {})
     retry()
     const timer = setInterval(retry, 30000)
-    return () => clearInterval(timer)
+    return () => {
+      live = false
+      clearInterval(timer)
+    }
   }, [stranded, online])
   async function connect(dest: string, testName?: string, join = false) {
     try {
@@ -544,12 +557,13 @@ export default function Home() {
       const s = remote.current
       remote.current = null
       strand(false)
-      forgetWorkspace()
+      const forgotten = forgetWorkspace()
       setSigned(false)
       state.current = { ...state.current, items: [] }
       setModel(state.current)
       if (s?.mode === 'oidc' && s.csrf)
-        signOut(configuredApi, s.csrf, everywhere).then((to) => {
+        signOut(configuredApi, s.csrf, everywhere).then(async (to) => {
+          await forgotten
           if (to) location.href = to
           else go('welcome')
         })
@@ -2278,15 +2292,18 @@ export default function Home() {
                             const on = !cur.offline
                             try {
                               await pinOffline(cur, on)
-                              const val = {
-                                ...state.current,
-                                items: state.current.items.map((y) =>
-                                  y.id === cur.id ? { ...y, offline: on } : y,
-                                ),
-                              }
-                              state.current = val
-                              setModel(val)
-                              notify(on ? 'Kept on this device' : 'Removed from this device')
+                              showKept()
+                              // The file may have changed while its copy was downloading.
+                              const old =
+                                on && !state.current.items.find((y) => y.id === cur.id)?.offline
+                              if (old) reload().catch(() => {})
+                              notify(
+                                old
+                                  ? 'This file just changed. Keeping its new version instead.'
+                                  : on
+                                    ? 'Kept on this device'
+                                    : 'Removed from this device',
+                              )
                             } catch {
                               notify(
                                 on

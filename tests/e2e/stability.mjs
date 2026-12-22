@@ -1,5 +1,7 @@
+/* global indexedDB, localStorage, location */
 // The web app when things change or fail underneath it, against the built API in a real browser:
-// a link whose file gets a new version while it is open.
+// a link whose file gets a new version while it is open, and files kept offline through a
+// failed refresh, an unreadable shared list and a sign-out during the download.
 // Run with `node --import tsx tests/e2e/stability.mjs`. Prerequisites: as workspace-files.mjs.
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
@@ -84,7 +86,102 @@ try {
   await guest.waitForSelector('text=24 B')
   assert.equal(await guest.locator('text=poster draft one').count(), 0)
 
-  console.log('Stability journey passed: link moved on while open.')
+  // Files kept offline, from the owner's workspace.
+  const friend = apiClient({ base: API, person: 'friend' })
+  const friendScope = (await friend.scopes())[0].id
+  await friend.upload(friendScope, new Blob(['from a friend']), {
+    name: 'shared.txt',
+    parentId: null,
+  })
+  await friend.share(friendScope, (await friend.list(friendScope, { view: 'all' }))[0], 'owner')
+  await upload('plan.txt', 'plan version one')
+  const page = await visit()
+  const toast = (text) => page.waitForSelector(`text=${text}`)
+  const shown = (name) => page.waitForSelector(`button[aria-label="Open ${name}"]`)
+  const ready = () => page.waitForSelector('text=Welcome back, owner')
+  const show = (hash) => page.evaluate((h) => (location.hash = h), hash)
+  const keep = async (name) => {
+    await page.click(`button[aria-label="Actions for ${name}"]`)
+    await page.click('.popup >> text="Make available offline"')
+  }
+  await page.goto(WEB + '/#signin')
+  await page.fill('input', 'owner')
+  await page.click('button:has-text("Continue")')
+  await ready()
+  await show('private')
+  await keep('plan.txt')
+  await toast('Kept on this device')
+  await show('shared')
+  await keep('shared.txt')
+  await toast('Kept on this device')
+
+  // The shared list can't be read for a moment, and the new version's copy fails to download.
+  await edit('plan.txt', 'plan version two')
+  const down = (r) => r.fulfill({ status: 503, body: '{}' })
+  await page.route(API + '/v1/shared', down)
+  await page.route(API + '/v1/**/content*', down)
+  await page.goto(WEB + '/#offline')
+  await page.reload()
+  await shown('shared.txt')
+  assert.equal(await page.locator('button[aria-label="Open plan.txt"]').count(), 0, 'not current')
+
+  // Without a connection both still open; the edited file as the older version this device has.
+  await page.route(API + '/**', (r) => r.abort())
+  await page.reload()
+  await toast('Showing your files from your last visit')
+  await shown('shared.txt')
+  await page.click('button[aria-label="Open plan.txt"]')
+  await toast('plan version one')
+  await page.keyboard.press('Escape')
+
+  // Back online the copy catches up, and the next time offline it is the new version.
+  await page.unroute(API + '/**')
+  await page.unroute(API + '/v1/shared')
+  await page.unroute(API + '/v1/**/content*')
+  await page.reload()
+  await shown('plan.txt')
+  await page.route(API + '/**', (r) => r.abort())
+  await page.reload()
+  await page.click('button[aria-label="Open plan.txt"]')
+  await toast('plan version two')
+  await page.keyboard.press('Escape')
+  await page.unroute(API + '/**')
+  await page.reload()
+  await shown('shared.txt')
+
+  // Signing out while a copy is downloading leaves nothing of the account on the device.
+  let release
+  const held = new Promise((r) => (release = r))
+  await page.route(API + '/v1/**/content*', async (r) => {
+    await held
+    await r.continue()
+  })
+  await show('private')
+  await keep('poster.txt')
+  await page.click('button[aria-label="Account menu"]')
+  await page.click('.popup >> text=Sign out')
+  await page.click('dialog[open] button.primary')
+  const answered = page.waitForResponse((r) => r.url().includes('/content'))
+  release()
+  await answered
+  await page.waitForTimeout(500)
+  const left = await page.evaluate(async () => {
+    const db = await new Promise((ok, no) => {
+      const open = indexedDB.open('donloft-review-v33')
+      open.onsuccess = () => ok(open.result)
+      open.onerror = () => no(open.error)
+    })
+    const keys = await new Promise((ok) => {
+      const r = db.transaction('bytes').objectStore('bytes').getAllKeys()
+      r.onsuccess = () => ok(r.result)
+    })
+    return { keys, pins: localStorage.getItem('donloft.offline') }
+  })
+  assert.deepEqual(left, { keys: [], pins: null })
+
+  console.log(
+    'Stability journey passed: link moved on while open, failed copy refresh, unreadable shared list, sign-out during a copy.',
+  )
 } finally {
   await browser?.close()
   server.kill()
