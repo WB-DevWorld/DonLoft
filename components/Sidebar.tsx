@@ -18,6 +18,7 @@ import {
   Inbox,
   Info,
   LayoutGrid,
+  Plus,
   Library,
   Shield,
   Star,
@@ -137,5 +138,43 @@ export function Sidebar(p: {
         </button>
       </div>
     </aside>
+  )
+}
+
+/** The phone navigation bar along the bottom of the screen. */
+export function BottomDock(p: {
+  page: Page
+  searching: boolean
+  inert: boolean
+  go: (dest: string) => void
+  add: (e: MouseEvent<HTMLButtonElement>) => void
+}) {
+  return (
+    <nav className="bottom-dock" aria-label="Quick navigation" inert={p.inert}>
+      {(
+        [
+          ['Home', House],
+          ['Private', FolderClosed],
+          ['Add', Plus],
+          ['Shared', UsersRound],
+          ['Public', Globe2],
+        ] as const
+      ).map(([name, I]) =>
+        name === 'Add' ? (
+          <button key="add" aria-label="Add to Private" className="dock-add" onClick={p.add}>
+            <I />
+          </button>
+        ) : (
+          <button
+            key={name}
+            aria-current={p.page === name && !p.searching ? 'page' : undefined}
+            onClick={() => p.go(name.toLowerCase())}
+          >
+            <I />
+            {name}
+          </button>
+        ),
+      )}
+    </nav>
   )
 }
