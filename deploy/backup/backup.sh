@@ -42,11 +42,12 @@ newest() { dumps | tail -n 1; }
 # True when FILE is missing or was written at least SECONDS ago.
 older() { [ ! -f "$1" ] || [ $(($(date +%s) - $(stat -c %Y "$1"))) -ge "$2" ]; }
 
-# One line per table: name, rows, and an order-independent sum of row hashes.
+# One line per table: name, rows, and an order-independent sum of row hashes. Unlogged tables hold
+# only short-lived counts and visitors' addresses, so their rows are neither dumped nor compared.
 FINGERPRINT="set timezone = 'UTC';
 select format('select %L, count(*), coalesce(sum(hashtextextended(t::text, 0)::numeric), 0) from public.%I t', c.relname, c.relname)
 from pg_class c join pg_namespace n on n.oid = c.relnamespace
-where n.nspname = 'public' and c.relkind = 'r' order by c.relname collate \"C\" \\gexec"
+where n.nspname = 'public' and c.relkind = 'r' and c.relpersistence = 'p' order by c.relname collate \"C\" \\gexec"
 
 # dump_to FILE: FILE, FILE.tables and FILE.sha256. FILE appears last, once everything else is good.
 dump_to() {
@@ -64,7 +65,7 @@ select pg_export_snapshot() as snapshot \gset
 \o $DUMP_FILE.tables
 $FINGERPRINT
 \o
-\! pg_dump --snapshot="\$DUMP_SNAPSHOT" --lock-wait-timeout=60s --format=custom --compress=6 --no-owner --file="\$DUMP_FILE" || rm -f "\$DUMP_FILE"
+\! pg_dump --snapshot="\$DUMP_SNAPSHOT" --lock-wait-timeout=60s --format=custom --compress=6 --no-owner --no-unlogged-table-data --file="\$DUMP_FILE" || rm -f "\$DUMP_FILE"
 commit;
 SQL
   [ -s "$DUMP_FILE" ] || die "pg_dump failed"

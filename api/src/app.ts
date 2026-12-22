@@ -80,17 +80,14 @@ export function buildApp(deps: Deps, opts: AppOptions = {}): FastifyInstance {
 
   // Abuse limits: per address on every request, per person once signed in, and tighter on
   // sign-in starts. Health checks are not counted.
-  const perIp = new RateLimiter(deps.config.rateLimitPerIp, 60_000)
-  const perPerson = new RateLimiter(deps.config.rateLimitPerPerson, 60_000)
-  const signIns = new RateLimiter(deps.config.signInLimitPerIp, 60_000)
-  const sweepLimits = setInterval(() => [perIp, perPerson, signIns].forEach((l) => l.prune()), 60_000)
-  sweepLimits.unref()
-  app.addHook('onClose', async () => clearInterval(sweepLimits))
+  const perIp = new RateLimiter(deps.db, 'ip', deps.config.rateLimitPerIp, 60_000)
+  const perPerson = new RateLimiter(deps.db, 'person', deps.config.rateLimitPerPerson, 60_000)
+  const signIns = new RateLimiter(deps.db, 'sign-in', deps.config.signInLimitPerIp, 60_000)
   app.addHook('onRequest', async (req) => {
     if (req.url === '/health') return
     const ip = clientIp(req, deps.config.clientIpHeader)
-    enforce(perIp, ip)
-    if (req.url.startsWith('/auth/login')) enforce(signIns, ip)
+    await enforce(perIp, ip)
+    if (req.url.startsWith('/auth/login')) await enforce(signIns, ip)
   })
 
   app.addHook('onSend', async (req, reply) => {
@@ -133,7 +130,7 @@ export function buildApp(deps: Deps, opts: AppOptions = {}): FastifyInstance {
         // Review links and public pages work without signing in.
         if (req.url.startsWith('/v1/links/')) return
         req.actor = await authenticate(req, deps.db, deps.config)
-        if (req.actor) enforce(perPerson, req.actor.principalId)
+        if (req.actor) await enforce(perPerson, req.actor.principalId)
       })
       await v1.register(scopeRoutes(deps))
       await v1.register(itemRoutes(deps))

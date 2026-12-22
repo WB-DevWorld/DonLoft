@@ -98,45 +98,70 @@ export async function queueMedia(q: Queryable, scopeId: string, contentId: strin
 let running: Promise<number> | null = null
 
 /**
- * Work through due media jobs. Jobs are leased with SKIP LOCKED, so several API processes can run
- * this at once; within one process calls share a single run.
+ * Work through due media jobs, one at a time. Every copy of the API runs this and each job goes to
+ * one of them; within one process calls share a single run.
  */
-export function processMediaJobs(db: Db, store: BlobStore, limit = 10): Promise<number> {
+export function processMediaJobs(db: Db, store: BlobStore, limit = 100): Promise<number> {
   running ??= runJobs(db, store, limit).finally(() => {
     running = null
   })
   return running
 }
 
-async function runJobs(db: Db, store: BlobStore, limit: number) {
-  const jobs = await db.query<{ scope_id: string; content_id: string; attempts: number }>(
+interface ClaimedJob {
+  scope_id: string
+  content_id: string
+  attempts: number
+}
+
+/**
+ * Lease the oldest due job. Only one at a time: jobs waiting in a batch would use up their lease
+ * before they start, and another copy would then make the same sizes.
+ */
+export async function claimMediaJob(db: Db): Promise<ClaimedJob | undefined> {
+  // A photo that stopped the server on every try is given up, so it cannot do it for ever.
+  await db.query(
+    `UPDATE processing_job SET state = 'failed', reason = 'interrupted', lease_until = NULL, updated_at = now()
+     WHERE state = 'running' AND lease_until < now() AND attempts >= $1`,
+    [MAX_ATTEMPTS],
+  )
+  const r = await db.query<ClaimedJob>(
     `UPDATE processing_job j SET state = 'running', attempts = attempts + 1, lease_until = now() + interval '5 minutes', updated_at = now()
      FROM (SELECT scope_id, content_id FROM processing_job
-           WHERE state = 'pending' OR (state = 'running' AND lease_until < now())
-           ORDER BY created_at LIMIT $1 FOR UPDATE SKIP LOCKED) due
+           WHERE (state = 'pending' AND next_attempt_at <= now()) OR (state = 'running' AND lease_until < now())
+           ORDER BY created_at LIMIT 1 FOR UPDATE SKIP LOCKED) due
      WHERE j.scope_id = due.scope_id AND j.content_id = due.content_id
      RETURNING j.scope_id, j.content_id, j.attempts`,
-    [limit],
   )
-  for (const job of jobs.rows) {
-    const finish = (state: string, reason: string | null) =>
-      db.query(
-        `UPDATE processing_job SET state = $3, reason = $4, lease_until = NULL, updated_at = now() WHERE scope_id = $1 AND content_id = $2`,
-        [job.scope_id, job.content_id, state, reason],
-      )
+  return r.rows[0]
+}
+
+/** Record how a try ended. False when its lease ran out and another copy took the job over. */
+export async function finishMediaJob(db: Db, job: ClaimedJob, state: string, reason: string | null) {
+  const r = await db.query(
+    `UPDATE processing_job SET state = $4, reason = $5, lease_until = NULL, updated_at = now(),
+       next_attempt_at = now() + attempts * interval '1 minute'
+     WHERE scope_id = $1 AND content_id = $2 AND attempts = $3 AND state = 'running'`,
+    [job.scope_id, job.content_id, job.attempts, state, reason],
+  )
+  return r.rowCount === 1
+}
+
+async function runJobs(db: Db, store: BlobStore, limit: number) {
+  let n = 0
+  for (; n < limit; n++) {
+    const job = await claimMediaJob(db)
+    if (!job) break
     try {
       const made = await renderOne(db, store, job.scope_id, job.content_id)
-      await finish(made ? 'done' : 'skipped', made ? null : 'unsupported')
+      await finishMediaJob(db, job, made ? 'done' : 'skipped', made ? null : 'unsupported')
     } catch (e) {
-      if (e instanceof Unrenderable) await finish('skipped', e.message.slice(0, 200))
-      else
-        await finish(
-          job.attempts >= MAX_ATTEMPTS ? 'failed' : 'pending',
-          (e as Error).message.slice(0, 200),
-        )
+      const state =
+        e instanceof Unrenderable ? 'skipped' : job.attempts >= MAX_ATTEMPTS ? 'failed' : 'pending'
+      await finishMediaJob(db, job, state, (e as Error).message.slice(0, 200))
     }
   }
-  return jobs.rows.length
+  return n
 }
 
 async function renderOne(

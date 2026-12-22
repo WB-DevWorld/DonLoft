@@ -79,21 +79,32 @@ export async function embedded(dataDir?: string): Promise<Db> {
 
 const migrationsDir = new URL('../migrations/', import.meta.url)
 
+/** Copies starting together take turns: the lock is held until the transaction ends. */
+const lockMigrations = (q: Queryable) =>
+  q.query(`SELECT pg_advisory_xact_lock(hashtextextended('donloft.migrate.' || current_schema(), 0))`)
+
 /** Apply numbered SQL files from api/migrations once each, in order, each in its own transaction. */
 export async function migrate(db: Db): Promise<string[]> {
-  await db.exec(`CREATE TABLE IF NOT EXISTS schema_migration (
-    name text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())`)
+  await db.tx(async (q) => {
+    await lockMigrations(q)
+    await q.query(`CREATE TABLE IF NOT EXISTS schema_migration (
+      name text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())`)
+  })
   const done = new Set((await db.query<{ name: string }>('SELECT name FROM schema_migration')).rows.map((r) => r.name))
   const files = (await readdir(migrationsDir)).filter((f) => /^\d{4}_[a-z0-9_]+\.sql$/.test(f)).sort()
   const applied: string[] = []
   for (const f of files) {
     if (done.has(f)) continue
     const sql = await readFile(new URL(f, migrationsDir), 'utf8')
-    await db.tx(async (q) => {
+    const ran = await db.tx(async (q) => {
+      await lockMigrations(q)
+      // Another copy may have applied it while this one waited.
+      if ((await q.query('SELECT 1 FROM schema_migration WHERE name = $1', [f])).rowCount) return false
       for (const stmt of splitSql(sql)) await q.query(stmt)
       await q.query('INSERT INTO schema_migration (name) VALUES ($1)', [f])
+      return true
     })
-    applied.push(f)
+    if (ran) applied.push(f)
   }
   return applied
 }
