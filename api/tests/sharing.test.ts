@@ -24,10 +24,15 @@ function as(person: string) {
     async me() {
       return (await req('GET', '/v1/me')).json() as { principalId: string; name: string }
     },
-    async file(name: string, text: string) {
+    file: (name: string, text: string) => api.send({ name, parentId: null }, text),
+    newVersion: async (file: { id: string }, text: string) => {
+      const { revision } = (await req('GET', `/v1/scopes/${await api.scope()}/items/${file.id}`)).json()
+      return api.send({ fileId: file.id, expectedRevision: revision }, text)
+    },
+    async send(target: object, text: string) {
       const s = await api.scope()
       const data = Buffer.from(text)
-      const up = (await req('POST', `/v1/scopes/${s}/uploads`, { name, parentId: null, bytes: data.length })).json()
+      const up = (await req('POST', `/v1/scopes/${s}/uploads`, { ...target, bytes: data.length })).json()
       await req('PUT', `/v1/scopes/${s}/uploads/${up.id}/parts/1`, data, {
         'content-type': 'application/octet-stream',
         'x-part-sha256': sha(data),
@@ -232,10 +237,21 @@ describe('review links and publications', () => {
     assert.equal((await anon(`/v1/links/${review.token}`)).statusCode, 404)
     assert.equal((await anon(`/v1/links/${latest.token}`)).statusCode, 200)
 
+    // A latest-version link never sends another version's bytes under the one it was opened with.
+    const content = (version: string) => anon(`/v1/links/${latest.token}/content?version=${version}`)
+    assert.equal((await content(file.versionId)).body, 'draft one')
+    const edited = await owner.newVersion(file, 'draft two')
+    const moved = await content(file.versionId)
+    assert.deepEqual([moved.statusCode, moved.json().code], [409, 'version_changed'])
+    const now = (await anon(`/v1/links/${latest.token}`)).json().version.id
+    assert.notEqual(now, file.versionId)
+    assert.equal((await content(now)).body, 'draft two')
+    assert.equal((await anon(`/v1/links/${latest.token}/content`)).body, 'draft two', 'no version named')
+
     // Withdrawing ends the page; trashing ends every link.
     assert.equal((await owner.req('DELETE', base + '/publication')).statusCode, 204)
     assert.equal((await anon(`/v1/links/${pub.id}`)).statusCode, 404)
-    await owner.req('POST', base + '/trash', undefined, { 'if-match': `"${listed.revision}"` })
+    await owner.req('POST', base + '/trash', undefined, { 'if-match': `"${edited.revision}"` })
     assert.equal((await anon(`/v1/links/${latest.token}`)).statusCode, 404)
     assert.equal((await anon('/v1/links/not-a-real-token-at-all')).statusCode, 404)
   })

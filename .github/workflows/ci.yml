@@ -106,6 +106,7 @@ jobs:
       - run: npm install --no-save --no-audit --no-fund playwright@1.63.0 && npx playwright install --with-deps chromium
       - run: node tests/e2e/server-files.mjs
       - run: node tests/e2e/workspace-files.mjs
+      - run: node --import tsx tests/e2e/stability.mjs
       # The same journeys with files going straight to storage
       - run: scripts/test-s3.sh
       - run: node tests/e2e/server-files.mjs && node tests/e2e/workspace-files.mjs
