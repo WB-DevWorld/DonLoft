@@ -61,3 +61,38 @@ export function lifecycleIntent(
 ): Op[] {
   return tops(prev, ids).map((id) => ({ kind: action, id }))
 }
+
+/** Create a new, empty folder. */
+export const newFolderIntent = (x: Item): Op[] => [
+  { kind: 'folder', id: x.id, name: x.name, parent: x.parent, color: x.color },
+]
+
+/** Replace one item's tags. */
+export const tagsIntent = (before: Item, tags: string[]): Op[] => [marks({ ...before, tags })]
+
+/**
+ * Copy a selection: every item the copy created, parents first. Copied folders are created empty;
+ * copied files carry the original's stored contents. Returns a reason when a file is not stored on
+ * the server.
+ */
+export function copyIntent(prev: Item[], next: Item[]): Op[] | string {
+  const before = new Set(prev.map((x) => x.id))
+  const ops: Op[] = []
+  for (const x of next) {
+    if (before.has(x.id)) continue
+    if (x.folder) {
+      ops.push(...newFolderIntent(x))
+      continue
+    }
+    const src = x.versions.at(-1)?.src ?? ''
+    if (!src.startsWith('api:')) return 'This change is not available on the server yet.'
+    ops.push({
+      kind: 'copy',
+      id: x.id,
+      source: src.slice(4).split('/')[0]!,
+      name: x.name,
+      parent: x.parent,
+    })
+  }
+  return ops
+}
