@@ -1,6 +1,7 @@
 import { hasActiveUse } from '../lib/usage'
 import { sharedByMe } from '../lib/access'
 import { useEffect, useState, useRef, ReactNode } from 'react'
+import { useModalDialog } from '../lib/dialogFocus'
 import {
   File,
   FileText,
@@ -43,13 +44,13 @@ export function Modal({
   wide?: boolean
 }) {
   const ref = useRef<HTMLDialogElement>(null)
+  useModalDialog(ref)
   useEffect(() => {
-    const d = ref.current!
-    d.showModal()
-    d.querySelector<HTMLInputElement>(
-      'input[autofocus], input[placeholder=Name],input[placeholder="Untitled folder"]',
-    )?.focus()
-    return () => d.close()
+    ref.current
+      ?.querySelector<HTMLInputElement>(
+        'input[autofocus], input[placeholder=Name],input[placeholder="Untitled folder"]',
+      )
+      ?.focus()
   }, [])
   return (
     <dialog

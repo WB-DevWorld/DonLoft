@@ -9,11 +9,13 @@ import { extname, join, resolve } from 'node:path'
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
 import { cspWithApi } from '../../scripts/csp.mjs'
+import { journeyStorage } from './storage-edge.mjs'
 
 const API = 'http://127.0.0.1:8797'
 const WEB_PORT = 8796
 const WEB = `http://127.0.0.1:${WEB_PORT}`
 const work = mkdtempSync(join(tmpdir(), 'donloft-e2e-'))
+const storage = await journeyStorage(WEB)
 
 // Static host for out/, like any static site host.
 const root = resolve('out')
@@ -36,7 +38,7 @@ const web = createServer((req, res) => {
   res.writeHead(200, {
     'Content-Type': types[extname(p)] ?? 'application/octet-stream',
     // The deployed policy, so a blocked script, request or worker fails this test.
-    'Content-Security-Policy': cspWithApi(API),
+    'Content-Security-Policy': cspWithApi(API, storage.url),
   })
   createReadStream(p).pipe(res)
 }).listen(WEB_PORT, '127.0.0.1')
@@ -52,6 +54,7 @@ const api = spawn(process.execPath, ['dist/main.js'], {
     DONLOFT_DATA_DIR: join(work, 'pg'),
     DONLOFT_STORAGE_DIR: join(work, 'objects'),
     DATABASE_URL: process.env.E2E_DATABASE_URL ?? '',
+    ...storage.env,
   },
   stdio: ['ignore', 'ignore', 'inherit'],
 })
@@ -153,6 +156,7 @@ try {
   for await (const c of await got.createReadStream()) parts.push(c)
   assert.equal(Buffer.concat(parts).toString(), 'Quarterly brochure draft, version one.\n')
 
+  storage.check()
   assert.deepEqual(errors, [])
   console.log(
     'Server files journey passed: sign in, folder, upload, download, versions, sharing, rename, trash, restore.',
@@ -161,4 +165,5 @@ try {
   await browser?.close()
   api.kill()
   web.close()
+  storage.close()
 }

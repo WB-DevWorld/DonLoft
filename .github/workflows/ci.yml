@@ -55,7 +55,7 @@ jobs:
           --health-retries 10
     env:
       TEST_DATABASE_URL: postgres://postgres@localhost:5432/postgres
-      TEST_S3_ENDPOINT: http://localhost:5055
+      TEST_S3_ENDPOINT: http://localhost:7070
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -63,10 +63,8 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
           cache-dependency-path: api/package-lock.json
-      # A local S3-compatible server for the storage adapter tests
-      - run: |
-          python3 -m venv /tmp/moto && /tmp/moto/bin/pip install -q 'moto[server]==5.2.7'
-          nohup /tmp/moto/bin/moto_server -p 5055 > /tmp/moto.log 2>&1 &
+      # An S3-compatible server that checks signatures and body digests, for the storage tests
+      - run: ../scripts/test-s3.sh
       - run: npm ci --no-audit --no-fund
       # Type check, tests against PostgreSQL 16 and S3, production build
       - run: npm run verify
@@ -108,6 +106,11 @@ jobs:
       - run: npm install --no-save --no-audit --no-fund playwright@1.63.0 && npx playwright install --with-deps chromium
       - run: node tests/e2e/server-files.mjs
       - run: node tests/e2e/workspace-files.mjs
+      # The same journeys with files going straight to storage
+      - run: scripts/test-s3.sh
+      - run: node tests/e2e/server-files.mjs && node tests/e2e/workspace-files.mjs
+        env:
+          E2E_S3_ENDPOINT: http://localhost:7070
       # WCAG 2.2 A/AA ratchet (axe-core); known problems in tests/e2e/a11y-baseline.json.
       - run: node tests/e2e/accessibility.mjs
 

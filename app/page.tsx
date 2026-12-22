@@ -142,7 +142,9 @@ import {
   signInMode,
   DEV_PERSON_KEY,
   type RemoteSession,
+  type Op,
 } from '../lib/remote'
+import { lifecycleIntent, moveIntent, renameIntent, starIntent } from '../lib/intents'
 import {
   ApiProblem,
   configuredApi,
@@ -791,6 +793,8 @@ export default function Home() {
     quiet = false,
     additions: Partial<Pick<Model, 'collections' | 'requests' | 'views' | 'threads'>> = {},
     withdraw: string[] = [],
+    /** The server commands this action means; without them they are worked out from the change. */
+    intents?: Op[],
   ) {
     if (connected && !remote.current) {
       const msg = 'You’re offline. You can change files when DonLoft is back online.'
@@ -799,7 +803,7 @@ export default function Home() {
       return false
     }
     const prev = state.current
-    const ops = connected ? plan(prev.items, next) : []
+    const ops = connected ? (intents ?? plan(prev.items, next)) : []
     if (typeof ops === 'string') {
       if (quiet) throw Error(ops)
       notify(ops)
@@ -869,7 +873,7 @@ export default function Home() {
     if (!quiet) notify(msg)
     return true
   }
-  function patch(x: Item, props: Partial<Item>, msg: string) {
+  function patch(x: Item, props: Partial<Item>, msg: string, intents?: Op[]) {
     return save(
       state.current.items.map((y) => (y.id === x.id ? { ...y, ...props } : y)),
       msg,
@@ -883,6 +887,7 @@ export default function Home() {
         'link' in props
         ? [x.id]
         : [],
+      intents,
     )
   }
   /** Connected upload: make any folders in the path, then send the file to the server. */
@@ -962,7 +967,15 @@ export default function Home() {
         parent = x ? x.parent : here
       if (name !== unique(all, space, parent, name, x?.id))
         throw Error('That name is already in use here.')
-      if (x) requireSave(patch(x, { name, color: extra, date: Date.now() }, 'Renamed to ' + name))
+      if (x)
+        requireSave(
+          patch(
+            x,
+            { name, color: extra, date: Date.now() },
+            'Renamed to ' + name,
+            renameIntent(x, name, extra),
+          ),
+        )
       else {
         const id = uid()
         requireSave(
@@ -986,16 +999,36 @@ export default function Home() {
         )
       }
     }
-    if (mode === 'move' || mode === 'copy')
+    if (mode === 'move' || mode === 'copy') {
+      const next = relocate(all, space, target, val || null, mode === 'copy')
       requireSave(
         save(
-          relocate(all, space, target, val || null, mode === 'copy'),
+          next,
           (mode === 'move' ? 'Moved ' : 'Copied ') + t,
+          undefined,
+          space,
+          false,
+          {},
+          [],
+          mode === 'move' ? moveIntent(all, next, target, val || null) : undefined,
         ),
       )
+    }
     if (mode === 'trash' || mode === 'purge') {
-      const next = lifecycle(all, space, target, mode === 'purge' ? 'purge' : 'trash')
-      if (!save(next, mode === 'purge' ? 'Permanently deleted ' + t : 'Moved ' + t + ' to Trash'))
+      const how = mode === 'purge' ? 'purge' : 'trash'
+      const next = lifecycle(all, space, target, how)
+      if (
+        !save(
+          next,
+          mode === 'purge' ? 'Permanently deleted ' + t : 'Moved ' + t + ' to Trash',
+          undefined,
+          space,
+          false,
+          {},
+          [],
+          lifecycleIntent(all, target, how),
+        )
+      )
         return
       if (mode === 'purge') {
         const keep = new Set(next.flatMap((y) => y.versions.map((v) => v.src)))
@@ -1027,11 +1060,17 @@ export default function Home() {
     save(
       lifecycle(model.items, space, ids, 'restore'),
       'Restored ' + (ids.length === 1 ? file(ids[0])?.name : ids.length + ' items'),
+      undefined,
+      space,
+      false,
+      {},
+      [],
+      lifecycleIntent(model.items, ids, 'restore'),
     )
     select([])
   }
   function star(x: Item) {
-    patch(x, { star: !x.star }, x.star ? 'Removed from Starred' : 'Added to Starred')
+    patch(x, { star: !x.star }, x.star ? 'Removed from Starred' : 'Added to Starred', starIntent(x))
     pop(undefined)
     select([])
   }

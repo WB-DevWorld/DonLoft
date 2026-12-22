@@ -33,7 +33,7 @@ test('S3 settings come from the environment and fail clearly when incomplete', (
 const endpoint = process.env.TEST_S3_ENDPOINT
 test('S3 store writes, streams, reads ranges, sizes and removes', { skip: !endpoint && 'set TEST_S3_ENDPOINT' }, async () => {
   const bucket = `donloft-test-${randomUUID().slice(0, 8)}`
-  const creds = { accessKeyId: 'test', secretAccessKey: 'test' }
+  const creds = { accessKeyId: 'test', secretAccessKey: 'testsecret' }
   await new S3Client({ region: 'us-east-1', endpoint, forcePathStyle: true, credentials: creds }).send(
     new CreateBucketCommand({ Bucket: bucket }),
   )
@@ -52,7 +52,7 @@ test('S3 store writes, streams, reads ranges, sizes and removes', { skip: !endpo
 
 test('removing from a versioned bucket deletes every version, not just the latest', { skip: !endpoint && 'set TEST_S3_ENDPOINT' }, async () => {
   const bucket = `donloft-test-${randomUUID().slice(0, 8)}`
-  const creds = { accessKeyId: 'test', secretAccessKey: 'test' }
+  const creds = { accessKeyId: 'test', secretAccessKey: 'testsecret' }
   const raw = new S3Client({ region: 'us-east-1', endpoint, forcePathStyle: true, credentials: creds })
   await raw.send(new CreateBucketCommand({ Bucket: bucket }))
   await raw.send(new PutBucketVersioningCommand({ Bucket: bucket, VersioningConfiguration: { Status: 'Enabled' } }))
