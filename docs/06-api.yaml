@@ -293,7 +293,7 @@ paths:
   /links/drop/{token}/files:
     post:
       operationId: sendToDrop
-      summary: Send one file (raw body, name in X-File-Name, URI-encoded) into the request's folder; charged to the owner's storage; 25 MB and allowed types only
+      summary: Send one file (raw body, name in X-File-Name, URI-encoded) into the request's folder; charged to the owner's storage; 25 MB and allowed types only. With an optional Idempotency-Key, sending the same file again returns the first result
       security: []
       responses:
         '201':

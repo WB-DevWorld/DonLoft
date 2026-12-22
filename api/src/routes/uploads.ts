@@ -529,12 +529,18 @@ export const uploadRoutes =
           length = size
         }
       } catch (e) {
+        // A repeated request can find the staged parts gone because the first one just finished.
+        if (!u.object_key) await s.remove(locator).catch(() => {})
+        const now = await db.query<UploadRow>(`SELECT * FROM upload WHERE scope_id = $1 AND id = $2`, [scopeId, uploadId])
+        if (now.rows[0]?.stage === 'ready') return reply.code(200).send(toUpload(now.rows[0], parts, store))
         req.log.error(e)
         await finish(db, store, u, 'failed', 'storage_unavailable')
         throw new ApiError(503, 'retry_later', 'Storage is not reachable right now. Start the upload again.')
       }
       if (length !== u.declared_bytes || (wanted && wanted !== digest.toString('hex'))) {
-        await s.remove(locator).catch(() => {})
+        // An object written in place is shared by every request finishing this upload, so only
+        // finish() may remove it, and it does so only when the upload has not become a file.
+        if (!u.object_key) await s.remove(locator).catch(() => {})
         await finish(db, store, u, 'rejected', 'digest_mismatch')
         throw new ApiError(422, 'digest_mismatch', 'The assembled file does not match its declared size or SHA-256.')
       }
@@ -542,14 +548,14 @@ export const uploadRoutes =
       // 3. Commit the version, the placement and the usage together.
       const result = await db.tx(async (q) => {
         const live = await loadUpload(q, actor, scopeId, uploadId, true)
-        if (live.stage !== 'verifying') return { stage: live.stage, versionId: live.version_id, reason: live.reason_code }
+        if (live.stage !== 'verifying') return { stage: live.stage, versionId: live.version_id, reason: live.reason_code, committed: false }
         await lockTree(q, scopeId)
         const reject = async (reason: string) => {
           await q.query(`UPDATE upload SET stage = 'conflict', reason_code = $3,
                sweep_after = CASE WHEN object_key IS NULL THEN NULL ELSE now() + make_interval(secs => $4) END
              WHERE scope_id = $1 AND id = $2`, [scopeId, uploadId, reason, SWEEP_SECONDS])
           await release(q, scopeId, u.reserved_bytes, u.id)
-          return { stage: 'conflict', versionId: null, reason }
+          return { stage: 'conflict', versionId: null, reason, committed: false }
         }
         let name: string
         if (u.is_new_file) {
@@ -610,10 +616,12 @@ export const uploadRoutes =
         ])
         await emit(q, scopeId, 'version.created', u.file_id, { versionId, newFile: u.is_new_file })
         await noteActivity(q, scopeId, actor.principalId, u.is_new_file ? 'file.uploaded' : 'file.updated', u.file_id)
-        return { stage: 'ready', versionId, reason: null }
+        return { stage: 'ready', versionId, reason: null, committed: true }
       })
-      if (result.stage !== 'ready') await s.remove(locator).catch(() => {})
-      else onMediaQueued?.()
+      // Another request finished this upload first: a copy assembled here is spare. An object
+      // written in place is the same one for both, so it stays once the upload is a file.
+      if (!result.committed && (result.stage !== 'ready' || !u.object_key)) await s.remove(locator).catch(() => {})
+      if (result.committed) onMediaQueued?.()
       await Promise.all(parts.filter((p) => p.receipt).map((p) => s.remove(p.receipt).catch(() => {})))
       const final = await db.tx(async (q) => {
         const done = await loadUpload(q, actor, scopeId, uploadId)

@@ -123,6 +123,12 @@ migrate "$last"
 echo "ok   the missing migration applies again"
 passes "a backup of the restored database" backup.sh once
 passes "restores too" backup.sh verify
+# Request counts hold visitors' addresses and last a minute: they stay out of backups
+sql -c "insert into rate_limit (key, count, reset_at) values ('ip:192.0.2.1', 1, now())"
+sleep 1
+passes "a backup while requests are counted" backup.sh once
+passes "still matches when restored" backup.sh verify
+is "and holds no visitor addresses" "$(pg_restore -a -f - "$(newest)" | grep -c 192.0.2.1 || true)" 0
 back=$(find "$BACKUP_DIR" -name 'before-restore-*.dump' | sort | tail -n 1)
 passes "the copy made before the restore works" backup.sh restore "$back"
 is "and brings everything back" "$(sql -c "select count(*) from entry")" 3

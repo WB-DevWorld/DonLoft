@@ -2,6 +2,8 @@ import { buildApp } from './app.ts'
 import { loadConfig } from './config.ts'
 import { embedded, migrate, postgres } from './db.ts'
 import { pruneReceipts } from './idempotency.ts'
+import { jobRunner, registerJobs, type Job } from './jobs.ts'
+import { pruneRateLimits } from './ratelimit.ts'
 import { emptyExpiredTrash, removeRetired } from './routes/lifecycle.ts'
 import { expireUploads } from './routes/uploads.ts'
 import { processMediaJobs, removeOrphanRenditions } from './renditions.ts'
@@ -20,22 +22,30 @@ if (process.env.DONLOFT_MIGRATE_ON_START !== '0') await migrate(db)
 const disk = diskStore(process.env.DONLOFT_STORAGE_DIR ?? './.data/objects')
 const s3 = s3FromEnv()
 const store = s3 ? { ...s3, older: [disk] } : disk
-// Sizes are made in this process, one image at a time, right after each upload and on every sweep.
+// Sizes are made one image at a time, right after each upload and once a minute.
 const makeSizes = () => void processMediaJobs(db, store).catch((e) => app.log.error(e))
 const app = buildApp({ db, config, store, onMediaQueued: makeSizes }, { logger: true })
-const sweep = setInterval(() => {
-  expireUploads(db, store).catch((e) => app.log.error(e))
-  removeRetired(db, store).catch((e) => app.log.error(e))
-  emptyExpiredTrash(db, store, config.trashRetentionDays).catch((e) => app.log.error(e))
-  removeOrphanRenditions(db, store).catch((e) => app.log.error(e))
-  makeSizes()
-  db.query(`DELETE FROM browser_session WHERE expires_at < now() - interval '1 day'`).catch((e) => app.log.error(e))
-  db.query(`DELETE FROM auth_attempt WHERE expires_at < now()`).catch((e) => app.log.error(e))
-  db.query(`DELETE FROM logout_token_seen WHERE expires_at < now()`).catch((e) => app.log.error(e))
-  pruneReceipts(db).catch((e) => app.log.error(e))
-  pruneEvents(db).catch((e) => app.log.error(e))
-}, 60_000)
+// Each of these runs in one copy of the API at a time, about once a minute (src/jobs.ts).
+const minutely = (name: string, run: Job['run']): Job => ({ name, everyMs: 60_000, run })
+const jobs = [
+  minutely('expire-uploads', () => expireUploads(db, store)),
+  minutely('remove-retired-files', () => removeRetired(db, store)),
+  minutely('empty-expired-trash', () => emptyExpiredTrash(db, store, config.trashRetentionDays)),
+  minutely('remove-orphan-renditions', () => removeOrphanRenditions(db, store)),
+  minutely('prune-sessions', () => db.query(`DELETE FROM browser_session WHERE expires_at < now() - interval '1 day'`)),
+  minutely('prune-sign-ins', () => db.query(`DELETE FROM auth_attempt WHERE expires_at < now()`)),
+  minutely('prune-logout-tokens', () => db.query(`DELETE FROM logout_token_seen WHERE expires_at < now()`)),
+  minutely('prune-receipts', () => pruneReceipts(db)),
+  minutely('prune-events', () => pruneEvents(db)),
+  minutely('prune-rate-limits', () => pruneRateLimits(db)),
+]
+await registerJobs(db, jobs)
+const runner = jobRunner(db, jobs, { onError: (err, job) => app.log.error({ err, job }, 'timed job failed') })
+const sweep = setInterval(() => void runner.tick().catch((e) => app.log.error(e)), 5_000)
 sweep.unref()
+// Every copy makes sizes: this picks up retries and photos whose copy stopped.
+const sizes = setInterval(makeSizes, 60_000)
+sizes.unref()
 // Events reach connected apps within a few seconds of the change.
 const relay = setInterval(() => {
   relayWebhooks(db, { allowLocal: config.webhooksAllowLocal })
@@ -45,8 +55,9 @@ const relay = setInterval(() => {
 relay.unref()
 const close = async () => {
   clearInterval(sweep)
+  clearInterval(sizes)
   clearInterval(relay)
-  await app.close()
+  await Promise.all([app.close(), runner.stop().catch((e) => app.log.error(e))])
   await db.close()
   process.exit(0)
 }
