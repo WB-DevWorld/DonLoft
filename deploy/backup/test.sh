@@ -82,7 +82,7 @@ refuses "and the container reports unhealthy" "" backup.sh fresh
 loop
 is "and the public status is failing" "$(state)" failing
 reset
-truncate -s 5000 "$first" && reseal
+truncate -s -500 "$first" && reseal
 refuses "a cut-off dump is caught even with a matching checksum" "does not restore" backup.sh check
 reset
 sed -i 's/^\(entry 2\) .*/\1 12345/' "$first.tables" && reseal
