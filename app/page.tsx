@@ -57,7 +57,6 @@ import {
   unique,
   upload,
   relocate,
-  types,
   occupied,
   lifecycle,
   ancestry,
@@ -67,8 +66,9 @@ import {
 import { removeBlob, clearBlobs, getBlob, isRemoteSrc } from '../lib/blobs'
 import { publication, linkItem } from '../lib/access'
 import { download } from '../lib/download'
+import { SearchFilters } from '../components/SearchFilters'
 import { Sidebar, nav } from '../components/Sidebar'
-import { Tile, Modal, Logo, Choice, IconDefs } from '../components/Visual'
+import { Tile, Modal, Logo, IconDefs } from '../components/Visual'
 import { Actions, Action } from '../components/Actions'
 import Transfers, { TransferRef } from '../components/Transfers'
 import { canCompare, comparisonChange } from '../lib/compare'
@@ -103,7 +103,7 @@ import { reconcileRequests, type FileRequest } from '../lib/requests'
 import { startPage, type SavedView } from '../lib/views'
 import { HomeTools, ViewLibrary } from '../components/Tools3'
 import './release.css'
-import { appUses, audience, pinnedNumber } from '../lib/usage'
+import { audience, pinnedNumber } from '../lib/usage'
 import {
   connected,
   itemOf,
@@ -2423,63 +2423,15 @@ export default function Home() {
         />
       )}
       {modal === 'filters' && (
-        <Modal title="Search filters" close={() => show('')}>
-          <div className="filters">
-            {(
-              [
-                ['Type', filter, filterBy, ['All types', 'Folders', ...types]],
-                [
-                  'Size',
-                  minSize,
-                  setMinSize,
-                  ['Any size', 'Under 1 MB', '1 MB or more', '10 MB or more', '100 MB or more'],
-                ],
-                [
-                  'Access',
-                  extra,
-                  setExtra,
-                  [
-                    'Any access',
-                    'Only me',
-                    'Active link',
-                    'Expiring soon',
-                    'In collection',
-                    'In apps',
-                    'No app access',
-                    'Multiple versions',
-                    'Matlao',
-                    'AIM PIM',
-                    'MindMesh',
-                    'ResearchFlow',
-                    'Records',
-                    'POII',
-                  ],
-                ],
-                ['Modified in', time, since, ['Any time', '1 day', '7 days', '30 days']],
-                ['Show', scope, setScope, ['All files', 'Shared', 'Public', 'Starred', 'Offline']],
-              ] as [string, string, (v: string) => void, string[]][]
-            ).map(([l, v, f, opts]) => (
-              <div className="row" key={l}>
-                {l}
-                <Choice label={l} value={v} onChange={f} options={opts} />
-              </div>
-            ))}
-          </div>
-          <footer>
-            <button
-              className="btn"
-              onClick={() => {
-                clear()
-                show('')
-              }}
-            >
-              Reset
-            </button>
-            <button className="btn primary" onClick={() => show('')}>
-              Show results
-            </button>
-          </footer>
-        </Modal>
+        <SearchFilters
+          type={{ value: filter, set: filterBy }}
+          size={{ value: minSize, set: setMinSize }}
+          access={{ value: extra, set: setExtra }}
+          time={{ value: time, set: since }}
+          scope={{ value: scope, set: setScope }}
+          reset={clear}
+          close={() => show('')}
+        />
       )}
 
       {modal === 'exit' &&
