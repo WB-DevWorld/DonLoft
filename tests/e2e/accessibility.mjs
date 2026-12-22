@@ -122,6 +122,45 @@ try {
       await page.waitForLoadState('networkidle')
       found[`${label} ${name}`] = await scan(page)
     }
+    // Nothing may push the page sideways on the narrowest phones (WCAG 1.4.10, reflow at 320px).
+    if (label === 'phone') {
+      await page.setViewportSize({ width: 320, height: 640 })
+      for (const path of ['/', '/#signin', '/server/', '/legal/terms/', '/legal/privacy/']) {
+        await page.goto(WEB + path)
+        await page.waitForLoadState('networkidle')
+        const wide = await page.evaluate(() => document.documentElement.scrollWidth)
+        if (wide > 320) {
+          failed = true
+          console.error(`NEW  320px ${path}: the page is ${wide}px wide`)
+        }
+      }
+    }
+    // Closing a dialog with Escape returns the keyboard to the control that opened it.
+    else {
+      await page.goto(WEB + '/#private')
+      await page
+        .locator('input[type=file]:not([webkitdirectory])')
+        .first()
+        .setInputFiles({ name: 'focus.txt', mimeType: 'text/plain', buffer: Buffer.from('hi') })
+      await page.waitForSelector('text=Uploaded focus.txt')
+      const opener = async (what, name) => {
+        await page.waitForSelector('dialog[open]')
+        await page.keyboard.press('Escape')
+        await page.waitForSelector('dialog[open]', { state: 'detached' })
+        await page.waitForTimeout(100)
+        const now = await page.evaluate(() => document.activeElement?.getAttribute('aria-label'))
+        if (now === name) return
+        failed = true
+        console.error(`NEW  focus after closing ${what}: on ${now ?? 'nothing'}, not "${name}"`)
+      }
+      await page.focus('button[aria-label="Open focus.txt"]')
+      await page.keyboard.press('Enter')
+      await opener('a preview', 'Open focus.txt')
+      await page.focus('button[aria-label="Actions for focus.txt"]')
+      await page.keyboard.press('Enter')
+      await page.click('.popup >> text="Rename"')
+      await opener('Rename from a menu', 'Actions for focus.txt')
+    }
     await context.close()
   }
 

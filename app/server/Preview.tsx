@@ -2,7 +2,8 @@
 
 import { ChevronLeft, ChevronRight, Download, X } from 'lucide-react'
 import dynamic from 'next/dynamic'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { usePanelFocus } from '../../lib/dialogFocus'
 
 const PdfPage = dynamic(() => import('../../components/PdfPage'), { ssr: false })
 
@@ -79,6 +80,8 @@ export function Preview({ name, kind, blob, onDownload, onClose }: Props) {
     return () => URL.revokeObjectURL(u)
   }, [blob, kind])
 
+  const closeButton = useRef<HTMLButtonElement>(null)
+  usePanelFocus(closeButton)
   useEffect(() => {
     const key = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
     window.addEventListener('keydown', key)
@@ -113,7 +116,7 @@ export function Preview({ name, kind, blob, onDownload, onClose }: Props) {
         <button className="btn" onClick={onDownload}>
           <Download /> <span className="wide">Download</span>
         </button>
-        <button className="btn" onClick={onClose} aria-label="Close preview">
+        <button ref={closeButton} className="btn" onClick={onClose} aria-label="Close preview">
           <X />
         </button>
       </header>
