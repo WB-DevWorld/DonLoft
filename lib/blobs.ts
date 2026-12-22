@@ -12,7 +12,15 @@ async function transaction<T>(mode: IDBTransactionMode, run: (s: IDBObjectStore)
   const d = await db()
   return new Promise<T>((resolve, reject) => {
     const t = d.transaction('bytes', mode)
-    const req = run(t.objectStore('bytes'))
+    let req: IDBRequest<T>
+    try {
+      req = run(t.objectStore('bytes'))
+    } catch (e) {
+      t.abort()
+      d.close()
+      reject(e)
+      return
+    }
     t.oncomplete = () => {
       resolve(req.result)
       d.close()
@@ -36,24 +44,65 @@ export function setPinned(srcs: Iterable<string>) {
   pinned.clear()
   for (const s of srcs) pinned.add(s)
 }
-export async function keepOffline(src: string) {
+export const hasOffline = (src: string) => pinned.has(src)
+/** Check the list against the copies really stored: the browser or a failed save can lose one. */
+export async function verifyKept() {
+  const listed = [...pinned]
+  const keys = await transaction('readonly', (s) =>
+    s.getAllKeys(IDBKeyRange.bound(OFFLINE, OFFLINE + '\uffff')),
+  )
+  const stored = new Set(keys.map((k) => String(k).slice(OFFLINE.length)))
+  for (const src of listed) if (!stored.has(src)) pinned.delete(src)
+}
+
+// Signing out ends this device's stay for the account, in every tab. Work that started before
+// (a copy still downloading, a list still loading) names the stay it belongs to, and can no
+// longer be saved once that stay has ended.
+const STAY_KEY = 'donloft.device'
+let ended = 0
+export function deviceStay() {
+  let shared = ''
+  try {
+    shared = localStorage.getItem(STAY_KEY) ?? ''
+  } catch {}
+  return shared + '/' + ended
+}
+function endStay() {
+  ended++
+  try {
+    localStorage.setItem(STAY_KEY, crypto.randomUUID())
+  } catch {}
+}
+export function assertStay(stay: string) {
+  if (deviceStay() !== stay) throw Error('Signed out before this finished.')
+}
+// Checked as the write is queued, so it lands before a sign-out's delete or not at all.
+const saveDuring = (stay: string, key: string, data: Blob) =>
+  transaction('readwrite', (s) => {
+    assertStay(stay)
+    return s.put(data, key)
+  })
+
+export async function keepOffline(src: string, stay: string) {
   if (pinned.has(src)) return
   const b = await getBlob(src)
-  await saveBlob(OFFLINE + src, b)
+  await saveDuring(stay, OFFLINE + src, b)
+  assertStay(stay)
   pinned.add(src)
 }
 export async function dropOffline(src: string) {
   pinned.delete(src)
   await removeBlob(OFFLINE + src)
 }
-export const saveSnapshot = (data: unknown) =>
-  saveBlob(SNAPSHOT, new Blob([JSON.stringify(data)], { type: 'application/json' }))
+export const saveSnapshot = (data: unknown, stay: string) =>
+  saveDuring(stay, SNAPSHOT, new Blob([JSON.stringify(data)], { type: 'application/json' }))
 export async function readSnapshot(): Promise<unknown> {
   const b = await transaction('readonly', (s) => s.get(SNAPSHOT))
   return b instanceof Blob ? JSON.parse(await b.text()) : undefined
 }
 /** Sign-out: nothing of the account stays on this device. */
 export async function forgetDevice() {
+  endStay()
   pinned.clear()
   await transaction('readwrite', (s) => s.delete(IDBKeyRange.bound(OFFLINE, OFFLINE + '\uffff')))
   await removeBlob(SNAPSHOT)
