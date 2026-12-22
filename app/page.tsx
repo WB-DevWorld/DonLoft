@@ -70,7 +70,6 @@ import {
   unique,
   upload,
   relocate,
-  category,
   types,
   occupied,
   lifecycle,
@@ -79,7 +78,7 @@ import {
   clean,
 } from '../lib/model'
 import { removeBlob, clearBlobs, getBlob, isRemoteSrc } from '../lib/blobs'
-import { publication, linkItem, sharedByMe } from '../lib/access'
+import { publication, linkItem } from '../lib/access'
 import { download } from '../lib/download'
 import { Tile, Modal, Logo, Thumb, Choice, IconDefs } from '../components/Visual'
 import { Actions, Action } from '../components/Actions'
@@ -106,7 +105,6 @@ import {
   destination,
   isRecipient,
   saveSample,
-  audienceMatch,
 } from '../lib/journeys'
 import { Collections, Gallery } from '../components/Collections'
 import { collectionUses, reconcileCollections } from '../lib/collections'
@@ -114,7 +112,7 @@ import { ConsoleView } from '../components/Console'
 import { Media, Inspector } from '../components/Media'
 import { Requests, Drop } from '../components/Requests'
 import { reconcileRequests, type FileRequest } from '../lib/requests'
-import { matchesExtra, startPage, type SavedView } from '../lib/views'
+import { startPage, type SavedView } from '../lib/views'
 import { HomeTools, ViewLibrary } from '../components/Tools3'
 import './release.css'
 import { appUses, audience, pinnedNumber } from '../lib/usage'
@@ -147,6 +145,7 @@ import {
   type Op,
 } from '../lib/remote'
 import { lifecycleIntent, moveIntent, renameIntent, starIntent } from '../lib/intents'
+import { isPublicView, listItems, shown, type Listing } from '../lib/listing'
 import { DEMO_KEY, changedElsewhere, forgetModels, keepModel, openModel } from '../lib/store'
 import {
   ApiProblem,
@@ -1137,83 +1136,25 @@ export default function Home() {
     ...audience(x),
     ...(collectionUses(collections, x.id).length ? ['In collection'] : []),
   ]
-  const publicView = searching ? scope === 'Public' : page === 'Public'
-  const display = (x: Item): Item => (publicView ? (publication(x) ?? { ...x, versions: [] }) : x)
-  function visible(x: Item) {
-    if (publicView && !publication(x)) return false
-    if (searching) {
-      if (
-        x.trash ||
-        !matchesExtra(display(x), extra, minSize, now, collectionUses(collections, x.id).length)
-      )
-        return false
-      if (filter !== 'All types' && filter !== category(display(x))) return false
-      if (time !== 'Any time' && now - display(x).date > parseInt(time) * 86400000) return false
-      if (
-        (scope === 'Starred' && !x.star) ||
-        (scope === 'Offline' && !x.offline) ||
-        (scope === 'Shared' && !audienceMatch(x, 'All', sharedByMe(x, now), now)) ||
-        (scope === 'Public' && !x.publicId)
-      )
-        return false
-      return search
-        .toLowerCase()
-        .trim()
-        .split(/\s+/)
-        .every((t) =>
-          [
-            x.name,
-            x.note || '',
-            latest(x)?.mime || '',
-            latest(x)?.by || '',
-            ...collectionUses(collections, x.id).map((c) => c.title),
-            ...(x.tags || []),
-            x.from || '',
-            category(x),
-            ...(x.apps || []),
-            ...(x.grants || []).map((g) => g.email),
-            ...ancestry(items, x.parent).map((y) => y.name),
-          ]
-            .join(' ')
-            .toLowerCase()
-            .includes(t),
-        )
-    }
-    if (page === 'Trash') return x.trash && !items.some((y) => y.id === x.parent && y.trash)
-    if (x.trash) return false
-    switch (page) {
-      case 'Private':
-        return !x.from && x.parent === here
-      case 'Recent':
-        return !x.folder
-      case 'Shared':
-        return audienceMatch(x, tab, sharedByMe(x, now), now)
-      case 'Public':
-        return !!x.publicId
-      case 'Starred':
-        return !!x.star
-      case 'Offline':
-        return !!x.offline
-      default:
-        return false
-    }
+  const listing: Listing = {
+    page,
+    searching,
+    scope,
+    search,
+    filter,
+    time,
+    extra,
+    minSize,
+    tab,
+    here,
+    sort,
+    asc,
+    collections,
+    now,
   }
-  const results = items
-    .filter(visible)
-    .sort(
-      (a, b) =>
-        (asc ? 1 : -1) *
-        (sort === 'Name'
-          ? a.name.localeCompare(b.name, undefined, { numeric: true })
-          : sort === 'Size'
-            ? (latest(display(a))?.size || 0) - (latest(display(b))?.size || 0)
-            : sort === 'Type'
-              ? category(a).localeCompare(category(b))
-              : (a.trash || display(a).date) - (b.trash || display(b).date)),
-    )
-  const folders = results.filter((x) => x.folder),
-    files = results.filter((x) => !x.folder)
-  const ordered = [...folders, ...files]
+  const publicView = isPublicView(listing)
+  const display = (x: Item): Item => shown(x, publicView)
+  const { results, folders, files, ordered } = listItems(items, listing)
   const chooseTile = (x: Item, range: boolean) => {
     const index = ordered.findIndex((y) => y.id === selected.at(-1)),
       at = ordered.indexOf(x)
