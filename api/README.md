@@ -2,7 +2,7 @@
 
 The server side of DonLoft: a Node.js (Fastify) service over PostgreSQL. It follows the design in
 `../docs/05-architecture.md`, the data design in `../docs/07-data.md` and the contract in
-`../docs/06-api.yaml`, served under `/v1`.
+`../docs/06-api.yaml`. Operations that are designed but not built are in `../docs/06-api-planned.yaml`.
 
 ## Run it
 
@@ -22,6 +22,10 @@ With `DATABASE_URL` set, it uses that PostgreSQL server and applies migrations o
 npm run verify                           # type check, tests on embedded PostgreSQL, build
 TEST_DATABASE_URL=postgres://... npm test  # the same tests on a real server (CI does this)
 ```
+
+A new or changed route goes in `../docs/06-api.yaml` in the same pull request. `tests/contract.test.ts` fails
+when the routes differ, and every other API test compares its requests and answers with the document. An
+optional route is switched on in that test, so it is listed too.
 
 ## What is in place
 

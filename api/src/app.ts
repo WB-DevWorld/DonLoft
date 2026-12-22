@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify'
+import Fastify, { type FastifyInstance, type FastifyRequest, type RouteOptions } from 'fastify'
 import type { ZodType } from 'zod'
 import { authenticate, type Actor } from './auth.ts'
 import type { Config } from './config.ts'
@@ -40,7 +40,13 @@ declare module 'fastify' {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-export function buildApp(deps: Deps, opts: { logger?: boolean | { write(line: string): void } } = {}): FastifyInstance {
+export interface AppOptions {
+  logger?: boolean | { write(line: string): void }
+  /** Told about every route as it is added. The contract test compares them with docs/06-api.yaml. */
+  onRoute?: (route: RouteOptions) => void
+}
+
+export function buildApp(deps: Deps, opts: AppOptions = {}): FastifyInstance {
   const metrics = createMetrics()
   const app = Fastify({
     ...logOptions(metrics, opts.logger ?? false),
@@ -50,6 +56,7 @@ export function buildApp(deps: Deps, opts: { logger?: boolean | { write(line: st
       return typeof h === 'string' && UUID.test(h) ? h.toLowerCase() : randomUUID()
     },
   })
+  if (opts.onRoute) app.addHook('onRoute', opts.onRoute)
   app.decorateRequest('actor', null)
   observeRequests(app, metrics)
 
