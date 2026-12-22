@@ -3,7 +3,7 @@
 // Each function takes the list before the action and the list the model produced after it, and
 // returns exactly the commands that action means. Trash, restore and delete act on the top items
 // of a selection only: the server carries their contents along.
-import type { Item } from './types'
+import type { Item, Version } from './types'
 import type { Op } from './remote'
 
 /** The chosen items that are not inside another chosen item. */
@@ -95,4 +95,10 @@ export function copyIntent(prev: Item[], next: Item[]): Op[] | string {
     })
   }
   return ops
+}
+
+/** Make an earlier version the newest again. The server copies the first version with its bytes. */
+export function restoreVersionIntent(before: Item, v: Version): Op[] {
+  const source = before.versions.find((y) => y.src === v.src) ?? v
+  return [{ kind: 'version', id: before.id, versionId: source.id }]
 }

@@ -133,6 +133,7 @@ import {
   moveIntent,
   newFolderIntent,
   renameIntent,
+  restoreVersionIntent,
   starIntent,
   tagsIntent,
 } from '../lib/intents'
@@ -2176,6 +2177,7 @@ export default function Home() {
                 versions: [...active.versions, { ...v, id: uid(), by: 'You', date: Date.now() }],
               },
               'Restored as a new version',
+              restoreVersionIntent(active, v),
             )
           }}
           onNavigate={
