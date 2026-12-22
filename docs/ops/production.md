@@ -34,7 +34,8 @@ Each gate needs evidence, not a promise.
    scratch database (`backup.sh verify FILE`).
 5. **Legal pages approved**: placeholders in `app/legal/details.ts` filled and `DRAFT = false`.
 6. **Domain and DNS**: production host in Cloudflare (proxied), certificate issued by Dokploy.
-7. **Monitoring**: an uptime check on `/health` and an alert when the `backup` container is
+7. **Monitoring**: an uptime check on `/health`, one on `/health/backups` (must say
+   `"status":"ok"` with a recent `at`), and an alert when the `backup` container is
    unhealthy.
 
 ## Deploy (after the gates)
@@ -44,12 +45,13 @@ Each gate needs evidence, not a promise.
 2. Environment: copy `deploy/production/.env.example` and fill every value in Dokploy (never in Git).
 3. Domains: `SITE_HOST` → service `web`, port 80, HTTPS, Let's Encrypt.
 4. Deploy, then check: containers healthy, `https://SITE_HOST/health` is `ok`, sign-in works, a
-   test upload and download return the same bytes, `backup.sh once` and `backup.sh verify` pass.
+   test upload and download return the same bytes, `backup.sh once` and `backup.sh check` pass.
 5. Leave autodeploy **off** for production at first; deploy deliberately after staging is green.
 
 ## Rollback
 
 - App: redeploy the previous commit in Dokploy. Migrations so far only add tables and columns, so the previous API runs on
   the newer schema.
-- Data: stop `api`, `backup.sh restore /backups/<file>`, start `api`. Files in object storage are
+- Data: stop `api`, `backup.sh restore /backups/<file>`, review the access it reports as open again
+  (see [Database backups](../../deploy/staging/README.md#database-backups)), start `api`. Files in object storage are
   not touched by a database restore; purged files are gone unless the bucket keeps versions.
