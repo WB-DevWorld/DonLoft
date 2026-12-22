@@ -7,6 +7,7 @@ import {
   moveIntent,
   newFolderIntent,
   renameIntent,
+  restoreVersionIntent,
   starIntent,
   tagsIntent,
 } from '../lib/intents'
@@ -118,4 +119,12 @@ test('new folder and tags: one command each', () => {
   assert.deepEqual(plan(prev, [...prev, f]), newFolderIntent(f))
   const tagged = prev.map((x) => (x.id === 'top' ? { ...x, tags: ['tax', '2026'] } : x))
   assert.deepEqual(plan(prev, tagged), tagsIntent(prev[5]!, ['tax', '2026']))
+})
+
+test('restore a version: names the version whose bytes come back', () => {
+  const f = { ...file('f', 'plan.pdf'), versions: [v('one'), v('two')] }
+  const old = f.versions[0]!
+  const next = { ...f, versions: [...f.versions, { ...old, id: 'three', by: 'You' }] }
+  assert.deepEqual(restoreVersionIntent(f, old), [{ kind: 'version', id: 'f', versionId: 'one' }])
+  assert.deepEqual(plan([f], [next]), restoreVersionIntent(f, old))
 })
