@@ -110,7 +110,8 @@ try {
           await page.goto(WEB + '/#signin')
           await page.fill('input', 'a11y-' + label)
           await page.click('button:has-text("Continue")')
-          await page.waitForSelector('text=Welcome back')
+          // The sign-in page says "Welcome back" too: the name shows that signing in finished.
+          await page.waitForSelector('text=Welcome back, a11y-' + label)
         },
       ],
       [
