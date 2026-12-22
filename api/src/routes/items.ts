@@ -17,6 +17,7 @@ import {
   type EntryRow,
 } from '../entries.ts'
 import { conflict } from '../errors.ts'
+import { emit } from '../events.ts'
 import { once } from '../idempotency.ts'
 import { cleanName } from '../names.ts'
 import { mediaFor } from '../renditions.ts'
@@ -149,11 +150,7 @@ export const itemRoutes =
             [req.params.scopeId, parentId, name.display, name.normalized, actor.principalId],
           )
           const e = r.rows[0]!
-          await q.query(
-            `INSERT INTO outbox (scope_id, resource_id, resource_revision, event_type)
-             VALUES ($1, $2, $3, 'entry.created')`,
-            [e.scope_id, e.id, e.revision],
-          )
+          await emit(q, e.scope_id, 'entry.created', e.id)
           await noteActivity(q, e.scope_id, actor.principalId, 'folder.created', e.id)
           return { status: 201, body: toEntry(e, 'owner') }
         })
@@ -212,10 +209,7 @@ export const itemRoutes =
           )
           await q.query(`UPDATE entry SET current_version_id = $3 WHERE scope_id = $1 AND id = $2`, [scopeId, fileId, nv.rows[0]!.id])
           await commit(q, scopeId, fileId, content_id, bytes, bytes, opId)
-          await q.query(
-            `INSERT INTO outbox (scope_id, resource_id, event_type, payload) VALUES ($1, $2, 'entry.created', $3)`,
-            [scopeId, fileId, JSON.stringify({ copiedFrom: src.id })],
-          )
+          await emit(q, scopeId, 'entry.created', fileId, { copiedFrom: src.id })
           await noteActivity(q, scopeId, actor.principalId, 'file.copied', fileId, { from: src.display_name })
           return { status: 201, body: toEntry(await liveEntry(q, scopeId, fileId), 'owner') }
         })

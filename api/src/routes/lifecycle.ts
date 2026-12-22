@@ -7,6 +7,7 @@ import { requireRole, type Actor, type Role } from '../auth.ts'
 import type { Db, Queryable } from '../db.ts'
 import { ENTRY_COLUMNS, ENTRY_FROM, liveEntry, lockTree, requireFolder, toEntry, type EntryRow } from '../entries.ts'
 import { ApiError, badRequest, conflict, notFound } from '../errors.ts'
+import { affected, emit } from '../events.ts'
 import { once, type Outcome } from '../idempotency.ts'
 import { cleanName } from '../names.ts'
 import { commit } from '../quota.ts'
@@ -57,6 +58,19 @@ async function trashedRoot(q: Queryable, scopeId: string, id: string): Promise<E
   const row = r.rows[0]
   if (!row || row.dead > 0) throw notFound()
   return row
+}
+
+/** An item and every active item below it, itself first. */
+async function activeBelow(q: Queryable, scopeId: string, id: string): Promise<string[]> {
+  const r = await q.query<{ id: string }>(
+    `WITH RECURSIVE down AS (
+       SELECT id FROM entry WHERE scope_id = $1 AND id = $2
+       UNION ALL
+       SELECT c.id FROM entry c JOIN down ON c.scope_id = $1 AND c.parent_id = down.id WHERE c.state = 'active'
+     ) SELECT id FROM down`,
+    [scopeId, id],
+  )
+  return r.rows.map((x) => x.id)
 }
 
 /** Suggest a free sibling name such as "Report (2).pdf". */
@@ -135,11 +149,7 @@ export const lifecycleRoutes =
         if (name.display !== item.display_name)
           await noteActivity(q, scopeId, actor.principalId, 'item.renamed', item.id, { from: item.display_name })
         if (parentId !== item.parent_id) await noteActivity(q, scopeId, actor.principalId, 'item.moved', item.id)
-        await q.query(`INSERT INTO outbox (scope_id, resource_id, resource_revision, event_type) VALUES ($1, $2, $3, 'entry.updated')`, [
-          scopeId,
-          e.id,
-          e.revision,
-        ])
+        await emit(q, scopeId, 'entry.updated', e.id)
         return { status: 200, body: toEntry(e, 'editor') }
       }),
     )
@@ -152,15 +162,8 @@ export const lifecycleRoutes =
         checkRevision(item, expected)
         // Marking the root hides the whole subtree at once. Its public pages and review links end:
         // restoring brings the files back without them.
-        const below = await q.query<{ id: string }>(
-          `WITH RECURSIVE down AS (
-             SELECT id FROM entry WHERE scope_id = $1 AND id = $2
-             UNION ALL
-             SELECT c.id FROM entry c JOIN down ON c.scope_id = $1 AND c.parent_id = down.id WHERE c.state = 'active'
-           ) SELECT id FROM down`,
-          [scopeId, item.id],
-        )
-        await revokeLinks(q, scopeId, below.rows.map((r) => r.id))
+        const below = await activeBelow(q, scopeId, item.id)
+        await revokeLinks(q, scopeId, below)
         await q.query(
           `UPDATE entry SET state = 'trashed', trashed_at = now(), revision = revision + 1, modified_at = now()
            WHERE scope_id = $1 AND id = $2`,
@@ -169,11 +172,7 @@ export const lifecycleRoutes =
         await q.query('UPDATE storage_scope SET policy_generation = policy_generation + 1 WHERE id = $1', [scopeId])
         const e = await reload(q, scopeId, item.id)
         await noteActivity(q, scopeId, actor.principalId, 'item.trashed', item.id)
-        await q.query(`INSERT INTO outbox (scope_id, resource_id, resource_revision, event_type) VALUES ($1, $2, $3, 'entry.trashed')`, [
-          scopeId,
-          e.id,
-          e.revision,
-        ])
+        await emit(q, scopeId, 'entry.trashed', e.id, affected(below))
         return { status: 200, body: toEntry(e, 'editor') }
       }),
     )
@@ -203,11 +202,7 @@ export const lifecycleRoutes =
         )
         const e = await reload(q, scopeId, item.id)
         await noteActivity(q, scopeId, actor.principalId, 'item.restored', item.id)
-        await q.query(`INSERT INTO outbox (scope_id, resource_id, resource_revision, event_type) VALUES ($1, $2, $3, 'entry.restored')`, [
-          scopeId,
-          e.id,
-          e.revision,
-        ])
+        await emit(q, scopeId, 'entry.restored', e.id, affected(await activeBelow(q, scopeId, item.id)))
         return { status: 200, body: toEntry(e, 'editor') }
       }),
     )
@@ -265,11 +260,7 @@ export const lifecycleRoutes =
               [scopeId, file.id, v.rows[0]!.id],
             )
             await noteActivity(q, scopeId, actor.principalId, 'version.restored', file.id)
-            await q.query(`INSERT INTO outbox (scope_id, resource_id, event_type, payload) VALUES ($1, $2, 'version.restored', $3)`, [
-              scopeId,
-              file.id,
-              JSON.stringify({ versionId: v.rows[0]!.id, from: versionId }),
-            ])
+            await emit(q, scopeId, 'version.restored', file.id, { versionId: v.rows[0]!.id, restoredFrom: versionId })
             const r = await q.query<{ id: string; file_id: string; created_at: Date; restored_from: string; byte_length: number; sha256: Uint8Array; media_type: string; revision: number }>(
               `SELECT v.id, v.file_id, v.created_at, v.restored_from, c.byte_length, c.sha256, c.media_type, e.revision
                FROM file_version v JOIN content c ON c.scope_id = v.scope_id AND c.id = v.content_id
@@ -348,11 +339,7 @@ async function purgeTree(q: Queryable, scopeId: string, rootId: string, reason: 
      WHERE scope_id = $1 AND id = ANY($2::uuid[])`,
     [scopeId, subtree],
   )
-  await q.query(`INSERT INTO outbox (scope_id, resource_id, event_type, payload) VALUES ($1, $2, 'entry.purged', $3)`, [
-    scopeId,
-    rootId,
-    JSON.stringify({ entries: subtree.length, bytes, reason }),
-  ])
+  await emit(q, scopeId, 'entry.purged', rootId, { ...affected(subtree), bytes, reason })
 }
 
 /**

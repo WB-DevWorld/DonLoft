@@ -1099,6 +1099,93 @@ paths:
         default:
           $ref: '#/components/responses/Error'
       description: Consume by opaque cursor. Dedupe by event ID. Re-list authorized items if the cursor expires.
+  /scopes/{scopeId}/webhooks:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
+    get:
+      operationId: listWebhooks
+      summary: The scope's webhooks and every event type (owner only; see 30-webhooks.md)
+      responses:
+        '200':
+          description: Webhooks, without their secrets
+    post:
+      operationId: createWebhook
+      summary: Send this scope's events to a public HTTPS address (url, events; empty events means all). Needs Idempotency-Key
+      responses:
+        '201':
+          description: The webhook with its signing secret, shown only here
+        '409':
+          description: The scope already has 10
+  /scopes/{scopeId}/webhooks/{webhookId}:
+    parameters: &webhookParameters
+    - $ref: '#/components/parameters/scopeId'
+    - name: webhookId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    patch:
+      operationId: updateWebhook
+      summary: Change url, events or state (active or paused); active also switches a disabled one back on
+      responses:
+        '200':
+          description: The webhook
+    delete:
+      operationId: deleteWebhook
+      summary: Remove a webhook and everything it had waiting
+      responses:
+        '204':
+          description: Removed
+  /scopes/{scopeId}/webhooks/{webhookId}/secret:
+    parameters: *webhookParameters
+    post:
+      operationId: rotateWebhookSecret
+      summary: Issue a new signing secret; both sign for overlapHours (0 to 72, default 24). Needs Idempotency-Key
+      responses:
+        '200':
+          description: The webhook with its new secret, shown only here
+  /scopes/{scopeId}/webhooks/{webhookId}/test:
+    parameters: *webhookParameters
+    post:
+      operationId: testWebhook
+      summary: Queue a webhook.test message to this webhook only
+      responses:
+        '202':
+          description: The event ID
+        '409':
+          description: The webhook is paused or disabled
+  /scopes/{scopeId}/webhooks/{webhookId}/deliveries:
+    parameters: *webhookParameters
+    get:
+      operationId: listWebhookDeliveries
+      summary: The latest 100 deliveries (state=pending, delivered or failed) with attempts, last status and error
+      responses:
+        '200':
+          description: Deliveries
+  /scopes/{scopeId}/webhooks/{webhookId}/deliveries/{eventId}/retry:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
+    - name: webhookId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    - name: eventId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    post:
+      operationId: retryWebhookDelivery
+      summary: Send a failed delivery again with fresh retries and the same event ID
+      responses:
+        '202':
+          description: Queued
+        '409':
+          description: Only a failed delivery can be sent again
   /scopes/{scopeId}/collections:
     get:
       operationId: listCollections

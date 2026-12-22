@@ -7,6 +7,7 @@ import { requireRole } from '../auth.ts'
 import type { Queryable } from '../db.ts'
 import { liveEntry, lockTree, requireFolder } from '../entries.ts'
 import { ApiError, badRequest, notFound } from '../errors.ts'
+import { emit } from '../events.ts'
 import { mediaTypeFor } from '../media.ts'
 import { cleanName } from '../names.ts'
 import { commit, reserve } from '../quota.ts'
@@ -353,11 +354,7 @@ export const collectionRoutes =
             await commit(q, d.scope_id, fileId, contentId, body.length, body.length, opId)
             await q.query(`UPDATE file_request SET received = received + 1 WHERE scope_id = $1 AND id = $2`, [d.scope_id, d.id])
             await noteActivity(q, d.scope_id, null, 'request.received', fileId, { title: d.title })
-            await q.query(`INSERT INTO outbox (scope_id, resource_id, event_type, payload) VALUES ($1, $2, 'entry.created', $3)`, [
-              d.scope_id,
-              fileId,
-              JSON.stringify({ request: d.id }),
-            ])
+            await emit(q, d.scope_id, 'entry.created', fileId, { requestId: d.id })
             return { name: final }
           })
           return reply.code(201).send(out)
