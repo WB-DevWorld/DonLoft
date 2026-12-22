@@ -128,6 +128,11 @@ export function SettingsContent({
         <button className="textbtn" onClick={() => go('billing')}>
           Plan & billing
         </button>
+        {account !== undefined && (
+          <button className="textbtn" onClick={() => go('webhooks')}>
+            Webhooks
+          </button>
+        )}
         <button className="textbtn push" onClick={() => show('help')}>
           Help
         </button>

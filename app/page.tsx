@@ -95,6 +95,7 @@ import Costs from '../components/Costs'
 import RemotePeople from '../components/RemotePeople'
 import Preview from '../components/Preview'
 import { SettingsContent, ActivityPage } from '../components/Pages'
+import Webhooks from '../components/Webhooks'
 import FrontDoor, { Recipient } from '../components/FrontDoor'
 import { Overview, AppsHub } from '../components/Workspace'
 import StoragePlan from '../components/StoragePlan'
@@ -307,7 +308,9 @@ export default function Home() {
     page =
       section === 'costs' || section === 'rates' || section === 'profit' || section === 'providers'
         ? 'Operations'
-        : nav.find(([n]) => n.toLowerCase() === section)?.[0] || 'Private'
+        : section === 'webhooks'
+          ? 'Webhooks'
+          : nav.find(([n]) => n.toLowerCase() === section)?.[0] || 'Private'
   // Connected mode: review links and public pages come from the server, signed in or not.
   const [linked, setLinked] = useState<{
     token: string
@@ -1411,6 +1414,7 @@ export default function Home() {
       'Storage',
       'Billing',
       'Activity',
+      'Webhooks',
       'Apps',
     ].includes(page)
   const inspected = file(inspectId)
@@ -1598,7 +1602,11 @@ export default function Home() {
         <button className="brand" onClick={() => go('home')}>
           <Logo />
         </button>
-        <button className="workspace" onClick={trigger('space')} aria-label="Switch workspace">
+        <button
+          className="workspace"
+          onClick={trigger('space')}
+          aria-label={label(space) + ', switch workspace'}
+        >
           <span className="spaceIcon">{space === 'personal' ? <UserRound /> : <Building2 />}</span>
           {label(space)}
           <ChevronsUpDown size={16} className="push" />
@@ -1963,6 +1971,8 @@ export default function Home() {
               />
             ) : page === 'Activity' ? (
               <ActivityPage {...{ events, items, open }} />
+            ) : page === 'Webhooks' ? (
+              <Webhooks session={remote.current} notify={notify} />
             ) : (
               <StoragePlan
                 key={space + page}

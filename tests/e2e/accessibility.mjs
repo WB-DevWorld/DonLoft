@@ -110,7 +110,24 @@ try {
           await page.goto(WEB + '/#signin')
           await page.fill('input', 'a11y-' + label)
           await page.click('button:has-text("Continue")')
-          await page.waitForSelector('text=Welcome back')
+          // The sign-in page says "Welcome back" too: the name shows that signing in finished.
+          await page.waitForSelector('text=Welcome back, a11y-' + label)
+        },
+      ],
+      [
+        'webhooks',
+        async () => {
+          await page.goto(WEB + '/#webhooks')
+          await page.click('button:has-text("Add webhook")')
+          await page.fill(
+            'dialog[open] input[type=url]',
+            'https://example.com/' + 'long'.repeat(20),
+          )
+          await page.click('dialog[open] button.primary')
+          await page.click('button:has-text("Pause")')
+          await page.click('button:has-text("Show messages")')
+          await page.waitForSelector('text=No messages in the last 30 days')
+          await page.waitForSelector('text=Changes are kept')
         },
       ],
       ['server page', async () => page.goto(WEB + '/server/')],
@@ -125,7 +142,14 @@ try {
     // Nothing may push the page sideways on the narrowest phones (WCAG 1.4.10, reflow at 320px).
     if (label === 'phone') {
       await page.setViewportSize({ width: 320, height: 640 })
-      for (const path of ['/', '/#signin', '/server/', '/legal/terms/', '/legal/privacy/']) {
+      for (const path of [
+        '/',
+        '/#signin',
+        '/#webhooks',
+        '/server/',
+        '/legal/terms/',
+        '/legal/privacy/',
+      ]) {
         await page.goto(WEB + path)
         await page.waitForLoadState('networkidle')
         const wide = await page.evaluate(() => document.documentElement.scrollWidth)

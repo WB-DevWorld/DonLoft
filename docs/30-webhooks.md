@@ -63,7 +63,7 @@ Anything but 2xx is a failure, redirects included. Retries wait 5 seconds, 5 min
 
 ## Managing them
 
-Scope owners only. The full contract is in `06-api.yaml`.
+Owners can do all of this in DonLoft under Settings, Webhooks (`components/Webhooks.tsx`), or through the API. The full contract is in `06-api.yaml`.
 
 | Call | Does |
 | --- | --- |
@@ -86,4 +86,4 @@ Scope owners only. The full contract is in `06-api.yaml`.
 
 ## Not built yet
 
-A settings page, webhooks owned by a registered app instead of a scope owner, and an event feed to read by cursor (`listEvents` in the contract).
+Webhooks owned by a registered app instead of a scope owner, and an event feed to read by cursor (`listEvents` in the contract).
