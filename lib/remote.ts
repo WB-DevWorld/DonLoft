@@ -648,7 +648,7 @@ export async function sendReviewNotes(token: string, ops: NoteOp[]) {
   }
 }
 
-type Op =
+export type Op =
   | { kind: 'folder'; id: string; name: string; parent: string | null; color?: string }
   | { kind: 'copy'; id: string; source: string; name: string; parent: string | null }
   | { kind: 'rename'; id: string; name: string }
