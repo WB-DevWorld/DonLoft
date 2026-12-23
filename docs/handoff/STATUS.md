@@ -2,7 +2,7 @@
 
 **Live copy: [on the working branch](https://github.com/WB-DevWorld/DonLoft/blob/claude/project-thread-95hy5z/docs/handoff/STATUS.md)**, updated every 15 minutes while work is under way. `main` gets a copy with each merge.
 
-**Updated: 23 December 2026, 23:07 UTC** · main `b4eb9c8`
+**Updated: 23 December 2026, 23:13 UTC** · main `b4eb9c8`
 
 **Not ready for real users.** Staging works and is healthy. A production launch waits for the owner's items below. Items marked *not checked* have no evidence yet.
 
@@ -64,7 +64,7 @@ The owner approved the open recommendations on 23 December, 22:30 UTC, and asked
 
 ## Other teams
 
-Main branches read on 23 December, 23:07 UTC, with the Medusa, ERPNext and Tool Tracker live status files searched for DonLoft.
+Main branches read on 23 December, 23:13 UTC, with the Medusa, ERPNext and Tool Tracker live status files searched for DonLoft.
 
 | Team | Read at | What it means for DonLoft |
 | --- | --- | --- |
@@ -75,12 +75,13 @@ Main branches read on 23 December, 23:07 UTC, with the Medusa, ERPNext and Tool 
 | [Tool Tracker](https://github.com/WB-DevWorld/Tool-Tracker/blob/claude/project-thread-7tqevz/docs/handoff/LAUNCH-STATUS.md) | `1caae6b` | Needs a way for another app to store and read files for a person. Without it, its file attachments do not launch on 26 December. |
 | POII, Monitoring-Stack | `a6505ad`, `ba51b2a` | No dependency found. Monitoring does not watch DonLoft. |
 
-**DonLoft needs from others:** from AccessLobby, a production client for DonLoft. The owner approved it on 23 December. The [request](../ops/accesslobby.md#register-donloft-on-accesslobby-production) is written and waits only for the production web address.
+**DonLoft needs from others:** from AccessLobby, a production client for DonLoft. The owner approved it on 23 December. The [request](../ops/accesslobby.md#register-donloft-on-accesslobby-production) is written and waits only for the production web address. Team workspaces in production also need AccessLobby to update its production release, because they read the chosen organization through memberships v0.3, which its 14 December release does not have. Until then the Team page there says team workspaces are not ready; personal workspaces are not affected.
 
 **Others need from DonLoft:** Tool Tracker needs access for other apps, for its attachments. DonLoft accepts signed-in people only; app access is being built, for the owner's own apps first. AccessLobby's code now lets an approved service sign in with its own key (MID-002), which DonLoft could use; whether it runs on staging is *not checked*. No other request was found.
 
 ## Update log
 
+- 23 December, 23:13 UTC: team workspaces (PR 82) wait for their checks. In production they need a newer AccessLobby release; added to what DonLoft needs from others.
 - 23 December, 23:07 UTC: PR 78 (production set-up) merged as `b4eb9c8` after its checks passed. Pull requests 79 to 83 are open for the other five pieces. Other teams read again; no new request.
 - 23 December, 22:44 UTC: other teams read again; no new request. PR 78 (production set-up) waits for its checks.
 - 23 December, 22:44 UTC: the owner approved the recommendations; five builds started. Production set-up rehearsed on a throwaway computer. AccessLobby production request written.
@@ -90,7 +91,6 @@ Main branches read on 23 December, 23:07 UTC, with the Medusa, ERPNext and Tool 
 - 23 December, 18:32 UTC: staging check passed at 17:33 UTC. Other teams read again; no new request for DonLoft.
 - 23 December, 17:32 UTC: other teams read again. No new request for DonLoft and no change in its running code. Staging passed at 14:47 UTC; a new check was started.
 - 23 December, 16:32 UTC: other teams read again. No new request for DonLoft and no change in its running code. Last staging check: 14:47 UTC, passed.
-- 23 December, 15:32 UTC: other teams read again. An outside pull request in AccessLobby tried to collect credentials through AI tools. DonLoft was checked: no pull request from an outside person, and no workflow runs outside code with secrets or a write token.
 
 ## How this file is updated
 
