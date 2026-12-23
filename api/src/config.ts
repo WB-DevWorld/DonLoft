@@ -78,8 +78,8 @@ function need(env: NodeJS.ProcessEnv, name: string) {
   return v
 }
 
-/** https://stagingapi.accesslobby.com is behind https://staging.accesslobby.com; api. is behind the bare name. */
-export const websiteOf = (api: string) => api.replace(/^(https?:\/\/)(\w+)api\./, '$1$2.').replace(/^(https?:\/\/)api\./, '$1')
+/** https://stagingapi.accesslobby.com is behind https://staging.accesslobby.com; https://api. is behind https://app. */
+export const websiteOf = (api: string) => api.replace(/^(https?:\/\/)(\w+)api\./, '$1$2.').replace(/^(https?:\/\/)api\./, '$1app.')
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const authMode = (env.DONLOFT_AUTH_MODE ?? 'oidc') as Config['authMode']

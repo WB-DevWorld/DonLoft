@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { createHash, randomUUID } from 'node:crypto'
 import { test } from 'node:test'
-import type { DevTeam } from '../src/config.ts'
+import { websiteOf, type DevTeam } from '../src/config.ts'
 import { setup } from './helpers.ts'
 
 type T = Awaited<ReturnType<typeof setup>>
@@ -227,4 +227,9 @@ test('one team never reaches another, and only managers see who is waiting', asy
   } finally {
     await t.close()
   }
+})
+
+test('the choose-organization link goes to the right AccessLobby website', () => {
+  assert.equal(websiteOf('https://stagingapi.accesslobby.com'), 'https://staging.accesslobby.com')
+  assert.equal(websiteOf('https://api.accesslobby.com'), 'https://app.accesslobby.com')
 })

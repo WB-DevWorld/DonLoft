@@ -1,0 +1,14 @@
+# Only for deploy/production/rehearse.sh: a local port and a throwaway storage server.
+services:
+  storage:
+    image: versity/versitygw:v1.12.0
+    command: --quiet --port :7070 posix --sidecar /meta --versioning-dir /old /data
+    environment: { ROOT_ACCESS_KEY: test, ROOT_SECRET_KEY: testsecret }
+    tmpfs: [/data, /meta, /old]
+  api:
+    # The throwaway storage server has no address per bucket.
+    environment: { DONLOFT_S3_PATH_STYLE: '1' }
+  web:
+    ports: ['127.0.0.1:18090:80']
+  backup:
+    environment: { BACKUP_FIRST_DELAY_SECONDS: '5' }
