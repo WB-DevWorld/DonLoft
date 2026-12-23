@@ -2,7 +2,7 @@
 
 **Live copy: [on the working branch](https://github.com/WB-DevWorld/DonLoft/blob/claude/project-thread-95hy5z/docs/handoff/STATUS.md)**, updated every 15 minutes while work is under way. `main` gets a copy with each merge.
 
-**Updated: 23 December 2026, 16:32 UTC** · main `7ed83cb`
+**Updated: 23 December 2026, 17:32 UTC** · main `7ed83cb`
 
 **Not ready for real users.** Staging works and is healthy. A production launch waits for the owner's items below. Items marked *not checked* have no evidence yet.
 
@@ -57,12 +57,12 @@ Rules for AI agents on outside pull requests (`AGENTS.md`) are on the working br
 
 ## Other teams
 
-Main branches read on 23 December, 16:32 UTC, with the Medusa, ERPNext and Tool Tracker live status files searched for DonLoft.
+Main branches read on 23 December, 17:32 UTC, with the Medusa, ERPNext and Tool Tracker live status files searched for DonLoft.
 
 | Team | Read at | What it means for DonLoft |
 | --- | --- | --- |
-| AccessLobby | `758896d` | Guests and suppliers of an organization now have an end date; DonLoft does not use organization access yet, so nothing changes here. Also offers 12-hour session receipts and one chosen organization per app (memberships v0.3). Its production still runs the 14 December release and refuses v0.3. |
-| Matlao (ContentDomains) | `c2a14a4` | Now has code to take plan payments through Medusa. Uses its own media storage. No DonLoft dependency for the launch. |
+| AccessLobby | `35a608c` | Guests and suppliers of an organization now have an end date; DonLoft does not use organization access yet, so nothing changes here. Also offers 12-hour session receipts and one chosen organization per app (memberships v0.3). Its production still runs the 14 December release and refuses v0.3. |
+| Matlao (ContentDomains) | `4c40f91` | Now has code to take plan payments through Medusa. Uses its own media storage. No DonLoft dependency for the launch. |
 | [CETECH_Medusa](https://github.com/WB-DevWorld/CETECH_Medusa/blob/claude/project-thread-vemhgr/docs/handover/LAUNCH-STATUS.md) | `3469d6b` | Its status says no part is ready yet; go or no-go is proposed for 24 December, 18:00. Asks nothing of DonLoft. |
 | [ERPNext](https://github.com/WB-DevWorld/CETECH-ERPNext/blob/claude/launch-status/docs/status/LAUNCH_STATUS.md), commerce bridge, PIM | `8d22891`, `fe39c59`, `da7c3b5` | Shop launch. No mention of DonLoft; no dependency found. |
 | [Tool Tracker](https://github.com/WB-DevWorld/Tool-Tracker/blob/claude/project-thread-7tqevz/docs/handoff/LAUNCH-STATUS.md) | `1caae6b` | Needs a way for another app to store and read files for a person. Without it, its file attachments do not launch on 26 December. |
@@ -74,6 +74,7 @@ Main branches read on 23 December, 16:32 UTC, with the Medusa, ERPNext and Tool 
 
 ## Update log
 
+- 23 December, 17:32 UTC: other teams read again. No new request for DonLoft and no change in its running code. Staging passed at 14:47 UTC; a new check was started.
 - 23 December, 16:32 UTC: other teams read again. No new request for DonLoft and no change in its running code. Last staging check: 14:47 UTC, passed.
 - 23 December, 15:32 UTC: other teams read again. An outside pull request in AccessLobby tried to collect credentials through AI tools. DonLoft was checked: no pull request from an outside person, and no workflow runs outside code with secrets or a write token.
 - 23 December, 14:49 UTC: PR 77 merged. Staging is confirmed to run `7ed83cb`, which includes PRs 73 to 76.
@@ -83,7 +84,6 @@ Main branches read on 23 December, 16:32 UTC, with the Medusa, ERPNext and Tool 
 - 23 December, 11:32 UTC: other teams read again. Tool Tracker says its attachments wait for app access in DonLoft; recorded as a need. No change in DonLoft's code.
 - 23 December, 11:06 UTC: checks on `main` and the staging smoke test passed after PR 76. Other teams read again: nothing new for DonLoft.
 - 23 December, 10:55 UTC: PR 75 and PR 76 merged with all checks green. Staging smoke test passed for `b628045`. Other teams read again: nothing new for DonLoft.
-- 23 December, 10:45 UTC: PR 74 merged. Staging smoke test passed for `1c8f544`. PR 76 waits for its checks.
 
 ## How this file is updated
 
