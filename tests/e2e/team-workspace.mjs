@@ -1,3 +1,4 @@
+/* global location, localStorage, indexedDB */
 // End-to-end: team workspaces in connected mode, with three people from two organizations.
 // Prerequisites: `npm run build` with NEXT_PUBLIC_API_URL=http://127.0.0.1:8797, `npm run build`
 // in api/, and Playwright with Chromium. CI runs this in the e2e job.
