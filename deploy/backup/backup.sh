@@ -20,6 +20,7 @@
 # (default 86400), BACKUP_KEEP (newest dumps kept, default 14), BACKUP_DIR (default /backups),
 # RESTORE_CHECK_INTERVAL_SECONDS (default 604800), STATUS_DIR (default /status; when the folder
 # exists, backups.json there tells the web server how things stand).
+# With BACKUP_S3_BUCKET set, the loop also copies every backup off the server (offsite.sh).
 set -eu
 
 DIR=${BACKUP_DIR:-/backups}
@@ -212,15 +213,24 @@ restore() {
 
 fresh() { ! older "$DIR/LAST_SUCCESS" "$((INTERVAL * 2))" && [ ! -f "$DIR/RESTORE_CHECK_FAILED" ]; }
 
+# off, ok, or failing when a copy is late or the last restore from a copy failed.
+offsite() {
+  if [ -z "${BACKUP_S3_BUCKET:-}" ]; then echo off
+  elif older "$DIR/LAST_OFFSITE" "$((INTERVAL * 2))" || older "$DIR/LAST_OFFSITE_CHECK" "$((CHECK_INTERVAL + 86400))" || [ -f "$DIR/OFFSITE_CHECK_FAILED" ]; then echo failing
+  else echo ok; fi
+}
+
 # Times, counts and pass/fail only: this file is served without a password.
 publish() {
   [ -d "$STATUS" ] || return 0
   status=failing
   # A day's grace, so a check that is merely due is not a failure.
   if fresh && ! older "$DIR/LAST_RESTORE_CHECK" "$((CHECK_INTERVAL + 86400))"; then status=ok; fi
-  printf '{"status":"%s","at":"%s","lastBackup":"%s","lastRestoreCheck":"%s","kept":%d,"unreadable":%s}\n' "$status" "$(now)" \
+  [ "$(offsite)" != failing ] || status=failing
+  printf '{"status":"%s","at":"%s","lastBackup":"%s","lastRestoreCheck":"%s","kept":%d,"unreadable":%s,"offsite":"%s","lastOffsite":"%s"}\n' "$status" "$(now)" \
     "$(cat "$DIR/LAST_SUCCESS" 2>/dev/null || true)" "$(cat "$DIR/LAST_RESTORE_CHECK" 2>/dev/null || true)" \
-    "$(dumps | wc -l)" "$(cat "$DIR/UNREADABLE" 2>/dev/null || echo null)" >"$STATUS/.backups.json"
+    "$(dumps | wc -l)" "$(cat "$DIR/UNREADABLE" 2>/dev/null || echo null)" \
+    "$(offsite)" "$(cat "$DIR/LAST_OFFSITE" 2>/dev/null || true)" >"$STATUS/.backups.json"
   mv "$STATUS/.backups.json" "$STATUS/backups.json"
 }
 
@@ -235,6 +245,16 @@ check_due() {
   [ -f "$failed" ] || { older "$DIR/LAST_RESTORE_CHECK" "$((CHECK_INTERVAL - 60))"; return; }
   # After a failure: again with the next backup, or after six hours.
   older "$failed" 21600 || [ -n "$(find "$(newest)" -newer "$failed" 2>/dev/null)" ]
+}
+
+offsite_due() {
+  [ -n "${BACKUP_S3_BUCKET:-}" ] && [ -n "$(newest)" ] || return 1
+  [ ! -f "$DIR/LAST_OFFSITE" ] || [ -n "$(find "$(newest)" -newer "$DIR/LAST_OFFSITE")" ]
+}
+offsite_check_due() {
+  [ -n "${BACKUP_S3_BUCKET:-}" ] && [ -f "$DIR/LAST_OFFSITE" ] || return 1
+  failed="$DIR/OFFSITE_CHECK_FAILED"
+  if [ -f "$failed" ]; then older "$failed" 21600; else older "$DIR/LAST_OFFSITE_CHECK" "$((CHECK_INTERVAL - 60))"; fi
 }
 
 mkdir -p "$DIR"
@@ -257,6 +277,8 @@ case "${1:-loop}" in
       # Separate processes: inside `take || ...` the shell would ignore every error in take.
       if backup_due; then "$0" once || log "FAILED: backup"; fi
       if check_due; then "$0" check || log "FAILED: restore check"; fi
+      if offsite_due; then offsite.sh push || log "FAILED: copy off the server"; fi
+      if offsite_check_due; then offsite.sh check || log "FAILED: restore from the copy off the server"; fi
       publish
       sleep "$tick"
     done

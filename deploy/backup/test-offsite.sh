@@ -1,0 +1,78 @@
+#!/bin/sh
+# Proves offsite.sh and the loop against an S3-compatible server (scripts/test-s3.sh), on the host network:
+#   docker run --rm --network host -v "$PWD/deploy/backup/test-offsite.sh:/test.sh:ro" --entrypoint sh donloft-backup /test.sh
+set -eu
+export PGHOST=/tmp/live PGUSER=donloft PGDATABASE=donloft BACKUP_DIR=/tmp/backups STATUS_DIR=/tmp/status BACKUP_KEEP=1
+export BACKUP_S3_BUCKET=offsite-test BACKUP_S3_ENDPOINT=http://127.0.0.1:7070 BACKUP_S3_REGION=us-east-1 \
+  BACKUP_S3_ACCESS_KEY_ID=test BACKUP_S3_SECRET_ACCESS_KEY=testsecret
+mkdir -p "$PGHOST" "$STATUS_DIR"
+chown postgres "$PGHOST"
+gosu postgres initdb -D /tmp/live/data -U donloft -A trust --no-sync >/dev/null
+gosu postgres pg_ctl -D /tmp/live/data -l /tmp/live/log -w -o "-c listen_addresses='' -c unix_socket_directories=/tmp/live" start >/dev/null
+createdb donloft
+
+sql() { psql -X -q -At -v ON_ERROR_STOP=1 "$@"; }
+fail() { echo "FAIL $*"; cat /tmp/out; exit 1; }
+passes() { what=$1; shift; "$@" >/tmp/out 2>&1 || fail "$what"; echo "ok   $what"; }
+refuses() { what=$1; want=$2; shift 2; ! "$@" >/tmp/out 2>&1 || fail "$what (it passed)"; grep -q "$want" /tmp/out || fail "$what (wrong reason)"; echo "ok   $what"; }
+is() { [ "$2" = "$3" ] || fail "$1: expected '$3', got '$2'"; echo "ok   $1"; }
+published() { grep -o "\"$1\":\"[a-z]*\"" "$STATUS_DIR/backups.json" | cut -d'"' -f4; }
+# One pass of the loop, as in the container: until it sleeps for the next hour.
+loop() {
+  BACKUP_FIRST_DELAY_SECONDS=0.1 backup.sh loop >/tmp/out 2>&1 &
+  sleep 1
+  for _ in $(seq 600); do
+    child=$(cat /proc/$!/task/$!/children)
+    [ -z "$child" ] || [ "$(cat "/proc/${child%% *}/comm" 2>/dev/null)" != sleep ] || break
+    sleep 0.1
+  done
+  kill -9 $!
+}
+s3() {
+  RCLONE_CONFIG=/dev/null RCLONE_CONFIG_T_TYPE=s3 RCLONE_CONFIG_T_PROVIDER=Other RCLONE_CONFIG_T_ENDPOINT=$BACKUP_S3_ENDPOINT \
+    RCLONE_CONFIG_T_ACCESS_KEY_ID=test RCLONE_CONFIG_T_SECRET_ACCESS_KEY=testsecret RCLONE_CONFIG_T_REGION=us-east-1 rclone "$@"
+}
+copies() { offsite.sh list | wc -l; }
+
+sql -c "create table note (id int primary key, body text)" -c "insert into note values (1, 'kept')"
+
+loop
+is "a bucket that does not exist is reported" "$(published status) $(published offsite)" "failing failing"
+s3 mkdir t:offsite-test
+refuses "a restore check without copies fails" "there are no copies" offsite.sh check
+rm -f "$BACKUP_DIR/OFFSITE_CHECK_FAILED"
+
+loop
+is "the loop copies the backup and restores the copy" "$(published status) $(published offsite)" "ok ok"
+is "one copy is there" "$(copies)" 1
+is "with its checksum and fingerprints" "$(s3 lsf t:offsite-test/donloft | wc -l)" 3
+
+sleep 1
+sql -c "insert into note values (2, 'newer')"
+backup.sh once >/dev/null
+passes "a newer backup is copied" offsite.sh push
+is "the older copy stays when the server drops its own" "$(find "$BACKUP_DIR" -name 'donloft-*.dump' | wc -l) $(copies)" "1 2"
+
+# Someone changes a backup on the server: the copy is not replaced.
+newest=$(find "$BACKUP_DIR" -name 'donloft-*.dump')
+cp -p "$newest" /tmp/good.dump
+echo damaged >>"$newest"
+refuses "a changed backup does not replace its copy" "immutable" offsite.sh push
+is "the copy is still the good one" "$(s3 cat "t:offsite-test/donloft/$(basename "$newest")" | sha256sum)" "$(sha256sum </tmp/good.dump)"
+
+# The whole server is lost: a new one with an empty volume and an empty database.
+rm -rf "$BACKUP_DIR"
+mkdir "$BACKUP_DIR"
+sql -c "drop table note"
+passes "the newest copy comes back" offsite.sh fetch
+passes "and restores into an empty database" backup.sh restore "$(find "$BACKUP_DIR" -name 'donloft-*.dump')"
+is "with everything in it" "$(sql -c "select string_agg(body, ',' order by id) from note")" kept,newer
+
+# Damage at the other end is found by the weekly check.
+echo rotten | s3 rcat "t:offsite-test/donloft/$(basename "$newest")"
+refuses "a damaged copy is caught" "checksum differs" offsite.sh check
+backup.sh once >/dev/null
+date >"$BACKUP_DIR/LAST_OFFSITE"
+loop
+is "and the public status is failing" "$(published offsite)" failing
+echo "All off-server tests passed"

@@ -54,3 +54,32 @@ The values for staging:
    logout from a second app.
 
 To undo, set `DONLOFT_AUTH_MODE=dev` and `DONLOFT_ALLOW_DEV_AUTH=1` again and redeploy.
+
+## Register DonLoft on AccessLobby production
+
+**Status: prepared, not sent.** Only the production address (`SITE_HOST`) is missing. The owner sends
+the request, because AccessLobby makes the person who asks the app's owner.
+
+| Field | Value |
+| --- | --- |
+| Request page | https://app.accesslobby.com/apps → Developer tools |
+| Name | DonLoft |
+| Client ID | `donloft` |
+| Type | Website, first party, public client with PKCE S256 |
+| Callback | `https://SITE_HOST/auth/callback` |
+| Sign-out return | `https://SITE_HOST/server/` |
+| Back-channel logout | `https://SITE_HOST/auth/backchannel-logout` |
+| DNS proof | TXT record at `_accesslobby-verify.SITE_HOST`, value shown on the request |
+| Visibility / admission | `hidden` and `grant_required` for the first tests; `discoverable` and `authenticated_open` to open it to everyone |
+| Issuer | `https://accounts.accesslobby.com/realms/accesslobby-first-party` |
+| API | `https://api.accesslobby.com` |
+
+1. The owner sends the request and adds the TXT record in Cloudflare, then selects **Verify DNS record**.
+2. An AccessLobby reviewer who is not the owner approves it, and an operator activates it.
+3. The owner grants entry to the first testers.
+4. The production environment already has the issuer, API and client ID (`deploy/production/.env.example`).
+5. Test sign-in, Join, a refusal without a grant, both sign-outs and a back-channel logout, then open it.
+
+AccessLobby's production still runs its 14 December release, without the newer session receipts.
+DonLoft works with it: a session then ends when it expires (8 hours) or when AccessLobby sends a
+back-channel logout.
