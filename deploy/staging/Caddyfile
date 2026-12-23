@@ -20,7 +20,22 @@
 	# answer and which build runs, /health/site which build of the site, and /health/backups only when
 	# backups last passed, so the smoke test (.github/workflows/staging-smoke.yml) can check them all
 	# from outside.
-	@gated not path /auth/backchannel-logout /health /health/site /health/backups
+	# Connected apps (docs/31-apps.md) cannot send the password, because their AccessLobby token
+	# takes the same header. The API lets a request with a bearer token do nothing without a valid one,
+	# and nothing that signs a person in goes along with it.
+	@app {
+		path /v1/scopes /v1/scopes/*
+		header Authorization "Bearer *"
+	}
+	request_header @app -Cookie
+	request_header @app -X-Dev-Person
+	@gated {
+		not path /auth/backchannel-logout /health /health/site /health/backups
+		not {
+			path /v1/scopes /v1/scopes/*
+			header Authorization "Bearer *"
+		}
+	}
 	basic_auth @gated {
 		{$STAGING_USER} {$STAGING_PASSWORD_HASH}
 	}

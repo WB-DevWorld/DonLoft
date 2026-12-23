@@ -5,7 +5,8 @@
 #   2. the site itself and /metrics are behind the staging gate (401) and the site sends the tested security policy,
 #   3. AccessLobby sign-in is on (the back-channel logout route refuses a fake token with 400;
 #      a server on test sign-in answers 404).
-#   4. the nightly backup is recent and the weekly restore check passed (/health/backups).
+#   4. a connected app's request reaches the API, which refuses a fake token (docs/31-apps.md),
+#   5. the nightly backup is recent and the weekly restore check passed (/health/backups).
 # Production has no gate, so there: the site is open and asks browsers to stay on HTTPS, /metrics does
 # not exist, and the backups must also have copies off the server. Production is deployed by hand, so
 # the version it runs is printed, not compared.
@@ -51,6 +52,9 @@ logout=$(curl -sS --max-time 20 -o /dev/null -w '%{http_code}' -X POST \
   -H 'content-type: application/x-www-form-urlencoded' --data 'logout_token=not-a-token' \
   "$base/auth/backchannel-logout" || echo 000)
 check "AccessLobby sign-in on" "$logout" 400
+
+app=$(curl -sS --max-time 20 -H 'Authorization: Bearer not-a-token' "$base/v1/scopes" | grep -o app_sign_in_failed || echo "no answer from the API")
+check "apps must sign in" "$app" app_sign_in_failed
 
 # The backup container rewrites this every hour; a stale answer means it stopped.
 rm -f /tmp/backups.json

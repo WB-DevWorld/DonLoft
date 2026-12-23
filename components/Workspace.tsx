@@ -1,6 +1,7 @@
 import { attention } from '../lib/views'
 import { appUses, hasActiveUse } from '../lib/usage'
 import { sharedByMe } from '../lib/access'
+import { connected } from '../lib/remote'
 import { useState } from 'react'
 import {
   ArrowDownToLine,
@@ -103,7 +104,11 @@ export function Overview({
             <FolderOpen />
           </div>
           <h2>Make this space yours</h2>
-          <p>Add a test file to Private or start with a folder.</p>
+          <p>
+            {connected
+              ? 'Upload your first files, or start with a folder. Only you can see them until you share them.'
+              : 'Add a test file to Private or start with a folder.'}
+          </p>
           <button className="btn primary" onClick={upload}>
             Upload files
           </button>

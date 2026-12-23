@@ -14,6 +14,7 @@ import {
   revokeHandoff,
 } from '../lib/usage'
 import type { Peer } from '../lib/usage'
+import { connected } from '../lib/remote'
 import './access-v2.css'
 import { useEffect, useRef, useState } from 'react'
 import {
@@ -309,7 +310,8 @@ export function Actions({
                   affectedVersions +
                   (affectedVersions === 1 ? ' saved version' : ' saved versions')
                 : ''}{' '}
-              from this browser, including any files inside selected folders. You cannot undo this.
+              {connected ? 'from DonLoft' : 'from this browser'}, including any files inside
+              selected folders. You cannot undo this.
             </p>
             <p>Separate copies and previous downloads remain.</p>
           </div>,
@@ -542,7 +544,7 @@ export function LocalLink({ token, published = false }: { token: string; publish
       </div>
       {state === 'manual' && (
         <label className="field dl-manual-link">
-          Select and copy the local link
+          Select and copy the{connected ? '' : ' local'} link
           <input readOnly autoFocus value={url} onFocus={(e) => e.target.select()} />
         </label>
       )}
@@ -641,7 +643,7 @@ function AccessInspector({
   }
   return (
     <div className="dl-access">
-      {people === undefined && (
+      {people === undefined && !connected && (
         <div className="dl-access-note">
           <ShieldCheck size={18} />
           <span>

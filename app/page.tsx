@@ -20,7 +20,6 @@ import {
   Copy,
   Download,
   FilePlus2,
-  Folder,
   FolderInput,
   FolderPlus,
   FolderUp,
@@ -59,6 +58,7 @@ import {
 import { removeBlob, getBlob, isRemoteSrc } from '../lib/blobs'
 import { publication, linkItem } from '../lib/access'
 import { download } from '../lib/download'
+import { EmptyPage } from '../components/EmptyPage'
 import { Popup } from '../components/Popup'
 import { Topbar } from '../components/Topbar'
 import { SignOutDialog } from '../components/SignOut'
@@ -80,6 +80,7 @@ import { RestoredDialog } from '../components/EndedSharing'
 import { InviteProblem, type InviteTrouble } from '../components/InviteProblem'
 import Preview from '../components/Preview'
 import { SettingsContent, ActivityPage } from '../components/Pages'
+import Developers from '../components/Developers'
 import Webhooks from '../components/Webhooks'
 import FrontDoor, { Recipient } from '../components/FrontDoor'
 import { Overview, AppsHub } from '../components/Workspace'
@@ -156,6 +157,16 @@ import {
   type Revision,
 } from '../lib/api'
 
+/** Browser tab names for addresses whose first word is not the name of the page. */
+const pageTitles: Record<string, string> = {
+  billing: 'Plan & billing',
+  drop: 'Send files',
+  gallery: 'Collection',
+  integrations: 'Connected apps',
+  privacy: 'Privacy & access',
+  product: 'Version history',
+  tour: 'How it works',
+}
 const sorts = ['Modified', 'Name', 'Size', 'Type']
 type MenuState = { kind: string; rect: DOMRect; opener: HTMLButtonElement; id?: string }
 const empty: Model = { items: [], events: [] }
@@ -248,10 +259,11 @@ export default function Home() {
   const [collapsed, fold] = useState(false),
     [mobileSearch, expandSearch] = useState(false),
     [notice, read] = useState(0)
-  const notify = useCallback((s: string) => {
+  /** Show a short message. `stay` keeps it until it is dismissed or replaced. */
+  const notify = useCallback((s: string, stay = false) => {
     clearTimeout(timer.current)
     message(s)
-    timer.current = setTimeout(() => message(''), 3600)
+    if (!stay) timer.current = setTimeout(() => message(''), 3600)
   }, [])
   const items = model.items.filter((x) => x.space === space),
     events = model.events.filter((e) => e.space === space)
@@ -329,7 +341,7 @@ export default function Home() {
       state.current = { ...state.current, items: [] }
       setModel(state.current)
       setSigned(false)
-      notify('Your sign-in ended. Sign in again to continue.')
+      notify('Your sign-in ended. Sign in again to continue.', true)
     })
     return () => onSessionEnded(undefined)
   }, [])
@@ -653,6 +665,7 @@ export default function Home() {
                 e instanceof ApiProblem && e.code === 'no_scope'
                   ? e.message
                   : 'DonLoft could not reach its server. Try again in a few minutes.',
+                true,
               )
               return
             }
@@ -775,11 +788,13 @@ export default function Home() {
             ? 'File link'
             : section === 'signin'
               ? 'Sign in'
-              : section === 'start'
-                ? 'Get started'
-                : section === 'help-center'
-                  ? 'Help center'
-                  : section.charAt(0).toUpperCase() + section.slice(1)) + ' · DonLoft'
+              : pageTitles[section]
+                ? pageTitles[section]
+                : section === 'start'
+                  ? 'Get started'
+                  : section === 'help-center'
+                    ? 'Help center'
+                    : section.charAt(0).toUpperCase() + section.slice(1)) + ' · DonLoft'
   }, [dark, signed, section, route, slug])
   useEffect(() => {
     if (!ready || failed || !signed) return
@@ -916,7 +931,8 @@ export default function Home() {
       settled.current = run(session, entries.current, all)
         .then(
           () => !quiet && notify(msg),
-          (e) => notify((e as Error).message),
+          // When the sign-in ended meanwhile, the message about that is the one to read.
+          (e) => remote.current === session && notify((e as Error).message),
         )
         .then(() => reload().catch(() => notify('Could not refresh. Reload the page.')))
       return true
@@ -1384,6 +1400,8 @@ export default function Home() {
               : undefined
         }
         blocked={failed}
+        message={toast}
+        dismiss={() => message('')}
       />
     )
   if (section === 'save')
@@ -1512,15 +1530,7 @@ export default function Home() {
     remember('dl33-read', String(now))
     go('activity')
   }
-  const menuWidth = 248,
-    menuHeight =
-      menu?.kind === 'action'
-        ? 525
-        : menu?.kind === 'sort'
-          ? 285
-          : menu?.kind === 'account'
-            ? 350
-            : 260
+  const menuWidth = 248
   const menuPos = menu && {
     left: Math.max(
       8,
@@ -1529,7 +1539,8 @@ export default function Home() {
         menu.kind === 'space' ? menu.rect.left : menu.rect.right - menuWidth,
       ),
     ),
-    top: Math.max(10, Math.min(window.innerHeight - menuHeight - 10, menu.rect.bottom + 7)),
+    // Popup moves itself up when it would run off the screen.
+    top: menu.rect.bottom + 7,
   }
   const bar = (
     <div className="tools">
@@ -1818,10 +1829,21 @@ export default function Home() {
               section === 'profit' ||
               section === 'providers' ? (
               <Costs key={space} {...{ space, go, notify }} view={section} />
+            ) : page === 'Developers' && connected ? (
+              <Developers
+                session={remote.current}
+                notify={notify}
+                practice={<ConsoleView {...{ page, space, items, go, notify }} />}
+              />
             ) : page === 'Developers' || page === 'Operations' || page === 'Team' ? (
               <ConsoleView key={space + page} {...{ page, space, items, go, notify }} />
             ) : page === 'Media' ? (
-              <Media mediaOrder={mediaOrder} key={space} {...mediaProps} />
+              <Media
+                mediaOrder={mediaOrder}
+                key={space}
+                {...mediaProps}
+                upload={() => picker('files')}
+              />
             ) : page === 'Requests' ? (
               <Requests
                 key={space}
@@ -1849,7 +1871,7 @@ export default function Home() {
                 }}
               />
             ) : page === 'Activity' ? (
-              <ActivityPage {...{ events, items, open }} />
+              <ActivityPage {...{ events, items, open, go }} />
             ) : page === 'Webhooks' ? (
               <Webhooks session={remote.current} notify={notify} />
             ) : (
@@ -1983,37 +2005,12 @@ export default function Home() {
                   )}
                 </div>
               ) : (
-                <div className="empty">
-                  <div>
-                    <Folder />
-                  </div>
-                  <h2>
-                    {searching
-                      ? 'No matching files'
-                      : trash
-                        ? 'Trash is empty'
-                        : manage
-                          ? 'This folder is empty'
-                          : 'Nothing here yet'}
-                  </h2>
-                  <p>
-                    {searching
-                      ? 'Try another name or tag, or clear your filters.'
-                      : manage
-                        ? 'Drop files here or upload from your device.'
-                        : page === 'Starred'
-                          ? 'Star a file to keep it close.'
-                          : page === 'Offline'
-                            ? 'Use a file’s menu to pin it for offline access.'
-                            : 'Your files will appear here.'}
-                  </p>
-                  <button
-                    className="btn"
-                    onClick={() => (searching ? clear() : manage ? picker('files') : go('private'))}
-                  >
-                    {searching ? 'Clear search' : manage ? 'Upload files' : 'Go to Private'}
-                  </button>
-                </div>
+                <EmptyPage
+                  {...{ page, tab, searching, manage, clear }}
+                  inFolder={!!here}
+                  upload={() => picker('files')}
+                  openPrivate={() => go('private')}
+                />
               )}
             </>
           )}
@@ -2103,6 +2100,7 @@ export default function Home() {
           )}
           {cur && (
             <>
+              <small className="menu-name">{cur.name}</small>
               {!home &&
                 menuBtn(<CheckSquare />, selected.includes(cur.id) ? 'Deselect' : 'Select', () =>
                   chooseTile(cur, false),
@@ -2463,12 +2461,6 @@ export default function Home() {
       )}
       {(modal === 'settings' || modal === 'help') && (
         <Modal title={modal === 'help' ? 'Help' : 'Settings'} close={() => show('')}>
-          {modal === 'settings' && (
-            <button className="textbtn" style={{ marginBottom: 15 }} onClick={() => show('custom')}>
-              <Settings2 size={17} />
-              Customize Home and start page
-            </button>
-          )}
           <SettingsContent
             {...{ modal, show, go, dark, install, shell, busy, notify }}
             account={connected ? who : undefined}

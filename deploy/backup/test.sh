@@ -140,6 +140,13 @@ backup.sh once >/dev/null
 sql -c "delete from webhook_endpoint"
 passes "a backup with a webhook deleted since" backup.sh verify
 says "withdrawn since: 1 webhook"
+# An app switched off since comes back too
+sql -c "insert into connected_app (scope_id, principal_id, issuer, accesslobby_id, created_by) values ('$S', '$B', 'i', '$C', '$A')"
+sleep 1
+backup.sh once >/dev/null
+sql -c "update connected_app set state = 'off'"
+passes "a backup with an app switched off since" backup.sh verify
+says "withdrawn since: 1 app"
 # A comparison that cannot run is a failed check, not an empty answer
 sql -c "alter table file_link rename column revoked_at to gone_at"
 refuses "access that cannot be compared fails the check" "revoked_at" backup.sh verify

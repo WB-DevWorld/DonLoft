@@ -1,12 +1,22 @@
 // The floating action menu: a shade that closes it, and a group of buttons that the arrow keys,
-// Tab, Home and End move through. Moved out of app/page.tsx unchanged.
-import type { CSSProperties, ReactNode } from 'react'
+// Tab, Home and End move through. It opens at the given place and
+// moves up when it would run off the bottom of the screen.
+import { useLayoutEffect, useRef, type CSSProperties, type ReactNode } from 'react'
 
 export function Popup(p: { style?: CSSProperties; close: () => void; children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null)
+  // After every render: a turned phone or a zoom changes how much fits.
+  useLayoutEffect(() => {
+    const el = box.current
+    if (!el || typeof p.style?.top !== 'number') return
+    const lowest = window.innerHeight - el.offsetHeight - 10
+    el.style.top = Math.max(10, Math.min(lowest, p.style.top)) + 'px'
+  })
   return (
     <>
       <button aria-label="Close menu" tabIndex={-1} className="shade" onClick={p.close} />
       <div
+        ref={box}
         className="popup"
         onKeyDown={(e) => {
           if (['ArrowDown', 'ArrowUp', 'Tab', 'Home', 'End'].includes(e.key)) {

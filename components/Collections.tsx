@@ -161,7 +161,11 @@ function Display({
                   try {
                     await download([x], [x])
                   } catch {
-                    setError('Could not retrieve ' + x.name + ' from this browser.')
+                    setError(
+                      'Could not download ' +
+                        x.name +
+                        (connected ? '. Try again.' : ' from this browser.'),
+                    )
                   }
                 }}
               >
@@ -205,7 +209,7 @@ export function Gallery({
           <Logo />
         </button>
         <small>
-          <Globe2 size={16} /> Collection preview
+          <Globe2 size={16} /> {connected ? 'Shared collection' : 'Collection preview'}
         </small>
       </header>
       {published ? (
@@ -295,7 +299,12 @@ export function Collections({ items, space, collections, save, notify }: Props) 
       ) {
         end()
         if (publish) ask({ item: c, action: 'link' })
-      } else setError('Changes could not be saved. Check this browser’s storage and retry.')
+      } else
+        setError(
+          connected
+            ? 'Could not save your changes. Check your connection and try again.'
+            : 'Changes could not be saved. Check this browser’s storage and retry.',
+        )
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Review your selection.')
     }
@@ -549,11 +558,13 @@ export function Collections({ items, space, collections, save, notify }: Props) 
   return (
     <section className="dlc-wrap">
       <div className="dlc-tools">
-        <p>Curate files from Private into one gallery. Publish when you’re ready.</p>
-        <button className="btn primary" onClick={() => begin()}>
-          <Plus />
-          New collection
-        </button>
+        <p>Put files from Private together on one page. Publish it when you’re ready.</p>
+        {saved.length > 0 && (
+          <button className="btn primary" onClick={() => begin()}>
+            <Plus />
+            New collection
+          </button>
+        )}
       </div>
       {!saved.length ? (
         <div className="dlc-start">
@@ -563,11 +574,12 @@ export function Collections({ items, space, collections, save, notify }: Props) 
             </small>
             <h2>One link for the whole set.</h2>
             <p>
-              Choose your photos, documents or clips. Pin the exact versions, check the recipient
-              view and withdraw the link whenever you need.
+              Choose photos, documents or clips and the exact version of each. See the page as your
+              visitors will before you publish it, and withdraw the link whenever you need.
             </p>
-            <button className="btn" onClick={() => begin()}>
-              Create your first collection
+            <button className="btn primary" onClick={() => begin()}>
+              <Plus />
+              New collection
             </button>
           </div>
           <div className="dlc-stack" aria-hidden="true">

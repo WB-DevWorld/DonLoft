@@ -19,6 +19,8 @@ export interface Config {
   clientIpHeader: string
   /** Let webhooks go to http:// and private addresses. For local tests only; refused in production. */
   webhooksAllowLocal: boolean
+  /** Who may connect apps (docs/31-apps.md): their principal IDs, or '*' for everyone who can sign in. */
+  appDevelopers: string[] | '*'
   /** Answer GET /metrics, which asks for no sign-in. Only where a password or private network stands in front. */
   metrics: boolean
   /** Web origins allowed to call the API from a browser, e.g. https://donloft.example. */
@@ -75,6 +77,11 @@ const int = (v: string | undefined, fallback: number) => {
   return n
 }
 
+function list(v = ''): string[] | '*' {
+  const ids = v.split(',').map((x) => x.trim().toLowerCase()).filter(Boolean)
+  return ids.includes('*') ? '*' : ids
+}
+
 function need(env: NodeJS.ProcessEnv, name: string, because = 'DONLOFT_OIDC_ISSUER') {
   const v = env[name]
   if (!v) throw new Error(`${name} is required when ${because} is set`)
@@ -118,6 +125,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     maxOpenUploads: int(env.DONLOFT_MAX_OPEN_UPLOADS, 20),
     clientIpHeader: (env.DONLOFT_CLIENT_IP_HEADER ?? '').trim().toLowerCase(),
     webhooksAllowLocal: env.DONLOFT_WEBHOOKS_ALLOW_LOCAL === '1' && env.NODE_ENV !== 'production',
+    appDevelopers: list(env.DONLOFT_APP_DEVELOPERS),
     metrics: env.DONLOFT_METRICS === '1',
     corsOrigins: (env.DONLOFT_CORS_ORIGINS ?? '')
       .split(',')
