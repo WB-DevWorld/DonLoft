@@ -158,6 +158,7 @@ const pageTitles: Record<string, string> = {
   drop: 'Send files',
   gallery: 'Collection',
   integrations: 'Connected apps',
+  limits: 'Workspaces and plans',
   privacy: 'Privacy & access',
   product: 'Version history',
   tour: 'How it works',
