@@ -7,9 +7,14 @@
 #      a server on test sign-in answers 404).
 #   4. a connected app's request reaches the API, which refuses a fake token (docs/31-apps.md),
 #   5. the nightly backup is recent and the weekly restore check passed (/health/backups).
+# Production has no gate, so there: the site is open and asks browsers to stay on HTTPS, /metrics does
+# not exist, and the backups must also have copies off the server. Production is deployed by hand, so
+# the version it runs is printed, not compared.
 # Usage: scripts/staging-smoke.sh https://staging.donloft.com
+#        scripts/staging-smoke.sh https://PRODUCTION production
 set -euo pipefail
 base="${1:?base URL}"
+kind="${2:-staging}"
 fail=0
 check() { if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1: expected $3, got $2"; fail=1; fi; }
 
@@ -17,15 +22,26 @@ health=$(curl -sS --max-time 20 -o /tmp/health.json -w '%{http_code}' "$base/hea
 check "health status" "$health" 200
 field() { node -p "JSON.parse(require('fs').readFileSync('/tmp/health.json', 'utf8')).$1" 2>/dev/null || echo "no answer"; }
 check "health body" "$(field status)" ok
-check "API runs this code" "$(field build)" "$(cd api && sh build-id.sh src migrations package-lock.json)"
-site=$(curl -sS --max-time 20 "$base/health/site" | head -c 40 || true)
-check "site runs this code" "$site" \
-  "$(sh api/build-id.sh app components lib public scripts package-lock.json next.config.mjs deploy/staging/Caddyfile)"
+if [ "$kind" = production ]; then
+  echo "     API build $(field build), site build $(curl -sS --max-time 20 "$base/health/site" | head -c 40 || true)"
+else
+  check "API runs this code" "$(field build)" "$(cd api && sh build-id.sh src migrations package-lock.json)"
+  site=$(curl -sS --max-time 20 "$base/health/site" | head -c 40 || true)
+  check "site runs this code" "$site" \
+    "$(sh api/build-id.sh app components lib public scripts package-lock.json next.config.mjs deploy/staging/Caddyfile)"
+fi
 
-gate=$(curl -sS --max-time 20 -o /dev/null -D /tmp/gate.headers -w '%{http_code}' "$base/" || echo 000)
-check "password gate" "$gate" 401
+root=$(curl -sS --max-time 20 -o /dev/null -D /tmp/gate.headers -w '%{http_code}' "$base/" || echo 000)
 metrics=$(curl -sS --max-time 20 -o /dev/null -w '%{http_code}' "$base/metrics" || echo 000)
-check "metrics closed to the public" "$metrics" 401
+if [ "$kind" = production ]; then
+  check "site open" "$root" 200
+  check "no metrics" "$metrics" 404
+  check "HTTPS only" "$(tr -d '\r' < /tmp/gate.headers | grep -ic '^strict-transport-security: max-age=31536000' || true)" 1
+  check "search engines allowed" "$(grep -ic '^x-robots-tag' /tmp/gate.headers || true)" 0
+else
+  check "password gate" "$root" 401
+  check "metrics closed to the public" "$metrics" 401
+fi
 csp=$(curl -sS --max-time 20 -o /dev/null -D - -X POST "$base/auth/backchannel-logout" | tr -d '\r' | grep -i '^content-security-policy:' | cut -d' ' -f2- || true)
 want=$(node -e "import('./scripts/csp.mjs').then(m => console.log(m.CSP))")
 # With direct storage on, connect-src also names that one address.
@@ -50,5 +66,8 @@ backups=$(node -e '
 ' 2>/dev/null || echo "no answer")
 if [ -s /tmp/backups.json ]; then head -c 400 /tmp/backups.json; fi
 check "backups restore" "$backups" ok
+if [ "$kind" = production ]; then
+  check "backups off the server" "$(node -p 'JSON.parse(require("fs").readFileSync("/tmp/backups.json", "utf8")).offsite' 2>/dev/null || echo "no answer")" ok
+fi
 
 exit $fail

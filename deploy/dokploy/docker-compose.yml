@@ -45,6 +45,8 @@ services:
       DONLOFT_METRICS: '1'
       # Everyone let into this closed site may connect apps. Production must name people instead.
       DONLOFT_APP_DEVELOPERS: ${DONLOFT_APP_DEVELOPERS:-*}
+      # Only the backup service needs this key.
+      BACKUP_S3_SECRET_ACCESS_KEY: ''
     volumes:
       - objects:/data/objects
     networks:
@@ -77,6 +79,12 @@ services:
       PGPASSWORD: ${POSTGRES_PASSWORD}
       BACKUP_INTERVAL_SECONDS: ${BACKUP_INTERVAL_SECONDS:-86400}
       BACKUP_KEEP: ${BACKUP_KEEP:-14}
+      # Copies outside this server, when set (deploy/backup/offsite.sh).
+      BACKUP_S3_BUCKET: ${BACKUP_S3_BUCKET:-}
+      BACKUP_S3_ENDPOINT: ${BACKUP_S3_ENDPOINT:-}
+      BACKUP_S3_REGION: ${BACKUP_S3_REGION:-}
+      BACKUP_S3_ACCESS_KEY_ID: ${BACKUP_S3_ACCESS_KEY_ID:-}
+      BACKUP_S3_SECRET_ACCESS_KEY: ${BACKUP_S3_SECRET_ACCESS_KEY:-}
     volumes:
       - backups:/backups
       # Times and pass/fail only, for /health/backups; the dumps stay out of the web server.

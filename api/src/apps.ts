@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import type { FastifyRequest } from 'fastify'
-import { createRemoteJWKSet, jwtVerify } from 'jose'
+import { createRemoteJWKSet, decodeJwt, jwtVerify } from 'jose'
 import type { Actor } from './auth.ts'
 import type { OidcConfig } from './config.ts'
 import type { Db } from './db.ts'
@@ -86,6 +86,12 @@ export function appSignIn(db: Db, oidc: OidcConfig | null, f: typeof fetch = fet
 
   /** Check the signature and shape here first, so nonsense never reaches AccessLobby. */
   async function identityOf(token: string, o: OidcConfig): Promise<{ id: string; exp: number }> {
+    // Text that is no token, or someone else's, is refused without asking for keys.
+    try {
+      if (decodeJwt(token).iss !== o.issuer) throw new Error('not from this AccessLobby')
+    } catch {
+      throw refused()
+    }
     const set = await jwks(o).catch(() => {
       throw unavailable()
     })

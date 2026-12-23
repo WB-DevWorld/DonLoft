@@ -6,7 +6,7 @@ import type { AddressInfo } from 'node:net'
 import { after, before, beforeEach, test } from 'node:test'
 // @ts-expect-error Plain JavaScript, for apps to copy.
 import { donloft } from '../../docs/examples/donloft-app.mjs'
-import { APP_ROUTES } from '../src/apps.ts'
+import { APP_ROUTES, appSignIn } from '../src/apps.ts'
 import { loadConfig } from '../src/config.ts'
 import { built, operations, routeKey } from './contract.ts'
 import { setup } from './helpers.ts'
@@ -178,6 +178,16 @@ test('only a genuine, fresh app token counts', async () => {
   // A bearer token is never a fallback to another way in.
   const both = await asApp(id, '/v1/scopes', { token: 'abc', headers: { 'x-dev-person': 'jane' } })
   assert.equal(both.statusCode, 401)
+})
+
+test('text that is no token is refused even when AccessLobby cannot be reached', async () => {
+  const unreachable = async () => {
+    throw new Error('AccessLobby was asked')
+  }
+  const actor = appSignIn(t.db, t.config.oidc, unreachable)
+  for (const nonsense of ['not-a-token', '', 'a.b.c', token(TRACKER, { iss: 'https://elsewhere.test' })])
+    await assert.rejects(actor({} as never, nonsense), { code: 'app_sign_in_failed' })
+  await assert.rejects(actor({} as never, token(TRACKER)), { code: 'app_sign_in_unavailable' })
 })
 
 test('AccessLobby and the owner can each stop an app, and its files stay', async () => {

@@ -80,6 +80,11 @@ jobs:
       - run: >-
           docker run --rm -v "$PWD/deploy/backup/test.sh:/test.sh:ro" -v "$PWD/api/migrations:/migrations:ro"
           --entrypoint sh donloft-backup /test.sh
+      # Copies off the server, against an S3-compatible storage server
+      - run: scripts/test-s3.sh
+      - run: >-
+          docker run --rm --network host -v "$PWD/deploy/backup/test-offsite.sh:/test.sh:ro"
+          --entrypoint sh donloft-backup /test.sh
 
   # The built frontend's Server page against the built API, in Chromium.
   e2e:
@@ -136,20 +141,11 @@ jobs:
           docker compose config --quiet
           test "$(docker compose config | grep -c published || true)" = 0
           rm .env
-      - name: Check the production kit (prepared, never deployed from CI)
-        working-directory: deploy/production
+      # The whole production kit with made-up keys and a throwaway storage server; never deployed from CI.
+      - name: Rehearse the production kit
+        working-directory: .
         run: |
-          cp .env.example .env
-          sed -i "s/^POSTGRES_PASSWORD=.*/POSTGRES_PASSWORD=x/; s/^DONLOFT_S3_BUCKET=.*/DONLOFT_S3_BUCKET=b/" .env
-          docker compose config --quiet
-          test "$(docker compose config | grep -c published || true)" = 0
-          docker compose config | grep -q 'DONLOFT_AUTH_MODE: oidc'
-          # Object storage is required: without a bucket the file must be refused.
-          sed -i "s/^DONLOFT_S3_BUCKET=.*/DONLOFT_S3_BUCKET=/" .env
-          ! docker compose config --quiet 2>/dev/null
-          rm .env
-          docker run --rm -e SITE_ADDRESS=:80 -v "$PWD/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2 \
-            caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+          deploy/production/rehearse.sh
       - name: Start the stack on localhost
         run: |
           PASS=$(openssl rand -hex 12)
