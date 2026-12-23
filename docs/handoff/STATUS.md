@@ -2,7 +2,7 @@
 
 **Live copy: [on the working branch](https://github.com/WB-DevWorld/DonLoft/blob/claude/project-thread-95hy5z/docs/handoff/STATUS.md)**, updated every 15 minutes while work is under way. `main` gets a copy with each merge.
 
-**Updated: 23 December 2026, 10:46 UTC** · main `1c8f544` · target: 26 December 2026
+**Updated: 23 December 2026, 10:42 UTC** · main `1c8f544` · target: 26 December 2026
 
 **Not ready for real users.** Staging works and is healthy. A production launch waits for the owner's items below. Items marked *not checked* have no evidence yet.
 
@@ -27,7 +27,7 @@ Checks on `af523af`, 23 December 10:33 UTC: 200 web tests pass; API 151 tests, 1
 
 | Work | State |
 | --- | --- |
-| Sign-in: the true reason when it is refused, cancelled or expired, on the page the person came from. Sessions end within about 30 seconds of a request after AccessLobby ends or suspends the person (receipts v0.2) | Built. 156 API tests: 154 pass, 0 fail, 2 need CI's S3 server. Pull request being opened |
+| Sign-in: the true reason when it is refused, cancelled or expired, on the page the person came from. Sessions end within about 30 seconds of a request after AccessLobby ends or suspends the person (receipts v0.2) | Built. 156 API tests: 154 pass, 0 fail, 2 need CI's S3 server. [PR 76](https://github.com/WB-DevWorld/DonLoft/pull/76), full checks running |
 | Copy files already on disk into the bucket, checking every copy | [PR 75](https://github.com/WB-DevWorld/DonLoft/pull/75), open |
 | Every shared file listed, not only the newest 200 | [PR 74](https://github.com/WB-DevWorld/DonLoft/pull/74), open |
 
@@ -50,7 +50,7 @@ Checks on `af523af`, 23 December 10:33 UTC: 200 web tests pass; API 151 tests, 1
 
 ## Other teams
 
-Read on 23 December, 10:39 UTC, main branches only.
+Read on 23 December, 10:38 UTC, main branches only.
 
 | Team | Read at | What it means for DonLoft |
 | --- | --- | --- |
@@ -67,7 +67,7 @@ Read on 23 December, 10:39 UTC, main branches only.
 
 ## Update log
 
-- 23 December, 10:46 UTC: status file merged (PR 73). Sign-in work built and tested. PR 74 and PR 75 opened. Other teams read again.
+- 23 December, 10:42 UTC: status file merged (PR 73). Sign-in work built and tested. PR 74 and PR 75 opened. Other teams read again.
 - 23 December, 10:36 UTC: first version, from a review of the code, CI, staging and nine other repositories.
 
 ## How this file is updated
