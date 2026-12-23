@@ -1,6 +1,6 @@
 # DonLoft
 
-**Launch status, updated through the day: [docs/handoff/STATUS.md](docs/handoff/STATUS.md)**
+**Launch status for all teams: [docs/handoff/STATUS.md](docs/handoff/STATUS.md)** ([live copy](https://github.com/WB-DevWorld/DonLoft/blob/claude/project-thread-95hy5z/docs/handoff/STATUS.md), updated through the day)
 
 **Updated 21 December 2026 · web app 0.3.3 · API 0.4.0**
 

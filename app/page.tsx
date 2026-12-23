@@ -116,6 +116,7 @@ import {
   mayOpenSnapshot,
   forgetWorkspace,
   loadWorkspace,
+  onSessionEnded,
   openSession,
   plan,
   planExtras,
@@ -304,6 +305,18 @@ export default function Home() {
       () => setLinked({ token: slug, done: true }),
     )
   }, [section, slug, linked])
+  // The sign-in ended (signed out in another app, access removed, or unused for hours): hide the files.
+  useEffect(() => {
+    onSessionEnded((api) => {
+      if (remote.current?.api !== api) return
+      remote.current = null
+      state.current = { ...state.current, items: [] }
+      setModel(state.current)
+      setSigned(false)
+      notify('Your sign-in ended. Sign in again to continue.')
+    })
+    return () => onSessionEnded(undefined)
+  }, [])
   // The file got a newer version while its link was open: show that version's details and contents.
   useEffect(() => {
     onLinkMoved((token) => {

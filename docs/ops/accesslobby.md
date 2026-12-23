@@ -14,14 +14,15 @@ permissions, and authentication alone never grants access to files.
 | Callback | `GET /auth/callback` checks the ID token (signature, issuer, audience, expiry, nonce). It also checks that the access token is signed by the issuer, for `accesslobby-api`, with `azp` set to DonLoft's client and the same `sub`. |
 | Person | `GET /v1/me` with that token returns `person.id`. DonLoft links `(issuer, sub)` to `issuer#person.id` and never matches by email. A subject that is already linked cannot move to another person (409). |
 | Entry | `GET /v1/application-entry` must answer `admitted: true` for DonLoft's client. |
-| Refusal | No DonLoft account or session is created. The browser goes to `/server/?signin=<reason>`, where the reason is `denied`, `closed`, `suspended`, `retry`, `wait` or `unavailable`, and the page explains it. |
-| Session | A random `__Host-` cookie (HttpOnly, Secure, SameSite=Lax) with CSRF protection on writes. Tokens never reach the browser. The session lasts `DONLOFT_SESSION_HOURS` (default 8). |
+| Refusal | No DonLoft account or session is created. The browser goes back to the sign-in page it came from with `?signin=<reason>`: `denied`, `closed`, `suspended`, `retry`, `wait`, `unavailable`, `cancelled`, `expired`, `setup` or `refused`. The page explains it. A code DonLoft does not know is `refused`, a problem with this sign-in and never a decision about the person. |
+| Session | A random `__Host-` cookie (HttpOnly, Secure, SameSite=Lax) with CSRF protection on writes. Tokens never reach the browser. The session lasts `DONLOFT_SESSION_HOURS` (default 8), or until AccessLobby's receipt expires if that is sooner. |
+| Still good? | Sign-in asks for a session receipt (`x-accesslobby-session-receipt: 2`). When a request comes more than 30 seconds after the last answer, DonLoft asks `POST /v1/peer-sessions/status`. If AccessLobby says the sign-in ended (sign-out, suspension, access removed, or 2 hours without use), the session is removed and the request gets 401. If AccessLobby does not answer, the last answer counts for 90 seconds; then requests get 503 `sign_in_unconfirmed` and the session is kept. The receipt is stored encrypted with a key made from the browser's cookie, which DonLoft does not store. |
 | Sign out | **Sign out of DonLoft** ends only DonLoft's session. **Sign out of all apps** also sends the browser to the issuer's end-session endpoint, with `id_token_hint` and the registered post-logout URL. |
 | Back-channel | `POST /auth/backchannel-logout` accepts only a logout token that is RS256-signed by the issuer, for DonLoft's client, less than 5 minutes old, carrying the logout event, with no nonce and a `jti` not seen before. It ends the sessions with that `sid`, or the subject's sessions when there is no `sid`. This path is outside the staging password gate. |
 
-Not yet adopted: peer-session receipts (`x-accesslobby-session-receipt`) and refresh tokens. Until
-they are, an AccessLobby suspension or app-entry revocation stops new sign-ins at once, but an
-existing DonLoft session lasts until it expires or a back-channel logout ends it.
+An AccessLobby without receipts (production on its 14 December release) still works: a session
+then lasts until it expires or a back-channel logout ends it. Sessions made before this change also
+have no receipt. Refresh tokens are not used.
 
 ## Register DonLoft on AccessLobby staging (owner and operator)
 

@@ -16,6 +16,7 @@ import { inviteRoutes } from './routes/invites.ts'
 import { linkRoutes } from './routes/links.ts'
 import { collectionRoutes } from './routes/collections.ts'
 import { commentRoutes } from './routes/comments.ts'
+import { receiptChecker } from './receipts.ts'
 import { uploadRoutes } from './routes/uploads.ts'
 import { webhookRoutes } from './routes/webhooks.ts'
 import { versionRoutes } from './routes/versions.ts'
@@ -135,13 +136,14 @@ export function buildApp(deps: Deps, opts: AppOptions = {}): FastifyInstance {
   })
   if (deps.config.metrics) metricsRoute(app, metrics, deps.db)
 
-  app.register(async (auth) => oidcRoutes(auth, deps.db, deps.config))
+  const checkReceipt = receiptChecker(deps.db, deps.config.oidc)
+  app.register(async (auth) => oidcRoutes(auth, deps.db, deps.config, checkReceipt))
   app.register(
     async (v1) => {
       v1.addHook('onRequest', async (req) => {
         // Review links and public pages work without signing in.
         if (req.url.startsWith('/v1/links/')) return
-        req.actor = await authenticate(req, deps.db, deps.config)
+        req.actor = await authenticate(req, deps.db, deps.config, checkReceipt)
         if (req.actor) await enforce(perPerson, req.actor.principalId)
       })
       await v1.register(scopeRoutes(deps))

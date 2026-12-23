@@ -2,11 +2,12 @@ import { createHash, randomBytes } from 'node:crypto'
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import { createRemoteJWKSet, jwtVerify } from 'jose'
 import * as client from 'openid-client'
-import { checkEntry, resolvePerson, SignInRefused } from './accesslobby.ts'
+import { checkEntry, resolvePerson, SignInRefused, type Refusal } from './accesslobby.ts'
 import type { Actor } from './auth.ts'
 import type { Config, OidcConfig } from './config.ts'
 import type { Db } from './db.ts'
 import { ApiError, unauthenticated } from './errors.ts'
+import { RECEIPT_COLUMNS, sealReceipt, type ReceiptCheck, type ReceiptState } from './receipts.ts'
 
 /** __Host- cookies must be Secure, host-only and on path /, which suits one staging host. */
 export const SESSION_COOKIE = '__Host-donloft_session'
@@ -34,25 +35,37 @@ const UNSAFE = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
  * Resolve the browser session. Writes also need X-CSRF-Token to match the session's token,
  * which a page on another site cannot read.
  */
-export async function sessionActor(req: FastifyRequest, db: Db): Promise<Actor> {
+export async function sessionActor(req: FastifyRequest, db: Db, check: ReceiptCheck): Promise<Actor> {
   const raw = readCookie(req, SESSION_COOKIE)
   if (!raw) throw unauthenticated()
-  const r = await db.query<{ principal_id: string; person_ref: string; csrf_token: string }>(
+  const r = await db.query<{ principal_id: string; person_ref: string; csrf_token: string } & ReceiptState>(
     `UPDATE browser_session s SET last_seen_at = now()
      FROM principal p
      WHERE s.token_digest = $1 AND s.expires_at > now() AND p.id = s.principal_id AND p.status = 'active'
-     RETURNING s.principal_id, p.person_ref, s.csrf_token`,
+     RETURNING s.principal_id, p.person_ref, s.csrf_token, ${RECEIPT_COLUMNS}`,
     [digest(raw)],
   )
   const row = r.rows[0]
   if (!row) throw unauthenticated()
+  await check(raw, row)
   if (UNSAFE.has(req.method) && req.headers['x-csrf-token'] !== row.csrf_token)
     throw new ApiError(403, 'csrf', 'Reload the page and try again.')
   return { principalId: row.principal_id, personRef: row.person_ref }
 }
 
+/** The sign-in page a person came from, with the reason it did not work. */
+const explain = (returnTo: string | null, reason: Refusal) =>
+  returnTo?.startsWith('/server') ? `/server/?signin=${reason}` : `/?signin=${reason}#signin`
+
+const FAILURES: Record<string, Refusal> = {
+  invalid_state: 'expired',
+  sign_in_failed: 'retry',
+  rate_limited: 'wait',
+  identity_conflict: 'refused',
+}
+
 /** Sign-in routes: /auth/login, /auth/callback, /auth/session, /auth/logout. */
-export async function oidcRoutes(app: FastifyInstance, db: Db, config: Config) {
+export async function oidcRoutes(app: FastifyInstance, db: Db, config: Config, check: ReceiptCheck) {
   const o = config.oidc
   let discovered: Promise<client.Configuration> | null = null
   const provider = (cfg: OidcConfig) =>
@@ -78,25 +91,46 @@ export async function oidcRoutes(app: FastifyInstance, db: Db, config: Config) {
     return (keys = createRemoteJWKSet(new URL(uri)))
   }
 
+  // People, not programs, open these two addresses: a failure leads back to a page that explains it.
+  const returns = new WeakMap<FastifyRequest, string>()
+  const toPage = {
+    errorHandler(err: unknown, req: FastifyRequest, reply: FastifyReply) {
+      if (config.authMode !== 'oidc' || !o) throw err
+      const known = err instanceof SignInRefused ? err.reason : err instanceof ApiError ? FAILURES[err.code] : undefined
+      const reason = known ?? 'unavailable'
+      req.errorCode = `sign_in_${reason}`
+      if (err instanceof SignInRefused) req.log.warn({ reason, detail: err.detail }, 'sign-in refused')
+      else if (!known) req.log.error({ err }, 'sign-in failed')
+      if (err instanceof ApiError) reply.headers(err.headers)
+      return reply.redirect(explain(returns.get(req) ?? null, reason), 302)
+    },
+  }
+
   app.get('/auth/session', async (req) => {
     if (config.authMode === 'dev') return { mode: 'dev', signedIn: false }
     try {
       const raw = readCookie(req, SESSION_COOKIE)
       if (!raw) return { mode: 'oidc', signedIn: false }
-      const r = await db.query<{ name: string | null; csrf_token: string }>(
-        `SELECT p.display_name AS name, s.csrf_token FROM browser_session s JOIN principal p ON p.id = s.principal_id
+      const r = await db.query<{ name: string | null; csrf_token: string } & ReceiptState>(
+        `SELECT p.display_name AS name, s.csrf_token, ${RECEIPT_COLUMNS} FROM browser_session s JOIN principal p ON p.id = s.principal_id
          WHERE s.token_digest = $1 AND s.expires_at > now() AND p.status = 'active'`,
         [digest(raw)],
       )
       const row = r.rows[0]
+      if (row)
+        await check(raw, row).catch((e) => {
+          // Not confirmed is not ended: the page stays signed in and its requests say what is wrong.
+          if (!(e instanceof ApiError) || e.status !== 503) throw e
+        })
       return row ? { mode: 'oidc', signedIn: true, name: row.name ?? '', csrfToken: row.csrf_token } : { mode: 'oidc', signedIn: false }
     } catch {
       return { mode: 'oidc', signedIn: false }
     }
   })
 
-  app.get<{ Querystring: { returnTo?: string; intent?: string } }>('/auth/login', async (req, reply) => {
+  app.get<{ Querystring: { returnTo?: string; intent?: string } }>('/auth/login', toPage, async (req, reply) => {
     if (config.authMode !== 'oidc' || !o) throw new ApiError(404, 'not_found', 'Sign-in is not set up on this server.')
+    returns.set(req, safeReturn(req.query.returnTo))
     const cfg = await provider(o)
     const verifier = client.randomPKCECodeVerifier()
     const state = client.randomState()
@@ -120,7 +154,7 @@ export async function oidcRoutes(app: FastifyInstance, db: Db, config: Config) {
     return reply.redirect(url.href, 302)
   })
 
-  app.get<{ Querystring: { state?: string } }>('/auth/callback', async (req, reply) => {
+  app.get<{ Querystring: { state?: string; error?: string } }>('/auth/callback', toPage, async (req, reply) => {
     if (config.authMode !== 'oidc' || !o) throw new ApiError(404, 'not_found', 'Sign-in is not set up on this server.')
     const state = req.query.state
     if (typeof state !== 'string' || !state) throw new ApiError(400, 'invalid_state', 'Start sign-in again.')
@@ -131,6 +165,10 @@ export async function oidcRoutes(app: FastifyInstance, db: Db, config: Config) {
     )
     const a = attempt.rows[0]
     if (!a) throw new ApiError(400, 'invalid_state', 'This sign-in link expired. Start again.')
+    returns.set(req, a.return_to)
+    if (req.query.error === 'access_denied') throw new SignInRefused('cancelled', 'the person stopped at AccessLobby')
+    if (req.query.error === 'temporarily_unavailable' || req.query.error === 'server_error')
+      throw new SignInRefused('unavailable', `the issuer answered ${req.query.error}`)
     const cfg = await provider(o)
     const current = new URL(o.redirectUri)
     current.search = new URL(req.url, 'http://local').search
@@ -151,6 +189,7 @@ export async function oidcRoutes(app: FastifyInstance, db: Db, config: Config) {
     const name = [claims.name, claims.preferred_username, claims.email].find((v) => typeof v === 'string') as string | undefined
 
     let person: string
+    let receipt: { value: string; expiresAt: number } | null = null
     let sid = typeof claims.sid === 'string' ? claims.sid : null
     if (o.accessLobbyApi) {
       // The access token must be AccessLobby's, for its API, issued to DonLoft, for this person.
@@ -166,15 +205,16 @@ export async function oidcRoutes(app: FastifyInstance, db: Db, config: Config) {
         req.log.warn({ err: (e as Error).message }, 'access token refused')
         throw new ApiError(401, 'sign_in_failed', 'Sign-in did not complete. Try again.')
       }
-      try {
-        person = (await resolvePerson(o.accessLobbyApi, tokens.access_token)).id
-        await checkEntry(o.accessLobbyApi, tokens.access_token, o.clientId)
-      } catch (e) {
-        if (!(e instanceof SignInRefused)) throw e
-        // No DonLoft account or session is created; the page explains what happened.
-        req.log.warn({ reason: e.reason, detail: e.detail }, 'AccessLobby refused sign-in')
-        return reply.redirect(`/server/?signin=${e.reason}`, 302)
-      }
+      // A refusal creates no DonLoft account or session. A refused receipt only says "no access";
+      // the entry check, asked next, knows whether that is a closed sign-up or a missing grant.
+      const api = o.accessLobbyApi
+      const found = await resolvePerson(api, tokens.access_token).catch(async (e) => {
+        if (e instanceof SignInRefused && e.reason === 'denied') await checkEntry(api, tokens.access_token, o.clientId)
+        throw e
+      })
+      await checkEntry(api, tokens.access_token, o.clientId)
+      person = found.id
+      receipt = found.receipt
     } else {
       const p = claims[o.personClaim]
       if (typeof p !== 'string' || !p) throw new ApiError(401, 'sign_in_failed', 'Your account has no person ID.')
@@ -184,12 +224,14 @@ export async function oidcRoutes(app: FastifyInstance, db: Db, config: Config) {
 
     const raw = token()
     const csrf = token()
+    // Never longer than AccessLobby's own sign-in.
+    const seconds = Math.min(o.sessionHours * 3600, receipt ? Math.max(1, receipt.expiresAt - Math.floor(Date.now() / 1000)) : Infinity)
     await db.query(
-      `INSERT INTO browser_session (token_digest, principal_id, issuer, subject, csrf_token, expires_at, sid, id_token)
-       VALUES ($1, $2, $3, $4, $5, now() + make_interval(hours => $6), $7, $8)`,
-      [digest(raw), principalId, claims.iss, claims.sub, csrf, o.sessionHours, sid, tokens.id_token ?? null],
+      `INSERT INTO browser_session (token_digest, principal_id, issuer, subject, csrf_token, expires_at, sid, id_token, receipt, receipt_checked_at)
+       VALUES ($1, $2, $3, $4, $5, now() + make_interval(secs => $6), $7, $8, $9::bytea, CASE WHEN $9::bytea IS NOT NULL THEN now() END)`,
+      [digest(raw), principalId, claims.iss, claims.sub, csrf, seconds, sid, tokens.id_token ?? null, receipt && sealReceipt(raw, receipt.value)],
     )
-    setSessionCookie(reply, raw, o.sessionHours * 3600)
+    setSessionCookie(reply, raw, seconds)
     return reply.redirect(a.return_to, 302)
   })
 

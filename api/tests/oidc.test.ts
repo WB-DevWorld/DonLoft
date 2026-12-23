@@ -4,7 +4,7 @@ import { createHash, generateKeyPairSync, randomUUID, sign } from 'node:crypto'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { after, before, test } from 'node:test'
-import type { OidcConfig } from '../src/config.ts'
+import type { Config, OidcConfig } from '../src/config.ts'
 import { safeReturn } from '../src/oidc.ts'
 import { setup } from './helpers.ts'
 
@@ -22,6 +22,10 @@ let nextSid = 'sid-1'
 let entry: { status: number; body: object } = { status: 200, body: {} }
 let me: { status: number; body: object } | null = null
 let accessAzp = 'donloft'
+/** The receipt /v1/me gives (null: an AccessLobby that has none), and what its status check answers. */
+let peerSession: object | null = null
+let receiptAnswer: { status: number; body: object } | 'down' = { status: 200, body: {} }
+let receiptChecks: Array<Record<string, unknown>> = []
 let lastAuthorize: URL | null = null
 let lastTokenForm: URLSearchParams | null = null
 const now = () => Math.floor(Date.now() / 1000)
@@ -89,13 +93,18 @@ before(async () => {
       const access_token = jwt({ iss: issuer, aud: ['accesslobby-api', 'account'], azp: accessAzp === 'donloft' ? clientId : accessAzp, sub: c.sub, sid: c.sid, iat: t, exp: t + 900 })
       return json(200, { access_token, token_type: 'Bearer', expires_in: 900, id_token })
     }
+    if (url.pathname === '/v1/peer-sessions/status') {
+      receiptChecks.push({ method: req.method, authorization: req.headers.authorization, client: req.headers['x-accesslobby-client-id'] })
+      if (receiptAnswer === 'down') return req.socket.destroy()
+      return json(receiptAnswer.status, receiptAnswer.body)
+    }
     // The AccessLobby identity API, answering for the subject in the bearer token.
     if (url.pathname === '/v1/me' || url.pathname === '/v1/application-entry') {
       const bearer = String(req.headers.authorization ?? '').replace(/^Bearer /, '')
       const sub = JSON.parse(Buffer.from(bearer.split('.')[1] ?? '', 'base64url').toString() || '{}').sub as string
       if (!subjects.has(sub)) return json(401, { error: 'unauthorized' })
       if (url.pathname === '/v1/me')
-        return me ? json(me.status, me.body) : json(200, { contract: 'accesslobby.identity.v0.1', person: { id: subjects.get(sub), status: 'active' }, requestId: 'r' })
+        return me ? json(me.status, me.body) : json(200, { contract: 'accesslobby.identity.v0.1', person: { id: subjects.get(sub), status: 'active' }, ...(peerSession && req.headers['x-accesslobby-session-receipt'] === '2' ? { peerSession } : {}), requestId: 'r' })
       return entry.status === 200
         ? json(200, { contract: 'accesslobby.app-entry.v0.1', applicationId: 'a', clientId: JSON.parse(Buffer.from(bearer.split('.')[1]!, 'base64url').toString()).azp, admitted: true, requestId: 'r' })
         : json(entry.status, entry.body)
@@ -107,8 +116,9 @@ before(async () => {
 })
 after(() => provider.close())
 
-async function oidcApp(over: Partial<OidcConfig> = {}) {
+async function oidcApp(over: Partial<OidcConfig> = {}, config: Partial<Config> = {}) {
   return setup({
+    ...config,
     authMode: 'oidc',
     oidc: {
       issuer,
@@ -127,7 +137,8 @@ async function oidcApp(over: Partial<OidcConfig> = {}) {
   })
 }
 /** DonLoft as an AccessLobby peer: person from /v1/me, entry from /v1/application-entry. */
-const lobbyApp = (over: Partial<OidcConfig> = {}) => oidcApp({ accessLobbyApi: issuer, personClaim: 'unused', ...over })
+const lobbyApp = (over: Partial<OidcConfig> = {}, config: Partial<Config> = {}) =>
+  oidcApp({ accessLobbyApi: issuer, personClaim: 'unused', ...over }, config)
 
 /** Run the browser's part: login → provider → callback. Returns the session cookie. */
 async function signIn(t: Awaited<ReturnType<typeof oidcApp>>, returnTo = '/server/', extra = '') {
@@ -192,14 +203,16 @@ test('a login state works once, and forged or replayed callbacks fail', async ()
     const { cb, back } = await signIn(t)
     assert.equal(cb.statusCode, 302)
     const replay = await t.app.inject({ method: 'GET', url: back.pathname + back.search })
-    assert.equal(replay.statusCode, 400, 'the state was used up')
-    assert.equal((await t.app.inject({ method: 'GET', url: '/auth/callback?code=x&state=made-up' })).statusCode, 400)
+    assert.equal(replay.headers.location, '/?signin=expired#signin', 'the state was used up')
+    assert.equal(replay.headers['set-cookie'], undefined)
+    const forged = await t.app.inject({ method: 'GET', url: '/auth/callback?code=x&state=made-up' })
+    assert.equal(forged.headers.location, '/?signin=expired#signin')
 
     // A valid state with a stolen or wrong code fails at the provider.
     const login = await t.app.inject({ method: 'GET', url: '/auth/login' })
     const state = new URL(String(login.headers.location)).searchParams.get('state')!
     const bad = await t.app.inject({ method: 'GET', url: `/auth/callback?code=not-issued&state=${state}` })
-    assert.equal(bad.statusCode, 401)
+    assert.equal(bad.headers.location, '/server/?signin=retry')
     assert.equal(bad.headers['set-cookie'], undefined)
   } finally {
     await t.close()
@@ -212,7 +225,9 @@ test('a subject cannot be moved to a different person', async () => {
     nextUser = { sub: 'sub-3', person: 'person-3', name: 'Efua' }
     assert.equal((await signIn(t)).cb.statusCode, 302)
     nextUser = { sub: 'sub-3', person: 'someone-else', name: 'Efua' }
-    assert.equal((await signIn(t)).cb.statusCode, 409)
+    const { cb } = await signIn(t)
+    assert.equal(cb.headers.location, '/server/?signin=refused')
+    assert.equal(cb.headers['set-cookie'], undefined)
   } finally {
     await t.close()
   }
@@ -231,6 +246,9 @@ const reset = () => {
   entry = { status: 200, body: {} }
   me = null
   accessAzp = 'donloft'
+  peerSession = null
+  receiptAnswer = { status: 200, body: {} }
+  receiptChecks = []
   nextSid = randomUUID()
 }
 
@@ -257,7 +275,19 @@ test('AccessLobby sign-in uses the durable person from /v1/me and checks app ent
 test('AccessLobby refusals create no account or session and explain why', async () => {
   const cases: Array<[() => void, string]> = [
     [() => (entry = { status: 403, body: { error: 'application_entry_denied' } }), 'denied'],
-    [() => (entry = { status: 403, body: { error: 'application_unavailable' } }), 'denied'],
+    [() => (entry = { status: 403, body: { error: 'application_unavailable' } }), 'setup'],
+    [() => (entry = { status: 403, body: { error: 'a_code_from_the_future' } }), 'refused'],
+    [() => (me = { status: 401, body: { error: 'invalid_peer_session' } }), 'denied'],
+    [
+      () => {
+        me = { status: 401, body: { error: 'invalid_peer_session' } }
+        entry = { status: 403, body: { error: 'application_signup_closed' } }
+      },
+      'closed',
+    ],
+    [() => (me = { status: 400, body: { error: 'session_receipt_unavailable' } }), 'setup'],
+    [() => (me = { status: 401, body: { error: 'session_ended' } }), 'retry'],
+    [() => (peerSession = { contract: 'accesslobby.peer-session.v0.2', receipt: 'short', expiresAt: now() + 60 }), 'unavailable'],
     [() => (entry = { status: 403, body: { error: 'application_signup_closed' } }), 'closed'],
     [() => (entry = { status: 503, body: { error: 'unavailable' } }), 'unavailable'],
     [() => (entry = { status: 429, body: { error: 'request_budget_exceeded' } }), 'wait'],
@@ -288,7 +318,9 @@ test('an access token issued to another app is refused', async () => {
   const t = await lobbyApp()
   try {
     nextUser = { sub: 'al-sub-azp', person: 'al-person-azp', name: 'X' }
-    assert.equal((await signIn(t)).cb.statusCode, 401)
+    const { cb } = await signIn(t)
+    assert.equal(cb.headers.location, '/server/?signin=retry')
+    assert.equal(cb.headers['set-cookie'], undefined)
   } finally {
     await t.close()
   }
@@ -377,6 +409,120 @@ test('back-channel logout ends only the matching session, once, for valid tokens
     // Without a sid, the token ends the subject's sessions.
     assert.equal((await post(jwt(good({ sid: undefined })))).statusCode, 200)
     assert.equal(await alive(other.cookie), 401)
+  } finally {
+    await t.close()
+  }
+})
+
+test('a sign-in that does not finish leads back to the page it started from', async () => {
+  reset()
+  const t = await lobbyApp({}, { signInLimitPerIp: 4 })
+  try {
+    const stop = async (returnTo: string, error: string) => {
+      const login = await t.app.inject({ method: 'GET', url: `/auth/login?returnTo=${encodeURIComponent(returnTo)}` })
+      const state = new URL(String(login.headers.location)).searchParams.get('state')
+      return (await t.app.inject({ method: 'GET', url: `/auth/callback?error=${error}&state=${state}` })).headers.location
+    }
+    assert.equal(await stop('/#private', 'access_denied'), '/?signin=cancelled#signin')
+    assert.equal(await stop('/server/', 'access_denied'), '/server/?signin=cancelled')
+    assert.equal(await stop('/#private', 'temporarily_unavailable'), '/?signin=unavailable#signin')
+    assert.equal(await stop('/#private', 'something_else'), '/?signin=retry#signin')
+    const limited = await t.app.inject({ method: 'GET', url: '/auth/login?returnTo=%2F%23private' })
+    assert.equal(limited.headers.location, '/?signin=wait#signin')
+    assert.ok(limited.headers['retry-after'])
+  } finally {
+    await t.close()
+  }
+})
+
+const RECEIPT = 'r'.repeat(43)
+const giveReceipt = (seconds = 12 * 3600) =>
+  (peerSession = { contract: 'accesslobby.peer-session.v0.2', receipt: RECEIPT, expiresAt: now() + seconds, checkAfterSeconds: 30, offlineGraceSeconds: 90 })
+const says = (active: boolean) => ({ status: 200, body: { contract: 'accesslobby.peer-session.v0.2', active } })
+
+test('a receipt is asked about after 30 seconds, and an ended sign-in ends the session', async () => {
+  reset()
+  giveReceipt()
+  const t = await lobbyApp()
+  const age = (seconds: number) => t.db.query(`UPDATE browser_session SET receipt_checked_at = now() - make_interval(secs => $1)`, [seconds])
+  const read = async (cookie: string) => (await t.app.inject({ method: 'GET', url: '/v1/scopes', headers: { cookie } })).statusCode
+  try {
+    nextUser = { sub: 'al-sub-receipt', person: 'al-person-receipt', name: 'Esi' }
+    const { cookie } = await signIn(t)
+    const stored = await t.db.query<{ receipt: Uint8Array }>('SELECT receipt FROM browser_session')
+    assert.ok(!Buffer.from(stored.rows[0]!.receipt).includes(RECEIPT), 'the receipt is stored encrypted')
+
+    assert.equal(await read(cookie), 200)
+    assert.equal(receiptChecks.length, 0, 'a fresh sign-in is not asked about')
+
+    await age(31)
+    receiptAnswer = says(true)
+    assert.deepEqual(await Promise.all([1, 2, 3, 4].map(() => read(cookie))), [200, 200, 200, 200])
+    assert.deepEqual(receiptChecks, [{ method: 'POST', authorization: `PeerSession ${RECEIPT}`, client: 'donloft' }], 'asked once')
+    assert.equal(await read(cookie), 200)
+    assert.equal(receiptChecks.length, 1, 'and not again within 30 seconds')
+
+    await age(3600)
+    receiptAnswer = says(false)
+    assert.deepEqual((await t.app.inject({ method: 'GET', url: '/auth/session', headers: { cookie } })).json(), { mode: 'oidc', signedIn: false })
+    assert.equal(await read(cookie), 401)
+    assert.equal((await t.db.query('SELECT 1 FROM browser_session')).rows.length, 0)
+
+    // A receipt AccessLobby removed, as when a person is suspended.
+    const again = await signIn(t)
+    await age(31)
+    receiptAnswer = { status: 401, body: { error: 'invalid_peer_session' } }
+    assert.equal(await read(again.cookie), 401)
+    assert.equal((await t.db.query('SELECT 1 FROM browser_session')).rows.length, 0)
+  } finally {
+    await t.close()
+  }
+})
+
+test('when AccessLobby does not answer, a session lasts 90 seconds from the last answer and is not removed', async () => {
+  const silent: Array<typeof receiptAnswer> = ['down', { status: 503, body: { error: 'session_service_unavailable' } }, { status: 429, body: {} }, { status: 401, body: { error: 'other' } }, { status: 200, body: { active: true } }]
+  for (const answer of silent) {
+    reset()
+    giveReceipt()
+    const t = await lobbyApp()
+    const age = (seconds: number) => t.db.query(`UPDATE browser_session SET receipt_checked_at = now() - make_interval(secs => $1)`, [seconds])
+    const read = (cookie: string) => t.app.inject({ method: 'GET', url: '/v1/scopes', headers: { cookie } })
+    try {
+      nextUser = { sub: 'al-sub-outage', person: 'al-person-outage', name: 'Yaw' }
+      const { cookie } = await signIn(t)
+      receiptAnswer = answer
+      await age(60)
+      assert.equal((await read(cookie)).statusCode, 200)
+      await age(91)
+      const late = await read(cookie)
+      assert.equal(late.statusCode, 503)
+      assert.equal(late.json().code, 'sign_in_unconfirmed')
+      assert.equal(receiptChecks.length, 1, 'AccessLobby is not asked again at once')
+      const session = (await t.app.inject({ method: 'GET', url: '/auth/session', headers: { cookie } })).json()
+      assert.equal(session.signedIn, true, 'unconfirmed is not signed out')
+      assert.equal((await t.db.query('SELECT 1 FROM browser_session')).rows.length, 1)
+    } finally {
+      await t.close()
+    }
+  }
+})
+
+test('a session never outlives its receipt, and an AccessLobby without receipts still signs in', async () => {
+  reset()
+  giveReceipt(600)
+  const t = await lobbyApp()
+  const left = async () =>
+    (await t.db.query<{ s: number }>('SELECT extract(epoch FROM expires_at - now())::float8 AS s FROM browser_session ORDER BY created_at DESC LIMIT 1')).rows[0]!.s
+  try {
+    nextUser = { sub: 'al-sub-short', person: 'al-person-short', name: 'Adwoa' }
+    const { cb } = await signIn(t)
+    assert.ok((await left()) <= 600)
+    assert.match(String(cb.headers['set-cookie']), /Max-Age=(600|59\d)$/)
+    peerSession = null
+    const { cookie } = await signIn(t)
+    assert.ok((await left()) > 3500)
+    assert.equal((await t.app.inject({ method: 'GET', url: '/v1/scopes', headers: { cookie } })).statusCode, 200)
+    assert.equal(receiptChecks.length, 0)
   } finally {
     await t.close()
   }
