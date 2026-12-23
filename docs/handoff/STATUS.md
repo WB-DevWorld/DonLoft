@@ -71,7 +71,7 @@ Main branches read on 23 December, 22:44 UTC, with the Medusa, ERPNext and Tool 
 | AccessLobby | `c26600f` | Guests and suppliers of an organization now have an end date; DonLoft does not use organization access yet, so nothing changes here. Also offers 12-hour session receipts and one chosen organization per app (memberships v0.3). A move of its production to three servers is prepared, not installed. Its production still runs the 14 December release and refuses v0.3. |
 | Matlao (ContentDomains) | `4c40f91` | Now has code to take plan payments through Medusa. Uses its own media storage. No DonLoft dependency for the launch. |
 | [CETECH_Medusa](https://github.com/WB-DevWorld/CETECH_Medusa/blob/claude/project-thread-vemhgr/docs/handover/LAUNCH-STATUS.md) | `e1feced` | Its record says the owner now opens the shop on three new production servers and waits for them, even past 26 December. Asks nothing of DonLoft. |
-| [ERPNext](https://github.com/WB-DevWorld/CETECH-ERPNext/blob/claude/launch-status/docs/status/LAUNCH_STATUS.md), commerce bridge, PIM | `739db7b`, `918c6cf`, `d88baa9` | Shop launch. Product pictures now go to their own shared picture store on Cloudflare R2, not to DonLoft. No dependency found. |
+| [ERPNext](https://github.com/WB-DevWorld/CETECH-ERPNext/blob/claude/launch-status/docs/status/LAUNCH_STATUS.md), commerce bridge, PIM | `a7ee8e0`, `ba7f7b7`, `f1f1d1e` | Shop launch. Product pictures now go to their own shared picture store on Cloudflare R2, not to DonLoft. No dependency found. |
 | [Tool Tracker](https://github.com/WB-DevWorld/Tool-Tracker/blob/claude/project-thread-7tqevz/docs/handoff/LAUNCH-STATUS.md) | `1caae6b` | Needs a way for another app to store and read files for a person. Without it, its file attachments do not launch on 26 December. |
 | POII, Monitoring-Stack | `831d45c`, `ba51b2a` | No dependency found. Monitoring does not watch DonLoft. |
 
@@ -81,6 +81,7 @@ Main branches read on 23 December, 22:44 UTC, with the Medusa, ERPNext and Tool 
 
 ## Update log
 
+- 23 December, 22:44 UTC: other teams read again; no new request. PR 78 (production set-up) waits for its checks.
 - 23 December, 22:44 UTC: the owner approved the recommendations; five builds started. Production set-up rehearsed on a throwaway computer. AccessLobby production request written.
 - 23 December, 21:32 UTC: other teams read again. The shop launch may move past 26 December for new servers; DonLoft does not depend on it. No new request for DonLoft.
 - 23 December, 20:32 UTC: other teams read again; no new request for DonLoft. Last staging check: 19:00 UTC, passed.
@@ -90,7 +91,6 @@ Main branches read on 23 December, 22:44 UTC, with the Medusa, ERPNext and Tool 
 - 23 December, 16:32 UTC: other teams read again. No new request for DonLoft and no change in its running code. Last staging check: 14:47 UTC, passed.
 - 23 December, 15:32 UTC: other teams read again. An outside pull request in AccessLobby tried to collect credentials through AI tools. DonLoft was checked: no pull request from an outside person, and no workflow runs outside code with secrets or a write token.
 - 23 December, 14:49 UTC: PR 77 merged. Staging is confirmed to run `7ed83cb`, which includes PRs 73 to 76.
-- 23 December, 14:34 UTC: other teams read again. Found that the smoke test would not notice a deploy that failed, for example on a full server; the fix is under way.
 
 ## How this file is updated
 
