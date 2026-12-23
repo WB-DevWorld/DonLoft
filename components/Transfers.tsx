@@ -161,6 +161,9 @@ const Transfers = forwardRef<TransferRef, Props>(function Transfers(props, ref) 
   const [jobs, setJobs] = useState<Job[]>([])
   const [visible, setVisible] = useState(false)
   const [folded, setFolded] = useState(false)
+  // Opened by the person: stays until they close it.
+  const kept = useRef(false)
+  const panel = useRef<HTMLElement>(null)
 
   // Tickets hold no bytes or file handles. The browser asks for the file again
   // after a reload. Fully copied parts survive a pause in this tab only.
@@ -209,9 +212,14 @@ const Transfers = forwardRef<TransferRef, Props>(function Transfers(props, ref) 
     }
   }, [])
 
-  function show() {
+  function reveal() {
     setVisible(true)
     setFolded(false)
+  }
+
+  function show() {
+    kept.current = true
+    reveal()
   }
 
   function pick(kind: 'files' | 'folder', replaceId?: string) {
@@ -256,7 +264,7 @@ const Transfers = forwardRef<TransferRef, Props>(function Transfers(props, ref) 
         parts: [],
       })
     }
-    show()
+    reveal()
     publish()
     void pump()
   }
@@ -421,6 +429,15 @@ const Transfers = forwardRef<TransferRef, Props>(function Transfers(props, ref) 
     ['rejected', 'failed', 'interrupted'].includes(j.status),
   ).length
   const paused = own.filter((j) => j.status === 'paused').length
+  // Everything is saved: get out of the way of the files, unless the person is using the panel.
+  const settled = visible && savedCount > 0 && !activeCount && !attention && !paused
+  useEffect(() => {
+    if (!settled) return
+    const t = setInterval(() => {
+      if (!kept.current && !panel.current?.matches(':hover, :focus-within')) setVisible(false)
+    }, 5000)
+    return () => clearInterval(t)
+  }, [settled, savedCount])
   const title = activeCount
     ? 'Uploading ' + activeCount + ' file' + (activeCount === 1 ? '' : 's')
     : attention
@@ -467,7 +484,7 @@ const Transfers = forwardRef<TransferRef, Props>(function Transfers(props, ref) 
         }}
       />
       {visible && (
-        <aside className="trf-panel" aria-label="Transfers">
+        <aside ref={panel} className="trf-panel" aria-label="Transfers">
           <div className="trf-head">
             <CloudUpload size={21} aria-hidden="true" />
             <strong role="status">{title}</strong>
@@ -484,7 +501,10 @@ const Transfers = forwardRef<TransferRef, Props>(function Transfers(props, ref) 
               type="button"
               title="Close transfers"
               aria-label="Close transfers"
-              onClick={() => setVisible(false)}
+              onClick={() => {
+                kept.current = false
+                setVisible(false)
+              }}
             >
               <X />
             </button>
@@ -495,7 +515,11 @@ const Transfers = forwardRef<TransferRef, Props>(function Transfers(props, ref) 
                 <div className="trf-empty">
                   <FolderUp size={28} aria-hidden="true" />
                   <strong>No transfers yet</strong>
-                  <span>Files you upload here stay in this browser.</span>
+                  <span>
+                    {props.send
+                      ? 'Uploads show here while they run.'
+                      : 'Files you upload here stay in this browser.'}
+                  </span>
                   <button type="button" onClick={() => pick('files')}>
                     Choose files
                   </button>
