@@ -113,6 +113,7 @@ member~scope_binding~scope_id || '/' || principal_id~status = 'active'
 account~principal~id~status = 'active'
 session~browser_session~encode(token_digest, 'hex')~expires_at > now()
 webhook~webhook_endpoint~id~state = 'active'
+app~connected_app~scope_id || '/' || accesslobby_id~state = 'on'
 KINDS
   LC_ALL=C sort "$1.raw" >"$1"
 }

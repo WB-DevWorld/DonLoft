@@ -19,6 +19,9 @@ info:
 
     **Access.** Something missing and something you may not see give the same 404. Roles in a scope are
     viewer, editor and owner. Each includes the ones before it. The role an operation needs is in its description.
+
+    **Apps** sign in with a token from AccessLobby and may call only the operations that list `appToken`. Each app
+    works in its own scope as an editor, and reads only when AccessLobby gave it read access.
 servers:
 - url: /
   description: The site's own address. The pages and the API share one host.
@@ -38,6 +41,8 @@ tags:
 - name: Comments
 - name: Export
 - name: Webhooks
+- name: Apps
+  description: Apps that keep their own files in DonLoft (31-apps.md).
 paths:
   /health:
     get:
@@ -259,6 +264,7 @@ paths:
       operationId: listScopes
       tags: [Files]
       summary: The storage scopes you can work in, your personal one first
+      security: [{session: []}, {testPerson: []}, {appToken: []}]
       responses:
         '200':
           description: Scopes
@@ -276,6 +282,7 @@ paths:
       tags: [Files]
       summary: Storage used, reserved by open uploads, and allowed
       description: Viewer.
+      security: [{session: []}, {testPerson: []}, {appToken: []}]
       responses:
         '200':
           description: Usage
@@ -319,6 +326,7 @@ paths:
       tags: [Files]
       summary: Browse a folder, search, or list Trash
       description: Viewer. Folders come first, then files, each by name.
+      security: [{session: []}, {testPerson: []}, {appToken: []}]
       parameters:
       - name: view
         in: query
@@ -361,10 +369,7 @@ paths:
       tags: [Files]
       summary: Create a folder
       description: Editor.
-      security: &change
-      - session: []
-        csrf: []
-      - testPerson: []
+      security: [{session: [], csrf: []}, {testPerson: []}, {appToken: []}]
       parameters:
       - $ref: '#/components/parameters/Key'
       requestBody:
@@ -384,6 +389,7 @@ paths:
       tags: [Files]
       summary: Read one item and its current revision
       description: Viewer. Items in Trash answer 404.
+      security: [{session: []}, {testPerson: []}, {appToken: []}]
       responses:
         '200': {$ref: '#/components/responses/Entry'}
         default: {$ref: '#/components/responses/Error'}
@@ -394,7 +400,7 @@ paths:
       description: >-
         Editor. Fields left out stay as they are; parentId null is the top level. A name already used in the
         folder, or a folder moved inside itself, answers 409.
-      security: *change
+      security: [{session: [], csrf: []}, {testPerson: []}, {appToken: []}]
       parameters:
       - $ref: '#/components/parameters/Key'
       - $ref: '#/components/parameters/Revision'
@@ -411,7 +417,10 @@ paths:
       tags: [Files]
       summary: Delete an item in Trash for good, with everything inside it
       description: Owner. Frees its space at once and then removes the bytes. It cannot be undone.
-      security: *change
+      security: &change
+      - session: []
+        csrf: []
+      - testPerson: []
       parameters:
       - $ref: '#/components/parameters/Key'
       - $ref: '#/components/parameters/Revision'
@@ -429,7 +438,7 @@ paths:
       description: >-
         Editor. Its review links and public pages end and do not come back on restore. Trash is emptied
         automatically after the server's retention period, 30 days unless set otherwise.
-      security: *change
+      security: [{session: [], csrf: []}, {testPerson: []}, {appToken: []}]
       parameters:
       - $ref: '#/components/parameters/Key'
       - $ref: '#/components/parameters/Revision'
@@ -447,7 +456,7 @@ paths:
       description: >-
         Editor. When its name has been taken since, it answers 409 name_taken and the message suggests a free
         name to send.
-      security: *change
+      security: [{session: [], csrf: []}, {testPerson: []}, {appToken: []}]
       parameters:
       - $ref: '#/components/parameters/Key'
       - $ref: '#/components/parameters/Revision'
@@ -471,7 +480,7 @@ paths:
       tags: [Files]
       summary: Copy a file's current version into a folder
       description: Editor. The copy counts against storage like an upload. It has no history, sharing or links.
-      security: *change
+      security: [{session: [], csrf: []}, {testPerson: []}, {appToken: []}]
       parameters:
       - $ref: '#/components/parameters/Key'
       requestBody:
@@ -534,7 +543,7 @@ paths:
       description: >-
         Editor. Reserves the space. Then send partCount parts of partSize bytes, the last one shorter, and
         finish with sealUpload. Unfinished uploads expire at expiresAt and give the space back.
-      security: *change
+      security: [{session: [], csrf: []}, {testPerson: []}, {appToken: []}]
       parameters:
       - $ref: '#/components/parameters/Key'
       requestBody:
@@ -558,6 +567,7 @@ paths:
       tags: [Uploads]
       summary: An upload's stage and the parts that arrived
       description: Editor, and only the person who started it.
+      security: [{session: []}, {testPerson: []}, {appToken: []}]
       responses:
         '200':
           description: The upload
@@ -570,7 +580,7 @@ paths:
       tags: [Uploads]
       summary: Cancel an unfinished upload and give its space back
       description: Editor, and only the person who started it. A finished upload answers 409.
-      security: *change
+      security: [{session: [], csrf: []}, {testPerson: []}, {appToken: []}]
       responses:
         '204': {description: Cancelled}
         default: {$ref: '#/components/responses/Error'}
@@ -586,7 +596,7 @@ paths:
       description: >-
         Editor, and only the person who started it. The length must be exact and the bytes must match the
         SHA-256. Sending the same part again is safe; other bytes under the same number answer 409.
-      security: *change
+      security: [{session: [], csrf: []}, {testPerson: []}, {appToken: []}]
       parameters:
       - name: X-Part-SHA256
         in: header
@@ -616,7 +626,7 @@ paths:
         Editor, and only the person who started it. Offered when the upload has direct set. It fixes the
         part's SHA-256, and the storage refuses any other bytes. Answers 409 direct_unavailable when parts
         must go through putPart.
-      security: *change
+      security: [{session: [], csrf: []}, {testPerson: []}, {appToken: []}]
       requestBody:
         required: true
         content:
@@ -654,7 +664,7 @@ paths:
       description: >-
         Editor, and only the person who started it. List every part in order. The server checks the file and
         saves the version before it answers, so there is nothing to poll. If the answer is lost, send it again.
-      security: *change
+      security: [{session: [], csrf: []}, {testPerson: []}, {appToken: []}]
       requestBody:
         required: true
         content:
@@ -702,6 +712,7 @@ paths:
       tags: [Versions]
       summary: A file's versions, newest first
       description: Viewer.
+      security: [{session: []}, {testPerson: []}, {appToken: []}]
       parameters:
       - $ref: '#/components/parameters/Cursor'
       - $ref: '#/components/parameters/Limit'
@@ -730,6 +741,7 @@ paths:
       tags: [Versions]
       summary: Download one version
       description: Viewer.
+      security: [{session: []}, {testPerson: []}, {appToken: []}]
       parameters:
       - $ref: '#/components/parameters/Range'
       - $ref: '#/components/parameters/Address'
@@ -787,6 +799,7 @@ paths:
       tags: [Versions]
       summary: One smaller size of a photo
       description: Viewer.
+      security: [{session: []}, {testPerson: []}, {appToken: []}]
       parameters:
       - name: If-None-Match
         in: header
@@ -810,7 +823,7 @@ paths:
       tags: [Versions]
       summary: Make an earlier version the current one again
       description: Editor. Adds a new version with the same content and costs no storage. Sharing does not change.
-      security: *change
+      security: [{session: [], csrf: []}, {testPerson: []}, {appToken: []}]
       parameters:
       - $ref: '#/components/parameters/Key'
       - $ref: '#/components/parameters/Revision'
@@ -1849,6 +1862,93 @@ paths:
       responses:
         '202': {$ref: '#/components/responses/Queued'}
         default: {$ref: '#/components/responses/Error'}
+  /v1/apps:
+    get:
+      operationId: listApps
+      tags: [Apps]
+      summary: The apps you connected and the storage each uses
+      responses:
+        '200':
+          description: Apps, by name
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [items, mayConnect]
+                properties:
+                  items:
+                    type: array
+                    items: {$ref: '#/components/schemas/App'}
+                  mayConnect: {type: boolean, description: Whether you may connect apps on this server.}
+                  signIn:
+                    type: object
+                    description: Where apps get their tokens. Absent when this server has no AccessLobby.
+                    additionalProperties: false
+                    required: [issuer, clientId]
+                    properties:
+                      issuer: {type: string, format: uri}
+                      clientId: {type: string, description: "DonLoft's own name in AccessLobby."}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: connectApp
+      tags: [Apps]
+      summary: Give an app its own storage
+      description: >-
+        For people the server allows (403 apps_closed). You own the app's scope. The app can use it once AccessLobby
+        lets it use DonLoft. An ID that is already connected answers 409 app_connected.
+      security: *change
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [name, accessLobbyId]
+              properties:
+                name: {type: string, minLength: 1, maxLength: 80}
+                accessLobbyId: {type: string, format: uuid, description: "The app's ID under Services and AI agents in AccessLobby."}
+      responses:
+        '201':
+          description: The app
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/App'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/apps/{appId}:
+    parameters:
+    - name: appId
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    patch:
+      operationId: updateApp
+      tags: [Apps]
+      summary: Rename an app, switch it off or on, or give it a new AccessLobby ID
+      description: >-
+        Owner. Switching off counts from the app's next request, and its files stay. A new AccessLobby ID is for an app
+        registered again there; the earlier one stops working and the files stay.
+      security: *change
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              minProperties: 1
+              properties:
+                name: {type: string, minLength: 1, maxLength: 80}
+                accessLobbyId: {type: string, format: uuid}
+                state: {enum: ['on', 'off']}
+      responses:
+        '200':
+          description: The app
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/App'}
+        default: {$ref: '#/components/responses/Error'}
 
 components:
   securitySchemes:
@@ -1856,7 +1956,7 @@ components:
       type: apiKey
       in: cookie
       name: __Host-donloft_session
-      description: Set by AccessLobby sign-in (startSignIn). There are no access tokens for apps yet.
+      description: Set by AccessLobby sign-in (startSignIn). Apps use appToken instead.
     csrf:
       type: apiKey
       in: header
@@ -1869,6 +1969,13 @@ components:
       description: >-
         Test sign-in on closed test servers and in local development; refused everywhere else. Any name of
         lowercase letters, digits, dots, dashes and underscores. X-Dev-Name sets the display name.
+    appToken:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: >-
+        A connected app's token from AccessLobby, at most five minutes old. DonLoft asks AccessLobby what the app may
+        do here now. Answers 401 app_sign_in_failed, 403 with the reason, or 503 app_sign_in_unavailable.
   parameters:
     scopeId:
       name: scopeId
@@ -2088,7 +2195,22 @@ components:
         label: {type: string, minLength: 1, maxLength: 256}
         kind:
           enum: [personal, organization, application]
-          description: Only personal scopes are made today.
+          description: An app sees its own application scope. People see the others here and their apps under /v1/apps.
+    App:
+      type: object
+      additionalProperties: false
+      required: [id, name, accessLobbyId, state, createdAt, usedBytes, limitBytes]
+      properties:
+        id: {type: string, format: uuid, description: Also the ID of the app's storage scope.}
+        name: {type: string, minLength: 1, maxLength: 80}
+        accessLobbyId: {type: string, format: uuid}
+        state: {enum: ['on', 'off']}
+        createdAt: {type: string, format: date-time}
+        usedBytes: {$ref: '#/components/schemas/Bytes'}
+        limitBytes: {$ref: '#/components/schemas/Bytes'}
+        lastSeenAt: {type: string, format: date-time, description: 'The last time AccessLobby let it in, to about a minute.'}
+        access: {enum: [read, write], description: What AccessLobby allowed then.}
+        identityEndsAt: {type: string, format: date-time, description: When its registration in AccessLobby ends.}
     Usage:
       type: object
       additionalProperties: false

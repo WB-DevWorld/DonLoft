@@ -2,6 +2,7 @@
 // Prerequisites: `npm run build` with NEXT_PUBLIC_API_URL=http://127.0.0.1:8797, `npm run build`
 // in api/, and Playwright with Chromium. CI runs this in the e2e job.
 import { spawn } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
 import { createReadStream, existsSync, mkdtempSync, statSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
@@ -60,6 +61,7 @@ const api = spawn(process.execPath, ['dist/main.js'], {
     DONLOFT_STORAGE_DIR: join(work, 'objects'),
     DATABASE_URL: process.env.E2E_DATABASE_URL ?? '',
     DONLOFT_WEBHOOKS_ALLOW_LOCAL: '1',
+    DONLOFT_APP_DEVELOPERS: '*',
     ...storage.env,
   },
   stdio: ['ignore', 'ignore', 'inherit'],
@@ -266,6 +268,34 @@ try {
   await page.waitForSelector('text=Published collection “Lookbook”')
   await page.waitForSelector('text=Deleted Clients forever')
 
+  // An app's storage, from the Developers page: connect, see its details, switch it off and on.
+  await page.goto(WEB + '/#developers')
+  await page.waitForSelector('text=No apps yet')
+  await page.click('button:has-text("Connect an app")')
+  await page.fill('dialog[open] input >> nth=0', 'Tool Tracker')
+  await page.fill('dialog[open] input >> nth=1', 'not an ID')
+  await page.click('dialog[open] button.primary')
+  await page.waitForSelector('text=Enter the app’s ID from AccessLobby')
+  const appId = randomUUID()
+  await page.fill('dialog[open] input >> nth=1', 'machine-' + appId)
+  await page.click('dialog[open] button.primary')
+  await page.waitForSelector('text=Waiting for the app')
+  await page.waitForSelector('dd:has-text("' + appId + '")')
+  const connectedApp = async () =>
+    (await (await fetch(API + '/v1/apps', { headers: H })).json()).items[0]
+  assert.equal((await connectedApp()).accessLobbyId, appId)
+  await page.click('button:has-text("Switch off")')
+  await page.click('dialog[open] button.danger')
+  await page.waitForSelector('text=Everything it stored is kept')
+  assert.equal((await connectedApp()).state, 'off')
+  await page.click('button:has-text("Switch on")')
+  await page.waitForSelector('text=Waiting for the app')
+  await page.click('section[aria-label="Tool Tracker"] >> button:has-text("Webhooks")')
+  await page.waitForSelector('text=No webhooks yet')
+  await page.click('summary:has-text("Practice a handoff")')
+  await page.waitForSelector('text=Request builder')
+  await page.goto(WEB + '/#home')
+
   // A webhook, from Settings: add, test, a real change, trouble and recovery, pause, remove.
   const hooked = []
   let answer = 200
@@ -454,7 +484,7 @@ try {
   storage.check()
   assert.deepEqual(errors, [])
   console.log(
-    'Workspace journey passed: sign in, folder, upload, star, rename, move, trash, restore, preview, versions, download, delete forever, copy, invitation link, review link, public page, review comments, gallery, file request, activity, webhook, offline, shared download, sign out, about a version.',
+    'Workspace journey passed: sign in, folder, upload, star, rename, move, trash, restore, preview, versions, download, delete forever, copy, invitation link, review link, public page, review comments, gallery, file request, activity, connected app, webhook, offline, shared download, sign out, about a version.',
   )
 } finally {
   await browser?.close()
