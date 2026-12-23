@@ -2,7 +2,7 @@
 
 **Live copy: [on the working branch](https://github.com/WB-DevWorld/DonLoft/blob/claude/project-thread-95hy5z/docs/handoff/STATUS.md)**, updated every 15 minutes while work is under way. `main` gets a copy with each merge.
 
-**Updated: 23 December 2026, 19:32 UTC** · main `7ed83cb`
+**Updated: 23 December 2026, 20:32 UTC** · main `7ed83cb`
 
 **Not ready for real users.** Staging works and is healthy. A production launch waits for the owner's items below. Items marked *not checked* have no evidence yet.
 
@@ -57,14 +57,14 @@ Rules for AI agents on outside pull requests (`AGENTS.md`) are on the working br
 
 ## Other teams
 
-Main branches read on 23 December, 19:32 UTC, with the Medusa, ERPNext and Tool Tracker live status files searched for DonLoft.
+Main branches read on 23 December, 20:32 UTC, with the Medusa, ERPNext and Tool Tracker live status files searched for DonLoft.
 
 | Team | Read at | What it means for DonLoft |
 | --- | --- | --- |
-| AccessLobby | `323ae7e` | Guests and suppliers of an organization now have an end date; DonLoft does not use organization access yet, so nothing changes here. Also offers 12-hour session receipts and one chosen organization per app (memberships v0.3). Its production still runs the 14 December release and refuses v0.3. |
+| AccessLobby | `cdf3d65` | Guests and suppliers of an organization now have an end date; DonLoft does not use organization access yet, so nothing changes here. Also offers 12-hour session receipts and one chosen organization per app (memberships v0.3). Its production still runs the 14 December release and refuses v0.3. |
 | Matlao (ContentDomains) | `4c40f91` | Now has code to take plan payments through Medusa. Uses its own media storage. No DonLoft dependency for the launch. |
 | [CETECH_Medusa](https://github.com/WB-DevWorld/CETECH_Medusa/blob/claude/project-thread-vemhgr/docs/handover/LAUNCH-STATUS.md) | `3469d6b` | Its status says no part is ready yet; go or no-go is proposed for 24 December, 18:00. Asks nothing of DonLoft. |
-| [ERPNext](https://github.com/WB-DevWorld/CETECH-ERPNext/blob/claude/launch-status/docs/status/LAUNCH_STATUS.md), commerce bridge, PIM | `8d22891`, `fe39c59`, `4a9cd3c` | Shop launch. No mention of DonLoft; no dependency found. |
+| [ERPNext](https://github.com/WB-DevWorld/CETECH-ERPNext/blob/claude/launch-status/docs/status/LAUNCH_STATUS.md), commerce bridge, PIM | `8d22891`, `fe39c59`, `e287f5b` | Shop launch. No mention of DonLoft; no dependency found. |
 | [Tool Tracker](https://github.com/WB-DevWorld/Tool-Tracker/blob/claude/project-thread-7tqevz/docs/handoff/LAUNCH-STATUS.md) | `1caae6b` | Needs a way for another app to store and read files for a person. Without it, its file attachments do not launch on 26 December. |
 | POII, Monitoring-Stack | `831d45c`, `ba51b2a` | No dependency found. Monitoring does not watch DonLoft. |
 
@@ -74,6 +74,7 @@ Main branches read on 23 December, 19:32 UTC, with the Medusa, ERPNext and Tool 
 
 ## Update log
 
+- 23 December, 20:32 UTC: other teams read again; no new request for DonLoft. Last staging check: 19:00 UTC, passed.
 - 23 December, 19:32 UTC: staging check passed at 19:00 UTC. Other teams read again; no new request for DonLoft.
 - 23 December, 18:32 UTC: staging check passed at 17:33 UTC. Other teams read again; no new request for DonLoft.
 - 23 December, 17:32 UTC: other teams read again. No new request for DonLoft and no change in its running code. Staging passed at 14:47 UTC; a new check was started.
@@ -83,7 +84,6 @@ Main branches read on 23 December, 19:32 UTC, with the Medusa, ERPNext and Tool 
 - 23 December, 14:34 UTC: other teams read again. Found that the smoke test would not notice a deploy that failed, for example on a full server; the fix is under way.
 - 23 December, 13:32 UTC: other teams read again. AccessLobby added a register of services, which DonLoft's app access could use once it supports sign-in. No new request, no change in DonLoft's code.
 - 23 December, 12:32 UTC: other teams read again. No new request for DonLoft and no change in its code. No checks have run since those of 10:54 UTC.
-- 23 December, 11:32 UTC: other teams read again. Tool Tracker says its attachments wait for app access in DonLoft; recorded as a need. No change in DonLoft's code.
 
 ## How this file is updated
 
