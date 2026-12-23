@@ -2,7 +2,7 @@
 
 **Live copy: [on the working branch](https://github.com/WB-DevWorld/DonLoft/blob/claude/project-thread-95hy5z/docs/handoff/STATUS.md)**, updated every 15 minutes while work is under way. `main` gets a copy with each merge.
 
-**Updated: 23 December 2026, 23:13 UTC** · main `b4eb9c8`
+**Updated: 23 December 2026, 23:24 UTC** · main `e660e19`
 
 **Not ready for real users.** Staging works and is healthy. A production launch waits for the owner's items below. Items marked *not checked* have no evidence yet.
 
@@ -25,7 +25,7 @@ Checks on `af523af`, 23 December 10:33 UTC: 200 web tests pass; API 151 tests, 1
 
 ## In progress
 
-The owner approved the open recommendations on 23 December, 22:30 UTC, and asked for everything to be built by 25 December, on staging first. Five pieces are being built in parallel, each merged when its checks pass. All five have a pull request open since before 23:06 UTC; several change the same files, so each takes in `main` and passes its checks again before it merges.
+The owner approved the open recommendations on 23 December, 22:30 UTC, and asked for everything to be built by 25 December, on staging first. Five pieces are being built in parallel, each merged when its checks pass. The pages are merged; the other four have a pull request open. Several change the same files, so each takes in `main` and passes its checks again before it merges.
 
 | Work | State |
 | --- | --- |
@@ -33,7 +33,6 @@ The owner approved the open recommendations on 23 December, 22:30 UTC, and asked
 | Team workspaces on the real server | [82](https://github.com/WB-DevWorld/DonLoft/pull/82) open |
 | Safer sharing, invitations and withdrawal, also after a restore | [83](https://github.com/WB-DevWorld/DonLoft/pull/83) open |
 | Usage and cost pages from real data | [80](https://github.com/WB-DevWorld/DonLoft/pull/80) open |
-| Every page reviewed and improved | [79](https://github.com/WB-DevWorld/DonLoft/pull/79) open |
 
 ## Merged on 23 December
 
@@ -45,6 +44,7 @@ The owner approved the open recommendations on 23 December, 22:30 UTC, and asked
 | [76](https://github.com/WB-DevWorld/DonLoft/pull/76) | Sign-in says the true reason when it is refused, cancelled or expired. Sessions end soon after AccessLobby ends or suspends the person, and after 2 hours without use | All pull request checks passed, browser tests included. Not yet tried by a signed-in person on staging |
 | [77](https://github.com/WB-DevWorld/DonLoft/pull/77) | The smoke test checks which version staging runs, so a deploy that failed is reported | Checks passed; the first run on staging confirmed the new code |
 | [78](https://github.com/WB-DevWorld/DonLoft/pull/78) | Production set-up: database backups copied off the server, a full rehearsal, an hourly production check (off until the web address is set), and the AccessLobby request ([production](../ops/production.md), [AccessLobby](../ops/accesslobby.md)) | All five of our CI jobs passed, the rehearsal included. GitGuardian reported a password in an old commit; it is a variable name, no secret. Staging not yet checked with it. Not tried on real Backblaze B2 or a real server |
+| [79](https://github.com/WB-DevWorld/DonLoft/pull/79) | Website and workspace pages improved; on a real server they say only what is true | All pull request checks passed. Staging check for `e660e19` is queued |
 
 ## Outstanding
 
@@ -64,7 +64,7 @@ The owner approved the open recommendations on 23 December, 22:30 UTC, and asked
 
 ## Other teams
 
-Main branches read on 23 December, 23:13 UTC, with the Medusa, ERPNext and Tool Tracker live status files searched for DonLoft.
+Main branches read on 23 December, 23:24 UTC, with the Medusa, ERPNext and Tool Tracker live status files searched for DonLoft.
 
 | Team | Read at | What it means for DonLoft |
 | --- | --- | --- |
@@ -81,6 +81,7 @@ Main branches read on 23 December, 23:13 UTC, with the Medusa, ERPNext and Tool 
 
 ## Update log
 
+- 23 December, 23:24 UTC: PR 79 (pages) merged as `e660e19`. GitHub's test queue is long, so staging is not yet confirmed on the new code.
 - 23 December, 23:13 UTC: team workspaces (PR 82) wait for their checks. In production they need a newer AccessLobby release; added to what DonLoft needs from others.
 - 23 December, 23:07 UTC: PR 78 (production set-up) merged as `b4eb9c8` after its checks passed. Pull requests 79 to 83 are open for the other five pieces. Other teams read again; no new request.
 - 23 December, 22:44 UTC: other teams read again; no new request. PR 78 (production set-up) waits for its checks.
@@ -90,7 +91,6 @@ Main branches read on 23 December, 23:13 UTC, with the Medusa, ERPNext and Tool 
 - 23 December, 19:32 UTC: staging check passed at 19:00 UTC. Other teams read again; no new request for DonLoft.
 - 23 December, 18:32 UTC: staging check passed at 17:33 UTC. Other teams read again; no new request for DonLoft.
 - 23 December, 17:32 UTC: other teams read again. No new request for DonLoft and no change in its running code. Staging passed at 14:47 UTC; a new check was started.
-- 23 December, 16:32 UTC: other teams read again. No new request for DonLoft and no change in its running code. Last staging check: 14:47 UTC, passed.
 
 ## How this file is updated
 
