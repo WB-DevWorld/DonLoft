@@ -53,6 +53,12 @@ export async function signInMode() {
   return (await authSession(configuredApi)).mode
 }
 
+let sessionEnded: ((api: Api) => void) | undefined
+/** Called when the server says the sign-in behind this client has ended. */
+export const onSessionEnded = (f?: (api: Api) => void) => {
+  sessionEnded = f
+}
+
 /** The signed-in session, or null when nobody is signed in on this browser. */
 export async function openSession(): Promise<RemoteSession | null> {
   const stay = deviceStay()
@@ -61,7 +67,7 @@ export async function openSession(): Promise<RemoteSession | null> {
   if (s.mode === 'oidc') {
     if (!s.signedIn) return null
     csrf = s.csrfToken
-    api = apiClient({ base: configuredApi, csrf })
+    api = apiClient({ base: configuredApi, csrf, onEnded: () => sessionEnded?.(api) })
   } else {
     let person = ''
     try {

@@ -106,7 +106,9 @@ paths:
       operationId: startSignIn
       tags: [Sign-in]
       summary: Send the browser to AccessLobby to sign in
-      description: Answers 404 on a server with test sign-in.
+      description: >-
+        Answers 404 on a server with test sign-in. When AccessLobby cannot be reached, or there were too many
+        tries, it opens the sign-in page with ?signin=<reason>.
       security: []
       parameters:
       - name: returnTo
@@ -126,8 +128,9 @@ paths:
       tags: [Sign-in]
       summary: Where AccessLobby returns the browser after sign-in
       description: >-
-        Sets the session cookie and opens the page asked for at the start. When AccessLobby does not admit the
-        person, it opens /server/?signin=<reason> without a session. Each state works once, for 10 minutes.
+        Sets the session cookie and opens the page asked for at the start. When sign-in does not finish, it opens
+        the sign-in page the person came from with ?signin=<reason> and makes no session. Each state works once,
+        for 10 minutes.
       security: []
       parameters:
       - name: state

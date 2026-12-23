@@ -1,8 +1,18 @@
 // AccessLobby identity API (docs: AccessLobby integration contract v0.1).
 // The backend calls it with the signed-in person's access token; nothing here reaches a browser.
 
-/** Why a sign-in was refused, as the Server files page explains it. */
-export type Refusal = 'denied' | 'closed' | 'suspended' | 'retry' | 'wait' | 'unavailable'
+/** Why a sign-in was refused, as the sign-in pages explain it (SIGN_IN_REFUSALS in lib/api.ts). */
+export type Refusal =
+  | 'denied'
+  | 'closed'
+  | 'suspended'
+  | 'retry'
+  | 'wait'
+  | 'unavailable'
+  | 'cancelled'
+  | 'expired'
+  | 'setup'
+  | 'refused'
 
 export class SignInRefused extends Error {
   constructor(
@@ -15,12 +25,17 @@ export class SignInRefused extends Error {
 
 export interface AccessLobbyPerson {
   id: string
+  /** Present when this AccessLobby gives receipts: proof of this sign-in that can be asked about later. */
+  receipt: { value: string; expiresAt: number } | null
 }
 
-async function call(api: string, path: string, accessToken: string, f: typeof fetch) {
+/** Receipts that follow the sign-in instead of the 15-minute access token (contract, "Receipt v0.2"). */
+const RECEIPT_CONTRACT = 'accesslobby.peer-session.v0.2'
+
+async function call(api: string, path: string, accessToken: string, f: typeof fetch, headers: Record<string, string> = {}) {
   try {
     const r = await f(api + path, {
-      headers: { authorization: `Bearer ${accessToken}`, accept: 'application/json' },
+      headers: { authorization: `Bearer ${accessToken}`, accept: 'application/json', ...headers },
       signal: AbortSignal.timeout(10_000),
     })
     let body: Record<string, unknown> = {}
@@ -38,32 +53,73 @@ async function call(api: string, path: string, accessToken: string, f: typeof fe
 const code = (body: Record<string, unknown>) =>
   typeof body.error === 'string' ? body.error : typeof body.code === 'string' ? body.code : ''
 
-/** Shared refusals for every identity call (contract: 401, 403, 429, 503). */
-function refuse(path: string, status: number, body: Record<string, unknown>): never {
-  const c = code(body)
-  if (status === 401) throw new SignInRefused('retry', `${path} 401 ${c}`)
-  if (status === 429) throw new SignInRefused('wait', `${path} 429 ${c}`)
-  if (status === 403 && c === 'identity_suspended') throw new SignInRefused('suspended', `${path} 403 ${c}`)
-  if (status === 403) throw new SignInRefused('denied', `${path} 403 ${c}`)
-  throw new SignInRefused('unavailable', `${path} ${status} ${c}`)
+/** Codes that say something about this person or this app (AccessLobby docs/peers/errors.md). */
+const REASONS: Record<string, Refusal> = {
+  identity_suspended: 'suspended',
+  application_entry_denied: 'denied',
+  application_signup_closed: 'closed',
+  invalid_peer_session: 'denied',
+  application_unavailable: 'setup',
+  session_receipt_unavailable: 'setup',
 }
 
-/** GET /v1/me: the durable AccessLobby person for this access token. */
+/** An unknown code is a problem with this sign-in, never a decision about the person. */
+function refuse(path: string, status: number, body: Record<string, unknown>): never {
+  const c = code(body)
+  const known = Object.hasOwn(REASONS, c) ? REASONS[c]! : null
+  const reason =
+    status === 429 ? 'wait' : status >= 500 ? 'unavailable' : (known ?? (status === 401 ? 'retry' : 'refused'))
+  throw new SignInRefused(reason, `${path} ${status} ${c}`)
+}
+
+/** GET /v1/me: the durable AccessLobby person for this access token, with a receipt when offered. */
 export async function resolvePerson(api: string, accessToken: string, f: typeof fetch = fetch): Promise<AccessLobbyPerson> {
-  const { status, body } = await call(api, '/v1/me', accessToken, f)
+  const { status, body } = await call(api, '/v1/me', accessToken, f, { 'x-accesslobby-session-receipt': '2' })
   if (status !== 200) refuse('/v1/me', status, body)
   const person = body.person as { id?: unknown; status?: unknown } | undefined
   if (body.contract !== 'accesslobby.identity.v0.1' || typeof person?.id !== 'string' || !person.id)
     throw new SignInRefused('unavailable', '/v1/me answered an unknown contract')
   if (person.status !== 'active') throw new SignInRefused('suspended', `/v1/me person ${String(person.status)}`)
-  return { id: person.id }
+  // An older AccessLobby leaves peerSession out. One that is there must be right.
+  if (body.peerSession === undefined) return { id: person.id, receipt: null }
+  const r = body.peerSession as { contract?: unknown; receipt?: unknown; expiresAt?: unknown } | null
+  if (
+    r?.contract !== RECEIPT_CONTRACT ||
+    typeof r.receipt !== 'string' ||
+    !/^[A-Za-z0-9_-]{43}$/.test(r.receipt) ||
+    !Number.isSafeInteger(r.expiresAt) ||
+    (r.expiresAt as number) * 1000 <= Date.now()
+  )
+    throw new SignInRefused('unavailable', '/v1/me answered an unknown receipt')
+  return { id: person.id, receipt: { value: r.receipt, expiresAt: r.expiresAt as number } }
+}
+
+/** POST /v1/peer-sessions/status: is this sign-in still good? 'unknown' means AccessLobby could not say. */
+export async function receiptStatus(
+  api: string,
+  clientId: string,
+  receipt: string,
+  f: typeof fetch = fetch,
+): Promise<'active' | 'ended' | 'unknown'> {
+  try {
+    const r = await f(api + '/v1/peer-sessions/status', {
+      method: 'POST',
+      headers: { authorization: `PeerSession ${receipt}`, 'x-accesslobby-client-id': clientId, accept: 'application/json' },
+      signal: AbortSignal.timeout(5_000),
+    })
+    const body = (await r.json()) as Record<string, unknown>
+    if (r.status === 401 && code(body) === 'invalid_peer_session') return 'ended'
+    if (r.status !== 200 || body.contract !== RECEIPT_CONTRACT || typeof body.active !== 'boolean') return 'unknown'
+    return body.active ? 'active' : 'ended'
+  } catch {
+    return 'unknown'
+  }
 }
 
 /** GET /v1/application-entry: may this person enter DonLoft now (broad entry, not permissions). */
 export async function checkEntry(api: string, accessToken: string, clientId: string, f: typeof fetch = fetch) {
   const { status, body } = await call(api, '/v1/application-entry', accessToken, f)
-  if (status === 403 && code(body) === 'application_signup_closed') throw new SignInRefused('closed', 'sign-up closed')
   if (status !== 200) refuse('/v1/application-entry', status, body)
   if (body.contract !== 'accesslobby.app-entry.v0.1' || body.admitted !== true || body.clientId !== clientId)
-    throw new SignInRefused('denied', '/v1/application-entry did not admit this client')
+    throw new SignInRefused('unavailable', '/v1/application-entry answered an unknown contract')
 }

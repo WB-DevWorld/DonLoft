@@ -240,10 +240,12 @@ export interface ApiOptions {
   person?: string
   /** CSRF token of the AccessLobby browser session, sent with every change. */
   csrf?: string
+  /** Called when the server says nobody is signed in any more. */
+  onEnded?: () => void
   fetch?: typeof fetch
 }
 
-export function apiClient({ base, person, csrf, fetch: f = fetch }: ApiOptions) {
+export function apiClient({ base, person, csrf, onEnded, fetch: f = fetch }: ApiOptions) {
   const key = () => crypto.randomUUID()
   async function call(
     method: string,
@@ -268,6 +270,7 @@ export function apiClient({ base, person, csrf, fetch: f = fetch }: ApiOptions) 
         code = p.code ?? code
         message = p.message ?? message
       } catch {}
+      if (r.status === 401 && code === 'unauthenticated') onEnded?.()
       throw new ApiProblem(r.status, code, message)
     }
     return r
@@ -642,10 +645,10 @@ export async function signOut(
   return body.redirect ?? null
 }
 
-/** Why AccessLobby refused a sign-in (the callback adds ?signin=<reason>). */
 /** Days before the server empties trash on its own (DONLOFT_TRASH_RETENTION_DAYS, default 30). */
 export const TRASH_RETENTION_DAYS = 30
 
+/** Why a sign-in did not work (the API opens the sign-in page with ?signin=<reason>). */
 export const SIGN_IN_REFUSALS: Record<string, string> = {
   denied:
     'Your AccessLobby account does not have access to DonLoft yet. Ask the DonLoft owner for access.',
@@ -654,4 +657,10 @@ export const SIGN_IN_REFUSALS: Record<string, string> = {
   retry: 'Your sign-in ended before it finished. Please sign in again.',
   wait: 'Too many sign-in attempts. Wait a minute, then try again.',
   unavailable: 'AccessLobby could not be reached. Try again in a few minutes.',
+  cancelled: 'Sign-in was not finished, and nothing changed. You can try again.',
+  expired: 'This sign-in took too long or was already used. Please sign in again.',
+  setup:
+    'DonLoft’s connection to AccessLobby needs attention. This is not about your account. Tell the DonLoft owner.',
+  refused:
+    'AccessLobby could not complete this sign-in. Try again, and tell the DonLoft owner if it happens again.',
 }

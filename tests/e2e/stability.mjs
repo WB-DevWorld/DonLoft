@@ -205,8 +205,43 @@ try {
   })
   assert.deepEqual(left, { keys: [], pins: null })
 
+  // Signed in through AccessLobby (played here by the test), then ended there: the files are hidden
+  // and the sign-in page says what happened. A refused sign-in explains itself on the same page.
+  const member = await visit()
+  let ended = false
+  const answer = (r, status, body) =>
+    r.fulfill({
+      status,
+      contentType: 'application/json',
+      headers: { 'Access-Control-Allow-Origin': WEB, 'Access-Control-Allow-Credentials': 'true' },
+      body: JSON.stringify(body),
+    })
+  await member.route(API + '/auth/session', (r) =>
+    answer(
+      r,
+      200,
+      ended
+        ? { mode: 'oidc', signedIn: false }
+        : { mode: 'oidc', signedIn: true, name: 'owner', csrfToken: 'c' },
+    ),
+  )
+  await member.route(API + '/v1/**', (r) =>
+    ended
+      ? answer(r, 401, { code: 'unauthenticated', message: 'Sign in to continue.' })
+      : r.continue({ headers: { ...r.request().headers(), 'x-dev-person': 'owner' } }),
+  )
+  await member.goto(WEB + '/#private')
+  await member.waitForSelector('button[aria-label="Open plan.txt"]')
+  ended = true
+  await member.click('button[aria-label="Actions for plan.txt"]')
+  await member.click('.popup >> text=/star/i')
+  await member.waitForSelector('button:has-text("Continue with AccessLobby")')
+  assert.equal(await member.locator('text=plan.txt').count(), 0, 'the files are hidden')
+  await member.goto(WEB + '/?signin=setup#signin')
+  await member.waitForSelector('[role=alert]:has-text("This is not about your account")')
+
   console.log(
-    'Stability journey passed: link moved on while open, failed copy refresh, unreadable shared list, export, sign-out during a copy.',
+    'Stability journey passed: link moved on while open, failed copy refresh, unreadable shared list, export, sign-out during a copy, sign-in ended elsewhere.',
   )
 } finally {
   await browser?.close()

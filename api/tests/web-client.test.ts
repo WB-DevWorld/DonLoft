@@ -75,3 +75,14 @@ test('only configured web origins may call the API from a browser', async () => 
   const get = await fetch(base + '/health', { headers: { Origin: 'https://app.example' } })
   assert.match(get.headers.get('access-control-expose-headers') ?? '', /ETag/)
 })
+
+test('the web client reports a sign-in that ended, and nothing else', async () => {
+  let ended = 0
+  const answer = (status: number, code: string) =>
+    apiClient({ base, csrf: 'c', onEnded: () => ended++, fetch: async () => Response.json({ code, message: 'm' }, { status }) })
+  await assert.rejects(answer(503, 'sign_in_unconfirmed').scopes(), ApiProblem)
+  await assert.rejects(answer(403, 'csrf').scopes(), ApiProblem)
+  assert.equal(ended, 0)
+  await assert.rejects(answer(401, 'unauthenticated').scopes(), ApiProblem)
+  assert.equal(ended, 1)
+})

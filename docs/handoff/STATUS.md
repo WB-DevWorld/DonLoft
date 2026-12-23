@@ -1,6 +1,8 @@
 # DonLoft launch status
 
-**Updated: 23 December 2026, 10:36 UTC** · main `af523af` · target: 26 December 2026
+**Live copy: [on the working branch](https://github.com/WB-DevWorld/DonLoft/blob/claude/project-thread-95hy5z/docs/handoff/STATUS.md)**, updated every 15 minutes while work is under way. `main` gets a copy with each merge.
+
+**Updated: 23 December 2026, 10:46 UTC** · main `1c8f544` · target: 26 December 2026
 
 **Not ready for real users.** Staging works and is healthy. A production launch waits for the owner's items below. Items marked *not checked* have no evidence yet.
 
@@ -23,16 +25,17 @@ Checks on `af523af`, 23 December 10:33 UTC: 200 web tests pass; API 151 tests, 1
 
 ## In progress
 
-- Sign-in refusals: show the true reason, and a page instead of raw text when sign-in is cancelled or fails.
-- End a DonLoft session soon after AccessLobby ends or suspends it (session receipts). Today it can last up to 8 hours.
+| Work | State |
+| --- | --- |
+| Sign-in: the true reason when it is refused, cancelled or expired, on the page the person came from. Sessions end within about 30 seconds of a request after AccessLobby ends or suspends the person (receipts v0.2) | Built. 156 API tests: 154 pass, 0 fail, 2 need CI's S3 server. Pull request being opened |
+| Copy files already on disk into the bucket, checking every copy | [PR 75](https://github.com/WB-DevWorld/DonLoft/pull/75), open |
+| Every shared file listed, not only the newest 200 | [PR 74](https://github.com/WB-DevWorld/DonLoft/pull/74), open |
 
 ## Outstanding
 
 - Teams and organization workspaces, developer, team, operations, cost and profit pages, billing and app handoffs are still simulations. The owner's rule of 17 December is that every page works on the real server before real users.
 - Uploaded files on staging's disk are not backed up; only the database is.
-- No tool yet moves files already on disk into the bucket.
-- The list of files shared with you stops at 200.
-- *Not checked:* real phones, Safari, a multi-gigabyte export, storage on real Backblaze B2.
+- *Not checked:* the new sign-in behaviour by a signed-in person on staging, real phones, Safari, a multi-gigabyte export, storage on real Backblaze B2.
 
 ## Blocked on the owner
 
@@ -47,13 +50,14 @@ Checks on `af523af`, 23 December 10:33 UTC: 200 web tests pass; API 151 tests, 1
 
 ## Other teams
 
-Read on 23 December, 10:31 UTC, main branches only.
+Read on 23 December, 10:39 UTC, main branches only.
 
 | Team | Read at | What it means for DonLoft |
 | --- | --- | --- |
 | AccessLobby | `ea81bb0` | Now offers 12-hour session receipts and one chosen organization per app (memberships v0.3). Its production still runs the 14 December release and refuses v0.3. |
 | Matlao (ContentDomains) | `7f0bdd2` | Uses its own media storage. No DonLoft dependency for the launch. |
-| CETECH_Medusa, commerce bridge, ERPNext, PIM | `70f6658`, `677b33f`, `b0cda3d`, `853a668` | Shop launch. No mention of DonLoft; no dependency found. |
+| [CETECH_Medusa](https://github.com/WB-DevWorld/CETECH_Medusa/blob/claude/project-thread-vemhgr/docs/handover/LAUNCH-STATUS.md) | `ee75eea` | Its status says no part is ready yet; go or no-go is proposed for 24 December, 18:00. Asks nothing of DonLoft. |
+| [ERPNext](https://github.com/WB-DevWorld/CETECH-ERPNext/blob/claude/launch-status/docs/status/LAUNCH_STATUS.md), commerce bridge, PIM | `08a5c9d`, `677b33f`, `853a668` | Shop launch. No mention of DonLoft; no dependency found. |
 | Tool Tracker | `577d62d` | Shows DonLoft files as a preview only; not connected. |
 | POII, Monitoring-Stack | `831d45c`, `ba51b2a` | No dependency found. Monitoring does not watch DonLoft. |
 
@@ -63,10 +67,11 @@ Read on 23 December, 10:31 UTC, main branches only.
 
 ## Update log
 
+- 23 December, 10:46 UTC: status file merged (PR 73). Sign-in work built and tested. PR 74 and PR 75 opened. Other teams read again.
 - 23 December, 10:36 UTC: first version, from a review of the code, CI, staging and nine other repositories.
 
 ## How this file is updated
 
 - During active work: every 15 minutes, with a review of the other repositories every 30 minutes. Otherwise an hourly scheduled run does both; hourly is the shortest schedule available.
 - Every update has its date and time and says only what was verified. Keep the last ten log lines; Git has the rest.
-- A change to this file alone is merged with `[skip ci]` in the merge commit title, after the pull request's own checks pass. `docs/` is left out of the staging images, so a status note does not restart staging.
+- Updates go to the live copy first and reach `main` with the next merge, so a status note does not release to staging. `docs/` is also left out of the staging images.
