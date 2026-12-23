@@ -19,6 +19,10 @@ info:
 
     **Access.** Something missing and something you may not see give the same 404. Roles in a scope are
     viewer, editor and owner. Each includes the ones before it. The role an operation needs is in its description.
+
+    **Teams.** An organization's scope opens only while AccessLobby has confirmed your membership in the last 90
+    seconds. Otherwise it answers 403 `team_sign_in` (sign in again) or 503 `team_unconfirmed` (try again soon). A team
+    can keep sharing outside to its managers; others then get 403 `sharing_restricted`.
 servers:
 - url: /
   description: The site's own address. The pages and the API share one host.
@@ -29,6 +33,8 @@ tags:
 - name: Service
 - name: Sign-in
 - name: Files
+- name: Teams
+  description: Workspaces owned by an AccessLobby organization.
 - name: Uploads
 - name: Versions
 - name: Sharing
@@ -267,6 +273,112 @@ paths:
               schema:
                 type: array
                 items: {$ref: '#/components/schemas/Scope'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/team:
+    get:
+      operationId: readTeam
+      tags: [Teams]
+      summary: Your organization on AccessLobby and its workspace here
+      responses:
+        '200':
+          description: Your team, or what is missing for one
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Team'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/team/workspace:
+    post:
+      operationId: createTeamWorkspace
+      tags: [Teams]
+      summary: Open a workspace for your organization
+      description: >-
+        For the organization's owners and administrators. The organization owns what is stored there. Doing it again
+        changes nothing.
+      security:
+      - session: []
+        csrf: []
+      - testPerson: []
+      responses:
+        '200':
+          description: Your team, with its workspace
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Team'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/scopes/{scopeId}/team:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
+    get:
+      operationId: listTeamMembers
+      tags: [Teams]
+      summary: The team's members here and its rules
+      description: >-
+        Viewer. Lists members of the organization who have signed in to DonLoft. AccessLobby does not give apps the
+        organization's full list. A personal scope answers 404.
+      responses:
+        '200':
+          description: Members and rules
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TeamMembers'}
+        default: {$ref: '#/components/responses/Error'}
+    patch:
+      operationId: changeTeamSettings
+      tags: [Teams]
+      summary: Change the team's rules
+      description: Owner. A rule left out keeps its value.
+      security:
+      - session: []
+        csrf: []
+      - testPerson: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                newMembers: {enum: [approve, viewer, editor]}
+                outsideSharing: {enum: [managers, editors]}
+      responses:
+        '200':
+          description: The rules now
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TeamSettings'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/scopes/{scopeId}/team/members/{memberId}:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
+    - name: memberId
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    put:
+      operationId: setTeamMember
+      tags: [Teams]
+      summary: Give a member access, change it, or take it away
+      description: >-
+        Owner. none also ends files shared with them, invitations they made and their review links; the files stay
+        with the team. The organization's owners and administrators always manage the workspace, so their access is
+        changed on AccessLobby.
+      security:
+      - session: []
+        csrf: []
+      - testPerson: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [access]
+              properties:
+                access: {enum: [viewer, editor, none]}
+      responses:
+        '204': {description: Done}
         default: {$ref: '#/components/responses/Error'}
   /v1/scopes/{scopeId}/usage:
     parameters:
@@ -2082,13 +2194,90 @@ components:
     Scope:
       type: object
       additionalProperties: false
-      required: [id, label, kind]
+      required: [id, label, kind, role]
       properties:
         id: {type: string, format: uuid}
         label: {type: string, minLength: 1, maxLength: 256}
         kind:
           enum: [personal, organization, application]
-          description: Only personal scopes are made today.
+          description: personal is one person's own. organization is a team workspace, owned by an AccessLobby organization.
+        role: {$ref: '#/components/schemas/ScopeRole'}
+    ScopeRole:
+      enum: [owner, editor, viewer]
+      description: Your role there. In a team, owner is a manager; the organization owns the files.
+    AddedBy:
+      type: object
+      additionalProperties: false
+      description: Who added it. That does not make them its owner; the workspace is.
+      required: [id, name]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+    OrganizationRole: {enum: [owner, administrator, member], description: The role AccessLobby gives.}
+    Team:
+      type: object
+      additionalProperties: false
+      required: [state, confirmed]
+      properties:
+        state:
+          enum: [not_chosen, chosen, none, ended]
+          description: What you chose on AccessLobby. ended means you left the organization, or it closed.
+        confirmed: {type: boolean, description: AccessLobby answered within the last 90 seconds. Team files open only then.}
+        problem:
+          enum: [sign_in, unavailable, unsupported]
+          description: >-
+            Why it is not confirmed. sign_in needs a new sign-in, unavailable passes by itself, and unsupported is an
+            AccessLobby that does not share organizations yet.
+        chooseUrl: {type: string, format: uri, description: The AccessLobby page where you choose the organization.}
+        organization:
+          type: object
+          additionalProperties: false
+          required: [name, status, role]
+          properties:
+            name: {type: string}
+            status: {enum: [active, suspended]}
+            role: {$ref: '#/components/schemas/OrganizationRole'}
+        canCreate: {type: boolean, description: You may open a workspace for this organization now.}
+        workspace:
+          type: object
+          additionalProperties: false
+          required: [scopeId, access]
+          properties:
+            scopeId: {type: string, format: uuid}
+            access:
+              enum: [owner, editor, viewer, pending, declined]
+              description: pending waits for a manager. declined means a manager took access away.
+    TeamSettings:
+      type: object
+      additionalProperties: false
+      required: [newMembers, outsideSharing]
+      properties:
+        newMembers:
+          enum: [approve, viewer, editor]
+          description: What a new member of the organization gets. approve is nothing until a manager gives access.
+        outsideSharing:
+          enum: [managers, editors]
+          description: Who may share, invite, publish or open file requests.
+    TeamMembers:
+      type: object
+      additionalProperties: false
+      required: [role, settings, members]
+      properties:
+        role: {$ref: '#/components/schemas/ScopeRole'}
+        settings: {$ref: '#/components/schemas/TeamSettings'}
+        members:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, name, you, access]
+            properties:
+              id: {type: string, format: uuid}
+              name: {type: string}
+              you: {type: boolean}
+              access: {enum: [owner, editor, viewer, pending, declined], description: Only managers see pending and declined.}
+              organizationRole: {$ref: '#/components/schemas/OrganizationRole'}
+              confirmedAt: {type: string, format: date-time, description: When AccessLobby last confirmed them. Managers only.}
     Usage:
       type: object
       additionalProperties: false
@@ -2128,6 +2317,8 @@ components:
           enum: [ready, trashed, purging]
           description: purging is the answer to purgeItem. The item is gone after it.
         updatedAt: {type: string, format: date-time}
+        addedBy:
+          $ref: '#/components/schemas/AddedBy'
         trashedAt: {type: string, format: date-time}
         starred: {type: boolean, description: Your own star.}
         color: {type: string, description: Your own colour.}
@@ -2266,6 +2457,8 @@ components:
         sha256: {$ref: '#/components/schemas/Sha256'}
         mediaType: {type: string}
         createdAt: {type: string, format: date-time}
+        addedBy:
+          $ref: '#/components/schemas/AddedBy'
         restoredFrom: {type: string, format: uuid, description: The earlier version it brought back.}
         about: {$ref: '#/components/schemas/About'}
     About:

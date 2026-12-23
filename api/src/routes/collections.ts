@@ -4,7 +4,7 @@ import { z } from 'zod'
 import { withAbout } from '../about.ts'
 import { noteActivity } from '../activity.ts'
 import { actorOf, parse, type Deps } from '../app.ts'
-import { requireRole, type Actor } from '../auth.ts'
+import { requireRole, requireSharing, type Actor } from '../auth.ts'
 import type { Queryable } from '../db.ts'
 import { liveEntry, lockTree, requireFolder } from '../entries.ts'
 import { ApiError, badRequest, notFound } from '../errors.ts'
@@ -129,7 +129,7 @@ export const collectionRoutes =
       const body = parse(CollectionBody, req.body)
       const { scopeId, id } = req.params
       return db.tx(async (q) => {
-        await requireRole(q, actor, scopeId, 'editor')
+        await (body.published ? requireSharing(q, actor, scopeId) : requireRole(q, actor, scopeId, 'editor'))
         await lockTree(q, scopeId)
         const draft = body.draft ? await checkPins(q, scopeId, body.draft) : null
         const published = body.published ? await checkPins(q, scopeId, body.published) : null
@@ -227,7 +227,7 @@ export const collectionRoutes =
       const body = parse(RequestBody, req.body)
       const { scopeId, id } = req.params
       return db.tx(async (q) => {
-        await requireRole(q, actor, scopeId, 'editor')
+        await (body.open ? requireSharing(q, actor, scopeId) : requireRole(q, actor, scopeId, 'editor'))
         const folder = await requireFolder(q, scopeId, body.folderId)
         const days = (new Date(body.expiresAt).getTime() - Date.now()) / 86400000
         if (body.open && (days <= 0 || days > 31)) throw badRequest('invalid_expiry', 'Choose an expiry within 30 days.')

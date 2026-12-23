@@ -4,7 +4,7 @@ import { z } from 'zod'
 import { withAbout } from '../about.ts'
 import { noteActivity } from '../activity.ts'
 import { actorOf, parse, type Deps } from '../app.ts'
-import { requireRole } from '../auth.ts'
+import { requireRole, requireSharing } from '../auth.ts'
 import type { Queryable } from '../db.ts'
 import { liveEntry, lockTree } from '../entries.ts'
 import { ApiError, badRequest, conflict, notFound } from '../errors.ts'
@@ -128,6 +128,7 @@ export const linkRoutes =
       const actor = actorOf(req)
       const body = parse(ReviewBody, req.body)
       return db.tx(async (q) => {
+        await requireSharing(q, actor, req.params.scopeId)
         const file = await ownerFile(q, req, actor)
         const { scopeId } = req.params
         let versionId: string | null = null
@@ -170,6 +171,7 @@ export const linkRoutes =
       const actor = actorOf(req)
       const body = parse(PublishBody, req.body)
       return db.tx(async (q) => {
+        await requireSharing(q, actor, req.params.scopeId)
         const file = await ownerFile(q, req, actor)
         const { scopeId } = req.params
         await liveVersion(q, scopeId, file.id, body.versionId)

@@ -8,7 +8,7 @@ import type { Db } from './db.ts'
 import { clientIp, enforce, RateLimiter } from './ratelimit.ts'
 import { ApiError, badRequest } from './errors.ts'
 import { createMetrics, logOptions, metricsRoute, observeRequests } from './observe.ts'
-import { oidcRoutes } from './oidc.ts'
+import { oidcRoutes, readCookie, SESSION_COOKIE } from './oidc.ts'
 import { itemRoutes } from './routes/items.ts'
 import { lifecycleRoutes } from './routes/lifecycle.ts'
 import { scopeRoutes } from './routes/scopes.ts'
@@ -18,11 +18,13 @@ import { linkRoutes } from './routes/links.ts'
 import { collectionRoutes } from './routes/collections.ts'
 import { commentRoutes } from './routes/comments.ts'
 import { receiptChecker } from './receipts.ts'
+import { teamRoutes } from './routes/teams.ts'
 import { uploadRoutes } from './routes/uploads.ts'
 import { webhookRoutes } from './routes/webhooks.ts'
 import { versionRoutes } from './routes/versions.ts'
 import { exportRoutes } from './routes/export.ts'
 import type { BlobStore } from './storage.ts'
+import { teamChecker, teamGate } from './teams.ts'
 
 export interface Deps {
   db: Db
@@ -149,6 +151,8 @@ export function buildApp(deps: Deps, opts: AppOptions = {}): FastifyInstance {
 
   const checkReceipt = receiptChecker(deps.db, deps.config.oidc)
   app.register(async (auth) => oidcRoutes(auth, deps.db, deps.config, checkReceipt))
+  const checkTeam = teamChecker(deps.db, deps.config)
+  const gate = teamGate(deps.db, checkTeam)
   app.register(
     async (v1) => {
       v1.addHook('onRequest', async (req) => {
@@ -156,8 +160,11 @@ export function buildApp(deps: Deps, opts: AppOptions = {}): FastifyInstance {
         if (req.url.startsWith('/v1/links/')) return
         req.actor = await authenticate(req, deps.db, deps.config, checkReceipt)
         if (req.actor) await enforce(perPerson, req.actor.principalId)
+        const { scopeId } = (req.params ?? {}) as { scopeId?: string }
+        if (req.actor && scopeId) await gate(readCookie(req, SESSION_COOKIE), req.actor, scopeId)
       })
-      await v1.register(scopeRoutes(deps))
+      await v1.register(scopeRoutes(deps, checkTeam))
+      await v1.register(teamRoutes(deps, checkTeam))
       await v1.register(itemRoutes(deps))
       await v1.register(uploadRoutes(deps))
       await v1.register(versionRoutes(deps))

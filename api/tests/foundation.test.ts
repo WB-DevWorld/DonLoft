@@ -104,7 +104,7 @@ describe('scopes and usage', () => {
     const again = (await ama.get('/v1/scopes')).json()
     assert.equal(first.length, 1)
     assert.deepEqual(first, again)
-    assert.deepEqual(Object.keys(first[0]).sort(), ['id', 'kind', 'label'])
+    assert.deepEqual(Object.keys(first[0]).sort(), ['id', 'kind', 'label', 'role'])
     const u = (await ama.get(`/v1/scopes/${first[0].id}/usage`)).json()
     assert.equal(u.usedBytes, 0)
     assert.equal(u.reservedBytes, 0)

@@ -26,6 +26,13 @@ let accessAzp = 'donloft'
 let peerSession: object | null = null
 let receiptAnswer: { status: number; body: object } | 'down' = { status: 200, body: {} }
 let receiptChecks: Array<Record<string, unknown>> = []
+/** What /v1/my-organizations answers by subject, and how many times it was asked. */
+const teams = new Map<string, { status: number; body: object } | 'down'>()
+let teamAsks = 0
+let accessSeconds = 900
+/** Refresh tokens work once; using one again is counted, because it ends the AccessLobby sign-in. */
+const refreshTokens = new Map<string, { sub: string; used: boolean }>()
+let refreshReuse = 0
 let lastAuthorize: URL | null = null
 let lastTokenForm: URLSearchParams | null = null
 const now = () => Math.floor(Date.now() / 1000)
@@ -35,6 +42,14 @@ function jwt(claims: object, header: object = {}, key = privateKey) {
   return `${head}.${body}.${sign('RSA-SHA256', Buffer.from(`${head}.${body}`), key).toString('base64url')}`
 }
 const subjects = new Map<string, string>()
+const ORG = '11111111-2222-4333-8444-555555555555'
+const membership = (person: string, state: string, org: object | null = null) => ({
+  contract: 'accesslobby.memberships.v0.3',
+  person: { id: person },
+  choice: { state, path: '/apps/connected/donloft/organization' },
+  organizations: org ? [{ id: ORG, name: 'CETECH', role: 'member', organizationStatus: 'active', organizationType: null, typeStatus: 'self_described', businessCategory: null, ...org }] : [],
+  requestId: 'r',
+})
 
 before(async () => {
   provider = createServer(async (req, res) => {
@@ -85,13 +100,27 @@ before(async () => {
       const clientId = form.get('client_id') ?? 'donloft'
       const c = codes.get(form.get('code') ?? '')
       codes.delete(form.get('code') ?? '')
+      if (form.get('grant_type') === 'refresh_token') {
+        const r = refreshTokens.get(form.get('refresh_token') ?? '')
+        if (!r || r.used) {
+          refreshReuse++
+          return json(400, { error: 'invalid_grant' })
+        }
+        r.used = true
+        const next = randomUUID()
+        refreshTokens.set(next, { sub: r.sub, used: false })
+        const access_token = jwt({ iss: issuer, aud: ['accesslobby-api'], azp: clientId, sub: r.sub, iat: now(), exp: now() + 900 })
+        return json(200, { access_token, token_type: 'Bearer', expires_in: accessSeconds, refresh_token: next })
+      }
       const verifierOk = c && createHash('sha256').update(form.get('code_verifier') ?? '').digest('base64url') === c.challenge
       if (!clientOk || !c || !verifierOk) return json(400, { error: 'invalid_grant' })
       subjects.set(c.sub, c.person)
       const t = now()
       const id_token = jwt({ iss: issuer, aud: clientId, sub: c.sub, sid: c.sid, person_id: c.person, name: c.name, nonce: c.nonce, iat: t, exp: t + 300 })
       const access_token = jwt({ iss: issuer, aud: ['accesslobby-api', 'account'], azp: accessAzp === 'donloft' ? clientId : accessAzp, sub: c.sub, sid: c.sid, iat: t, exp: t + 900 })
-      return json(200, { access_token, token_type: 'Bearer', expires_in: 900, id_token })
+      const refresh_token = randomUUID()
+      refreshTokens.set(refresh_token, { sub: c.sub, used: false })
+      return json(200, { access_token, token_type: 'Bearer', expires_in: accessSeconds, id_token, refresh_token })
     }
     if (url.pathname === '/v1/peer-sessions/status') {
       receiptChecks.push({ method: req.method, authorization: req.headers.authorization, client: req.headers['x-accesslobby-client-id'] })
@@ -108,6 +137,14 @@ before(async () => {
       return entry.status === 200
         ? json(200, { contract: 'accesslobby.app-entry.v0.1', applicationId: 'a', clientId: JSON.parse(Buffer.from(bearer.split('.')[1]!, 'base64url').toString()).azp, admitted: true, requestId: 'r' })
         : json(entry.status, entry.body)
+    }
+    if (url.pathname === '/v1/my-organizations') {
+      teamAsks++
+      const sub = JSON.parse(Buffer.from(String(req.headers.authorization).split('.')[1]!, 'base64url').toString()).sub as string
+      const a = teams.get(sub)
+      if (a === 'down') return req.socket.destroy()
+      if (req.headers['x-accesslobby-memberships-contract'] !== 'accesslobby.memberships.v0.3') return json(400, { error: 'unsupported_memberships_contract' })
+      return a ? json(a.status, a.body) : json(200, membership(subjects.get(sub)!, 'not_chosen'))
     }
     res.writeHead(404).end()
   })
@@ -128,6 +165,7 @@ async function oidcApp(over: Partial<OidcConfig> = {}, config: Partial<Config> =
       postLogoutRedirectUri: 'https://donloft.test/server/',
       scope: 'openid profile',
       accessLobbyApi: '',
+      accessLobbyWeb: 'https://lobby.test',
       apiAudience: 'accesslobby-api',
       personClaim: 'person_id',
       sessionHours: 1,
@@ -523,6 +561,134 @@ test('a session never outlives its receipt, and an AccessLobby without receipts 
     assert.ok((await left()) > 3500)
     assert.equal((await t.app.inject({ method: 'GET', url: '/v1/scopes', headers: { cookie } })).statusCode, 200)
     assert.equal(receiptChecks.length, 0)
+  } finally {
+    await t.close()
+  }
+})
+
+/** Let time pass for the last membership answer. */
+const ageTeam = (t: { db: { query: (q: string, p?: unknown[]) => Promise<unknown> } }, seconds: number) =>
+  t.db.query(`UPDATE team_membership SET checked_at = checked_at - make_interval(secs => $1)`, [seconds])
+
+test('a team opens only while AccessLobby keeps confirming the membership', async () => {
+  const t = await lobbyApp()
+  try {
+    nextUser = { sub: 'team-1', person: 'team-person', name: 'Ama' }
+    teams.set('team-1', { status: 200, body: membership('team-person', 'chosen', { role: 'owner' }) })
+    const { cookie } = await signIn(t)
+    const csrf = (await t.app.inject({ method: 'GET', url: '/auth/session', headers: { cookie } })).json().csrfToken
+    const get = (url: string) => t.app.inject({ method: 'GET', url, headers: { cookie } })
+    const team = (await get('/v1/team')).json()
+    assert.equal(team.canCreate, true)
+    assert.equal(team.chooseUrl, 'https://lobby.test/apps/connected/donloft/organization')
+    const made = await t.app.inject({ method: 'POST', url: '/v1/team/workspace', headers: { cookie, 'x-csrf-token': csrf } })
+    assert.equal(made.statusCode, 200, made.body)
+    const list = `/v1/scopes/${made.json().workspace.scopeId}/items`
+    assert.equal((await get(list)).statusCode, 200)
+
+    const asked = teamAsks
+    await get(list)
+    assert.equal(teamAsks, asked, 'a recent answer is not asked for again')
+    await ageTeam(t, 40)
+    assert.equal((await get(list)).statusCode, 200)
+    assert.equal(teamAsks, asked + 1)
+
+    // No answer: the last one counts for 90 seconds, then team files close and the rest stays open.
+    teams.set('team-1', 'down')
+    await ageTeam(t, 40)
+    assert.equal((await get(list)).statusCode, 200)
+    await ageTeam(t, 60)
+    const shut = await get(list)
+    assert.equal(shut.statusCode, 503)
+    assert.equal(shut.json().code, 'team_unconfirmed')
+    const scopes = (await get('/v1/scopes')).json()
+    assert.deepEqual(scopes.map((s: { kind: string }) => s.kind), ['personal'])
+    assert.equal((await get(`/v1/scopes/${scopes[0].id}/items`)).statusCode, 200)
+  } finally {
+    await t.close()
+  }
+})
+
+test('a person who left the organization loses its workspace at the next check', async () => {
+  const t = await lobbyApp()
+  try {
+    nextUser = { sub: 'team-2', person: 'leaver', name: 'Kofi' }
+    teams.set('team-2', { status: 200, body: membership('leaver', 'chosen', { role: 'administrator' }) })
+    const { cookie } = await signIn(t)
+    const csrf = (await t.app.inject({ method: 'GET', url: '/auth/session', headers: { cookie } })).json().csrfToken
+    const made = (await t.app.inject({ method: 'POST', url: '/v1/team/workspace', headers: { cookie, 'x-csrf-token': csrf } })).json()
+    const list = `/v1/scopes/${made.workspace.scopeId}/items`
+    const get = (url: string) => t.app.inject({ method: 'GET', url, headers: { cookie } })
+    teams.set('team-2', { status: 200, body: membership('leaver', 'ended') })
+    await ageTeam(t, 40)
+    assert.equal((await get(list)).statusCode, 404)
+    assert.equal((await get('/v1/team')).json().state, 'ended')
+    const b = await t.db.query<{ status: string }>(`SELECT status FROM scope_binding WHERE scope_id = $1`, [made.workspace.scopeId])
+    assert.equal(b.rows[0]!.status, 'removed')
+
+    // A suspended organization is shown, and opens nothing.
+    teams.set('team-2', { status: 200, body: membership('leaver', 'chosen', { organizationStatus: 'suspended' }) })
+    await ageTeam(t, 40)
+    assert.equal((await get('/v1/team')).json().organization.status, 'suspended')
+    assert.equal((await get(list)).statusCode, 404)
+  } finally {
+    await t.close()
+  }
+})
+
+test('membership is asked with renewed tokens, and a refresh token is never used twice', async () => {
+  accessSeconds = 1
+  refreshReuse = 0
+  const t = await lobbyApp()
+  try {
+    nextUser = { sub: 'team-3', person: 'renewer', name: 'Efua' }
+    teams.set('team-3', { status: 200, body: membership('renewer', 'chosen', { role: 'owner' }) })
+    const { cookie } = await signIn(t)
+    const kept = await t.db.query<{ tokens: Uint8Array }>('SELECT tokens FROM browser_session')
+    assert.ok(!Buffer.from(kept.rows[0]!.tokens).toString('latin1').includes('eyJ'), 'tokens are stored encrypted')
+    const get = (url: string) => t.app.inject({ method: 'GET', url, headers: { cookie } })
+    for (let i = 0; i < 3; i++) {
+      await ageTeam(t, 40)
+      const answers = await Promise.all([get('/v1/team'), get('/v1/team'), get('/v1/scopes')])
+      assert.deepEqual(answers.map((a) => a.statusCode), [200, 200, 200])
+      assert.equal(answers[0]!.json().confirmed, true)
+    }
+    assert.equal(refreshReuse, 0)
+
+    // When the sign-in cannot be renewed the page is told to sign in again, and it is not retried.
+    for (const r of refreshTokens.values()) r.used = true
+    await ageTeam(t, 100)
+    await get('/v1/team')
+    await t.db.query(`UPDATE browser_session SET tokens_taken_at = now() - interval '1 minute'`)
+    const again = (await get('/v1/team')).json()
+    assert.equal(again.problem, 'sign_in')
+    assert.equal(refreshReuse, 1)
+  } finally {
+    accessSeconds = 900
+    await t.close()
+  }
+})
+
+test('an answer about somebody else, or in an unknown form, opens nothing', async () => {
+  const t = await lobbyApp()
+  try {
+    nextUser = { sub: 'team-4', person: 'careful', name: 'Yaw' }
+    const good = membership('careful', 'chosen', { role: 'owner' })
+    const cases: [object, number, string][] = [
+      [membership('another', 'chosen', { role: 'owner' }), 200, 'sign_in'],
+      [{ ...good, contract: 'accesslobby.memberships.v0.2' }, 200, 'unavailable'],
+      [{ ...good, choice: { state: 'chosen', path: '/apps/connected/other/organization' } }, 200, 'unavailable'],
+      [membership('careful', 'chosen', { role: 'boss' }), 200, 'unavailable'],
+      [{ error: 'unsupported_memberships_contract' }, 400, 'unsupported'],
+    ]
+    for (const [body, status, problem] of cases) {
+      teams.set('team-4', { status, body })
+      const { cookie } = await signIn(t)
+      const team = (await t.app.inject({ method: 'GET', url: '/v1/team', headers: { cookie } })).json()
+      assert.equal(team.confirmed, false)
+      assert.equal(team.problem, problem)
+      assert.equal(team.organization, undefined)
+    }
   } finally {
     await t.close()
   }

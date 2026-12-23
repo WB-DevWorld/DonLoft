@@ -3,7 +3,7 @@ import type { FastifyPluginAsync } from 'fastify'
 import { z } from 'zod'
 import { noteActivity } from '../activity.ts'
 import { actorOf, parse, type Deps } from '../app.ts'
-import { requireRole } from '../auth.ts'
+import { requireRole, requireSharing } from '../auth.ts'
 import { liveEntry, lockTree } from '../entries.ts'
 import { ApiError, badRequest, conflict, notFound } from '../errors.ts'
 import { emit } from '../events.ts'
@@ -68,7 +68,7 @@ export const inviteRoutes =
       if (body.role !== 'downloader')
         throw badRequest('role_unavailable', 'Preview-only sharing needs safe previews, which are not available yet. Share with download instead.')
       const out = await db.tx(async (q) => {
-        await requireRole(q, actor, scopeId, 'editor')
+        await requireSharing(q, actor, scopeId)
         return once(q, actor, scopeId, 'createInvite', req.headers['idempotency-key'], { itemId, body }, async () => {
           await lockTree(q, scopeId)
           const file = await liveEntry(q, scopeId, itemId)
