@@ -32,6 +32,7 @@ import {
   sameBytes,
   switchSide,
 } from '../lib/compare'
+import { connected } from '../lib/remote'
 import { lineDiff } from '../lib/lineDiff'
 import ReviewPermission from './ReviewPermission'
 import { LocalLink } from './Actions'
@@ -279,7 +280,10 @@ function Confirmation({
                       '. It expires ' +
                       displayDate({ ...x.versions[n - 1], date: ready.expires! }) +
                       '.'
-                    : 'The local public page now shows version ' + n + '.'}
+                    : (connected ? 'The public page' : 'The local public page') +
+                      ' now shows version ' +
+                      n +
+                      '.'}
               </p>
               {share && (
                 <p>
@@ -344,7 +348,7 @@ function Confirmation({
               {error && <p role="alert">{error}</p>}
             </>
           )}
-          {!restore && (
+          {!restore && !connected && (
             <p className="cmp-note">Local preview only. Links work in this browser profile.</p>
           )}
           <footer>

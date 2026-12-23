@@ -121,8 +121,8 @@ function mount(env: ReturnType<typeof environment>, blobIO: Blobs = env.blobs) {
     states: unknown[] = []
   let r = 0,
     s = 0,
-    unmount = () => {},
     initial = true
+  const cleanups: (() => void)[] = []
   const hooks = {
     forwardRef: (c: unknown) => c,
     useRef(value: unknown) {
@@ -133,8 +133,11 @@ function mount(env: ReturnType<typeof environment>, blobIO: Blobs = env.blobs) {
       states[n] ??= value
       return [states[n], (next: unknown) => (states[n] = next)]
     },
-    useEffect(effect: () => () => void) {
-      if (initial) unmount = effect()
+    // Effects run once, after the first render; each may return its own cleanup.
+    useEffect(effect: () => (() => void) | undefined) {
+      if (!initial) return
+      const cleanup = effect()
+      if (cleanup) cleanups.push(cleanup)
     },
     useImperativeHandle(_: unknown, get: () => TransferRef) {
       Object.assign(ref, get())
@@ -186,6 +189,7 @@ function mount(env: ReturnType<typeof environment>, blobIO: Blobs = env.blobs) {
   for (const label of ['Upload files', 'Upload folder', 'Choose original file']) {
     control(label).ref.current = { click() {}, webkitdirectory: '' }
   }
+  const unmount = () => cleanups.forEach((cleanup) => cleanup())
   return { ref, control, click, select, unmount, jobs: () => states[0] as JobView[] }
 }
 

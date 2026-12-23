@@ -1,0 +1,19 @@
+# Page checks
+
+**23 December 2026.** Every page was opened at 390 and 1280 pixels wide against a real DonLoft server, once with no files and once with files. The checks come from ten that the Matlao team found useful. They have not been tried with first-time users.
+
+| Check | Page | What was wrong | Result |
+| --- | --- | --- | --- |
+| Plain words, and true ones | Website, Help center, guides, Privacy & access, Plans | On a real server they said that files stay in the browser, have no backup, and that links only work in one browser | Each build now says what is true for it. `tests/words.test.ts` fails if browser-preview wording returns to Help or the guides |
+| No dead ends | Website | "Try in the demo" led nowhere on a real server | Leads to signing up, then to the page it named |
+| No dead ends | Sign-in | When a sign-in ended or the server did not answer, the reason was never shown | Shown until dismissed |
+| No dead ends | Shared, Public, Recent, Starred, Offline, Trash, Private, Media, Activity | Empty pages gave the same vague line, or suggested clearing filters that were not set | Each says what belongs there and the next step (`components/EmptyPage.tsx`) |
+| Nothing covers the work | File menus | "Move to Trash" was cut off at the bottom of the screen | Menus measure themselves and stay on the screen, and name their file |
+| Nothing covers the work | Upload panel | Stayed over the files after everything was saved | Closes by itself, unless it is in use, was opened by hand, or a file needs attention |
+| One main button | Collections | Two buttons did the same thing on an empty page | One |
+| One name per thing | Browser tabs, Settings | "Drop", "Billing", "Offline shell" | The names used on the pages |
+| Small and large screens | Server files | Notes were shown in giant letters on wide screens | Normal text |
+| Small and large screens | Sidebar | Half the list was hidden with no sign of it, and the open page could be out of view | Fades at the edge and brings the open page into view |
+| Small and large screens | Top bar at 320 pixels, offline | Pushed the page sideways | Fits |
+
+Not covered here, because other work was changing them at the same time: Developers, Apps, Team, sharing, restoring from Trash, Storage, Plan & billing, Operations, Costs and Profit. The company details in Terms and Privacy are still missing.
