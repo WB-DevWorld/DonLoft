@@ -5,7 +5,9 @@ COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY tsconfig.json tsconfig.build.json ./
 COPY src ./src
-RUN npm run build && npm prune --omit=dev
+COPY migrations ./migrations
+COPY build-id.sh ./
+RUN npm run build && npm prune --omit=dev && sh build-id.sh src migrations package-lock.json > dist/build-id
 
 FROM node:24-slim
 ENV NODE_ENV=production PORT=8787

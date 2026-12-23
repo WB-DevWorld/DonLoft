@@ -43,7 +43,8 @@ this stack on every pull request and uploads and downloads a file through it.
 ## Smoke test
 
 `.github/workflows/staging-smoke.yml` checks staging from outside after every merge to `main` (it
-waits six minutes for Dokploy) and every three hours: `/health` answers, the site is behind the
-password gate, the security policy is sent and AccessLobby sign-in is on. A failure opens a GitHub
+waits six minutes for Dokploy) and every three hours: `/health` answers, the API and the site run
+the code of `main` (a fingerprint of the source, made by `api/build-id.sh` when the images are built),
+the site is behind the password gate, the security policy is sent and AccessLobby sign-in is on. A failure opens a GitHub
 issue labelled `staging-down` (or comments on the open one); the next pass closes it. Run it by hand
 with `scripts/staging-smoke.sh https://staging.donloft.com`.

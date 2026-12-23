@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import Fastify, { type FastifyInstance, type FastifyRequest, type RouteOptions } from 'fastify'
 import type { ZodType } from 'zod'
 import { authenticate, type Actor } from './auth.ts'
@@ -36,6 +37,15 @@ declare module 'fastify' {
     actor: Actor | null
     /** The error code answered, for the request log. */
     errorCode: string | null
+  }
+}
+
+/** The fingerprint the image was built with (api/build-id.sh). Absent outside an image. */
+function readBuildId(): string | undefined {
+  try {
+    return readFileSync(new URL('./build-id', import.meta.url), 'utf8').trim() || undefined
+  } catch {
+    return undefined
   }
 }
 
@@ -130,9 +140,10 @@ export function buildApp(deps: Deps, opts: AppOptions = {}): FastifyInstance {
     reply.code(404).send({ code: 'not_found', requestId: req.id, message: 'This item is not available.' }),
   )
 
+  const build = readBuildId()
   app.get('/health', async () => {
     await deps.db.query('SELECT 1')
-    return { status: 'ok' }
+    return { status: 'ok', ...(build && { build }) }
   })
   if (deps.config.metrics) metricsRoute(app, metrics, deps.db)
 

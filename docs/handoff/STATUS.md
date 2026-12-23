@@ -2,7 +2,7 @@
 
 **Live copy: [on the working branch](https://github.com/WB-DevWorld/DonLoft/blob/claude/project-thread-95hy5z/docs/handoff/STATUS.md)**, updated every 15 minutes while work is under way. `main` gets a copy with each merge.
 
-**Updated: 23 December 2026, 13:32 UTC** · main `3ee52f0`
+**Updated: 23 December 2026, 14:34 UTC** · main `3ee52f0`
 
 **Not ready for real users.** Staging works and is healthy. A production launch waits for the owner's items below. Items marked *not checked* have no evidence yet.
 
@@ -25,7 +25,9 @@ Checks on `af523af`, 23 December 10:33 UTC: 200 web tests pass; API 151 tests, 1
 
 ## In progress
 
-Nothing is being built. [All five checks on `main`](https://github.com/WB-DevWorld/DonLoft/actions/runs/51314545664) passed for `3ee52f0`.
+The staging smoke test cannot say which version runs. A fingerprint of the source in both images, checked after every deploy, is built and waits for its checks.
+
+[All five checks on `main`](https://github.com/WB-DevWorld/DonLoft/actions/runs/51314545664) passed for `3ee52f0`.
 
 ## Merged on 23 December
 
@@ -40,6 +42,7 @@ Nothing is being built. [All five checks on `main`](https://github.com/WB-DevWor
 
 - Teams and organization workspaces, developer, team, operations, cost and profit pages, billing and app handoffs are still simulations. The owner's rule of 17 December is that every page works on the real server before real users.
 - Uploaded files on staging's disk are not backed up; only the database is.
+- The staging server is shared. Other teams reported it almost full from 12:06 to 13:08 UTC on 23 December, and 14 GB free at 13:55. DonLoft released nothing in that time. A full disk stops every team's builds.
 - *Not checked:* the new sign-in behaviour by a signed-in person on staging, real phones, Safari, a multi-gigabyte export, storage on real Backblaze B2.
 
 ## Blocked on the owner
@@ -55,14 +58,14 @@ Nothing is being built. [All five checks on `main`](https://github.com/WB-DevWor
 
 ## Other teams
 
-Main branches read on 23 December, 13:32 UTC, with the Medusa, ERPNext and Tool Tracker live status files searched for DonLoft.
+Main branches read on 23 December, 14:32 UTC, with the Medusa, ERPNext and Tool Tracker live status files searched for DonLoft.
 
 | Team | Read at | What it means for DonLoft |
 | --- | --- | --- |
-| AccessLobby | `cef8426` | Guests and suppliers of an organization now have an end date; DonLoft does not use organization access yet, so nothing changes here. Also offers 12-hour session receipts and one chosen organization per app (memberships v0.3). Its production still runs the 14 December release and refuses v0.3. |
-| Matlao (ContentDomains) | `d95e905` | Now has code to take plan payments through Medusa. Uses its own media storage. No DonLoft dependency for the launch. |
-| [CETECH_Medusa](https://github.com/WB-DevWorld/CETECH_Medusa/blob/claude/project-thread-vemhgr/docs/handover/LAUNCH-STATUS.md) | `658c998` | Its status says no part is ready yet; go or no-go is proposed for 24 December, 18:00. Asks nothing of DonLoft. |
-| [ERPNext](https://github.com/WB-DevWorld/CETECH-ERPNext/blob/claude/launch-status/docs/status/LAUNCH_STATUS.md), commerce bridge, PIM | `1a0d62b`, `fe39c59`, `433d0dc` | Shop launch. No mention of DonLoft; no dependency found. |
+| AccessLobby | `3c0065b` | Guests and suppliers of an organization now have an end date; DonLoft does not use organization access yet, so nothing changes here. Also offers 12-hour session receipts and one chosen organization per app (memberships v0.3). Its production still runs the 14 December release and refuses v0.3. |
+| Matlao (ContentDomains) | `c2a14a4` | Now has code to take plan payments through Medusa. Uses its own media storage. No DonLoft dependency for the launch. |
+| [CETECH_Medusa](https://github.com/WB-DevWorld/CETECH_Medusa/blob/claude/project-thread-vemhgr/docs/handover/LAUNCH-STATUS.md) | `3469d6b` | Its status says no part is ready yet; go or no-go is proposed for 24 December, 18:00. Asks nothing of DonLoft. |
+| [ERPNext](https://github.com/WB-DevWorld/CETECH-ERPNext/blob/claude/launch-status/docs/status/LAUNCH_STATUS.md), commerce bridge, PIM | `1e6494d`, `fe39c59`, `433d0dc` | Shop launch. No mention of DonLoft; no dependency found. |
 | [Tool Tracker](https://github.com/WB-DevWorld/Tool-Tracker/blob/claude/project-thread-7tqevz/docs/handoff/LAUNCH-STATUS.md) | `1caae6b` | Needs a way for another app to store and read files for a person. Without it, its file attachments do not launch on 26 December. |
 | POII, Monitoring-Stack | `831d45c`, `ba51b2a` | No dependency found. Monitoring does not watch DonLoft. |
 
@@ -72,6 +75,7 @@ Main branches read on 23 December, 13:32 UTC, with the Medusa, ERPNext and Tool 
 
 ## Update log
 
+- 23 December, 14:34 UTC: other teams read again. Found that the smoke test would not notice a deploy that failed, for example on a full server; the fix is under way.
 - 23 December, 13:32 UTC: other teams read again. AccessLobby added a register of services, which DonLoft's app access could use once it supports sign-in. No new request, no change in DonLoft's code.
 - 23 December, 12:32 UTC: other teams read again. No new request for DonLoft and no change in its code. No checks have run since those of 10:54 UTC.
 - 23 December, 11:32 UTC: other teams read again. Tool Tracker says its attachments wait for app access in DonLoft; recorded as a need. No change in DonLoft's code.

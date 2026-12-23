@@ -56,6 +56,7 @@ paths:
                 required: [status]
                 properties:
                   status: {const: ok}
+                  build: {type: string, description: Fingerprint of the source the image was built from. Absent outside an image.}
         default: {$ref: '#/components/responses/Error'}
 
   /metrics:
