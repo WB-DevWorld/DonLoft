@@ -48,6 +48,9 @@ const session = (): RemoteSession => ({
   name: 'Me',
   mode: 'dev',
   stay: deviceStay(),
+  space: 'personal',
+  home: 's',
+  me: 'me',
   api: {
     list: async (_: string, o: { view: string }) => (o.view === 'all' ? live : []),
     shared: () => sharedList(),

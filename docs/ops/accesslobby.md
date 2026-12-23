@@ -54,3 +54,30 @@ The values for staging:
    logout from a second app.
 
 To undo, set `DONLOFT_AUTH_MODE=dev` and `DONLOFT_ALLOW_DEV_AUTH=1` again and redeploy.
+
+## Team workspaces
+
+A team workspace belongs to one AccessLobby organization. DonLoft keeps no organizations of its own.
+
+- A person chooses the organization they use with DonLoft on AccessLobby
+  (`/apps/connected/<client id>/organization`). DonLoft reads it from `GET /v1/my-organizations`
+  with the header `x-accesslobby-memberships-contract: accesslobby.memberships.v0.3`.
+- An owner or administrator of the organization opens its workspace on DonLoft's Team page. They
+  always manage it. Everyone else waits until a manager lets them in, unless the workspace's rule
+  says otherwise.
+- Membership is asked again after 30 seconds of use. If AccessLobby can't confirm it for 90 seconds,
+  team files close until it can. Personal workspaces stay open.
+- When AccessLobby says a person has left, their access ends, with the files shared with them, their
+  unused invitations and their review links. The files stay with the organization, and public pages
+  stay published. DonLoft learns this the next time that person uses it; until then their review
+  links still open, so a manager who needs them closed at once removes the person on the Team page.
+- Choosing another organization only pauses access. Choosing the first one again brings it back.
+- An organization never sees a member's personal workspace, and no role in a team opens one.
+- DonLoft reads no list of an organization's people: colleagues appear on the Team page after they
+  open DonLoft themselves.
+
+| Setting | Meaning |
+|---|---|
+| `DONLOFT_TEAM_QUOTA_BYTES` | Storage for a new team workspace. Default 2 GB. |
+| `DONLOFT_ACCESSLOBBY_WEB` | AccessLobby's website, for the choose-organization link. Worked out from `DONLOFT_ACCESSLOBBY_API` when empty. |
+| `DONLOFT_DEV_TEAMS` | Test sign-in only: teams as JSON, for example `[{"id":"cetech","name":"CETECH","members":{"ama":"owner"}}]`. |

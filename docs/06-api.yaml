@@ -2319,6 +2319,8 @@ components:
         updatedAt: {type: string, format: date-time}
         addedBy:
           $ref: '#/components/schemas/AddedBy'
+        versionBy:
+          $ref: '#/components/schemas/AddedBy'
         trashedAt: {type: string, format: date-time}
         starred: {type: boolean, description: Your own star.}
         color: {type: string, description: Your own colour.}

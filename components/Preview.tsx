@@ -38,6 +38,7 @@ import {
   ZoomOut,
 } from 'lucide-react'
 import { bytes, latest, stamp, type Item, type Version } from '../lib/types'
+import { label } from '../lib/model'
 import { audience, appUses } from '../lib/usage'
 import { getBlob, saveAs } from '../lib/blobs'
 import { spoken, type About } from '../lib/about'
@@ -505,7 +506,7 @@ function SidePanel({
     ['Size', bytes(selected.size)],
     ['Modified', stamp(selected.date) + ' · ' + atTime(selected.date)],
     ['Added by', selected.by],
-    ['Workspace', item.space === 'personal' ? 'Personal' : 'CETECH'],
+    ['Workspace', label(item.space)],
     ['Access', item.from ? 'Shared by ' + item.from : audience(item).join(' · ') || 'Private'],
     ...(item.tags?.length ? [['Tags', item.tags.join(', ')]] : []),
     ...(item.apps?.length

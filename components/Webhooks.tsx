@@ -30,9 +30,12 @@ type Dialog = { kind: 'add' } | { kind: 'edit' | 'secret' | 'remove'; hook: Webh
 
 export default function Webhooks({
   session,
+  manager = true,
   notify,
 }: {
   session: RemoteSession | null
+  /** Whether this person manages the workspace. */
+  manager?: boolean
   notify: (message: string) => void
 }) {
   if (!session)
@@ -41,6 +44,7 @@ export default function Webhooks({
         Webhooks need a connection to your DonLoft account. Sign in to use them.
       </p>
     )
+  if (!manager) return <p className="hint">Only this workspace’s managers can set up webhooks.</p>
   return <List key={session.scope} session={session} notify={notify} />
 }
 

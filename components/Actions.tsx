@@ -37,7 +37,7 @@ import {
 } from 'lucide-react'
 import { Modal, Choice, FolderArt, TypeIcon } from './Visual'
 import { Item, latest, uid, bytes, stamp, Grant } from '../lib/types'
-import { ancestry, colors, descendants, label } from '../lib/model'
+import { ancestry, colors, descendants, label, ownerOf } from '../lib/model'
 export type Action =
   'new' | 'rename' | 'move' | 'copy' | 'share' | 'publish' | 'peer' | 'purge' | 'details' | 'trash'
 type Props = {
@@ -438,12 +438,13 @@ export function Actions({
                 ],
                 ['Modified', stamp(x.date)],
                 ['Size', v ? bytes(v.size) : descendants(all, [x.id]).length - 1 + ' items'],
-                ['Owner', x.from || (x.space === 'personal' ? 'You' : label(x.space))],
+                ['Owner', x.space === 'personal' && !x.from ? 'You' : ownerOf(x)],
                 ...(!x.folder && !x.from
                   ? [
                       [
                         'People',
-                        x.grants?.map((g) => g.email + ' · ' + g.role).join(', ') || 'Owner only',
+                        x.grants?.map((g) => g.email + ' · ' + g.role).join(', ') ||
+                          (x.space === 'personal' ? 'Owner only' : 'Workspace members only'),
                       ],
                       [
                         'Review link',

@@ -66,6 +66,13 @@ const api = spawn(process.execPath, ['dist/main.js'], {
     DONLOFT_DATA_DIR: join(work, 'pg'),
     DONLOFT_STORAGE_DIR: join(work, 'objects'),
     DATABASE_URL: process.env.E2E_DATABASE_URL ?? '',
+    DONLOFT_DEV_TEAMS: JSON.stringify(
+      ['desktop', 'phone'].map((x) => ({
+        id: x,
+        name: 'Long organization name ' + x,
+        members: { ['a11y-' + x]: 'owner', ['colleague-' + x]: 'member' },
+      })),
+    ),
   },
   stdio: ['ignore', 'ignore', 'inherit'],
 })
@@ -130,6 +137,18 @@ try {
           await page.waitForSelector('text=Changes are kept')
         },
       ],
+      [
+        'team',
+        async () => {
+          await page.goto(WEB + '/#team')
+          await page.click('button:has-text("Open workspace")')
+          await page.waitForSelector('h2:has-text("Members (1)")')
+          // A colleague opens DonLoft and waits to be let in.
+          await fetch(API + '/v1/team', { headers: { 'X-Dev-Person': 'colleague-' + label } })
+          await page.reload()
+          await page.waitForSelector('text=Waiting for you (1)')
+        },
+      ],
       ['server page', async () => page.goto(WEB + '/server/')],
       ['terms', async () => page.goto(WEB + '/legal/terms/')],
       ['privacy', async () => page.goto(WEB + '/legal/privacy/')],
@@ -146,6 +165,7 @@ try {
         '/',
         '/#signin',
         '/#webhooks',
+        '/#team',
         '/server/',
         '/legal/terms/',
         '/legal/privacy/',

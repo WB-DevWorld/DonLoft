@@ -47,6 +47,7 @@ import { Item, Model, Space, Version, latest, uid } from '../lib/types'
 import type { About } from '../lib/about'
 import {
   label,
+  nameTeam,
   unique,
   upload,
   relocate,
@@ -76,6 +77,7 @@ import {
 } from '../lib/annotations'
 import Costs from '../components/Costs'
 import RemotePeople from '../components/RemotePeople'
+import Team from '../components/Team'
 import Preview from '../components/Preview'
 import { SettingsContent, ActivityPage } from '../components/Pages'
 import Webhooks from '../components/Webhooks'
@@ -126,7 +128,12 @@ import {
   run,
   signInMode,
   DEV_PERSON_KEY,
+  roleIn,
+  sessionIn,
+  teamClosed,
+  teamIn,
   type RemoteSession,
+  type TeamSpace,
   type Op,
 } from '../lib/remote'
 import {
@@ -170,7 +177,21 @@ export default function Home() {
     // Connected mode without a connection: the last file list, read-only.
     [stranded, strand] = useState(false),
     [authMode, setAuthMode] = useState<'oidc' | 'dev' | ''>(''),
-    [quota, setQuota] = useState<{ used: number; limit: number; maxUpload?: number }>()
+    [quota, setQuota] = useState<{ used: number; limit: number; maxUpload?: number }>(),
+    [team, setTeam] = useState<TeamSpace>()
+  /** Connected mode: use this session, and show its workspace. */
+  function attach(s: RemoteSession) {
+    remote.current = s
+    entries.current = new Map()
+    history.current = new Map()
+    knowTeam(s, s.team)
+    changeSpace(s.space)
+  }
+  function knowTeam(s: RemoteSession, next?: TeamSpace) {
+    s.team = next
+    nameTeam(next?.name ?? 'Team')
+    setTeam(next)
+  }
   /** Show again which files have their current version on this device. */
   function showKept() {
     const val = { ...state.current, items: markKept(state.current.items) }
@@ -180,12 +201,34 @@ export default function Home() {
   async function reload() {
     const s = remote.current
     if (!s) return
-    const [r, u] = await Promise.all([
-      loadWorkspace(s, history.current, showKept),
-      s.api.usage(s.scope).catch(() => undefined),
-    ])
+    let loaded
+    try {
+      loaded = await Promise.all([
+        loadWorkspace(s, history.current, showKept),
+        s.api.usage(s.scope).catch(() => undefined),
+        // A team can let someone in, change what they may do, or end their access at any time.
+        s.api.scopes().catch(() => undefined),
+      ])
+    } catch (e) {
+      if (remote.current !== s) return
+      if (s.space !== 'cetech' || !teamClosed(e)) throw e
+      // The team's workspace is closed to this person now: show their own files instead.
+      const name = label('cetech')
+      const gone = e instanceof ApiProblem && e.status === 404
+      closed()
+      attach(sessionIn(gone ? { ...s, team: undefined } : s, 'personal'))
+      remember(workspaceKey, 'personal')
+      notify(
+        gone
+          ? 'You can’t open the ' + name + ' workspace any more. See Team for details.'
+          : (e as Error).message,
+      )
+      return reload()
+    }
+    const [r, u, scopes] = loaded
     // Signed out, or signed in as someone else, while this was loading.
     if (remote.current !== s) return
+    if (scopes && (s.space === 'personal' || teamIn(scopes))) knowTeam(s, teamIn(scopes))
     if (u) setQuota({ used: u.usedBytes, limit: u.limitBytes, maxUpload: u.maxUploadBytes })
     entries.current = r.entries
     const val = {
@@ -260,7 +303,9 @@ export default function Home() {
         if (!live) return
         const val = {
           ...state.current,
-          items: state.current.items.map((x) => (x.id === e.id ? markKept([itemOf(e, h)])[0]! : x)),
+          items: state.current.items.map((x) =>
+            x.id === e.id ? markKept([itemOf(e, h, s)])[0]! : x,
+          ),
         }
         state.current = val
         setModel(val)
@@ -379,7 +424,8 @@ export default function Home() {
         () => notify('The file shared with you is ready under Shared'),
         (e) => notify((e as Error).message),
       )
-      .then(() => reload().catch(() => {}))
+      // Files shared with a person show in their own workspace.
+      .then(() => (s.space === 'personal' ? reload() : openSpace('personal')).catch(() => {}))
       .finally(() => go('shared'))
   })
   const folder =
@@ -452,7 +498,33 @@ export default function Home() {
       notify('Could not save this preference. It will apply only in this tab.')
     }
   }
+  /** Connected mode: open the person's own workspace or their team's. */
+  async function openSpace(v: Space) {
+    const s = remote.current
+    if (!s) throw Error('You’re offline. You can switch workspace when DonLoft is back online.')
+    if (busy) throw Error('Finish or cancel active transfers before switching workspace.')
+    closed()
+    const next = sessionIn(s, v)
+    setSyncing(true)
+    attach(next)
+    state.current = { ...state.current, items: [], events: [], collections: [], requests: [] }
+    setModel(state.current)
+    remember(workspaceKey, next.space)
+    try {
+      await reload()
+    } finally {
+      setSyncing(false)
+    }
+  }
   const switchTo = (v: Space) => {
+    if (connected) {
+      if (v === space) return
+      openSpace(v).then(
+        () => go(page === 'Home' ? 'home' : 'private'),
+        (e) => notify((e as Error).message),
+      )
+      return
+    }
     remember(workspaceKey, v)
     changeSpace(v)
     go(page === 'Home' ? 'home' : 'private')
@@ -495,7 +567,7 @@ export default function Home() {
       openSession()
         .then(async (s) => {
           if (!s || !live) return
-          remote.current = s
+          attach(s)
           setWho(s.name)
           await reload()
           if (live) strand(false)
@@ -520,11 +592,10 @@ export default function Home() {
       localStorage.setItem(DEV_PERSON_KEY, name)
       const s = await openSession()
       if (!s) throw Error('Could not sign in. Try again.')
-      remote.current = s
+      attach(s)
       setWho(s.name || name)
       await reload()
       setSigned(true)
-      changeSpace('personal')
       go(dest || 'home')
     } catch (e) {
       notify((e as Error).message)
@@ -540,6 +611,8 @@ export default function Home() {
       const s = remote.current
       remote.current = null
       strand(false)
+      setTeam(undefined)
+      remember(workspaceKey, 'personal')
       const forgotten = forgetWorkspace()
       setSigned(false)
       state.current = { ...state.current, items: [] }
@@ -586,18 +659,25 @@ export default function Home() {
         signInMode()
           .then(setAuthMode)
           .catch(() => {})
-        openSession()
+        const last = localStorage.getItem(workspaceKey) === 'cetech' ? 'cetech' : 'personal'
+        openSession(last)
           .then(async (s) => {
             remote.current = s
             if (!s) return
+            attach(s)
             setWho(s.name)
             await reload()
             setSigned(true)
+            if (last !== s.space) {
+              remember(workspaceKey, s.space)
+              notify('Your team workspace is not open right now. See Team for details.')
+            }
           })
           .catch(async (e) => {
             // No connection: open what this device saw last, read-only, if it is this account's.
             const last = await lastWorkspace()
-            if (!mayOpenSnapshot(e, last, remote.current) || !last) {
+            const s = remote.current
+            if (!mayOpenSnapshot(e, last, s && { scope: s.home }) || !last) {
               remote.current = null
               notify(
                 e instanceof ApiProblem && e.code === 'no_scope'
@@ -606,6 +686,8 @@ export default function Home() {
               )
               return
             }
+            // Only the person's own files are kept on this device, never a team's.
+            if (s) attach(sessionIn(s, 'personal'))
             state.current = { ...state.current, items: last.items }
             setModel(state.current)
             setWho(last.name)
@@ -623,7 +705,8 @@ export default function Home() {
         sortBy(order)
         direction(localStorage.getItem('dl33-asc') === 'yes')
       }
-      changeSpace(localStorage.getItem(workspaceKey) === 'cetech' ? 'cetech' : 'personal')
+      if (!connected)
+        changeSpace(localStorage.getItem(workspaceKey) === 'cetech' ? 'cetech' : 'personal')
       layout(['yes', 'compact'].includes(localStorage.getItem('dl33-list') || ''))
       theme(localStorage.getItem('dl33-dark') === 'yes')
       read(Number(localStorage.getItem('dl33-read')) || 0)
@@ -846,6 +929,13 @@ export default function Home() {
         300,
       ),
     }
+    const all = connected ? [...ops, ...planExtras(prev, val)] : []
+    const refused = connected && notAllowed(all)
+    if (refused) {
+      if (quiet) throw Error(refused)
+      notify(refused)
+      return false
+    }
     try {
       keepModel(connected, val)
     } catch {
@@ -857,7 +947,6 @@ export default function Home() {
     state.current = val
     setModel(val)
     const session = remote.current
-    const all = connected ? [...ops, ...planExtras(prev, val)] : []
     if (connected && session && all.length) {
       // Show the change at once, then settle on what the server holds.
       run(session, entries.current, all)
@@ -954,10 +1043,13 @@ export default function Home() {
         }
         const e = await s.api.createFolder(s.scope, part, parent)
         entries.current.set(e.id, e)
-        state.current = { ...state.current, items: [...state.current.items, itemOf(e)] }
+        state.current = {
+          ...state.current,
+          items: [...state.current.items, itemOf(e, undefined, s)],
+        }
         parent = e.id
       }
-      name = unique(state.current.items, 'personal', parent, leaf)
+      name = unique(state.current.items, s.space, parent, leaf)
       await s.api.upload(s.scope, file, { name, parentId: parent }, onProgress, signal)
     }
     await reload()
@@ -973,8 +1065,26 @@ export default function Home() {
       true,
     )
   }
+  const role = connected && space === 'cetech' ? (team?.role ?? 'viewer') : 'owner'
+  const mayEdit = role !== 'viewer'
+  const mayManage = role === 'owner'
+  const viewOnly =
+    'You can view files in ' + label(space) + '. Ask a workspace manager for editing access.'
+  /** Why the server would refuse these changes in a team's workspace, or nothing. */
+  function notAllowed(ops: Op[]) {
+    const now = roleIn(remote.current)
+    // Stars, tags and colours are each person's own.
+    if (now === 'viewer' && ops.some((o) => o.kind !== 'marks')) return viewOnly
+    if (now !== 'owner' && ops.some((o) => o.kind === 'purge'))
+      return 'Only this workspace’s managers can delete files forever.'
+    return ''
+  }
   const ask = (a: Action, ids = selected) => {
     pop(undefined)
+    if (!mayEdit && a !== 'details') {
+      notify(viewOnly)
+      return
+    }
     see('')
     choose(ids)
     action(a)
@@ -1342,7 +1452,7 @@ export default function Home() {
   const shared = page === 'Shared' && !searching,
     trash = page === 'Trash' && !searching
   const home = page === 'Home' && !searching
-  const manage = (page === 'Private' || home) && !searching
+  const manage = mayEdit && (page === 'Private' || home) && !searching
   const specialty =
     !searching &&
     [
@@ -1421,6 +1531,10 @@ export default function Home() {
   )
   const picker = (kind: 'folder' | 'files', replace?: string) => {
     pop(undefined)
+    if (!mayEdit) {
+      notify(viewOnly)
+      return
+    }
     transfers.current?.pick(kind, replace)
   }
   const menuBtn = (icon: ReactNode, txt: string, fn: () => void, red = false) => (
@@ -1613,7 +1727,7 @@ export default function Home() {
                   : home
                     ? space === 'personal'
                       ? 'Welcome back' + (connected ? (who ? ', ' + who : '') : ', Emmanuel')
-                      : 'CETECH workspace'
+                      : label(space) + ' workspace'
                     : page === 'Billing'
                       ? 'Plan & billing'
                       : folder?.name || page}
@@ -1646,7 +1760,7 @@ export default function Home() {
                 </button>
               </div>
             )}
-            {trash && results.length > 0 && (
+            {trash && mayManage && results.length > 0 && (
               <button
                 className="btn red"
                 onClick={() =>
@@ -1697,7 +1811,10 @@ export default function Home() {
           )}
           {shared && (
             <div className="tabs">
-              {['All', 'With me', 'By me', 'With apps'].map((t) => (
+              {(connected && space === 'cetech'
+                ? ['All', 'With apps']
+                : ['All', 'With me', 'By me', 'With apps']
+              ).map((t) => (
                 <button
                   key={t}
                   aria-pressed={tab === t}
@@ -1716,7 +1833,9 @@ export default function Home() {
               <Info />
               {shared
                 ? connected
-                  ? 'Files people shared with you, and files you shared. Remove access from a file’s Share panel.'
+                  ? space === 'cetech'
+                    ? 'Files this team shared outside its workspace. Files shared with you are in Personal.'
+                    : 'Files people shared with you, and files you shared. Remove access from a file’s Share panel.'
                   : 'Sharing is simulated in this browser. No invitations are sent.'
                 : trash
                   ? connected
@@ -1727,7 +1846,9 @@ export default function Home() {
                       ? 'Anyone with the address can open a published version. Withdraw it at any time.'
                       : 'Published versions are local previews. No file is public on the internet.'
                     : connected
-                      ? 'Files kept offline open on this device without a connection. Signing out removes them.'
+                      ? space === 'cetech'
+                        ? 'Team files are not kept on this device. You can keep files from Personal offline.'
+                        : 'Files kept offline open on this device without a connection. Signing out removes them.'
                       : 'Pinned files are stored in this browser. ' +
                         (shell
                           ? 'Offline shell ready.'
@@ -1754,6 +1875,16 @@ export default function Home() {
               section === 'profit' ||
               section === 'providers' ? (
               <Costs key={space} {...{ space, go, notify }} view={section} />
+            ) : connected && page === 'Team' ? (
+              <Team
+                session={remote.current}
+                space={space}
+                notify={notify}
+                changed={(next) => {
+                  if (remote.current) knowTeam(remote.current, next)
+                }}
+                open={() => switchTo('cetech')}
+              />
             ) : page === 'Developers' || page === 'Operations' || page === 'Team' ? (
               <ConsoleView key={space + page} {...{ page, space, items, go, notify }} />
             ) : page === 'Media' ? (
@@ -1783,13 +1914,14 @@ export default function Home() {
             ) : page === 'Activity' ? (
               <ActivityPage {...{ events, items, open }} />
             ) : page === 'Webhooks' ? (
-              <Webhooks session={remote.current} notify={notify} />
+              <Webhooks key={space} session={remote.current} manager={mayManage} notify={notify} />
             ) : (
               <StoragePlan
                 key={space + page}
                 {...{ items, space, go, notify, quota }}
                 billing={page === 'Billing'}
                 onOpen={(id) => see(id)}
+                exportBy={mayManage ? undefined : 'Only managers can export this workspace.'}
                 loadExport={
                   connected
                     ? async () => {
@@ -1822,13 +1954,15 @@ export default function Home() {
                       >
                         <RotateCcw />
                       </button>
-                      <button
-                        className="icon red"
-                        aria-label="Delete selected forever"
-                        onClick={() => ask('purge')}
-                      >
-                        <Trash2 />
-                      </button>
+                      {mayManage && (
+                        <button
+                          className="icon red"
+                          aria-label="Delete selected forever"
+                          onClick={() => ask('purge')}
+                        >
+                          <Trash2 />
+                        </button>
+                      )}
                     </>
                   ) : (
                     <>
@@ -1840,7 +1974,7 @@ export default function Home() {
                       >
                         <Download />
                       </button>
-                      {!publicView && picked.every((x) => !x.from) && (
+                      {mayEdit && !publicView && picked.every((x) => !x.from) && (
                         <>
                           <button
                             className="icon"
@@ -1978,13 +2112,23 @@ export default function Home() {
           {menu.kind === 'space' && (
             <>
               <small>Switch workspace</small>
-              {(connected ? (['personal'] as Space[]) : (['personal', 'cetech'] as Space[])).map(
-                (s) =>
-                  menuBtn(
-                    s === space ? <Check /> : s === 'personal' ? <UserRound /> : <Building2 />,
-                    label(s),
-                    () => switchTo(s),
-                  ),
+              {(connected && !team
+                ? ['personal' as const]
+                : ['personal' as const, 'cetech' as const]
+              ).map((s) =>
+                menuBtn(
+                  s === space ? <Check /> : s === 'personal' ? <UserRound /> : <Building2 />,
+                  label(s),
+                  () => switchTo(s),
+                ),
+              )}
+              {connected && (
+                <>
+                  <hr />
+                  {menuBtn(<UsersRound />, team ? 'Team members' : 'Use DonLoft with a team', () =>
+                    go('team'),
+                  )}
+                </>
               )}
             </>
           )}
@@ -2042,7 +2186,8 @@ export default function Home() {
               {cur.trash ? (
                 <>
                   {menuBtn(<RotateCcw />, 'Restore', () => restore([cur.id]))}
-                  {menuBtn(<Trash2 />, 'Delete forever', () => ask('purge', [cur.id]), true)}
+                  {mayManage &&
+                    menuBtn(<Trash2 />, 'Delete forever', () => ask('purge', [cur.id]), true)}
                 </>
               ) : (
                 <>
@@ -2055,6 +2200,7 @@ export default function Home() {
                     star(cur),
                   )}
                   {!cur.folder &&
+                    !(connected && space === 'cetech') &&
                     menuBtn(
                       <CloudCheck />,
                       cur.offline ? 'Remove from Offline' : 'Make available offline',

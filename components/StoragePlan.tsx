@@ -36,6 +36,8 @@ type Props = {
   quota?: { used: number; limit: number; maxUpload?: number }
   /** Connected mode: everything to export, read from the server when the export opens. */
   loadExport?: () => Promise<Item[]>
+  /** Why this person can't export the workspace, if they can't. */
+  exportBy?: string
 }
 
 const categories = [
@@ -275,7 +277,17 @@ export default function StoragePlan(props: Props) {
   return <WorkspaceStorage key={props.space} {...props} />
 }
 
-function WorkspaceStorage({ items, space, go, notify, onOpen, billing, quota, loadExport }: Props) {
+function WorkspaceStorage({
+  items,
+  space,
+  go,
+  notify,
+  onOpen,
+  billing,
+  quota,
+  loadExport,
+  exportBy,
+}: Props) {
   const capacity = quota?.limit ?? localCapacity
   const [filter, pick] = useState('All files')
   const [expanded, expand] = useState(false)
@@ -319,10 +331,14 @@ function WorkspaceStorage({ items, space, go, notify, onOpen, billing, quota, lo
               {billing ? <HardDrive /> : <WalletCards />}
               {billing ? 'View storage' : 'Plan & billing'}
             </button>
-            <button className="btn primary" onClick={() => exporting(true)}>
-              <Download />
-              Export workspace
-            </button>
+            {exportBy ? (
+              <small>{exportBy}</small>
+            ) : (
+              <button className="btn primary" onClick={() => exporting(true)}>
+                <Download />
+                Export workspace
+              </button>
+            )}
           </div>
         </div>
         <div
@@ -386,7 +402,11 @@ function WorkspaceStorage({ items, space, go, notify, onOpen, billing, quota, lo
           <h3>Keeping your files</h3>
           <p>
             {connected
-              ? 'Your files stay in your account on any device you sign in to. Export a copy at any time.'
+              ? space === 'cetech'
+                ? 'Files belong to ' +
+                  label(space) +
+                  ' and stay with it when a member leaves. Its managers can export a copy at any time.'
+                : 'Your files stay in your account on any device you sign in to. Export a copy at any time.'
               : 'Available device space can be lower than the workspace limit. Export a copy before clearing site data, changing browsers or moving to another device.'}
           </p>
         </section>
