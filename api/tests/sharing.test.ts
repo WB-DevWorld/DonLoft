@@ -13,7 +13,7 @@ after(() => t.close())
 
 function as(person: string) {
   let scope = ''
-  const req = (method: 'GET' | 'POST' | 'PUT' | 'DELETE', url: string, payload?: unknown, extra: Record<string, string> = {}) =>
+  const req = (method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', url: string, payload?: unknown, extra: Record<string, string> = {}) =>
     t.app.inject({ method, url, payload: payload as never, headers: { 'x-dev-person': person, 'idempotency-key': randomUUID(), ...extra } })
   const api = {
     req,
@@ -164,6 +164,55 @@ describe('named sharing', () => {
     assert.equal((await kofi.req('GET', `/v1/shared/${first.id}/content`)).statusCode, 404)
     assert.equal((await kofi.req('GET', `/v1/shared/${second.id}/content`)).statusCode, 200)
     assert.equal((await kofi.shared()).length, 1)
+  })
+
+  test('the shared list comes in pages: every file once, newest first, past files in Trash', async () => {
+    const ama = as('pages-owner')
+    const kofi = as('pages-reader')
+    const kofiId = (await kofi.me()).principalId
+    const s = await ama.scope()
+    const files = []
+    for (const name of ['1.txt', '2.txt', '3.txt', '4.txt', '5.txt']) {
+      const file = await ama.file(name, name)
+      await ama.share(file, kofiId)
+      files.push(file)
+    }
+    // Shared at the very same moment, as one bulk change would: the order must still be fixed.
+    await t.db.query(`UPDATE access_grant SET created_at = '2026-12-01T10:00:00.123456Z' WHERE scope_id = $1 AND file_id = ANY($2::uuid[])`, [
+      s,
+      files.slice(0, 3).map((f) => f.id),
+    ])
+    const pages = async () => {
+      const names: string[][] = []
+      let cursor: string | undefined
+      do {
+        const r = await kofi.req('GET', '/v1/shared?limit=1' + (cursor ? '&cursor=' + cursor : ''))
+        assert.equal(r.statusCode, 200, r.body)
+        names.push(r.json().items.map((x: { name: string }) => x.name))
+        cursor = r.json().nextCursor
+      } while (cursor)
+      return names
+    }
+    const all = await pages()
+    assert.deepEqual(all.slice(0, 2), [['5.txt'], ['4.txt']])
+    assert.deepEqual(all.slice(2).flat().sort(), ['1.txt', '2.txt', '3.txt'])
+    assert.deepEqual((await kofi.shared()).map((x) => x.name), all.flat(), 'one page holds the same')
+
+    // A file inside a folder that went to Trash leaves an empty page, not the end of the list.
+    const folder = (await ama.req('POST', `/v1/scopes/${s}/folders`, { name: 'Old', parentId: null })).json()
+    const moved = await ama.req('PATCH', `/v1/scopes/${s}/items/${files[3].id}`, { parentId: folder.id }, { 'if-match': `"${files[3].revision}"` })
+    assert.equal(moved.statusCode, 200, moved.body)
+    const gone = await ama.req('POST', `/v1/scopes/${s}/items/${folder.id}/trash`, undefined, { 'if-match': `"${folder.revision}"` })
+    assert.equal(gone.statusCode, 200, gone.body)
+    const left = await pages()
+    assert.deepEqual(left.slice(0, 2), [['5.txt'], []])
+    assert.equal(left.flat().length, 4)
+
+    for (const bad of ['nonsense', Buffer.from('["x","y"]').toString('base64url'), Buffer.from('[]').toString('base64url')]) {
+      const r = await kofi.req('GET', '/v1/shared?cursor=' + bad)
+      assert.deepEqual([r.statusCode, r.json().code], [400, 'invalid_cursor'])
+    }
+    assert.equal((await kofi.req('GET', '/v1/shared?limit=201')).statusCode, 400)
   })
 })
 

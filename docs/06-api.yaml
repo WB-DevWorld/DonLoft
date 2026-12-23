@@ -1007,10 +1007,18 @@ paths:
     get:
       operationId: listShared
       tags: [Sharing]
-      summary: Files other people shared with you, newest first (at most 200)
+      summary: Files other people shared with you, newest first
+      description: >-
+        One page at a time. A page can hold fewer items than the limit, or none, and still have a
+        nextCursor, because files inside a trashed folder are left out. The list ends where nextCursor is missing.
+      parameters:
+      - $ref: '#/components/parameters/Cursor'
+      - name: limit
+        in: query
+        schema: {type: integer, minimum: 1, maximum: 200, default: 200}
       responses:
         '200':
-          description: What you can open now
+          description: One page of what you can open now
           content:
             application/json:
               schema:
@@ -1032,6 +1040,7 @@ paths:
                         sharedBy: {type: string}
                         sharedAt: {type: string, format: date-time}
                         about: {$ref: '#/components/schemas/About'}
+                  nextCursor: {$ref: '#/components/schemas/NextCursor'}
         default: {$ref: '#/components/responses/Error'}
   /v1/shared/{accessId}/content:
     parameters:
