@@ -2,7 +2,7 @@
 
 **Live copy: [on the working branch](https://github.com/WB-DevWorld/DonLoft/blob/claude/project-thread-95hy5z/docs/handoff/STATUS.md)**, updated every 15 minutes while work is under way. `main` gets a copy with each merge.
 
-**Updated: 23 December 2026, 10:55 UTC** · main `3ee52f0`
+**Updated: 23 December 2026, 11:06 UTC** · main `3ee52f0`
 
 **Not ready for real users.** Staging works and is healthy. A production launch waits for the owner's items below. Items marked *not checked* have no evidence yet.
 
@@ -14,7 +14,7 @@ The file workspace (private files, versions, sharing, links, galleries, file req
 
 | Environment | Running | Evidence |
 | --- | --- | --- |
-| Staging (`staging.donloft.com`, password gate, AccessLobby sign-in) | `main`, deployed by Dokploy on each merge | [Smoke test of `b628045`, 23 December 10:45 UTC](https://github.com/WB-DevWorld/DonLoft/actions/runs/51312845700): passed. The test of `3ee52f0` is queued |
+| Staging (`staging.donloft.com`, password gate, AccessLobby sign-in) | `main`, deployed by Dokploy on each merge | [Smoke test after the merge of `3ee52f0`, 23 December 11:02 UTC](https://github.com/WB-DevWorld/DonLoft/actions/runs/51314545760): health, gate, security policy, sign-in and backups pass. The test does not read which version is running |
 | Production | Nothing deployed | [Production kit](../ops/production.md) is prepared; none of its seven gates is closed |
 
 ## Completed
@@ -25,7 +25,7 @@ Checks on `af523af`, 23 December 10:33 UTC: 200 web tests pass; API 151 tests, 1
 
 ## In progress
 
-Nothing is being built. CI on `main` and the staging smoke test for `3ee52f0` are queued.
+Nothing is being built. [All five checks on `main`](https://github.com/WB-DevWorld/DonLoft/actions/runs/51314545664) passed for `3ee52f0`.
 
 ## Merged on 23 December
 
@@ -55,12 +55,12 @@ Nothing is being built. CI on `main` and the staging smoke test for `3ee52f0` ar
 
 ## Other teams
 
-Main branches read on 23 December, 10:54 UTC, with the Medusa and ERPNext live status files.
+Main branches read on 23 December, 11:06 UTC (10:54 for the Medusa and ERPNext live status files).
 
 | Team | Read at | What it means for DonLoft |
 | --- | --- | --- |
 | AccessLobby | `bf99af1` | Guests and suppliers of an organization now have an end date; DonLoft does not use organization access yet, so nothing changes here. Also offers 12-hour session receipts and one chosen organization per app (memberships v0.3). Its production still runs the 14 December release and refuses v0.3. |
-| Matlao (ContentDomains) | `52b57c5` | Now has code to take plan payments through Medusa. Uses its own media storage. No DonLoft dependency for the launch. |
+| Matlao (ContentDomains) | `2617dd5` | Now has code to take plan payments through Medusa. Uses its own media storage. No DonLoft dependency for the launch. |
 | [CETECH_Medusa](https://github.com/WB-DevWorld/CETECH_Medusa/blob/claude/project-thread-vemhgr/docs/handover/LAUNCH-STATUS.md) | `0ee34fd` | Its status says no part is ready yet; go or no-go is proposed for 24 December, 18:00. Asks nothing of DonLoft. |
 | [ERPNext](https://github.com/WB-DevWorld/CETECH-ERPNext/blob/claude/launch-status/docs/status/LAUNCH_STATUS.md), commerce bridge, PIM | `08a5c9d`, `677b33f`, `853a668` | Shop launch. No mention of DonLoft; no dependency found. |
 | Tool Tracker | `577d62d` | Shows DonLoft files as a preview only; not connected. |
@@ -72,6 +72,7 @@ Main branches read on 23 December, 10:54 UTC, with the Medusa and ERPNext live s
 
 ## Update log
 
+- 23 December, 11:06 UTC: checks on `main` and the staging smoke test passed after PR 76. Other teams read again: nothing new for DonLoft.
 - 23 December, 10:55 UTC: PR 75 and PR 76 merged with all checks green. Staging smoke test passed for `b628045`. Other teams read again: nothing new for DonLoft.
 - 23 December, 10:45 UTC: PR 74 merged. Staging smoke test passed for `1c8f544`. PR 76 waits for its checks.
 - 23 December, 10:42 UTC: status file merged (PR 73). Sign-in work built and tested. PR 74 and PR 75 opened. Other teams read again.
