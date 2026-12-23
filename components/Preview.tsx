@@ -40,7 +40,7 @@ import {
 import { bytes, latest, stamp, type Item, type Version } from '../lib/types'
 import { label } from '../lib/model'
 import { audience, appUses } from '../lib/usage'
-import { getBlob, saveAs } from '../lib/blobs'
+import { getBlob, downloadVersion, saveAs } from '../lib/blobs'
 import { spoken, type About } from '../lib/about'
 import './preview.css'
 import { AboutEditor, AboutNote } from './About'
@@ -706,11 +706,17 @@ function FileDialog({
   const fileKind = selected && kindOf(selected, item.name)
   const Icon = glyph(fileKind ?? 'other')
   const download = () => {
-    if (!selected || loaded?.id !== selected.id) return
+    if (!selected) return
+    const failed = () => notify('Download unavailable. Please try again.')
+    // Still opening, or replaced by a newer version a moment ago: fetch it instead.
+    if (loaded?.id !== selected.id) {
+      downloadVersion(selected, item.name).catch(failed)
+      return
+    }
     try {
       saveAs(loaded.blob, item.name)
     } catch {
-      notify('Download unavailable. Please try again.')
+      failed()
     }
   }
   const restore = (v: Version) => {
@@ -800,12 +806,7 @@ function FileDialog({
                 </Tool>
               )}
               {!readOnly && <span className="pv-rule" />}
-              <Tool
-                label="Download"
-                action={download}
-                disabled={!selected || loaded?.id !== selected.id}
-                extra="pv-download"
-              >
+              <Tool label="Download" action={download} disabled={!selected} extra="pv-download">
                 <Download />
                 <span>Download</span>
               </Tool>

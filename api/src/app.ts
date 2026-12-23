@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import Fastify, { type FastifyInstance, type FastifyRequest, type RouteOptions } from 'fastify'
 import type { ZodType } from 'zod'
+import { appSignIn } from './apps.ts'
 import { authenticate, type Actor } from './auth.ts'
 import type { Config } from './config.ts'
 import type { Db } from './db.ts'
@@ -11,6 +12,7 @@ import { createMetrics, logOptions, metricsRoute, observeRequests } from './obse
 import { oidcRoutes, readCookie, SESSION_COOKIE } from './oidc.ts'
 import { itemRoutes } from './routes/items.ts'
 import { lifecycleRoutes } from './routes/lifecycle.ts'
+import { appRoutes } from './routes/apps.ts'
 import { scopeRoutes } from './routes/scopes.ts'
 import { sharingRoutes } from './routes/sharing.ts'
 import { inviteRoutes } from './routes/invites.ts'
@@ -150,6 +152,7 @@ export function buildApp(deps: Deps, opts: AppOptions = {}): FastifyInstance {
   if (deps.config.metrics) metricsRoute(app, metrics, deps.db)
 
   const checkReceipt = receiptChecker(deps.db, deps.config.oidc)
+  const appActor = appSignIn(deps.db, deps.config.oidc)
   app.register(async (auth) => oidcRoutes(auth, deps.db, deps.config, checkReceipt))
   const checkTeam = teamChecker(deps.db, deps.config)
   const gate = teamGate(deps.db, checkTeam)
@@ -158,10 +161,10 @@ export function buildApp(deps: Deps, opts: AppOptions = {}): FastifyInstance {
       v1.addHook('onRequest', async (req) => {
         // Review links and public pages work without signing in.
         if (req.url.startsWith('/v1/links/')) return
-        req.actor = await authenticate(req, deps.db, deps.config, checkReceipt)
+        req.actor = await authenticate(req, deps.db, deps.config, checkReceipt, appActor)
         if (req.actor) await enforce(perPerson, req.actor.principalId)
         const { scopeId } = (req.params ?? {}) as { scopeId?: string }
-        if (req.actor && scopeId) await gate(readCookie(req, SESSION_COOKIE), req.actor, scopeId)
+        if (req.actor && !req.actor.app && scopeId) await gate(readCookie(req, SESSION_COOKIE), req.actor, scopeId)
       })
       await v1.register(scopeRoutes(deps, checkTeam))
       await v1.register(teamRoutes(deps, checkTeam))
@@ -176,6 +179,7 @@ export function buildApp(deps: Deps, opts: AppOptions = {}): FastifyInstance {
       await v1.register(collectionRoutes(deps))
       await v1.register(commentRoutes(deps))
       await v1.register(webhookRoutes(deps))
+      await v1.register(appRoutes(deps))
     },
     { prefix: '/v1' },
   )

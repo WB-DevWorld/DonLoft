@@ -24,6 +24,15 @@ An AccessLobby without receipts (production on its 14 December release) still wo
 then lasts until it expires or a back-channel logout ends it. Sessions made before this change also
 have no receipt. Refresh tokens are not used.
 
+## Apps
+
+Apps that keep files in DonLoft sign in with AccessLobby too. A request with an `Authorization:
+Bearer` token is an app's: DonLoft checks the token's signature, audience and age, then asks
+`GET /v1/machine-entry?clientId=<DonLoft's client>` and keeps the answer for 30 seconds. An app that is
+stopped in AccessLobby, or whose access to DonLoft ends, is therefore out within half a minute.
+Setup, the calls an app may make and every refusal are in [apps](../31-apps.md).
+AccessLobby production on its 14 December release has no sign-in for apps yet.
+
 ## Register DonLoft on AccessLobby staging (owner and operator)
 
 The values for staging:

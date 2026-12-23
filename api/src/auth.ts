@@ -3,20 +3,26 @@ import type { Config } from './config.ts'
 import type { Db, Queryable } from './db.ts'
 import { ApiError, notFound, unauthenticated } from './errors.ts'
 import { sessionActor } from './oidc.ts'
+import { bearer, type AppSignIn } from './apps.ts'
 import type { ReceiptCheck } from './receipts.ts'
 import { TEAM_GRACE_SECONDS } from './teams.ts'
 
 export interface Actor {
   principalId: string
   personRef: string
+  /** A connected app (src/apps.ts) rather than a person. */
+  app?: true
 }
 export type Role = 'owner' | 'editor' | 'viewer'
 
 /**
- * Resolve the signed-in person. OIDC mode uses the server-held browser session from AccessLobby
+ * Resolve the signed-in person or app. OIDC mode uses the server-held browser session from AccessLobby
  * sign-in (src/oidc.ts). Dev mode trusts X-Dev-Person and is only for closed test hosts.
  */
-export async function authenticate(req: FastifyRequest, db: Db, config: Config, check: ReceiptCheck): Promise<Actor> {
+export async function authenticate(req: FastifyRequest, db: Db, config: Config, check: ReceiptCheck, appActor: AppSignIn): Promise<Actor> {
+  // A request with a bearer token is an app's and only that: cookies and test names do not count.
+  const token = bearer(req)
+  if (token !== null) return appActor(req, token)
   if (config.authMode === 'oidc') return sessionActor(req, db, check)
   const ref = req.headers['x-dev-person']
   if (typeof ref !== 'string' || !/^[a-z0-9][a-z0-9._-]{0,63}$/.test(ref)) throw unauthenticated()
