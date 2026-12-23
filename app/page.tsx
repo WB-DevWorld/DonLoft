@@ -81,7 +81,7 @@ import { SettingsContent, ActivityPage } from '../components/Pages'
 import Webhooks from '../components/Webhooks'
 import FrontDoor, { Recipient } from '../components/FrontDoor'
 import { Overview, AppsHub } from '../components/Workspace'
-import StoragePlan from '../components/StoragePlan'
+import StoragePlan, { type Quota } from '../components/StoragePlan'
 import {
   sessionKey,
   workspaceKey,
@@ -93,6 +93,8 @@ import {
 import { Collections, Gallery } from '../components/Collections'
 import { collectionUses, reconcileCollections } from '../lib/collections'
 import { ConsoleView } from '../components/Console'
+import Operator from '../components/Operator'
+import { operatorViews } from '../lib/operator'
 import { Media, Inspector } from '../components/Media'
 import { Requests, Drop } from '../components/Requests'
 import { reconcileRequests, type FileRequest } from '../lib/requests'
@@ -170,7 +172,7 @@ export default function Home() {
     // Connected mode without a connection: the last file list, read-only.
     [stranded, strand] = useState(false),
     [authMode, setAuthMode] = useState<'oidc' | 'dev' | ''>(''),
-    [quota, setQuota] = useState<{ used: number; limit: number; maxUpload?: number }>()
+    [quota, setQuota] = useState<Quota>()
   /** Show again which files have their current version on this device. */
   function showKept() {
     const val = { ...state.current, items: markKept(state.current.items) }
@@ -186,7 +188,13 @@ export default function Home() {
     ])
     // Signed out, or signed in as someone else, while this was loading.
     if (remote.current !== s) return
-    if (u) setQuota({ used: u.usedBytes, limit: u.limitBytes, maxUpload: u.maxUploadBytes })
+    if (u)
+      setQuota({
+        used: u.usedBytes,
+        limit: u.limitBytes,
+        maxUpload: u.maxUploadBytes,
+        plan: u.plan,
+      })
     entries.current = r.entries
     const val = {
       ...state.current,
@@ -273,12 +281,11 @@ export default function Home() {
   const collections = model.collections ?? []
   const resolved = !route && signed ? startPage(start) : destination(route, signed)
   const [section, slug] = resolved.split('/'),
-    page =
-      section === 'costs' || section === 'rates' || section === 'profit' || section === 'providers'
-        ? 'Operations'
-        : section === 'webhooks'
-          ? 'Webhooks'
-          : nav.find(([n]) => n.toLowerCase() === section)?.[0] || 'Private'
+    page = operatorViews.includes(section)
+      ? 'Operations'
+      : section === 'webhooks'
+        ? 'Webhooks'
+        : nav.find(([n]) => n.toLowerCase() === section)?.[0] || 'Private'
   // Connected mode: review links and public pages come from the server, signed in or not.
   const [linked, setLinked] = useState<{
     token: string
@@ -1549,6 +1556,7 @@ export default function Home() {
         used={used}
         limit={limit}
         connected={connected}
+        operator={!!remote.current?.operator}
         go={go}
         switchSpace={trigger('space')}
         openActivity={markRead}
@@ -1749,6 +1757,8 @@ export default function Home() {
                   pop({ kind: 'action', id: x.id, opener, rect: opener.getBoundingClientRect() })
                 }
               />
+            ) : connected && (page === 'Operations' || operatorViews.includes(section)) ? (
+              <Operator session={remote.current} view={section} {...{ space, go, notify }} />
             ) : section === 'costs' ||
               section === 'rates' ||
               section === 'profit' ||
@@ -1789,6 +1799,14 @@ export default function Home() {
                 key={space + page}
                 {...{ items, space, go, notify, quota }}
                 billing={page === 'Billing'}
+                loadMonths={
+                  connected
+                    ? async () => {
+                        if (!remote.current) throw Error('Not connected')
+                        return remote.current.api.usageMonths(remote.current.scope)
+                      }
+                    : undefined
+                }
                 onOpen={(id) => see(id)}
                 loadExport={
                   connected

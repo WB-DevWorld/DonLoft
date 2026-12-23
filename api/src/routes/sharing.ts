@@ -267,6 +267,6 @@ export const sharingRoutes =
         if (g.role !== 'downloader') throw conflict('preview_unavailable', 'Only a preview was shared, and previews are not ready yet.')
         return liveVersion(q, g.scope_id, g.file_id, g.version_id)
       })
-      return sendVersion(req, reply, store, version, file.display_name)
+      return sendVersion(req, reply, store, version, file.display_name, { scopeId: file.scope_id, kind: 'shared' })
     })
   }

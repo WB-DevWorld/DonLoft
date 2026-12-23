@@ -1,5 +1,5 @@
 import { createReadStream, createWriteStream } from 'node:fs'
-import { mkdir, rename, rm, stat } from 'node:fs/promises'
+import { mkdir, rename, rm, stat, statfs } from 'node:fs/promises'
 import { dirname, join, resolve, sep } from 'node:path'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
@@ -24,6 +24,8 @@ export interface BlobStore {
   read(key: string, range?: ByteRange): Promise<Readable>
   size(key: string): Promise<number | null>
   remove(key: string): Promise<void>
+  /** Room on the disk it writes to. Absent where there is no fixed size, as in a bucket. */
+  space?(): Promise<{ free: number; total: number }>
   /** Present when the provider can assemble numbered parts itself, so nothing is read back. */
   readonly multipart?: Multipart
   /** Present when browsers may reach the storage themselves (DONLOFT_S3_PUBLIC_ENDPOINT). */
@@ -112,6 +114,11 @@ export function diskStore(root: string, account = 'local-disk'): BlobStore {
       } catch {
         return null
       }
+    },
+    async space() {
+      await mkdir(base, { recursive: true })
+      const f = await statfs(base)
+      return { free: f.bavail * f.bsize, total: f.blocks * f.bsize }
     },
     async remove(key) {
       await rm(path(key), { force: true })

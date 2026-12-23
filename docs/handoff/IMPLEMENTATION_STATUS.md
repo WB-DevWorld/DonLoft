@@ -12,6 +12,7 @@
 | Trash | `api/src/routes/lifecycle.ts` | Emptied automatically after 30 days. |
 | Sharing | `api/src/routes/sharing.ts`, `invites.ts`, `links.ts` | Download grants for named people, invitation links, review links, public pages. |
 | Collections, file requests, comments, activity | `api/src/routes/collections.ts`, `comments.ts`, `api/src/activity.ts` | Working end to end. |
+| Usage, plan limits, costs | `api/src/meter.ts`, `usage.ts`, `routes/operator.ts`, [guide](../31-usage-and-plans.md) | Measured storage and downloads per workspace, plan limits, recorded bills. Operations, Costs and Profit (`components/Operator.tsx`) are for named operators only. No prices, payments or income. |
 | Webhooks | `api/src/webhooks.ts`, `api/src/routes/webhooks.ts`, [contract](../30-webhooks.md) | Signed change messages with retries, set by the owner under Settings, Webhooks (`components/Webhooks.tsx`). No app connected yet. |
 | Photo sizes | `api/src/renditions.ts` | WebP sizes made in the API process; private, never cached. |
 | Offline copies | `lib/remote.ts`, `lib/blobs.ts` | Pinned files and a read-only file list on the device; wiped on sign-out. |

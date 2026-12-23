@@ -14,6 +14,7 @@ import { mediaTypeFor } from '../media.ts'
 import { cleanName } from '../names.ts'
 import { commit, reserve } from '../quota.ts'
 import { RateLimiter, clientIp, enforce } from '../ratelimit.ts'
+import { checkUploadSize } from '../usage.ts'
 import { liveVersion, sendVersion } from './versions.ts'
 
 /**
@@ -185,7 +186,7 @@ export const collectionRoutes =
         } catch {}
       }
       if (!files.length) throw new ApiError(404, 'link_unavailable', 'This collection is not published.')
-      return { title: c.published.title, description: c.published.description, files }
+      return { scopeId: c.scope_id, title: c.published.title, description: c.published.description, files }
     }
     app.get<{ Params: { token: string } }>('/links/gallery/:token', async (req) => {
       const g = await gallery(db, req.params.token)
@@ -206,7 +207,7 @@ export const collectionRoutes =
       const g = await gallery(db, req.params.token)
       const f = g.files.find((x) => x.version.id === req.params.versionId)
       if (!f) throw notFound()
-      return sendVersion(req, reply, store, f.version, f.pin.name)
+      return sendVersion(req, reply, store, f.version, f.pin.name, { scopeId: g.scopeId, kind: 'links' })
     })
 
     // File requests, owner side.
@@ -330,6 +331,7 @@ export const collectionRoutes =
                 final = `${base.slice(0, 240 - extn.length)} (${i})${extn}`
               }
               const opId = randomUUID()
+              await checkUploadSize(q, config, d.scope_id, body.length)
               await reserve(q, d.scope_id, body.length, opId)
               await q.query(`INSERT INTO provider_account (id, adapter) VALUES ($1, $2) ON CONFLICT (id) DO NOTHING`, [store.account, store.adapter])
               await q.query(

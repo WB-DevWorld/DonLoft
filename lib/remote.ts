@@ -42,6 +42,10 @@ export type RemoteSession = {
   api: Api
   scope: string
   name: string
+  /** One of the people who run DonLoft. The server decides this again on every request. */
+  operator: boolean
+  /** Their AccessLobby ID (the test name with test sign-in). */
+  accountId: string
   mode: 'dev' | 'oidc'
   csrf?: string
   /** This device's stay the session belongs to; nothing is saved here after it ends. */
@@ -76,12 +80,24 @@ export async function openSession(): Promise<RemoteSession | null> {
     if (!person) return null
     api = apiClient({ base: configuredApi, person })
   }
-  const [me, scopes] = await Promise.all([api.me(), api.scopes()])
+  const [me, scopes, access] = await Promise.all([
+    api.me(),
+    api.scopes(),
+    api.operatorAccess().catch(() => ({ operator: false, accountId: '' })),
+  ])
   const scope = scopes.find((x) => x.kind === 'personal') ?? scopes[0]
   if (!scope) throw new ApiProblem(403, 'no_scope', 'This account has no storage yet.')
   // Signed out while this was loading.
   if (deviceStay() !== stay) return null
-  const session: RemoteSession = { api, scope: scope.id, name: me.name, mode: s.mode, csrf, stay }
+  const session: RemoteSession = {
+    api,
+    scope: scope.id,
+    name: me.name,
+    ...access,
+    mode: s.mode,
+    csrf,
+    stay,
+  }
   bindBlobs(session)
   return session
 }

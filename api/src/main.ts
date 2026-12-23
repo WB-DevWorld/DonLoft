@@ -1,6 +1,7 @@
 import { buildApp } from './app.ts'
 import { loadConfig } from './config.ts'
 import { embedded, migrate, postgres } from './db.ts'
+import { Meter } from './meter.ts'
 import { pruneReceipts } from './idempotency.ts'
 import { jobRunner, registerJobs, type Job } from './jobs.ts'
 import { pruneRateLimits } from './ratelimit.ts'
@@ -19,7 +20,8 @@ if (process.env.DONLOFT_MIGRATE_ON_START !== '0') await migrate(db)
 const store = storeFromEnv()
 // Sizes are made one image at a time, right after each upload and once a minute.
 const makeSizes = () => void processMediaJobs(db, store).catch((e) => app.log.error(e))
-const app = buildApp({ db, config, store, onMediaQueued: makeSizes }, { logger: true })
+const meter = new Meter(db)
+const app = buildApp({ db, config, store, meter, onMediaQueued: makeSizes }, { logger: true })
 // Each of these runs in one copy of the API at a time, about once a minute (src/jobs.ts).
 const minutely = (name: string, run: Job['run']): Job => ({ name, everyMs: 60_000, run })
 const jobs = [
@@ -48,11 +50,16 @@ const relay = setInterval(() => {
     .catch((e) => app.log.error(e))
 }, 5_000)
 relay.unref()
+// Every copy writes out what it counted itself.
+const count = setInterval(() => void meter.flush().catch((e) => app.log.error(e)), 10_000)
+count.unref()
 const close = async () => {
   clearInterval(sweep)
   clearInterval(sizes)
   clearInterval(relay)
+  clearInterval(count)
   await Promise.all([app.close(), runner.stop().catch((e) => app.log.error(e))])
+  await meter.flush().catch((e) => app.log.error(e))
   await db.close()
   process.exit(0)
 }

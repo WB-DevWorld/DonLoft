@@ -21,6 +21,8 @@ export interface Config {
   webhooksAllowLocal: boolean
   /** Answer GET /metrics, which asks for no sign-in. Only where a password or private network stands in front. */
   metrics: boolean
+  /** Who may see DonLoft's own figures and set plans: AccessLobby person IDs (GET /v1/operator/access). */
+  operators: string[]
   /** Web origins allowed to call the API from a browser, e.g. https://donloft.example. */
   corsOrigins: string[]
   /** AccessLobby (or any OpenID Connect provider) settings, required in oidc mode. */
@@ -83,6 +85,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     clientIpHeader: (env.DONLOFT_CLIENT_IP_HEADER ?? '').trim().toLowerCase(),
     webhooksAllowLocal: env.DONLOFT_WEBHOOKS_ALLOW_LOCAL === '1' && env.NODE_ENV !== 'production',
     metrics: env.DONLOFT_METRICS === '1',
+    operators: (env.DONLOFT_OPERATORS ?? '')
+      .split(',')
+      .map((o) => o.trim())
+      .filter(Boolean),
     corsOrigins: (env.DONLOFT_CORS_ORIGINS ?? '')
       .split(',')
       .map((o) => o.trim().replace(/\/+$/, ''))

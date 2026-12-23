@@ -46,6 +46,8 @@ let live: Entry[], sharedList: () => Promise<SharedItem[]>, content: (src: strin
 const session = (): RemoteSession => ({
   scope: 's',
   name: 'Me',
+  operator: false,
+  accountId: 'me',
   mode: 'dev',
   stay: deviceStay(),
   api: {
