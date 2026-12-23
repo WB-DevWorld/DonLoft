@@ -173,8 +173,11 @@ try {
   await page.click('button[aria-label="Version history"]')
   await page.click('.pv-versions button >> nth=1')
   await page.waitForSelector('text=Hello DonLoft v1')
+  // Shown at once; the version gets its real ID, and is read again, when the list has loaded.
+  const restored = page.waitForResponse((r) => r.url().includes('/versions?') && r.ok())
   await page.click('text=Restore this version')
   await page.waitForSelector('text=Restored as a new version')
+  await restored
   const [dl] = await Promise.all([
     page.waitForEvent('download'),
     page.click('button[aria-label="Download"]'),
