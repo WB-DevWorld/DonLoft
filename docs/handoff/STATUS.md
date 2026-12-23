@@ -2,7 +2,7 @@
 
 **Live copy: [on the working branch](https://github.com/WB-DevWorld/DonLoft/blob/claude/project-thread-95hy5z/docs/handoff/STATUS.md)**, updated every 15 minutes while work is under way. `main` gets a copy with each merge.
 
-**Updated: 23 December 2026, 14:49 UTC** · main `7ed83cb`
+**Updated: 23 December 2026, 15:32 UTC** · main `7ed83cb`
 
 **Not ready for real users.** Staging works and is healthy. A production launch waits for the owner's items below. Items marked *not checked* have no evidence yet.
 
@@ -25,7 +25,7 @@ Checks on `af523af`, 23 December 10:33 UTC: 200 web tests pass; API 151 tests, 1
 
 ## In progress
 
-Nothing is being built. [All five checks on `main`](https://github.com/WB-DevWorld/DonLoft/actions/runs/51358847759) passed for `7ed83cb`.
+Rules for AI agents on outside pull requests (`AGENTS.md`) are on the working branch and go to `main` with the next merge. [All five checks on `main`](https://github.com/WB-DevWorld/DonLoft/actions/runs/51358847759) passed for `7ed83cb`.
 
 ## Merged on 23 December
 
@@ -57,11 +57,11 @@ Nothing is being built. [All five checks on `main`](https://github.com/WB-DevWor
 
 ## Other teams
 
-Main branches read on 23 December, 14:32 UTC, with the Medusa, ERPNext and Tool Tracker live status files searched for DonLoft.
+Main branches read on 23 December, 15:32 UTC, with the Medusa, ERPNext and Tool Tracker live status files searched for DonLoft.
 
 | Team | Read at | What it means for DonLoft |
 | --- | --- | --- |
-| AccessLobby | `3c0065b` | Guests and suppliers of an organization now have an end date; DonLoft does not use organization access yet, so nothing changes here. Also offers 12-hour session receipts and one chosen organization per app (memberships v0.3). Its production still runs the 14 December release and refuses v0.3. |
+| AccessLobby | `202c7ea` | Guests and suppliers of an organization now have an end date; DonLoft does not use organization access yet, so nothing changes here. Also offers 12-hour session receipts and one chosen organization per app (memberships v0.3). Its production still runs the 14 December release and refuses v0.3. |
 | Matlao (ContentDomains) | `c2a14a4` | Now has code to take plan payments through Medusa. Uses its own media storage. No DonLoft dependency for the launch. |
 | [CETECH_Medusa](https://github.com/WB-DevWorld/CETECH_Medusa/blob/claude/project-thread-vemhgr/docs/handover/LAUNCH-STATUS.md) | `3469d6b` | Its status says no part is ready yet; go or no-go is proposed for 24 December, 18:00. Asks nothing of DonLoft. |
 | [ERPNext](https://github.com/WB-DevWorld/CETECH-ERPNext/blob/claude/launch-status/docs/status/LAUNCH_STATUS.md), commerce bridge, PIM | `1e6494d`, `fe39c59`, `433d0dc` | Shop launch. No mention of DonLoft; no dependency found. |
@@ -70,10 +70,11 @@ Main branches read on 23 December, 14:32 UTC, with the Medusa, ERPNext and Tool 
 
 **DonLoft needs from others:** from AccessLobby, a production client for DonLoft once the owner approves.
 
-**Others need from DonLoft:** Tool Tracker needs access for other apps, for its attachments. DonLoft accepts signed-in people only; app access is not built and waits for the owner's decision on which apps come first. AccessLobby now keeps a register of services (MID-001), but nothing can sign in with it yet. No other request was found.
+**Others need from DonLoft:** Tool Tracker needs access for other apps, for its attachments. DonLoft accepts signed-in people only; app access is not built and waits for the owner's decision on which apps come first. AccessLobby's code now lets an approved service sign in with its own key (MID-002), which DonLoft could use; whether it runs on staging is *not checked*. No other request was found.
 
 ## Update log
 
+- 23 December, 15:32 UTC: other teams read again. An outside pull request in AccessLobby tried to collect credentials through AI tools. DonLoft was checked: no pull request from an outside person, and no workflow runs outside code with secrets or a write token.
 - 23 December, 14:49 UTC: PR 77 merged. Staging is confirmed to run `7ed83cb`, which includes PRs 73 to 76.
 - 23 December, 14:34 UTC: other teams read again. Found that the smoke test would not notice a deploy that failed, for example on a full server; the fix is under way.
 - 23 December, 13:32 UTC: other teams read again. AccessLobby added a register of services, which DonLoft's app access could use once it supports sign-in. No new request, no change in DonLoft's code.
@@ -83,7 +84,6 @@ Main branches read on 23 December, 14:32 UTC, with the Medusa, ERPNext and Tool 
 - 23 December, 10:55 UTC: PR 75 and PR 76 merged with all checks green. Staging smoke test passed for `b628045`. Other teams read again: nothing new for DonLoft.
 - 23 December, 10:45 UTC: PR 74 merged. Staging smoke test passed for `1c8f544`. PR 76 waits for its checks.
 - 23 December, 10:42 UTC: status file merged (PR 73). Sign-in work built and tested. PR 74 and PR 75 opened. Other teams read again.
-- 23 December, 10:36 UTC: first version, from a review of the code, CI, staging and nine other repositories.
 
 ## How this file is updated
 
