@@ -1,0 +1,66 @@
+#!/bin/sh
+# Copies of the database backups on storage outside this server (S3-compatible, e.g. Backblaze B2).
+#
+#   offsite.sh push         copy every backup kept here that is not there yet
+#   offsite.sh check        fetch the newest copy and restore it into the throwaway server (backup.sh verify)
+#   offsite.sh list         the copies kept there
+#   offsite.sh fetch [NAME] bring one copy (default: newest) back into /backups, ready for backup.sh restore
+#
+# Settings: BACKUP_S3_BUCKET, BACKUP_S3_ENDPOINT, BACKUP_S3_REGION, BACKUP_S3_ACCESS_KEY_ID,
+# BACKUP_S3_SECRET_ACCESS_KEY, BACKUP_S3_PREFIX (default donloft). Without a bucket nothing is copied.
+#
+# The key needs list, read and write but NOT delete: this script never deletes or overwrites a copy,
+# so whoever takes over this server cannot erase them. The bucket itself removes old copies
+# (lifecycle rule) and keeps replaced ones (versioning or object lock).
+set -eu
+
+DIR=${BACKUP_DIR:-/backups}
+log() { echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) offsite: $*" >&2; }
+die() { log "$*"; exit 1; }
+
+[ -n "${BACKUP_S3_BUCKET:-}" ] || die "BACKUP_S3_BUCKET is not set"
+export RCLONE_CONFIG=/dev/null RCLONE_CONFIG_OFFSITE_TYPE=s3 RCLONE_CONFIG_OFFSITE_PROVIDER=Other \
+  RCLONE_CONFIG_OFFSITE_NO_CHECK_BUCKET=true \
+  RCLONE_CONFIG_OFFSITE_ENDPOINT="${BACKUP_S3_ENDPOINT:?set BACKUP_S3_ENDPOINT}" \
+  RCLONE_CONFIG_OFFSITE_REGION="${BACKUP_S3_REGION:-}" \
+  RCLONE_CONFIG_OFFSITE_ACCESS_KEY_ID="${BACKUP_S3_ACCESS_KEY_ID:?set BACKUP_S3_ACCESS_KEY_ID}" \
+  RCLONE_CONFIG_OFFSITE_SECRET_ACCESS_KEY="${BACKUP_S3_SECRET_ACCESS_KEY:?set BACKUP_S3_SECRET_ACCESS_KEY}"
+REMOTE="offsite:$BACKUP_S3_BUCKET/${BACKUP_S3_PREFIX:-donloft}"
+rc() { rclone --log-level ERROR --retries 3 "$@"; }
+
+names() { rc lsf --files-only --include 'donloft-*.dump' "$REMOTE" | sort; }
+# fetch_to NAME FOLDER: the dump with its checksum and fingerprint files.
+fetch_to() { rc copy --include "$1" --include "$1.sha256" --include "$1.tables" "$REMOTE" "$2"; [ -s "$2/$1" ] || die "no such copy: $1"; }
+newest() {
+  all=$(names)
+  [ -n "$all" ] || die "there are no copies"
+  echo "$all" | tail -n 1
+}
+
+case "${1:-}" in
+  push)
+    # The checksum goes last, so a copy that has one is complete. --immutable refuses to replace a copy.
+    rc copy --immutable --include 'donloft-*.dump' --include 'donloft-*.dump.tables' "$DIR" "$REMOTE"
+    rc copy --immutable --include 'donloft-*.dump.sha256' "$DIR" "$REMOTE"
+    date -u +%Y-%m-%dT%H:%M:%SZ >"$DIR/LAST_OFFSITE"
+    log "copies are up to date"
+    ;;
+  check)
+    touch "$DIR/OFFSITE_CHECK_FAILED" # until proved otherwise
+    name=$(newest)
+    tmp=$(mktemp -d)
+    trap 'rm -rf "$tmp"' EXIT
+    fetch_to "$name" "$tmp"
+    backup.sh verify "$tmp/$name"
+    date -u +%Y-%m-%dT%H:%M:%SZ >"$DIR/LAST_OFFSITE_CHECK"
+    rm -f "$DIR/OFFSITE_CHECK_FAILED"
+    log "the newest copy, $name, restores"
+    ;;
+  list) rc lsl --include 'donloft-*.dump' "$REMOTE" ;;
+  fetch)
+    name=${2:-$(newest)}
+    fetch_to "$name" "$DIR"
+    log "fetched $DIR/$name"
+    ;;
+  *) echo "usage: offsite.sh push | check | list | fetch [NAME]" >&2; exit 2 ;;
+esac

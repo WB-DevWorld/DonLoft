@@ -74,7 +74,15 @@ Settings: `BACKUP_INTERVAL_SECONDS` (default 86400), `BACKUP_KEEP` (default 14) 
 `RESTORE_CHECK_INTERVAL_SECONDS` (default 604800). The container reports unhealthy when no backup
 succeeded within two intervals or the last restore check failed.
 
-These copies sit on the same server as the database, so they protect against mistakes and bad
-migrations, not against losing the server. Off-server copies come next: once the B2 bucket
-exists, the `backups` volume gets copied there too (Dokploy's volume backups, or an upload step
-in this service).
+These copies sit on the same server as the database. **Copies off the server** are made by the same
+container ([offsite.sh](../backup/offsite.sh)) once the `BACKUP_S3_*` values name a bucket: every
+backup is copied after it is made, and once a week the newest copy is fetched and restored into the
+throwaway server. The key must not be allowed to delete; the bucket removes old copies itself.
+`/health/backups` then says `"offsite":"ok"`, or `"off"` without a bucket. Staging has none yet.
+
+| Task | Command (`backup` container) |
+|---|---|
+| Copy now | `offsite.sh push` |
+| List the copies | `offsite.sh list` |
+| Prove the newest copy restores | `offsite.sh check` |
+| Bring a copy back | `offsite.sh fetch [donloft-<time>.dump]`, then `backup.sh restore` as above |

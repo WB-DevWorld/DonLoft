@@ -7,3 +7,4 @@ api/dist
 api/.data
 deploy/staging/.env
 docs
+AGENTS.md
