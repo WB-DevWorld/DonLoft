@@ -437,6 +437,13 @@
 .dlc-card-line {
   padding: 11px 10px 11px 15px;
 }
+.dlc-source {
+  margin: 0;
+  padding: 0 15px 13px;
+  color: var(--muted);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
 .dlc-file {
   min-width: 0;
   display: block;

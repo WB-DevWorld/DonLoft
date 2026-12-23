@@ -701,6 +701,11 @@
   overflow-wrap: anywhere;
   max-width: 100%;
 }
+.recipient-about {
+  max-width: 100%;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 .recipient-pane .kicker {
   margin: 10px auto 0;
 }

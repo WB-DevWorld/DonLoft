@@ -40,7 +40,9 @@ import {
 import { bytes, latest, stamp, type Item, type Version } from '../lib/types'
 import { audience, appUses } from '../lib/usage'
 import { getBlob, saveAs } from '../lib/blobs'
+import { spoken, type About } from '../lib/about'
 import './preview.css'
+import { AboutEditor, AboutNote } from './About'
 import Annotations from './Annotations'
 import type { AnnotationAccess } from '../lib/annotations'
 import './annotations.css'
@@ -61,6 +63,8 @@ type Props = {
   onRestore: (version: Version) => void
   onStar: () => void
   onPeer: () => void
+  /** Save what is said about a version. Absent when that cannot be changed now. */
+  onDescribe?: (version: Version, about: About) => Promise<void>
   onNavigate?: (direction: number) => void
   notify: (message: string) => void
   readOnly?: boolean
@@ -409,14 +413,15 @@ function Viewer({
       </div>
     )
   const { url, blob, text, limited } = resource
+  const heard = spoken(name, version.about)
   if (blob.size && !failure) {
-    if (kind === 'image') return <Photo name={name} url={url} onError={fail} />
+    if (kind === 'image') return <Photo name={heard} url={url} onError={fail} />
     if (kind === 'video')
       return (
         <video
           className="pv-video"
           src={url}
-          aria-label={name}
+          aria-label={heard}
           controls
           playsInline
           preload="metadata"
@@ -430,7 +435,7 @@ function Viewer({
             <Music2 size={60} strokeWidth={1.3} />
           </div>
           <h2>{name}</h2>
-          <audio src={url} aria-label={name} controls preload="metadata" onError={fail} />
+          <audio src={url} aria-label={heard} controls preload="metadata" onError={fail} />
         </div>
       )
     if (kind === 'text')
@@ -477,6 +482,7 @@ function SidePanel({
   onUpload,
   onPeer,
   onRestore,
+  onDescribe,
 }: {
   item: Item
   selected: Version
@@ -489,6 +495,7 @@ function SidePanel({
   onUpload: Props['onUpload']
   onPeer: Props['onPeer']
   onRestore: Props['onRestore']
+  onDescribe: Props['onDescribe']
 }) {
   const versions = item.versions
   const previous = selected.id !== latest(item)?.id
@@ -543,6 +550,14 @@ function SidePanel({
               </div>
             ))}
           </dl>
+          {!item.from && (
+            <AboutEditor
+              key={selected.id}
+              about={selected.about}
+              spokenWords={['audio', 'video'].includes(kindOf(selected, item.name))}
+              save={onDescribe && ((about) => onDescribe(selected, about))}
+            />
+          )}
           {!item.from && !previous && (
             <button className="pv-secondary" onClick={onPeer}>
               <AppWindow />
@@ -615,6 +630,7 @@ function FileDialog({
   onRestore,
   onStar,
   onPeer,
+  onDescribe,
   onNavigate,
   notify,
   readOnly,
@@ -830,6 +846,7 @@ function FileDialog({
                   </>
                 )}
               </div>
+              {(readOnly || item.from) && <AboutNote about={selected?.about} />}
             </div>
             {panel && !readOnly && selected && (
               <SidePanel
@@ -847,6 +864,7 @@ function FileDialog({
                 onUpload={onUpload}
                 onPeer={onPeer}
                 onRestore={restore}
+                onDescribe={onDescribe}
               />
             )}
           </div>

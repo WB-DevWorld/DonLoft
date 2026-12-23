@@ -1,6 +1,7 @@
 // Client for the DonLoft API (api/ in this repository, contract in docs/06-api.yaml).
 // Used by the Server page. The local review workspace keeps working without it.
 
+import type { About } from './about'
 import { sha256Stream } from './sha256'
 
 export type Entry = {
@@ -62,6 +63,7 @@ export type Revision = {
   mediaType: string
   createdAt: string
   restoredFrom?: string
+  about?: About
 }
 export type Access = {
   id: string
@@ -81,6 +83,7 @@ export type SharedItem = {
   mediaType: string
   sharedBy: string
   sharedAt: string
+  about?: About
 }
 export type Invite = {
   id: string
@@ -465,6 +468,11 @@ export function apiClient({ base, person, csrf, fetch: f = fetch }: ApiOptions) 
     restoreVersion: (s: string, e: Entry, versionId: string) =>
       json<Revision>('POST', `/scopes/${s}/items/${e.id}/versions/${versionId}/restore`, {
         headers: cmd(e.revision),
+      }),
+    /** Replace what is said about a version; an empty object removes it. */
+    describe: (s: string, fileId: string, versionId: string, about: About) =>
+      json<Revision>('PUT', `/scopes/${s}/items/${fileId}/versions/${versionId}/about`, {
+        body: about,
       }),
     /** Share one version with a person for download. */
     async share(s: string, e: Entry, personName: string, versionId = e.versionId!) {

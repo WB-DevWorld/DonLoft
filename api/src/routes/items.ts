@@ -1,5 +1,6 @@
 import type { FastifyPluginAsync } from 'fastify'
 import { z } from 'zod'
+import { carryAbout } from '../about.ts'
 import { noteActivity } from '../activity.ts'
 import { actorOf, parse, type Deps } from '../app.ts'
 import { requireRole } from '../auth.ts'
@@ -208,6 +209,7 @@ export const itemRoutes =
             [scopeId, fileId, content_id, actor.principalId],
           )
           await q.query(`UPDATE entry SET current_version_id = $3 WHERE scope_id = $1 AND id = $2`, [scopeId, fileId, nv.rows[0]!.id])
+          await carryAbout(q, scopeId, src.current_version_id, nv.rows[0]!.id)
           await commit(q, scopeId, fileId, content_id, bytes, bytes, opId)
           await emit(q, scopeId, 'entry.created', fileId, { copiedFrom: src.id })
           await noteActivity(q, scopeId, actor.principalId, 'file.copied', fileId, { from: src.display_name })

@@ -1,5 +1,6 @@
 import type { FastifyPluginAsync } from 'fastify'
 import { z } from 'zod'
+import { ABOUT, withAbout, type About } from '../about.ts'
 import { noteActivity } from '../activity.ts'
 import { actorOf, parse, type Deps } from '../app.ts'
 import { requireRole } from '../auth.ts'
@@ -198,8 +199,9 @@ export const sharingRoutes =
     // What other people shared with me. Only live, unexpired grants on live files are listed.
     app.get('/shared', async (req) => {
       const actor = actorOf(req)
-      const r = await db.query<GrantRow & { name: string; bytes: number; media_type: string; owner: string | null; shared_at: Date }>(
-        `SELECT ${GRANT_COLUMNS}, e.display_name AS name, c.byte_length AS bytes, c.media_type, o.display_name AS owner, g.created_at AS shared_at
+      const r = await db.query<GrantRow & { name: string; bytes: number; media_type: string; owner: string | null; shared_at: Date; about: About | null }>(
+        `SELECT ${GRANT_COLUMNS}, e.display_name AS name, c.byte_length AS bytes, c.media_type, o.display_name AS owner, g.created_at AS shared_at,
+           ${ABOUT}
          FROM access_grant g
          JOIN storage_scope s ON s.id = g.scope_id AND s.state = 'active'
          JOIN entry e ON e.scope_id = g.scope_id AND e.id = g.file_id AND e.state = 'active'
@@ -225,6 +227,7 @@ export const sharingRoutes =
           mediaType: g.media_type,
           sharedBy: g.owner ?? '',
           sharedAt: iso(g.shared_at),
+          ...withAbout(g.about),
         })
       }
       return { items }

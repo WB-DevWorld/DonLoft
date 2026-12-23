@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import type { FastifyPluginAsync } from 'fastify'
 import { z } from 'zod'
+import { withAbout } from '../about.ts'
 import { noteActivity } from '../activity.ts'
 import { actorOf, parse, type Deps } from '../app.ts'
 import { requireRole } from '../auth.ts'
@@ -224,6 +225,7 @@ export const linkRoutes =
           bytes: Number(version.byte_length),
           mediaType: version.media_type,
           createdAt: iso(version.created_at),
+          ...withAbout(version.about),
         },
       }
     })

@@ -1,0 +1,85 @@
+.ab-note {
+  flex: none;
+  max-height: 34%;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 14px var(--pv-gutter) calc(14px + env(safe-area-inset-bottom));
+  border-top: 1px solid #ffffff1f;
+  background: #0b101b;
+  color: #fff;
+  font-size: 0.95rem;
+  line-height: 1.5;
+}
+.ab-note p,
+.ab-text {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+/* The page a recipient opens this from has its own colour for paragraphs. */
+.ab-note[aria-label] p {
+  color: inherit;
+}
+.ab-note small {
+  display: block;
+  color: var(--pv-light);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+.ab-note summary {
+  cursor: pointer;
+  padding: 6px 0;
+  font-weight: 550;
+}
+.ab-panel {
+  display: grid;
+  gap: 14px;
+  margin: 4px 0 22px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+}
+.ab-panel h2 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+}
+.ab-panel .pv-caption,
+.ab-panel [role='alert'] {
+  margin: 0;
+}
+.ab-panel [role='alert'] {
+  color: var(--red);
+  font-size: 0.9rem;
+}
+.ab-panel .ab-text {
+  max-height: 12em;
+  overflow: auto;
+}
+.ab-panel label {
+  display: grid;
+  gap: 6px;
+  font-size: 0.875rem;
+  font-weight: 550;
+}
+.ab-panel input,
+.ab-panel select,
+.ab-panel textarea {
+  width: 100%;
+  min-height: 42px;
+  padding: 9px 11px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 1rem;
+  font-weight: 400;
+}
+.ab-panel textarea {
+  resize: vertical;
+}
+.ab-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
