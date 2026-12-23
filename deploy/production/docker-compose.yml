@@ -12,7 +12,7 @@ services:
     environment:
       POSTGRES_DB: donloft
       POSTGRES_USER: donloft
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
     volumes:
       - db:/var/lib/postgresql/data
     healthcheck:
@@ -39,7 +39,17 @@ services:
       DONLOFT_AUTH_MODE: oidc
       DONLOFT_ALLOW_DEV_AUTH: '0'
       DONLOFT_OIDC_ISSUER: ${DONLOFT_OIDC_ISSUER:?set DONLOFT_OIDC_ISSUER}
+      DONLOFT_ACCESSLOBBY_API: ${DONLOFT_ACCESSLOBBY_API:?set DONLOFT_ACCESSLOBBY_API}
+      DONLOFT_OIDC_CLIENT_ID: ${DONLOFT_OIDC_CLIENT_ID:?set DONLOFT_OIDC_CLIENT_ID}
+      DONLOFT_OIDC_REDIRECT_URI: https://${SITE_HOST}/auth/callback
+      DONLOFT_OIDC_POST_LOGOUT_URI: https://${SITE_HOST}/server/
       DONLOFT_S3_BUCKET: ${DONLOFT_S3_BUCKET:?set DONLOFT_S3_BUCKET}
+      DONLOFT_S3_ENDPOINT: ${DONLOFT_S3_ENDPOINT:?set DONLOFT_S3_ENDPOINT}
+      DONLOFT_S3_REGION: ${DONLOFT_S3_REGION:?set DONLOFT_S3_REGION}
+      DONLOFT_S3_ACCESS_KEY_ID: ${DONLOFT_S3_ACCESS_KEY_ID:?set DONLOFT_S3_ACCESS_KEY_ID}
+      DONLOFT_S3_SECRET_ACCESS_KEY: ${DONLOFT_S3_SECRET_ACCESS_KEY:?set DONLOFT_S3_SECRET_ACCESS_KEY}
+      # Only the backup service needs this key.
+      BACKUP_S3_SECRET_ACCESS_KEY: ''
       DONLOFT_CLIENT_IP_HEADER: ${DONLOFT_CLIENT_IP_HEADER:-cf-connecting-ip}
     networks:
       default:
@@ -68,6 +78,12 @@ services:
       PGPASSWORD: ${POSTGRES_PASSWORD}
       BACKUP_INTERVAL_SECONDS: ${BACKUP_INTERVAL_SECONDS:-86400}
       BACKUP_KEEP: ${BACKUP_KEEP:-14}
+      # Copies outside this server, with a key that cannot delete (deploy/backup/offsite.sh).
+      BACKUP_S3_BUCKET: ${BACKUP_S3_BUCKET:?set BACKUP_S3_BUCKET}
+      BACKUP_S3_ENDPOINT: ${BACKUP_S3_ENDPOINT:?set BACKUP_S3_ENDPOINT}
+      BACKUP_S3_REGION: ${BACKUP_S3_REGION:?set BACKUP_S3_REGION}
+      BACKUP_S3_ACCESS_KEY_ID: ${BACKUP_S3_ACCESS_KEY_ID:?set BACKUP_S3_ACCESS_KEY_ID}
+      BACKUP_S3_SECRET_ACCESS_KEY: ${BACKUP_S3_SECRET_ACCESS_KEY:?set BACKUP_S3_SECRET_ACCESS_KEY}
     volumes:
       - backups:/backups
       # Times and pass/fail only, for /health/backups; the dumps stay out of the web server.
@@ -80,6 +96,8 @@ services:
       args:
         SITE_URL: https://${SITE_HOST:?set SITE_HOST}
         CADDYFILE: deploy/production/Caddyfile
+        # The build stops while the Terms and Privacy pages are drafts (app/legal/details.ts).
+        REFUSE_DRAFT_LEGAL: ${REFUSE_DRAFT_LEGAL:-1}
     restart: unless-stopped
     depends_on:
       - api

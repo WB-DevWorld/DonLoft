@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+# Starts the whole production kit on this computer with made-up keys and a throwaway storage server,
+# checks it with the production smoke test, and removes it. It needs Docker and never touches a server.
+set -euo pipefail
+cd "$(dirname "$0")"
+here=$(mktemp -d)
+env="$here/env"
+compose() { docker compose -p donloft-rehearsal --env-file "$env" -f docker-compose.yml -f rehearsal.yml "$@"; }
+made_network=
+[ ! -e .env ] || { echo "deploy/production/.env exists; move it away first" >&2; exit 1; }
+cleanup() {
+  compose down -v --remove-orphans >/dev/null 2>&1 || true
+  [ -z "$made_network" ] || docker network rm dokploy-network >/dev/null
+  rm -rf "$here" .env
+}
+trap cleanup EXIT
+
+sed -E \
+  -e 's#^SITE_HOST=$#SITE_HOST=app.example.com#' -e "s#^POSTGRES_PASSWORD=\$#POSTGRES_PASSWORD=$(openssl rand -hex 16)#" \
+  -e 's#^DONLOFT_S3_BUCKET=$#DONLOFT_S3_BUCKET=files#' -e 's#^BACKUP_S3_BUCKET=$#BACKUP_S3_BUCKET=backups#' \
+  -e 's#^(DONLOFT|BACKUP)_S3_ENDPOINT=$#\1_S3_ENDPOINT=http://storage:7070#' -e 's#^(DONLOFT|BACKUP)_S3_REGION=$#\1_S3_REGION=us-east-1#' \
+  -e 's#^(DONLOFT|BACKUP)_S3_ACCESS_KEY_ID=$#\1_S3_ACCESS_KEY_ID=test#' \
+  -e 's#^(DONLOFT|BACKUP)_S3_SECRET_ACCESS_KEY=$#\1_S3_SECRET_ACCESS_KEY=testsecret#' .env.example >"$env"
+cp "$env" .env # the api reads it too, as Dokploy writes it
+
+# Every required value left empty must stop the deploy.
+for name in SITE_HOST POSTGRES_PASSWORD DONLOFT_OIDC_ISSUER DONLOFT_ACCESSLOBBY_API DONLOFT_OIDC_CLIENT_ID \
+  {DONLOFT,BACKUP}_S3_{BUCKET,ENDPOINT,REGION,ACCESS_KEY_ID,SECRET_ACCESS_KEY}; do
+  sed "s#^$name=.*#$name=#" "$env" >"$here/missing"
+  if docker compose --env-file "$here/missing" -f docker-compose.yml config --quiet 2>/dev/null; then
+    echo "FAIL an empty $name is accepted"; exit 1
+  fi
+done
+echo "ok   an empty required value stops the deploy"
+rendered=$(docker compose --env-file "$env" -f docker-compose.yml config)
+! grep -q 'published:' <<<"$rendered" || { echo "FAIL a host port is published"; exit 1; }
+grep -q 'DONLOFT_AUTH_MODE: oidc' <<<"$rendered" || { echo "FAIL test sign-in is possible"; exit 1; }
+echo "ok   no host port, AccessLobby sign-in only"
+
+if grep -Eq "^export const DRAFT = true|'\[" ../../app/legal/details.ts; then
+  if compose build web >"$here/log" 2>&1; then echo "FAIL draft legal pages were built for production"; exit 1; fi
+  grep -q 'is still a draft' "$here/log" || { cat "$here/log"; exit 1; }
+  echo "ok   draft Terms and Privacy stop the deploy"
+  export REFUSE_DRAFT_LEGAL=0
+fi
+
+docker network inspect dokploy-network >/dev/null 2>&1 || { docker network create dokploy-network >/dev/null; made_network=1; }
+compose up -d --quiet-pull storage
+for bucket in files backups; do
+  compose run --rm --no-deps -T --entrypoint sh backup -c "RCLONE_CONFIG=/dev/null rclone mkdir ':s3,provider=Other,endpoint=\"http://storage:7070\",access_key_id=test,secret_access_key=testsecret,region=us-east-1:$bucket'"
+done
+compose up -d --build --wait || { compose logs --tail 40; exit 1; }
+compose exec -T api node dist/storage-cli.js check https://app.example.com
+# The first backup, its copy and both restore checks take a few seconds.
+for _ in $(seq 40); do
+  ! curl -s http://127.0.0.1:18090/health/backups | grep -q '"status":"ok"' || break
+  sleep 3
+done
+(cd ../.. && scripts/staging-smoke.sh http://127.0.0.1:18090 production) || { compose logs --tail 40; exit 1; }
+echo "Rehearsal passed"
