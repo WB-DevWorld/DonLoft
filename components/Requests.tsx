@@ -76,8 +76,8 @@ function Owner({ model, space, go, save }: Props) {
         <div>
           <h2>Collect files privately</h2>
           <p>
-            Each link saves uploads to a new folder in {label(space)}. The upload page hides the
-            folder and previous submissions.
+            Ask for files with a link. Whatever people send arrives in a new folder in your{' '}
+            {label(space)} files.
           </p>
         </div>
         <button
@@ -94,13 +94,13 @@ function Owner({ model, space, go, save }: Props) {
       <p className="dl-request-note">
         <LockKeyhole size={16} />{' '}
         {connected
-          ? 'Anyone with an upload-only link can send files into the folder you choose. They cannot see or download anything.'
+          ? 'Anyone with a request link can send files, without an account. They cannot see or download anything.'
           : 'Upload-only links work in this browser profile for the preview. Use test files.'}
       </p>
       {!requests.length ? (
         <div className="dl-request-empty">
           <h3>No requests yet</h3>
-          <p>Try collecting campaign photos, receipts or project drafts.</p>
+          <p>Use one to collect photos, receipts or drafts. You choose when it closes.</p>
         </div>
       ) : (
         requests.map((r) => {
@@ -353,6 +353,9 @@ function SubmitFiles({ model, token, go, save, send }: Props) {
                 ? 'This request may be closed or expired. Ask the sender for a new link.'
                 : 'This request may be closed, expired or open in a different browser profile.'}
             </p>
+            <button className="btn" onClick={() => go('welcome')}>
+              Go to DonLoft
+            </button>
           </>
         ) : done ? (
           <>
