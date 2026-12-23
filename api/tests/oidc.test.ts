@@ -278,6 +278,13 @@ test('AccessLobby refusals create no account or session and explain why', async 
     [() => (entry = { status: 403, body: { error: 'application_unavailable' } }), 'setup'],
     [() => (entry = { status: 403, body: { error: 'a_code_from_the_future' } }), 'refused'],
     [() => (me = { status: 401, body: { error: 'invalid_peer_session' } }), 'denied'],
+    [
+      () => {
+        me = { status: 401, body: { error: 'invalid_peer_session' } }
+        entry = { status: 403, body: { error: 'application_signup_closed' } }
+      },
+      'closed',
+    ],
     [() => (me = { status: 400, body: { error: 'session_receipt_unavailable' } }), 'setup'],
     [() => (me = { status: 401, body: { error: 'session_ended' } }), 'retry'],
     [() => (peerSession = { contract: 'accesslobby.peer-session.v0.2', receipt: 'short', expiresAt: now() + 60 }), 'unavailable'],

@@ -205,9 +205,14 @@ export async function oidcRoutes(app: FastifyInstance, db: Db, config: Config, c
         req.log.warn({ err: (e as Error).message }, 'access token refused')
         throw new ApiError(401, 'sign_in_failed', 'Sign-in did not complete. Try again.')
       }
-      // A refusal creates no DonLoft account or session.
-      const found = await resolvePerson(o.accessLobbyApi, tokens.access_token)
-      await checkEntry(o.accessLobbyApi, tokens.access_token, o.clientId)
+      // A refusal creates no DonLoft account or session. A refused receipt only says "no access";
+      // the entry check, asked next, knows whether that is a closed sign-up or a missing grant.
+      const api = o.accessLobbyApi
+      const found = await resolvePerson(api, tokens.access_token).catch(async (e) => {
+        if (e instanceof SignInRefused && e.reason === 'denied') await checkEntry(api, tokens.access_token, o.clientId)
+        throw e
+      })
+      await checkEntry(api, tokens.access_token, o.clientId)
       person = found.id
       receipt = found.receipt
     } else {
