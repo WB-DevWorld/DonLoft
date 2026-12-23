@@ -5,7 +5,7 @@ import { noteActivity } from '../activity.ts'
 import { actorOf, parse, type Deps } from '../app.ts'
 import { requireRole } from '../auth.ts'
 import type { Queryable } from '../db.ts'
-import { liveEntry, lockTree } from '../entries.ts'
+import { decodeCursor, encodeCursor, liveEntry, lockTree } from '../entries.ts'
 import { ApiError, badRequest, conflict, notFound } from '../errors.ts'
 import { emit } from '../events.ts'
 import { once } from '../idempotency.ts'
@@ -19,6 +19,14 @@ const NewGrant = z
     expiresAt: z.iso.datetime({ offset: true }).optional(),
   })
   .strict()
+
+const SharedQuery = z.object({
+  cursor: z.string().min(1).max(4096).optional(),
+  // Everything the first page used to hold, for web apps from before there were pages.
+  limit: z.coerce.number().int().min(1).max(200).default(200),
+})
+/** The last row's sort key: when it was shared, as PostgreSQL writes it, and its grant. */
+const SharedAfter = z.tuple([z.string().regex(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{6}Z$/), z.uuid()])
 
 interface GrantRow {
   scope_id: string
@@ -197,10 +205,15 @@ export const sharingRoutes =
     )
 
     // What other people shared with me. Only live, unexpired grants on live files are listed.
-    app.get('/shared', async (req) => {
+    app.get<{ Querystring: Record<string, string> }>('/shared', async (req) => {
       const actor = actorOf(req)
-      const r = await db.query<GrantRow & { name: string; bytes: number; media_type: string; owner: string | null; shared_at: Date; about: About | null }>(
+      const p = parse(SharedQuery, req.query)
+      const cursor = decodeCursor(p.cursor)
+      const after = cursor && SharedAfter.safeParse(cursor)
+      if (after && !after.success) throw badRequest('invalid_cursor', 'This page link is no longer valid.')
+      const r = await db.query<GrantRow & { sort_at: string; name: string; bytes: number; media_type: string; owner: string | null; shared_at: Date; about: About | null }>(
         `SELECT ${GRANT_COLUMNS}, e.display_name AS name, c.byte_length AS bytes, c.media_type, o.display_name AS owner, g.created_at AS shared_at,
+           to_char(g.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS sort_at,
            ${ABOUT}
          FROM access_grant g
          JOIN storage_scope s ON s.id = g.scope_id AND s.state = 'active'
@@ -209,16 +222,22 @@ export const sharingRoutes =
          JOIN content c ON c.scope_id = v.scope_id AND c.id = v.content_id AND c.verified_at IS NOT NULL
          JOIN principal o ON o.id = g.created_by
          WHERE g.principal_id = $1 AND g.revoked_at IS NULL AND (g.expires_at IS NULL OR g.expires_at > now())
-         ORDER BY g.created_at DESC LIMIT 200`,
-        [actor.principalId],
+           AND ($2::timestamptz IS NULL OR (g.created_at, g.id) < ($2::timestamptz, $3::uuid))
+         ORDER BY g.created_at DESC, g.id DESC LIMIT $4`,
+        [actor.principalId, after?.data[0] ?? null, after?.data[1] ?? null, p.limit + 1],
       )
+      const rows = r.rows.slice(0, p.limit)
+      const last = rows.at(-1)
       // Hide files under a trashed folder: recheck each through the same live-entry rule.
       const items = []
-      for (const g of r.rows) {
+      for (const g of rows) {
         try {
           await liveEntry(db, g.scope_id, g.file_id)
-        } catch {
-          continue
+        } catch (e) {
+          // Only a file that is gone is left out. Any other failure fails the page: a list that
+          // silently misses files would make devices drop their offline copies.
+          if (e instanceof ApiError && e.status === 404) continue
+          throw e
         }
         items.push({
           access: toAccess(g),
@@ -230,7 +249,7 @@ export const sharingRoutes =
           ...withAbout(g.about),
         })
       }
-      return { items }
+      return { items, ...(r.rows.length > p.limit && last ? { nextCursor: encodeCursor([last.sort_at, last.id]) } : {}) }
     })
 
     // Separate delivery route for shared files (docs/05: private, shared and public routes differ).
