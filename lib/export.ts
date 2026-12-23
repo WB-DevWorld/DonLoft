@@ -164,6 +164,7 @@ export function workspaceExport(
           modifiedAt: new Date(v.date).toISOString(),
           mime: mediaType(v.mime),
           bytes: v.size,
+          about: v.about,
           path: versionPath,
           part,
         }

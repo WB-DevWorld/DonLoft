@@ -8,6 +8,7 @@
 | --- | --- | --- |
 | Sign-in | `api/src/oidc.ts`, `api/src/accesslobby.ts`, [runbook](../ops/accesslobby.md) | AccessLobby OIDC (server-side session, PKCE, back-channel logout). The `donloft-staging` client is active. Dev sign-in for tests only. |
 | Files, folders, uploads, versions | `api/src/routes/items.ts`, `uploads.ts`, `versions.ts` | Resumable uploads with SHA-256 checks, version history and restore, quota reserve and commit. |
+| About this version | `api/src/about.ts`, `lib/about.ts`, `components/About.tsx` | The owner's source, credit, licence, description and transcript for one version, with a "Made with AI" note. Shown on links, public pages, galleries and shared files, and kept in the export. |
 | Trash | `api/src/routes/lifecycle.ts` | Emptied automatically after 30 days. |
 | Sharing | `api/src/routes/sharing.ts`, `invites.ts`, `links.ts` | Download grants for named people, invitation links, review links, public pages. |
 | Collections, file requests, comments, activity | `api/src/routes/collections.ts`, `comments.ts`, `api/src/activity.ts` | Working end to end. |

@@ -1,9 +1,11 @@
 import type { FastifyPluginAsync } from 'fastify'
 import { z } from 'zod'
+import { ABOUT, AboutBody, saveAbout, withAbout, type About } from '../about.ts'
+import { noteActivity } from '../activity.ts'
 import { actorOf, parse, type Deps } from '../app.ts'
 import { requireRole } from '../auth.ts'
 import type { Queryable } from '../db.ts'
-import { decodeCursor, encodeCursor, liveEntry } from '../entries.ts'
+import { decodeCursor, encodeCursor, liveEntry, lockTree } from '../entries.ts'
 import { ApiError, notFound } from '../errors.ts'
 import { attachment } from '../media.ts'
 import { PHOTO_PROFILE } from '../renditions.ts'
@@ -19,8 +21,10 @@ export interface VersionRow {
   byte_length: number
   sha256: Uint8Array
   media_type: string
+  about?: About | null
 }
-export const VERSION_SELECT = `SELECT v.id, v.file_id, v.sequence, v.created_at, v.restored_from, c.byte_length, c.sha256, c.media_type
+export const VERSION_SELECT = `SELECT v.id, v.file_id, v.sequence, v.created_at, v.restored_from, c.byte_length, c.sha256, c.media_type,
+  ${ABOUT}
   FROM file_version v JOIN content c ON c.scope_id = v.scope_id AND c.id = v.content_id`
 
 export const toRevision = (v: VersionRow) => ({
@@ -31,6 +35,7 @@ export const toRevision = (v: VersionRow) => ({
   mediaType: v.media_type,
   createdAt: new Date(v.created_at).toISOString(),
   ...(v.restored_from ? { restoredFrom: v.restored_from } : {}),
+  ...withAbout(v.about),
 })
 
 const ListQuery = z.object({
@@ -115,6 +120,26 @@ export const versionRoutes =
           return liveVersion(q, req.params.scopeId, req.params.itemId, req.params.versionId)
         })
         return sendVersion(req, reply, store, version, file.display_name)
+      },
+    )
+
+    // Where this version came from, whom to credit, what it shows and what is said in it. Like
+    // marks, it leaves the contents alone, so the last save wins without a revision check.
+    app.put<{ Params: { scopeId: string; itemId: string; versionId: string } }>(
+      '/scopes/:scopeId/items/:itemId/versions/:versionId/about',
+      async (req) => {
+        const actor = actorOf(req)
+        const body = parse(AboutBody, req.body)
+        const { scopeId, itemId, versionId } = req.params
+        return db.tx(async (q) => {
+          await requireRole(q, actor, scopeId, 'editor')
+          // The lock keeps the file from being purged in between.
+          await lockTree(q, scopeId)
+          const { file, version } = await liveVersion(q, scopeId, itemId, versionId)
+          await saveAbout(q, scopeId, version.id, actor.principalId, body)
+          await noteActivity(q, scopeId, actor.principalId, 'version.described', file.id)
+          return toRevision((await liveVersion(q, scopeId, itemId, versionId)).version)
+        })
       },
     )
 

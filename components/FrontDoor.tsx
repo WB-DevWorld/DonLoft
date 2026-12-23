@@ -35,6 +35,7 @@ import { Logo, Thumb, TypeIcon, Modal } from './Visual'
 import Preview from './Preview'
 import { Item, Space, bytes, latest } from '../lib/types'
 import { sampleFiles } from '../lib/journeys'
+import { sourceLine } from '../lib/about'
 import { downloadVersion } from '../lib/blobs'
 import { peers } from './Actions'
 import './front.css'
@@ -357,6 +358,8 @@ export function Recipient({
                 : 'Published file · Fixed revision'}
             </span>
             <h1>{item.name}</h1>
+            {v.about?.description && <p className="recipient-about">{v.about.description}</p>}
+            {sourceLine(v.about) && <p className="recipient-about">{sourceLine(v.about)}</p>}
             <p>
               {bytes(v.size)} · {connected ? 'Shared from DonLoft' : 'Local link preview'}
             </p>

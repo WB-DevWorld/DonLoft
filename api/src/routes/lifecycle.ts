@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify'
 import { z } from 'zod'
+import { carryAbout } from '../about.ts'
 import { noteActivity } from '../activity.ts'
 import { actorOf, parse, type Deps } from '../app.ts'
 import { requireRole, type Actor, type Role } from '../auth.ts'
@@ -14,6 +15,7 @@ import { commit } from '../quota.ts'
 import { accountsOf, storeOf, type BlobStore } from '../storage.ts'
 import { assertNameFree } from './items.ts'
 import { revokeLinks } from './links.ts'
+import { toRevision, VERSION_SELECT, type VersionRow } from './versions.ts'
 
 const Change = z
   .object({ name: z.string().min(1).max(255).optional(), parentId: z.uuid().nullable().optional(), tags: z.array(z.string()).optional() })
@@ -253,6 +255,7 @@ export const lifecycleRoutes =
                RETURNING id, created_at`,
               [scopeId, file.id, old.rows[0].content_id, actor.principalId, versionId],
             )
+            await carryAbout(q, scopeId, versionId, v.rows[0]!.id)
             // The content is already retained in this file, so this charges nothing.
             await commit(q, scopeId, file.id, old.rows[0].content_id, old.rows[0].byte_length, 0, randomUUID())
             await q.query(
@@ -261,26 +264,8 @@ export const lifecycleRoutes =
             )
             await noteActivity(q, scopeId, actor.principalId, 'version.restored', file.id)
             await emit(q, scopeId, 'version.restored', file.id, { versionId: v.rows[0]!.id, restoredFrom: versionId })
-            const r = await q.query<{ id: string; file_id: string; created_at: Date; restored_from: string; byte_length: number; sha256: Uint8Array; media_type: string; revision: number }>(
-              `SELECT v.id, v.file_id, v.created_at, v.restored_from, c.byte_length, c.sha256, c.media_type, e.revision
-               FROM file_version v JOIN content c ON c.scope_id = v.scope_id AND c.id = v.content_id
-               JOIN entry e ON e.scope_id = v.scope_id AND e.id = v.file_id
-               WHERE v.scope_id = $1 AND v.id = $2`,
-              [scopeId, v.rows[0]!.id],
-            )
-            const row = r.rows[0]!
-            return {
-              status: 201,
-              body: {
-                id: row.id,
-                fileId: row.file_id,
-                bytes: row.byte_length,
-                sha256: Buffer.from(row.sha256).toString('hex'),
-                mediaType: row.media_type,
-                createdAt: new Date(row.created_at).toISOString(),
-                restoredFrom: row.restored_from,
-              },
-            }
+            const row = await q.query<VersionRow>(`${VERSION_SELECT} WHERE v.scope_id = $1 AND v.id = $2`, [scopeId, v.rows[0]!.id])
+            return { status: 201, body: toRevision(row.rows[0]!) }
           })
         })
         const rev = await db.query<{ revision: number }>('SELECT revision FROM entry WHERE scope_id = $1 AND id = $2', [scopeId, itemId])
@@ -332,7 +317,12 @@ async function purgeTree(q: Queryable, scopeId: string, rootId: string, reason: 
          AND r.ref_count > 0 AND NOT (r.file_id = ANY($2::uuid[])))`,
     [scopeId, subtree],
   )
-  // Comments go with the file.
+  // What was said about its versions, and the comments on them, go with the file.
+  await q.query(
+    `DELETE FROM version_about a USING file_version v
+     WHERE v.scope_id = $1 AND v.file_id = ANY($2::uuid[]) AND a.scope_id = v.scope_id AND a.version_id = v.id`,
+    [scopeId, subtree],
+  )
   await q.query(`DELETE FROM comment_thread WHERE scope_id = $1 AND file_id = ANY($2::uuid[])`, [scopeId, subtree])
   await q.query(
     `UPDATE entry SET state = 'purged', trashed_at = NULL, revision = revision + 1, modified_at = now()

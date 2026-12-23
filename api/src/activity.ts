@@ -12,6 +12,7 @@ export type ActivityAction =
   | 'item.restored'
   | 'item.purged'
   | 'version.restored'
+  | 'version.described'
   | 'access.granted'
   | 'access.removed'
   | 'invite.created'

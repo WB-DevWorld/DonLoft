@@ -44,6 +44,7 @@ import {
   ArrowDown,
 } from 'lucide-react'
 import { Item, Model, Space, Version, latest, uid } from '../lib/types'
+import type { About } from '../lib/about'
 import {
   label,
   unique,
@@ -873,6 +874,38 @@ export default function Home() {
         : [],
       intents,
     )
+  }
+  /** Save where a version came from and what it shows. Throws what the person should know. */
+  async function describeVersion(id: string, v: Version, about: About) {
+    const put = (y: Version, value?: About) =>
+      y.id === v.id ? { ...y, about: value && Object.keys(value).length ? value : undefined } : y
+    const x = state.current.items.find((y) => y.id === id)
+    if (!x) throw Error('This file is not available any more.')
+    const message = 'Updated the source and description of ' + x.name
+    if (!connected) {
+      if (!patch(x, { versions: x.versions.map((y) => put(y, about)) }, message))
+        throw Error('Could not save this change. Check local storage and reload the file.')
+      return
+    }
+    const s = remote.current
+    if (!s) throw Error('You’re offline. You can change files when DonLoft is back online.')
+    const saved = await s.api.describe(s.scope, id, v.id, about)
+    if (remote.current !== s) return
+    const past = history.current.get(id)
+    if (past)
+      history.current.set(
+        id,
+        past.map((r) => (r.id === saved.id ? saved : r)),
+      )
+    const val = {
+      ...state.current,
+      items: state.current.items.map((y) =>
+        y.id === id ? { ...y, versions: y.versions.map((z) => put(z, saved.about)) } : y,
+      ),
+    }
+    state.current = val
+    setModel(val)
+    notify(message)
   }
   /** Connected upload: make any folders in the path, then send the file to the server. */
   async function sendFile(
@@ -2159,6 +2192,12 @@ export default function Home() {
             ask('share', [active.id])
           }}
           onStar={() => star(active)}
+          // A connected file's history says what is there already: no editing before it is known.
+          onDescribe={
+            publicView || (connected && !history.current.has(active.id))
+              ? undefined
+              : (v, about) => describeVersion(active.id, v, about)
+          }
           onPeer={() => {
             show('')
             ask('peer', [active.id])

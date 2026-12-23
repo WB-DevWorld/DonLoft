@@ -2,6 +2,14 @@
 
 The [historical decision register](../01-product.md) records inherited requirements.
 
+## AI features taken from Matlao · 23 December 2026
+
+- Source: Matlao's ContentDomains repository at `3e0553d`, read only. No Matlao code was copied; its rules were rebuilt for files.
+- Taken: the "Made with AI" note and recorded source (M-030), and descriptions and owner transcripts (M-105), as **About this version**. It belongs to one version, so a new upload never inherits a claim about older contents. A copy and a restored version keep it. Everyone who can open the version can read it, and the form says so.
+- Unlike Matlao, there is no private prompt field. Text the owner would not want shared has no place in something shown to recipients.
+- Not taken: article writing, staff rewrites, keyword research, rankings and AI photo making. They belong to a publishing product.
+- No AI provider is called. D06 keeps AI computation in a separate peer. Matlao's switches, budget, cost ledger, sealed keys and pause-and-resume are worth reusing only if the owner decides that DonLoft runs AI tasks itself.
+
 ## 0.3.3 · 16 December 2026
 
 - Start with the v0.3.2 tree and a separate project and local storage namespace.

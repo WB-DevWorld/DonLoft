@@ -21,6 +21,7 @@ import {
 } from 'lucide-react'
 import { Item, Space, bytes, latest, stamp, uid } from '../lib/types'
 import { category, label } from '../lib/model'
+import { sourceLine } from '../lib/about'
 import { download } from '../lib/download'
 import {
   Collection,
@@ -167,6 +168,9 @@ function Display({
                 <Download />
               </button>
             </div>
+            {sourceLine(latest(x)?.about) && (
+              <p className="dlc-source">{sourceLine(latest(x)?.about)}</p>
+            )}
           </article>
         ))}
       </div>

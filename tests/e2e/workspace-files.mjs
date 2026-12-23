@@ -14,6 +14,11 @@ import { journeyStorage } from './storage-edge.mjs'
 const API = 'http://127.0.0.1:8797'
 const WEB_PORT = 8796
 const WEB = `http://127.0.0.1:${WEB_PORT}`
+// One red pixel.
+const PIXEL = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==',
+  'base64',
+)
 const work = mkdtempSync(join(tmpdir(), 'donloft-e2e-'))
 const storage = await journeyStorage(WEB)
 
@@ -403,10 +408,53 @@ try {
   await page.click('text=note (1).txt')
   await page.waitForSelector('text=Hello DonLoft v1')
 
+  // The owner says where a version came from; the public page and the export carry it.
+  await page.goto('about:blank')
+  writeFileSync(join(work, 'poster.png'), PIXEL)
+  await page.goto(WEB + '/')
+  await page.evaluate("localStorage.setItem('donloft.server.person', 'about-owner')")
+  await page.goto(WEB + '/#private')
+  await page.reload()
+  await page.setInputFiles(
+    'input[type="file"][multiple]:not([webkitdirectory])',
+    join(work, 'poster.png'),
+  )
+  await page.locator('main >> text=poster.png').first().click()
+  await page.click('button[aria-label="File details"]')
+  await page.click('button:has-text("Add source and description")')
+  await page.selectOption('.ab-panel select', 'licensed')
+  await page.click('.ab-panel button:has-text("Save")')
+  await page.waitForSelector('.ab-panel [role="alert"]:has-text("Name who to credit")')
+  await page.selectOption('.ab-panel select', 'ai')
+  await page.fill('.ab-panel textarea', 'A small red square')
+  await page.keyboard.press('Escape')
+  assert.equal(await page.inputValue('.ab-panel textarea'), 'A small red square')
+  await page.click('.ab-panel button:has-text("Save")')
+  await page.waitForSelector('.ab-panel dd:has-text("Made with AI")')
+  await page.waitForSelector('img[alt="A small red square (made with AI)"]')
+  const O = { 'X-Dev-Person': 'about-owner' }
+  const own = (await (await fetch(API + '/v1/scopes', { headers: O })).json())[0].id
+  const poster = (
+    await (await fetch(`${API}/v1/scopes/${own}/items?view=all`, { headers: O })).json()
+  ).items.find((x) => x.name === 'poster.png')
+  const published = await (
+    await fetch(`${API}/v1/scopes/${own}/items/${poster.id}/publication`, {
+      method: 'PUT',
+      headers: { ...O, 'Content-Type': 'application/json', 'Idempotency-Key': 'about-page' },
+      body: JSON.stringify({ versionId: poster.versionId }),
+    })
+  ).json()
+  await page.goto('about:blank')
+  await page.goto(WEB + '/#public/' + published.id)
+  await page.waitForSelector('.recipient-about:has-text("Made with AI")')
+  await page.click('text=View file')
+  await page.waitForSelector('.ab-note:has-text("Made with AI")')
+  if (process.env.E2E_SHOT) await page.screenshot({ path: process.env.E2E_SHOT })
+
   storage.check()
   assert.deepEqual(errors, [])
   console.log(
-    'Workspace journey passed: sign in, folder, upload, star, rename, move, trash, restore, preview, versions, download, delete forever, copy, invitation link, review link, public page, review comments, gallery, file request, activity, webhook, offline, shared download, sign out.',
+    'Workspace journey passed: sign in, folder, upload, star, rename, move, trash, restore, preview, versions, download, delete forever, copy, invitation link, review link, public page, review comments, gallery, file request, activity, webhook, offline, shared download, sign out, about a version.',
   )
 } finally {
   await browser?.close()

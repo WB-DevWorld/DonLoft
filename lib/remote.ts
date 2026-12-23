@@ -27,6 +27,7 @@ import {
   setRemoteBlobs,
   verifyKept,
 } from './blobs'
+import type { About } from './about'
 import { latest, type Activity, type Item, type Model, type Version } from './types'
 import type { Collection } from './collections'
 import type { FileRequest } from './requests'
@@ -136,6 +137,7 @@ export async function loadGallery(
       bytes: number
       mediaType: string
       createdAt: string
+      about?: About
     }[]
   }
   const items: Item[] = g.files.map((f) => {
@@ -148,7 +150,17 @@ export async function loadGallery(
       parent: null,
       name: f.name,
       date,
-      versions: [{ id: f.versionId, src, mime: f.mediaType, size: f.bytes, date, by: '' }],
+      versions: [
+        {
+          id: f.versionId,
+          src,
+          mime: f.mediaType,
+          size: f.bytes,
+          date,
+          by: '',
+          about: f.about,
+        },
+      ],
     }
   })
   const pins = items.map((x) => ({ itemId: x.id, versionId: x.versions[0]!.id, name: x.name }))
@@ -297,7 +309,7 @@ export type LinkInfo = {
   name: string
   comments: boolean
   expiresAt?: string
-  version: { id: string; bytes: number; mediaType: string; createdAt: string }
+  version: { id: string; bytes: number; mediaType: string; createdAt: string; about?: About }
 }
 /** A review link or public page as a recipient sees it: one version, no owner details. */
 export async function loadLink(token: string): Promise<Item> {
@@ -314,7 +326,15 @@ export async function loadLink(token: string): Promise<Item> {
     name: l.name,
     date,
     versions: [
-      { id: l.version.id, src, mime: l.version.mediaType, size: l.version.bytes, date, by: '' },
+      {
+        id: l.version.id,
+        src,
+        mime: l.version.mediaType,
+        size: l.version.bytes,
+        date,
+        by: '',
+        about: l.version.about,
+      },
     ],
     // A fixed-version review link with comments: the reviewer's panel works on this item.
     ...(l.kind === 'review' && l.mode === 'pinned' && l.comments && l.expiresAt
@@ -368,6 +388,7 @@ export function itemOf(e: Entry, history?: Revision[]): Item {
             size: r.bytes,
             date: Date.parse(r.createdAt),
             by: 'You',
+            about: r.about,
           }
         })
     : current
@@ -430,6 +451,7 @@ export function sharedItemOf(x: SharedItem): Item {
         size: x.bytes,
         date: Date.parse(x.sharedAt),
         by: x.sharedBy,
+        about: x.about,
       },
     ],
   }
@@ -519,6 +541,7 @@ export function activityOf(a: ServerActivity): Activity {
     'item.restored': verb('restored ' + name),
     'item.purged': verb('deleted ' + name + ' forever'),
     'version.restored': verb('restored an earlier version of ' + name),
+    'version.described': verb('updated the source and description of ' + name),
     'access.granted': verb('shared ' + name),
     'access.removed': verb('removed access to ' + name),
     'invite.created': verb('created an invitation link for ' + name),

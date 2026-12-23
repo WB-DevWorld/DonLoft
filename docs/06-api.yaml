@@ -734,6 +734,40 @@ paths:
         '206': {$ref: '#/components/responses/FilePart'}
         '416': {$ref: '#/components/responses/BadRange'}
         default: {$ref: '#/components/responses/Error'}
+  /v1/scopes/{scopeId}/items/{itemId}/versions/{versionId}/about:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
+    - $ref: '#/components/parameters/itemId'
+    - $ref: '#/components/parameters/versionId'
+    put:
+      operationId: describeVersion
+      tags: [Versions]
+      summary: Say where a version came from and what it shows
+      description: >-
+        Editor. Replaces everything said before; an empty object removes it. Extra spaces and control
+        characters are dropped, and an empty text counts as left out. Answers 400 credit_required or
+        licence_required when the origin needs them.
+      security: *change
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                origin: {enum: [own, ai, licensed, creator]}
+                credit: {type: string, maxLength: 200}
+                licence: {type: string, maxLength: 500}
+                description: {type: string, maxLength: 1000}
+                transcript: {type: string, maxLength: 16000}
+      responses:
+        '200':
+          description: The version
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Revision'}
+        default: {$ref: '#/components/responses/Error'}
   /v1/scopes/{scopeId}/items/{itemId}/versions/{versionId}/renditions/{variant}:
     parameters:
     - $ref: '#/components/parameters/scopeId'
@@ -997,6 +1031,7 @@ paths:
                         mediaType: {type: string}
                         sharedBy: {type: string}
                         sharedAt: {type: string, format: date-time}
+                        about: {$ref: '#/components/schemas/About'}
         default: {$ref: '#/components/responses/Error'}
   /v1/shared/{accessId}/content:
     parameters:
@@ -1133,6 +1168,7 @@ paths:
                       bytes: {$ref: '#/components/schemas/Bytes'}
                       mediaType: {type: string}
                       createdAt: {type: string, format: date-time}
+                      about: {$ref: '#/components/schemas/About'}
         default: {$ref: '#/components/responses/Error'}
   /v1/links/{token}/content:
     parameters:
@@ -1260,6 +1296,7 @@ paths:
                         bytes: {$ref: '#/components/schemas/Bytes'}
                         mediaType: {type: string}
                         createdAt: {type: string, format: date-time}
+                        about: {$ref: '#/components/schemas/About'}
         default: {$ref: '#/components/responses/Error'}
   /v1/links/gallery/{token}/files/{versionId}:
     parameters:
@@ -2217,6 +2254,24 @@ components:
         mediaType: {type: string}
         createdAt: {type: string, format: date-time}
         restoredFrom: {type: string, format: uuid, description: The earlier version it brought back.}
+        about: {$ref: '#/components/schemas/About'}
+    About:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      description: >-
+        What the workspace says about this version. Everyone who may open the version can read it. A new
+        upload starts without it. A copy or a restored version keeps it.
+      properties:
+        origin:
+          enum: [own, ai, licensed, creator]
+          description: >-
+            Made by the owner, made with AI, licensed (credit and licence required) or given by the person who
+            made it (credit required).
+        credit: {type: string, minLength: 1, maxLength: 200}
+        licence: {type: string, minLength: 1, maxLength: 500}
+        description: {type: string, minLength: 1, maxLength: 1000, description: What it shows. Read aloud by screen readers.}
+        transcript: {type: string, minLength: 1, maxLength: 16000, description: The words spoken in it.}
     ShareRole:
       const: downloader
       description: The only role so far. viewer and editor are planned and answer 400 role_unavailable.
