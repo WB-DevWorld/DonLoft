@@ -43,6 +43,8 @@ services:
       DONLOFT_CLIENT_IP_HEADER: ${DONLOFT_CLIENT_IP_HEADER:-cf-connecting-ip}
       # /metrics, which Caddy serves behind the staging password (docs/ops/monitoring.md).
       DONLOFT_METRICS: '1'
+      # Everyone let into this closed site may connect apps. Production must name people instead.
+      DONLOFT_APP_DEVELOPERS: ${DONLOFT_APP_DEVELOPERS:-*}
     volumes:
       - objects:/data/objects
     networks:

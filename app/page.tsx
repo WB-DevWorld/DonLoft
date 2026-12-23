@@ -78,6 +78,7 @@ import Costs from '../components/Costs'
 import RemotePeople from '../components/RemotePeople'
 import Preview from '../components/Preview'
 import { SettingsContent, ActivityPage } from '../components/Pages'
+import Developers from '../components/Developers'
 import Webhooks from '../components/Webhooks'
 import FrontDoor, { Recipient } from '../components/FrontDoor'
 import { Overview, AppsHub } from '../components/Workspace'
@@ -1754,6 +1755,12 @@ export default function Home() {
               section === 'profit' ||
               section === 'providers' ? (
               <Costs key={space} {...{ space, go, notify }} view={section} />
+            ) : page === 'Developers' && connected ? (
+              <Developers
+                session={remote.current}
+                notify={notify}
+                practice={<ConsoleView {...{ page, space, items, go, notify }} />}
+              />
             ) : page === 'Developers' || page === 'Operations' || page === 'Team' ? (
               <ConsoleView key={space + page} {...{ page, space, items, go, notify }} />
             ) : page === 'Media' ? (
