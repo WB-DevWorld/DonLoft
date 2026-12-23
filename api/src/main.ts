@@ -7,8 +7,7 @@ import { pruneRateLimits } from './ratelimit.ts'
 import { emptyExpiredTrash, removeRetired } from './routes/lifecycle.ts'
 import { expireUploads } from './routes/uploads.ts'
 import { processMediaJobs, removeOrphanRenditions } from './renditions.ts'
-import { s3FromEnv } from './s3.ts'
-import { diskStore } from './storage.ts'
+import { storeFromEnv } from './s3.ts'
 import { pruneEvents, relayWebhooks } from './webhooks.ts'
 
 const config = loadConfig()
@@ -17,11 +16,7 @@ const url = process.env.DATABASE_URL
 // the API keeps its data in an embedded PostgreSQL under .data/ (trials only).
 const db = url || process.env.PGHOST ? postgres(url) : await embedded(process.env.DONLOFT_DATA_DIR ?? './.data/pg')
 if (process.env.DONLOFT_MIGRATE_ON_START !== '0') await migrate(db)
-// An S3-compatible provider when DONLOFT_S3_BUCKET is set, otherwise local disk. Files saved on
-// disk before the provider was set stay readable from there.
-const disk = diskStore(process.env.DONLOFT_STORAGE_DIR ?? './.data/objects')
-const s3 = s3FromEnv()
-const store = s3 ? { ...s3, older: [disk] } : disk
+const store = storeFromEnv()
 // Sizes are made one image at a time, right after each upload and once a minute.
 const makeSizes = () => void processMediaJobs(db, store).catch((e) => app.log.error(e))
 const app = buildApp({ db, config, store, onMediaQueued: makeSizes }, { logger: true })

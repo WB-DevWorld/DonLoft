@@ -14,7 +14,7 @@ import { Upload } from '@aws-sdk/lib-storage'
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner'
 import { SignatureV4 } from '@smithy/signature-v4'
 import { Readable } from 'node:stream'
-import type { BlobStore, DirectAccess, Multipart, StoredPart } from './storage.ts'
+import { diskStore, type BlobStore, type DirectAccess, type Multipart, type StoredPart } from './storage.ts'
 
 export interface S3Settings {
   /** provider_account ID recorded with each placement, e.g. "b2-eu-1". */
@@ -241,7 +241,7 @@ function directAccess(s: S3Settings, Key: (key: string) => string): DirectAccess
   }
 }
 
-/** Build the configured store: S3-compatible when DONLOFT_S3_BUCKET is set, otherwise null. */
+/** The S3-compatible store when DONLOFT_S3_BUCKET is set, otherwise null. */
 export function s3FromEnv(env: NodeJS.ProcessEnv = process.env): BlobStore | null {
   if (!env.DONLOFT_S3_BUCKET) return null
   const need = (name: string) => {
@@ -260,4 +260,14 @@ export function s3FromEnv(env: NodeJS.ProcessEnv = process.env): BlobStore | nul
     forcePathStyle: env.DONLOFT_S3_PATH_STYLE === '1',
     publicEndpoint: env.DONLOFT_S3_PUBLIC_ENDPOINT,
   })
+}
+
+/**
+ * The store the API uses: an S3-compatible provider when DONLOFT_S3_BUCKET is set, otherwise local
+ * disk. Files saved on disk before the provider was set stay readable from there.
+ */
+export function storeFromEnv(env: NodeJS.ProcessEnv = process.env): BlobStore {
+  const disk = diskStore(env.DONLOFT_STORAGE_DIR ?? './.data/objects')
+  const s3 = s3FromEnv(env)
+  return s3 ? { ...s3, older: [disk] } : disk
 }

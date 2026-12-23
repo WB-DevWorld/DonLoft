@@ -1,13 +1,16 @@
 // Storage setup and check, run once after the storage settings change (docs/ops/storage.md):
 //   node dist/storage-cli.js cors https://staging.donloft.com   let that site's pages reach the bucket
 //   node dist/storage-cli.js check https://staging.donloft.com  write, read and delete a test object
+//   node dist/storage-cli.js copy                               move files saved on disk to the bucket
 import { createHash, randomUUID } from 'node:crypto'
 import { PutBucketCorsCommand, S3Client } from '@aws-sdk/client-s3'
-import { s3FromEnv } from './s3.ts'
+import { copyToCurrent } from './copy-storage.ts'
+import { postgres } from './db.ts'
+import { storeFromEnv } from './s3.ts'
 
 const [command, ...origins] = process.argv.slice(2)
-const store = s3FromEnv()
-if (!store) throw new Error('Set DONLOFT_S3_BUCKET and its keys first.')
+const store = storeFromEnv()
+if (store.adapter !== 's3') throw new Error('Set DONLOFT_S3_BUCKET and its keys first.')
 
 if (command === 'cors' && origins.length) {
   const env = process.env
@@ -70,7 +73,22 @@ if (command === 'cors' && origins.length) {
     await store.remove(key)
   }
   expect((await store.size(key)) === null, 'the object is deleted')
+} else if (command === 'copy' && !origins.length) {
+  if (!process.env.DATABASE_URL && !process.env.PGHOST) throw new Error('Set DATABASE_URL or PGHOST first.')
+  const db = postgres(process.env.DATABASE_URL, 2)
+  try {
+    const r = await copyToCurrent(db, store, { log: console.log })
+    console.log(`Copied and checked ${r.files} files and ${r.sizes} photo sizes (${r.bytes} bytes).`)
+    if (r.stopped) console.log('Stopped early: the storage or database kept failing.')
+    const { files, sizes, openUploads } = r.left
+    if (files || sizes || openUploads) {
+      console.log(`Not in the bucket yet: ${files} files, ${sizes} photo sizes, ${openUploads} unfinished uploads. Run this again.`)
+      process.exitCode = 1
+    } else console.log('Every file is in the bucket.')
+  } finally {
+    await db.close()
+  }
 } else {
-  console.error('Usage: storage-cli cors <site address>... | check <site address>')
+  console.error('Usage: storage-cli cors <site address>... | check <site address> | copy')
   process.exitCode = 2
 }
