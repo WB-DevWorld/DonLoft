@@ -1,6 +1,6 @@
 // The workspace sidebar: brand, workspace switcher, page groups, saved views and the storage meter.
 // Moved out of app/page.tsx unchanged.
-import type { MouseEvent } from 'react'
+import { useEffect, useRef, type MouseEvent } from 'react'
 import {
   Activity,
   Bookmark,
@@ -76,6 +76,11 @@ export function Sidebar(p: {
   openViews: () => void
   openSettings: () => void
 }) {
+  // The list is taller than most screens: bring the open page into view.
+  const list = useRef<HTMLElement>(null)
+  useEffect(() => {
+    list.current?.querySelector('[aria-current=page]')?.scrollIntoView({ block: 'nearest' })
+  }, [p.page, p.searching])
   return (
     <aside className="sidebar">
       <button className="brand" onClick={() => p.go('home')}>
@@ -90,7 +95,7 @@ export function Sidebar(p: {
         {label(p.space)}
         <ChevronsUpDown size={16} className="push" />
       </button>
-      <nav>
+      <nav ref={list}>
         {groups.map((g, i) => (
           <div key={i}>
             {i !== 0 && (

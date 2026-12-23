@@ -97,7 +97,7 @@ export function Topbar(p: {
       </button>
       <div className="utilities">
         {!p.online && (
-          <span title="You are offline">
+          <span className="offline-mark" title="You are offline">
             <WifiOff />
           </span>
         )}

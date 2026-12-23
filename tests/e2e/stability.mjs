@@ -234,8 +234,12 @@ try {
   await member.waitForSelector('button[aria-label="Open plan.txt"]')
   ended = true
   await member.click('button[aria-label="Actions for plan.txt"]')
+  // The whole menu fits on the screen, its last action included.
+  const lowest = await member.locator('.popup button').last().boundingBox()
+  assert.ok(lowest.y + lowest.height <= member.viewportSize().height, 'the menu fits')
   await member.click('.popup >> text=/star/i')
   await member.waitForSelector('button:has-text("Continue with AccessLobby")')
+  await member.waitForSelector('[role=status]:has-text("Your sign-in ended")')
   assert.equal(await member.locator('text=plan.txt').count(), 0, 'the files are hidden')
   await member.goto(WEB + '/?signin=setup#signin')
   await member.waitForSelector('[role=alert]:has-text("This is not about your account")')

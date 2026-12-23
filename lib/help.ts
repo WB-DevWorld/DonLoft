@@ -1,0 +1,74 @@
+// Questions and answers in the Help center.
+export const demoFaqs = [
+  [
+    'How can I request files without sharing a folder?',
+    'Open Requests, create a request with a deadline and open its upload page. A contributor can submit files without browsing your folder. This demonstration works in the same browser only.',
+  ],
+  [
+    'Which version will a reviewer see?',
+    'A new review link pins one version by default. Pick Follow edits for the newest revision or Follow published versions to show only deliberate releases. Turn on comments for a fixed link to discuss that revision. An expired or withdrawn link stops opening.',
+  ],
+  [
+    'Where can I see which apps use my file?',
+    'Choose Inspect file in the file menu. Under Usage you can compare each app, purpose, revision and destination. Manage access removes a single use.',
+  ],
+  [
+    'How can I make a public gallery?',
+    'Open Collections, name a collection, choose files and review it before publishing. Only the versions you publish appear on the local gallery page.',
+  ],
+  [
+    'Does restoring an old version cost extra space?',
+    'Restoring a revision reuses the retained content of that file. A separate copy counts towards your workspace allowance.',
+  ],
+
+  [
+    'Where do my files go?',
+    'Files added to this preview stay in the current browser profile. They have no cloud backup. Use sample files and export anything you want to keep before clearing site data.',
+  ],
+  [
+    'How do I take back a link?',
+    'Open Shared, choose By me and use Manage access on the file. Select Revoke link. For a published version, open Public and choose Manage publication, then Unpublish. Previously downloaded copies remain with the recipient.',
+  ],
+  [
+    'Why can’t I open a link?',
+    'This preview opens local links only in the browser profile that made them. A revoked or expired link also stops working. Ask the owner for a new link or try the example collection.',
+  ],
+  [
+    'Can I undo a change?',
+    'Open Versions from the file menu, preview an earlier version and restore it. It becomes a new version. Recover deleted files from Trash. Old shares are kept off after a restore.',
+  ],
+  [
+    'Can I work without a connection?',
+    'Visit Settings to check that the offline files are ready. Use Make available offline to pin a file. Reopen Offline in the same browser. Your device can still remove browser data.',
+  ],
+  [
+    'How can I take my files with me?',
+    'Open Storage and export a ZIP of your own files, versions and a manifest. Save it outside this browser. Files shared with you belong to their owners.',
+  ],
+  [
+    'What happens if an upload stops?',
+    'In Transfers, resume a paused upload. After a reload, choose the original file again to restart a transfer. If storage is full, export your files and free space before retrying.',
+  ],
+]
+// Connected DonLoft: the same questions, answered for files kept on the server.
+export const serverAnswers: Record<string, string> = {
+  'How can I request files without sharing a folder?':
+    'Open Requests, create a request with a closing date and send its link. Anyone with the link can add files. They cannot see your folder or what others sent.',
+  'How can I make a public gallery?':
+    'Open Collections, name a collection, choose files and review it before publishing. Anyone with the link can see it, without an account. Only the versions you publish appear.',
+  'Where do my files go?':
+    'Your files are kept on DonLoft’s servers, in your account. Only you can open them until you share them. Sign in on another device to reach them there.',
+  'Why can’t I open a link?':
+    'The link may have expired, or the owner may have withdrawn it. Ask the person who sent it for a new one.',
+  'Can I undo a change?':
+    'Open Versions from the file menu, preview an earlier version and restore it. It becomes a new version. Files you delete stay in Trash for 30 days, and you can restore them until then.',
+  'Can I work without a connection?':
+    'Choose Make available offline in a file’s menu while you are connected. The file then opens from Offline on that device. Changes need a connection. Signing out removes the copies.',
+  'How can I take my files with me?':
+    'Open Storage and choose Export workspace for a ZIP of your files, their versions and a list of what is inside. Files shared with you belong to their owners and stay out.',
+  'What happens if an upload stops?':
+    'Open Transfers and retry it. If you closed or reloaded the page, choose the same file again. If your storage is full, empty Trash or delete files first.',
+}
+/** The questions and answers for this kind of build. */
+export const faqsFor = (connected: boolean) =>
+  connected ? demoFaqs.map(([q, a]) => [q, serverAnswers[q] ?? a]) : demoFaqs

@@ -261,7 +261,7 @@ export default function ServerFiles() {
             {error}
           </p>
         ) : (
-          <p className="note">Connecting…</p>
+          <p className="srvNote">Connecting…</p>
         )}
       </main>
     )
@@ -276,11 +276,11 @@ export default function ServerFiles() {
         <img src="/mark.svg" alt="" width={44} height={44} />
         <h1>Sign in to server files</h1>
         {refused && (
-          <p className="note" role="alert">
+          <p className="srvNote" role="alert">
             {refused}
           </p>
         )}
-        <p className="note">
+        <p className="srvNote">
           Use your AccessLobby account. DonLoft keeps your session on its server.
         </p>
         <a className="btn primary" href={signInUrl(configuredApi)}>
@@ -298,7 +298,7 @@ export default function ServerFiles() {
       <main className="srv center">
         <img src="/mark.svg" alt="" width={44} height={44} />
         <h1>Sign in to server files</h1>
-        <p className="note">
+        <p className="srvNote">
           Test sign-in: enter any short name. Real AccessLobby sign-in replaces this step.
         </p>
         <form
@@ -549,7 +549,7 @@ export default function ServerFiles() {
       )}
 
       {view === 'trash' && (
-        <p className="note">
+        <p className="srvNote">
           Items in Trash are deleted forever {TRASH_RETENTION_DAYS} days after they were trashed.
         </p>
       )}
@@ -738,7 +738,7 @@ export default function ServerFiles() {
           <section className="people" aria-label="People with access">
             <h3>People with access</h3>
             {history.access.length === 0 && (
-              <p className="note">
+              <p className="srvNote">
                 Only you. Sharing gives one person a download of the current version.
               </p>
             )}
