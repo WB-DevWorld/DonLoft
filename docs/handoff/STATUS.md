@@ -2,7 +2,7 @@
 
 **Live copy: [on the working branch](https://github.com/WB-DevWorld/DonLoft/blob/claude/project-thread-95hy5z/docs/handoff/STATUS.md)**, updated every 15 minutes while work is under way. `main` gets a copy with each merge.
 
-**Updated: 23 December 2026, 10:45 UTC** · main `c8d354c`
+**Updated: 23 December 2026, 10:55 UTC** · main `3ee52f0`
 
 **Not ready for real users.** Staging works and is healthy. A production launch waits for the owner's items below. Items marked *not checked* have no evidence yet.
 
@@ -14,7 +14,7 @@ The file workspace (private files, versions, sharing, links, galleries, file req
 
 | Environment | Running | Evidence |
 | --- | --- | --- |
-| Staging (`staging.donloft.com`, password gate, AccessLobby sign-in) | `main`, deployed by Dokploy on each merge | [Smoke test 23 December 10:04 UTC](https://github.com/WB-DevWorld/DonLoft/actions/runs/51304900588): health, gate, security policy, sign-in and backups pass |
+| Staging (`staging.donloft.com`, password gate, AccessLobby sign-in) | `main`, deployed by Dokploy on each merge | [Smoke test of `b628045`, 23 December 10:45 UTC](https://github.com/WB-DevWorld/DonLoft/actions/runs/51312845700): passed. The test of `3ee52f0` is queued |
 | Production | Nothing deployed | [Production kit](../ops/production.md) is prepared; none of its seven gates is closed |
 
 ## Completed
@@ -25,17 +25,16 @@ Checks on `af523af`, 23 December 10:33 UTC: 200 web tests pass; API 151 tests, 1
 
 ## In progress
 
-| Work | State |
-| --- | --- |
-| Sign-in: the true reason when it is refused, cancelled or expired, on the page the person came from. Sessions end within about 30 seconds of a request after AccessLobby ends or suspends the person (receipts v0.2) | Built. 156 API tests: 154 pass, 0 fail, 2 need CI's S3 server. [PR 76](https://github.com/WB-DevWorld/DonLoft/pull/76), full checks running |
-| Copy files already on disk into the bucket, checking every copy | [PR 75](https://github.com/WB-DevWorld/DonLoft/pull/75), open |
+Nothing is being built. CI on `main` and the staging smoke test for `3ee52f0` are queued.
 
 ## Merged on 23 December
 
 | Pull request | What | Evidence |
 | --- | --- | --- |
 | [73](https://github.com/WB-DevWorld/DonLoft/pull/73) | This status file | CI on `main` and the staging smoke test passed for `1c8f544` |
-| [74](https://github.com/WB-DevWorld/DonLoft/pull/74) | Every file shared with a person is listed, not only the newest 200 | Pull request checks passed; checks on `main` still running |
+| [74](https://github.com/WB-DevWorld/DonLoft/pull/74) | Every file shared with a person is listed, not only the newest 200 | All pull request checks passed |
+| [75](https://github.com/WB-DevWorld/DonLoft/pull/75) | A command that copies files already on disk into the bucket and checks every copy | All pull request checks passed, and the staging smoke test for `b628045`. The command has not been run on staging or on real Backblaze B2 |
+| [76](https://github.com/WB-DevWorld/DonLoft/pull/76) | Sign-in says the true reason when it is refused, cancelled or expired. Sessions end soon after AccessLobby ends or suspends the person, and after 2 hours without use | All pull request checks passed, browser tests included. Not yet tried by a signed-in person on staging |
 
 ## Outstanding
 
@@ -56,13 +55,13 @@ Checks on `af523af`, 23 December 10:33 UTC: 200 web tests pass; API 151 tests, 1
 
 ## Other teams
 
-Read on 23 December, 10:38 UTC, main branches only.
+Main branches read on 23 December, 10:54 UTC, with the Medusa and ERPNext live status files.
 
 | Team | Read at | What it means for DonLoft |
 | --- | --- | --- |
-| AccessLobby | `ea81bb0` | Now offers 12-hour session receipts and one chosen organization per app (memberships v0.3). Its production still runs the 14 December release and refuses v0.3. |
-| Matlao (ContentDomains) | `7f0bdd2` | Uses its own media storage. No DonLoft dependency for the launch. |
-| [CETECH_Medusa](https://github.com/WB-DevWorld/CETECH_Medusa/blob/claude/project-thread-vemhgr/docs/handover/LAUNCH-STATUS.md) | `ee75eea` | Its status says no part is ready yet; go or no-go is proposed for 24 December, 18:00. Asks nothing of DonLoft. |
+| AccessLobby | `bf99af1` | Guests and suppliers of an organization now have an end date; DonLoft does not use organization access yet, so nothing changes here. Also offers 12-hour session receipts and one chosen organization per app (memberships v0.3). Its production still runs the 14 December release and refuses v0.3. |
+| Matlao (ContentDomains) | `52b57c5` | Now has code to take plan payments through Medusa. Uses its own media storage. No DonLoft dependency for the launch. |
+| [CETECH_Medusa](https://github.com/WB-DevWorld/CETECH_Medusa/blob/claude/project-thread-vemhgr/docs/handover/LAUNCH-STATUS.md) | `0ee34fd` | Its status says no part is ready yet; go or no-go is proposed for 24 December, 18:00. Asks nothing of DonLoft. |
 | [ERPNext](https://github.com/WB-DevWorld/CETECH-ERPNext/blob/claude/launch-status/docs/status/LAUNCH_STATUS.md), commerce bridge, PIM | `08a5c9d`, `677b33f`, `853a668` | Shop launch. No mention of DonLoft; no dependency found. |
 | Tool Tracker | `577d62d` | Shows DonLoft files as a preview only; not connected. |
 | POII, Monitoring-Stack | `831d45c`, `ba51b2a` | No dependency found. Monitoring does not watch DonLoft. |
@@ -73,6 +72,7 @@ Read on 23 December, 10:38 UTC, main branches only.
 
 ## Update log
 
+- 23 December, 10:55 UTC: PR 75 and PR 76 merged with all checks green. Staging smoke test passed for `b628045`. Other teams read again: nothing new for DonLoft.
 - 23 December, 10:45 UTC: PR 74 merged. Staging smoke test passed for `1c8f544`. PR 76 waits for its checks.
 - 23 December, 10:42 UTC: status file merged (PR 73). Sign-in work built and tested. PR 74 and PR 75 opened. Other teams read again.
 - 23 December, 10:36 UTC: first version, from a review of the code, CI, staging and nine other repositories.
