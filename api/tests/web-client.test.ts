@@ -86,3 +86,28 @@ test('the web client reports a sign-in that ended, and nothing else', async () =
   await assert.rejects(answer(401, 'unauthenticated').scopes(), ApiProblem)
   assert.equal(ended, 1)
 })
+
+test('the web client lists everything shared with a person, past one page', async () => {
+  const owner = apiClient({ base, person: 'many-owner' })
+  const reader = apiClient({ base, person: 'many-reader' })
+  await reader.scopes()
+  const s = (await owner.scopes())[0]!.id
+  await owner.upload(s, new Blob(['many']), { name: 'many.txt', parentId: null })
+  const [file] = await owner.list(s)
+  await owner.share(s, file!, 'many-reader')
+  // 449 more versions of the file, each shared on its own.
+  await t.db.query(
+    `WITH v AS (
+       INSERT INTO file_version (scope_id, file_id, sequence, content_id, created_by)
+       SELECT v.scope_id, v.file_id, n, v.content_id, v.created_by FROM file_version v, generate_series(2, 450) n
+       WHERE v.scope_id = $1 AND v.file_id = $2 RETURNING scope_id, file_id, id, created_by
+     )
+     INSERT INTO access_grant (scope_id, file_id, version_id, principal_id, role, created_by)
+     SELECT v.scope_id, v.file_id, v.id, g.principal_id, 'downloader', v.created_by
+     FROM v JOIN access_grant g ON g.scope_id = v.scope_id AND g.file_id = v.file_id`,
+    [s, file!.id],
+  )
+  const shared = await reader.shared()
+  assert.equal(shared.length, 450)
+  assert.equal(new Set(shared.map((x) => x.access.id)).size, 450)
+})

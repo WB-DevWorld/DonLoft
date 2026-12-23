@@ -494,7 +494,28 @@ export function apiClient({ base, person, csrf, onEnded, fetch: f = fetch }: Api
       json<{ state: string }>('DELETE', `/scopes/${s}/items/${fileId}/access/${accessId}`, {
         headers: cmd(),
       }),
-    shared: async () => (await json<{ items: SharedItem[] }>('GET', '/shared')).items,
+    /**
+     * Everything shared with me, or an error: never only some of it, since a file missing from
+     * this list loses its offline copy.
+     */
+    async shared() {
+      const items: SharedItem[] = []
+      let cursor: string | undefined
+      do {
+        const q = cursor ? '?cursor=' + encodeURIComponent(cursor) : ''
+        let page: { items: SharedItem[]; nextCursor?: string }
+        try {
+          page = await json('GET', '/shared' + q)
+        } catch (e) {
+          // Whatever stopped a later page, even a refusal, says nothing about the files on it.
+          if (!cursor) throw e
+          throw new ApiProblem(503, 'list_incomplete', 'Part of the shared list could not be read.')
+        }
+        items.push(...page.items)
+        cursor = page.nextCursor
+      } while (cursor)
+      return items
+    },
     downloadShared: async (accessId: string) =>
       readContent(base, (query) => call('GET', `/shared/${accessId}/content${query}`), f),
     /**

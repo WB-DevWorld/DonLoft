@@ -1,7 +1,7 @@
 import { test, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
 import 'fake-indexeddb/auto'
-import { ApiProblem, type Api, type Entry, type SharedItem } from '../lib/api'
+import { apiClient, ApiProblem, type Api, type Entry, type SharedItem } from '../lib/api'
 import { deviceStay, getBlob, readSnapshot, setPinned, setRemoteBlobs } from '../lib/blobs'
 import {
   forgetWorkspace,
@@ -88,6 +88,38 @@ test('a shared list that cannot be read keeps its files and their copies', async
   sharedList = async () => []
   assert.equal((await load(s)).filter((x) => x.from).length, 0)
   assert.deepEqual(pins(), [])
+})
+
+test('a shared list that was only partly read counts as not read', async () => {
+  // The real client over a server that has two pages, and refuses or fails the second.
+  const page = (items: SharedItem[], nextCursor?: string) =>
+    new Response(JSON.stringify({ items, nextCursor }))
+  const other = { ...shared, access: { ...shared.access, id: 'g2' }, name: 'newer.txt' }
+  let second = () => page([shared])
+  const { shared: list } = apiClient({
+    base: '',
+    fetch: async (url) => (String(url).endsWith('?cursor=two') ? second() : page([other], 'two')),
+  })
+  sharedList = list
+  const s = session()
+  const items = await load(s)
+  assert.deepEqual(
+    items.filter((x) => x.from).map((x) => x.name),
+    ['newer.txt', 'from-ama.txt'],
+  )
+  await pinOffline(
+    items.find((x) => x.id === 'shared-g1')!,
+    true,
+  )
+  for (const status of [503, 429, 400, 401, 404]) {
+    second = () => new Response('{}', { status })
+    const now = await load(s)
+    assert.equal(now.find((x) => x.id === 'shared-g1')?.offline, true, `kept after ${status}`)
+    assert.deepEqual(pins(), ['shared-g1'])
+  }
+  second = () => page([])
+  await load(s)
+  assert.deepEqual(pins(), [], 'read to the end without it')
 })
 
 test('a new version counts as offline only once its own contents are kept', async () => {
