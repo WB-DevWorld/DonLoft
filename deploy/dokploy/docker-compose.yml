@@ -41,6 +41,8 @@ services:
       DONLOFT_STORAGE_DIR: /data/objects
       # Staging is reached only through Cloudflare, which puts the visitor's address here.
       DONLOFT_CLIENT_IP_HEADER: ${DONLOFT_CLIENT_IP_HEADER:-cf-connecting-ip}
+      # Where people verify their AccessLobby email, for invitations.
+      DONLOFT_ACCESSLOBBY_WEB: ${DONLOFT_ACCESSLOBBY_WEB:-https://staging.accesslobby.com}
       # /metrics, which Caddy serves behind the staging password (docs/ops/monitoring.md).
       DONLOFT_METRICS: '1'
     volumes:

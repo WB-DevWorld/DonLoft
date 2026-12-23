@@ -9,12 +9,13 @@
 | Sign-in | `api/src/oidc.ts`, `api/src/accesslobby.ts`, [runbook](../ops/accesslobby.md) | AccessLobby OIDC (server-side session, PKCE, back-channel logout, session receipts in `api/src/receipts.ts`). The `donloft-staging` client is active. Dev sign-in for tests only. |
 | Files, folders, uploads, versions | `api/src/routes/items.ts`, `uploads.ts`, `versions.ts` | Resumable uploads with SHA-256 checks, version history and restore, quota reserve and commit. |
 | About this version | `api/src/about.ts`, `lib/about.ts`, `components/About.tsx` | The owner's source, credit, licence, description and transcript for one version, with a "Made with AI" note. Shown on links, public pages, galleries and shared files, and kept in the export. |
-| Trash | `api/src/routes/lifecycle.ts` | Emptied automatically after 30 days. |
-| Sharing | `api/src/routes/sharing.ts`, `invites.ts`, `links.ts` | Download grants for named people, invitation links, review links, public pages. |
+| Trash | `api/src/routes/lifecycle.ts` | Emptied automatically after 30 days. Moving to Trash ends all sharing for good; a restore is private, and lists what was shared so it can be shared again (`api/src/ended.ts`, `components/EndedSharing.tsx`). |
+| Sharing | `api/src/routes/sharing.ts`, `invites.ts`, `links.ts` | Download grants for named people, invitations for one verified email or for anyone with the link, review links, public pages. A withdrawal waits for each browser that opened the file to confirm. |
+| Email | `api/src/email.ts`, [runbook](../ops/email.md) | Invitations and file-request notices over any SMTP service. Off until a provider is set; not yet tried with a real one. |
 | Collections, file requests, comments, activity | `api/src/routes/collections.ts`, `comments.ts`, `api/src/activity.ts` | Working end to end. |
 | Webhooks | `api/src/webhooks.ts`, `api/src/routes/webhooks.ts`, [contract](../30-webhooks.md) | Signed change messages with retries, set by the owner under Settings, Webhooks (`components/Webhooks.tsx`). No app connected yet. |
 | Photo sizes | `api/src/renditions.ts` | WebP sizes made in the API process; private, never cached. |
-| Offline copies | `lib/remote.ts`, `lib/blobs.ts` | Pinned files and a read-only file list on the device; wiped on sign-out. |
+| Offline copies | `lib/remote.ts`, `lib/blobs.ts` | A person's own pinned files (never files shared with them) and a read-only file list on the device; wiped on sign-out. |
 | Storage | `api/src/s3.ts`, `deploy/storage-edge`, [runbook](../ops/storage.md) | Disk on staging. With a bucket, parts go into the final object without read-back; with a storage address too, files skip the API. Tested on a local S3 server, waiting for the B2 keys and the address. |
 | Limits and backups | `api/src/ratelimit.ts`, `deploy/backup` | Per-person and per-address limits; nightly database dumps on the same host (stored files are not yet backed up). |
 | Staging | `deploy/dokploy`, [deploy runbook](../ops/deploy.md) | Live at staging.donloft.com behind a password gate, deployed by Dokploy from `main`. |
@@ -25,7 +26,7 @@ Teams and organization workspaces (CETECH), the Developers, Team, Operations, Co
 
 ## Not built yet
 
-Organization scopes from AccessLobby, API keys and app identities, metering per app, payments, outgoing email, a live S3/B2 bucket, the media edge, monitoring, off-site backups and production.
+Organization scopes from AccessLobby, API keys and app identities, metering per app, payments, a live S3/B2 bucket, the media edge, monitoring, off-site backups and production.
 
 ## Demo areas (0.3.3)
 
