@@ -23,8 +23,25 @@ export interface Config {
   metrics: boolean
   /** Web origins allowed to call the API from a browser, e.g. https://donloft.example. */
   corsOrigins: string[]
+  /** Where people open DonLoft, for links in emails, e.g. https://donloft.example. */
+  siteUrl: string
+  /** AccessLobby's website, where people verify their email address; empty leaves the link out. */
+  accessLobbyWeb: string
+  /** The SMTP service that sends DonLoft's email, or null while there is none. */
+  email: EmailConfig | null
   /** AccessLobby (or any OpenID Connect provider) settings, required in oidc mode. */
   oidc: OidcConfig | null
+}
+
+export interface EmailConfig {
+  host: string
+  port: number
+  /** 'none' is only for local tests; refused in production. */
+  tls: 'implicit' | 'starttls' | 'none'
+  user: string
+  password: string
+  /** The sender, e.g. DonLoft <hello@donloft.example>. */
+  from: string
 }
 
 export interface OidcConfig {
@@ -58,10 +75,23 @@ const int = (v: string | undefined, fallback: number) => {
   return n
 }
 
-function need(env: NodeJS.ProcessEnv, name: string) {
+function need(env: NodeJS.ProcessEnv, name: string, because = 'DONLOFT_OIDC_ISSUER') {
   const v = env[name]
-  if (!v) throw new Error(`${name} is required when DONLOFT_OIDC_ISSUER is set`)
+  if (!v) throw new Error(`${name} is required when ${because} is set`)
   return v
+}
+
+/** Email is off until DONLOFT_SMTP_HOST is set. */
+function emailConfig(env: NodeJS.ProcessEnv): EmailConfig | null {
+  const host = env.DONLOFT_SMTP_HOST
+  if (!host) return null
+  const port = int(env.DONLOFT_SMTP_PORT, 587)
+  const tls = (env.DONLOFT_SMTP_TLS || (port === 465 || port === 2465 ? 'implicit' : 'starttls')) as EmailConfig['tls']
+  if (!['implicit', 'starttls', 'none'].includes(tls)) throw new Error('DONLOFT_SMTP_TLS must be implicit or starttls')
+  if (tls === 'none' && env.NODE_ENV === 'production') throw new Error('Email must be sent encrypted: DONLOFT_SMTP_TLS=none is for local tests')
+  const from = need(env, 'DONLOFT_EMAIL_FROM', 'DONLOFT_SMTP_HOST')
+  if (!/^[^<>\r\n]*<?[^\s<>@]+@[^\s<>@]+>?$/.test(from)) throw new Error('DONLOFT_EMAIL_FROM must be an address, such as DonLoft <hello@donloft.example>')
+  return { host, port, tls, user: env.DONLOFT_SMTP_USER ?? '', password: env.DONLOFT_SMTP_PASSWORD ?? '', from }
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
@@ -69,8 +99,14 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   if (authMode !== 'dev' && authMode !== 'oidc') throw new Error('DONLOFT_AUTH_MODE must be dev or oidc')
   if (authMode === 'dev' && env.NODE_ENV === 'production' && env.DONLOFT_ALLOW_DEV_AUTH !== '1')
     throw new Error('Dev sign-in is off in production. Set DONLOFT_ALLOW_DEV_AUTH=1 only on a closed staging host.')
+  const email = emailConfig(env)
+  const siteUrl = (env.DONLOFT_SITE_URL || (env.DONLOFT_OIDC_REDIRECT_URI ? new URL(env.DONLOFT_OIDC_REDIRECT_URI).origin : '')).replace(/\/+$/, '')
+  if (email && !siteUrl) throw new Error('DONLOFT_SITE_URL is required when DONLOFT_SMTP_HOST is set')
   return {
     authMode,
+    siteUrl,
+    accessLobbyWeb: (env.DONLOFT_ACCESSLOBBY_WEB ?? '').replace(/\/+$/, ''),
+    email,
     defaultQuotaBytes: int(env.DONLOFT_DEFAULT_QUOTA_BYTES, 2 * 1024 ** 3),
     maxUploadBytes: int(env.DONLOFT_MAX_UPLOAD_BYTES, 5 * 1024 ** 3),
     partSize: int(env.DONLOFT_PART_SIZE, 8 * 1024 ** 2),

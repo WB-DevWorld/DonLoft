@@ -15,8 +15,8 @@ const b64 = (v: object) => Buffer.from(JSON.stringify(v)).toString('base64url')
 let issuer = ''
 let provider: Server
 // Pending codes: what the provider remembers between /authorize and /token.
-const codes = new Map<string, { challenge: string; nonce: string; sub: string; person: string; name: string; sid: string }>()
-let nextUser = { sub: 'sub-1', person: 'person-1', name: 'Jane Doe' }
+const codes = new Map<string, { challenge: string; nonce: string; sub: string; person: string; name: string; sid: string; email?: string; email_verified?: unknown }>()
+let nextUser: { sub: string; person: string; name: string; email?: string; email_verified?: unknown } = { sub: 'sub-1', person: 'person-1', name: 'Jane Doe' }
 let nextSid = 'sid-1'
 /** What the fake AccessLobby API answers: person IDs by subject, and app entry. */
 let entry: { status: number; body: object } = { status: 200, body: {} }
@@ -89,7 +89,7 @@ before(async () => {
       if (!clientOk || !c || !verifierOk) return json(400, { error: 'invalid_grant' })
       subjects.set(c.sub, c.person)
       const t = now()
-      const id_token = jwt({ iss: issuer, aud: clientId, sub: c.sub, sid: c.sid, person_id: c.person, name: c.name, nonce: c.nonce, iat: t, exp: t + 300 })
+      const id_token = jwt({ iss: issuer, aud: clientId, sub: c.sub, sid: c.sid, person_id: c.person, name: c.name, email: c.email, email_verified: c.email_verified, nonce: c.nonce, iat: t, exp: t + 300 })
       const access_token = jwt({ iss: issuer, aud: ['accesslobby-api', 'account'], azp: accessAzp === 'donloft' ? clientId : accessAzp, sub: c.sub, sid: c.sid, iat: t, exp: t + 900 })
       return json(200, { access_token, token_type: 'Bearer', expires_in: 900, id_token })
     }
@@ -524,6 +524,40 @@ test('a session never outlives its receipt, and an AccessLobby without receipts 
     assert.equal((await t.app.inject({ method: 'GET', url: '/v1/scopes', headers: { cookie } })).statusCode, 200)
     assert.equal(receiptChecks.length, 0)
   } finally {
+    await t.close()
+  }
+})
+
+test('an invitation opens only for the address AccessLobby verified at this sign-in', async () => {
+  reset()
+  const t = await lobbyApp()
+  try {
+    const signedIn = async (n: number, email?: string, email_verified?: unknown) => {
+      nextUser = { sub: `mail-${n}`, person: `mail-person-${n}`, name: `Person ${n}`, email, email_verified }
+      const { cookie } = await signIn(t)
+      const session = (await t.app.inject({ url: '/auth/session', headers: { cookie } })).json()
+      return { cookie, 'x-csrf-token': session.csrfToken as string }
+    }
+    const owner = await signedIn(1, 'owner@example.com', true)
+    const s = (await t.app.inject({ url: '/v1/scopes', headers: owner })).json()[0].id
+    const me = (await t.app.inject({ url: '/v1/me', headers: owner })).json()
+    assert.equal(me.email, 'owner@example.com')
+    const up = (await t.app.inject({ method: 'POST', url: `/v1/scopes/${s}/uploads`, headers: { ...owner, 'idempotency-key': 'a' }, payload: { name: 'a.txt', parentId: null, bytes: 1 } })).json()
+    const sha256 = createHash('sha256').update('a').digest('hex')
+    await t.app.inject({ method: 'PUT', url: `/v1/scopes/${s}/uploads/${up.id}/parts/1`, headers: { ...owner, 'content-type': 'application/octet-stream', 'x-part-sha256': sha256 }, payload: Buffer.from('a') })
+    const done = (await t.app.inject({ method: 'POST', url: `/v1/scopes/${s}/uploads/${up.id}/complete`, headers: { ...owner, 'idempotency-key': 'b' }, payload: { parts: [{ index: 1, bytes: 1, sha256 }] } })).json()
+    const { token } = (await t.app.inject({ method: 'POST', url: `/v1/scopes/${s}/items/${done.fileId}/invites`, headers: { ...owner, 'idempotency-key': 'c' }, payload: { versionId: done.versionId, email: 'guest@example.com' } })).json()
+    const claim = async (headers: Record<string, string>) => {
+      const r = await t.app.inject({ method: 'POST', url: '/v1/invites/claim', headers, payload: { token } })
+      return [r.statusCode, r.json().code]
+    }
+    assert.deepEqual(await claim(await signedIn(2, 'guest@example.com')), [403, 'email_not_verified'])
+    assert.deepEqual(await claim(await signedIn(2, 'guest@example.com', 'true')), [403, 'email_not_verified'], 'only a real yes counts')
+    assert.deepEqual(await claim(await signedIn(3, 'other@example.com', true)), [403, 'wrong_recipient'])
+    // Verified since: a new sign-in is enough.
+    assert.deepEqual(await claim(await signedIn(2, 'Guest@Example.com', true)), [200, undefined])
+  } finally {
+    nextUser = { sub: 'sub-1', person: 'person-1', name: 'Jane Doe' }
     await t.close()
   }
 })
