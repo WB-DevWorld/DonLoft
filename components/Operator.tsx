@@ -289,6 +289,12 @@ function Health({ api }: PageProps) {
 
 const ownerOf = (w: OperatorUsage['workspaces'][number]) =>
   w.kind === 'personal' ? (w.owner ?? 'Unnamed person') : w.label
+const kindOf = (w: { kind: string; owner: string | null }) =>
+  w.kind === 'personal'
+    ? 'Personal'
+    : w.kind === 'application'
+      ? 'App' + (w.owner ? ' of ' + w.owner : '')
+      : (w.owner ?? 'Organization')
 
 function Workspaces({ api, notify }: PageProps) {
   const read = useCallback(async () => {
@@ -388,9 +394,7 @@ function Workspaces({ api, notify }: PageProps) {
                 <tr key={w.scopeId}>
                   <th scope="row">
                     {ownerOf(w)}
-                    <small>
-                      {w.kind === 'personal' ? 'Personal' : (w.owner ?? 'Organization')}
-                    </small>
+                    <small>{kindOf(w)}</small>
                   </th>
                   <td className={w.usedBytes >= w.limitBytes * 0.9 ? 'op-high' : undefined}>
                     {bytes(w.usedBytes)} of {bytes(w.limitBytes)}

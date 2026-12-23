@@ -21,7 +21,8 @@ function accountId(config: Config, actor: Actor) {
  */
 export function isOperator(config: Config, actor: Actor) {
   const id = accountId(config, actor)
-  return id !== '' && config.operators.includes(id)
+  // Never a connected app, whatever its ID.
+  return !actor.app && id !== '' && config.operators.includes(id)
 }
 
 const Bytes = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER)

@@ -159,6 +159,24 @@ export type WebhookDelivery = {
   lastError?: string
   deliveredAt?: string
 }
+/** An app that keeps its files here (docs/31-apps.md). Its id is also its storage scope's. */
+export type ConnectedApp = {
+  id: string
+  name: string
+  accessLobbyId: string
+  state: 'on' | 'off'
+  createdAt: string
+  usedBytes: number
+  limitBytes: number
+  lastSeenAt?: string
+  access?: 'read' | 'write'
+  identityEndsAt?: string
+}
+export type AppList = {
+  items: ConnectedApp[]
+  mayConnect: boolean
+  signIn?: { issuer: string; clientId: string }
+}
 export type Usage = {
   usedBytes: number
   reservedBytes: number
@@ -501,6 +519,13 @@ export function apiClient({ base, person, csrf, onEnded, fetch: f = fetch }: Api
         .items,
     retryWebhook: (s: string, id: string, eventId: string) =>
       json<{ eventId: string }>('POST', `/scopes/${s}/webhooks/${id}/deliveries/${eventId}/retry`),
+    apps: () => json<AppList>('GET', '/apps'),
+    connectApp: (body: { name: string; accessLobbyId: string }) =>
+      json<ConnectedApp>('POST', '/apps', { body }),
+    changeApp: (
+      id: string,
+      body: { name?: string; accessLobbyId?: string; state?: 'on' | 'off' },
+    ) => json<ConnectedApp>('PATCH', `/apps/${id}`, { body }),
     me: () => json<{ principalId: string; name: string }>('GET', '/me'),
     marks: (s: string, id: string, marks: Marks) =>
       json<Entry>('PUT', `/scopes/${s}/items/${id}/marks`, { body: marks }),

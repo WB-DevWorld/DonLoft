@@ -68,6 +68,7 @@ test('operators are AccessLobby people of the configured issuer, and nobody by d
   assert.equal(isOperator(config, jane), true)
   assert.equal(isOperator(config, { ...jane, personRef: 'https://other.example#person-1' }), false)
   assert.equal(isOperator(config, { ...jane, personRef: 'dev:person-1' }), false)
+  assert.equal(isOperator(config, { ...jane, app: true }), false)
   assert.equal(isOperator(loadConfig(env), jane), false)
 })
 

@@ -14,6 +14,7 @@
 | Collections, file requests, comments, activity | `api/src/routes/collections.ts`, `comments.ts`, `api/src/activity.ts` | Working end to end. |
 | Usage, plan limits, costs | `api/src/meter.ts`, `usage.ts`, `routes/operator.ts`, [guide](../31-usage-and-plans.md) | Measured storage and downloads per workspace, plan limits, recorded bills. Operations, Costs and Profit (`components/Operator.tsx`) are for named operators only. No prices, payments or income. |
 | Webhooks | `api/src/webhooks.ts`, `api/src/routes/webhooks.ts`, [contract](../30-webhooks.md) | Signed change messages with retries, set by the owner under Settings, Webhooks (`components/Webhooks.tsx`). No app connected yet. |
+| Connected apps | `api/src/apps.ts`, `api/src/routes/apps.ts`, `components/Developers.tsx`, [guide](../31-apps.md) | Apps sign in with AccessLobby and get storage of their own, managed on the Developers page. Tested against a stand-in for AccessLobby; no real app has connected yet. |
 | Photo sizes | `api/src/renditions.ts` | WebP sizes made in the API process; private, never cached. |
 | Offline copies | `lib/remote.ts`, `lib/blobs.ts` | Pinned files and a read-only file list on the device; wiped on sign-out. |
 | Storage | `api/src/s3.ts`, `deploy/storage-edge`, [runbook](../ops/storage.md) | Disk on staging. With a bucket, parts go into the final object without read-back; with a storage address too, files skip the API. Tested on a local S3 server, waiting for the B2 keys and the address. |
@@ -22,11 +23,11 @@
 
 ## Still demo simulations
 
-Teams and organization workspaces (CETECH), the Developers, Team, Operations, Costs and Profit consoles, billing, app handoffs and preview-only sharing. They run on browser data in `app/page.tsx` and `components/`.
+Teams and organization workspaces (CETECH), the Team, Operations, Costs and Profit consoles, billing, app handoffs and preview-only sharing. They run on browser data in `app/page.tsx` and `components/`.
 
 ## Not built yet
 
-Organization scopes from AccessLobby, API keys and app identities, metering per app, payments, outgoing email, a live S3/B2 bucket, the media edge, monitoring, off-site backups and production.
+Organization scopes from AccessLobby, metering per app, payments, outgoing email, a live S3/B2 bucket, the media edge, monitoring, off-site backups and production.
 
 ## Demo areas (0.3.3)
 

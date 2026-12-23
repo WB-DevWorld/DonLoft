@@ -1,0 +1,62 @@
+/* On top of webhooks.css, whose cards and forms this page shares. */
+.dev-meter {
+  height: 6px;
+  margin-top: 10px;
+  border-radius: 99px;
+  background: var(--soft);
+  overflow: hidden;
+}
+.dev-meter span {
+  display: block;
+  height: 100%;
+  background: var(--blue);
+}
+.dev-details {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.dev-details dl {
+  margin: 0;
+}
+.dev-details dl > div {
+  display: grid;
+  grid-template-columns: minmax(0, 14rem) minmax(0, 1fr);
+  gap: 2px 16px;
+  padding: 6px 0;
+}
+.dev-details dd {
+  margin: 0;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.dev-details > p {
+  margin: 10px 0 14px;
+}
+.dev-form > label + label {
+  margin-top: 14px;
+}
+.dev-form input {
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  color: var(--ink);
+  background: var(--surface);
+}
+.dev-practice {
+  max-width: 1220px;
+  margin-top: 28px;
+}
+.dev-practice > summary {
+  cursor: pointer;
+  margin-bottom: 14px;
+  color: var(--blue);
+  font-weight: 600;
+}
+@media (max-width: 640px) {
+  .dev-details dl > div {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
