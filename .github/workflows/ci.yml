@@ -176,6 +176,10 @@ jobs:
           test "$(code -u "$STAGE_AUTH" $BASE/)" = 200
           test "$(code -u "$STAGE_AUTH" $BASE/server/)" = 200
           curl -sfk -u "$STAGE_AUTH" $BASE/health | grep -q ok
+          # Both images name the code they were built from, without the password.
+          cd ../..
+          test "$(curl -sfk $BASE/health | jq -r .build)" = "$(cd api && sh build-id.sh src migrations package-lock.json)"
+          test "$(curl -sfk $BASE/health/site)" = "$(sh api/build-id.sh app components lib public scripts package-lock.json next.config.mjs deploy/staging/Caddyfile)"
           # Metrics answer with the password only.
           test "$(code $BASE/metrics)" = 401
           curl -sfk -u "$STAGE_AUTH" $BASE/metrics | grep '^donloft_database_up 1'

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Checks a deployed DonLoft from outside, without any password:
-#   1. /health answers 200 {"status":"ok"} (API and database are up),
+#   1. /health answers 200 with status ok (API and database are up), and the API and the site run
+#      the code of this checkout (api/build-id.sh),
 #   2. the site itself and /metrics are behind the staging gate (401) and the site sends the tested security policy,
 #   3. AccessLobby sign-in is on (the back-channel logout route refuses a fake token with 400;
 #      a server on test sign-in answers 404).
@@ -13,7 +14,12 @@ check() { if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1: expected 
 
 health=$(curl -sS --max-time 20 -o /tmp/health.json -w '%{http_code}' "$base/health" || echo 000)
 check "health status" "$health" 200
-check "health body" "$(tr -d ' \n' < /tmp/health.json 2>/dev/null || true)" '{"status":"ok"}'
+field() { node -p "JSON.parse(require('fs').readFileSync('/tmp/health.json', 'utf8')).$1" 2>/dev/null || echo "no answer"; }
+check "health body" "$(field status)" ok
+check "API runs this code" "$(field build)" "$(cd api && sh build-id.sh src migrations package-lock.json)"
+site=$(curl -sS --max-time 20 "$base/health/site" | head -c 40 || true)
+check "site runs this code" "$site" \
+  "$(sh api/build-id.sh app components lib public scripts package-lock.json next.config.mjs deploy/staging/Caddyfile)"
 
 gate=$(curl -sS --max-time 20 -o /dev/null -D /tmp/gate.headers -w '%{http_code}' "$base/" || echo 000)
 check "password gate" "$gate" 401

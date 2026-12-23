@@ -40,6 +40,14 @@
 		header Cache-Control "no-store"
 		file_server
 	}
+	# Which version of the site this image holds (api/build-id.sh).
+	handle /health/site {
+		root * /build-id
+		rewrite * /site
+		header Cache-Control "no-store"
+		header Content-Type text/plain
+		file_server
+	}
 	handle /health {
 		reverse_proxy {$API_UPSTREAM:api:8787}
 	}

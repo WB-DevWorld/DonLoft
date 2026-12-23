@@ -6,6 +6,8 @@ ENV NEXT_TELEMETRY_DISABLED=1 NEXT_PUBLIC_SITE_URL=${SITE_URL} NEXT_PUBLIC_API_U
 COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY . .
+# Before the build, which writes into public/. The smoke test names the same paths.
+RUN sh api/build-id.sh app components lib public scripts package-lock.json next.config.mjs deploy/staging/Caddyfile > /build-id
 RUN npm run build
 
 FROM caddy:2
@@ -13,3 +15,4 @@ FROM caddy:2
 ARG CADDYFILE=deploy/staging/Caddyfile
 COPY ${CADDYFILE} /etc/caddy/Caddyfile
 COPY --from=build /app/out /srv
+COPY --from=build /build-id /build-id/site

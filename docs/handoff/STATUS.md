@@ -2,7 +2,7 @@
 
 **Live copy: [on the working branch](https://github.com/WB-DevWorld/DonLoft/blob/claude/project-thread-95hy5z/docs/handoff/STATUS.md)**, updated every 15 minutes while work is under way. `main` gets a copy with each merge.
 
-**Updated: 23 December 2026, 10:45 UTC** · main `c8d354c`
+**Updated: 23 December 2026, 14:34 UTC** · main `3ee52f0`
 
 **Not ready for real users.** Staging works and is healthy. A production launch waits for the owner's items below. Items marked *not checked* have no evidence yet.
 
@@ -14,7 +14,7 @@ The file workspace (private files, versions, sharing, links, galleries, file req
 
 | Environment | Running | Evidence |
 | --- | --- | --- |
-| Staging (`staging.donloft.com`, password gate, AccessLobby sign-in) | `main`, deployed by Dokploy on each merge | [Smoke test 23 December 10:04 UTC](https://github.com/WB-DevWorld/DonLoft/actions/runs/51304900588): health, gate, security policy, sign-in and backups pass |
+| Staging (`staging.donloft.com`, password gate, AccessLobby sign-in) | `main`, deployed by Dokploy on each merge | [Smoke test after the merge of `3ee52f0`, 23 December 11:02 UTC](https://github.com/WB-DevWorld/DonLoft/actions/runs/51314545760): health, gate, security policy, sign-in and backups pass. The test does not read which version is running |
 | Production | Nothing deployed | [Production kit](../ops/production.md) is prepared; none of its seven gates is closed |
 
 ## Completed
@@ -25,22 +25,24 @@ Checks on `af523af`, 23 December 10:33 UTC: 200 web tests pass; API 151 tests, 1
 
 ## In progress
 
-| Work | State |
-| --- | --- |
-| Sign-in: the true reason when it is refused, cancelled or expired, on the page the person came from. Sessions end within about 30 seconds of a request after AccessLobby ends or suspends the person (receipts v0.2) | Built. 156 API tests: 154 pass, 0 fail, 2 need CI's S3 server. [PR 76](https://github.com/WB-DevWorld/DonLoft/pull/76), full checks running |
-| Copy files already on disk into the bucket, checking every copy | [PR 75](https://github.com/WB-DevWorld/DonLoft/pull/75), open |
+The staging smoke test cannot say which version runs. A fingerprint of the source in both images, checked after every deploy, is built and waits for its checks.
+
+[All five checks on `main`](https://github.com/WB-DevWorld/DonLoft/actions/runs/51314545664) passed for `3ee52f0`.
 
 ## Merged on 23 December
 
 | Pull request | What | Evidence |
 | --- | --- | --- |
 | [73](https://github.com/WB-DevWorld/DonLoft/pull/73) | This status file | CI on `main` and the staging smoke test passed for `1c8f544` |
-| [74](https://github.com/WB-DevWorld/DonLoft/pull/74) | Every file shared with a person is listed, not only the newest 200 | Pull request checks passed; checks on `main` still running |
+| [74](https://github.com/WB-DevWorld/DonLoft/pull/74) | Every file shared with a person is listed, not only the newest 200 | All pull request checks passed |
+| [75](https://github.com/WB-DevWorld/DonLoft/pull/75) | A command that copies files already on disk into the bucket and checks every copy | All pull request checks passed, and the staging smoke test for `b628045`. The command has not been run on staging or on real Backblaze B2 |
+| [76](https://github.com/WB-DevWorld/DonLoft/pull/76) | Sign-in says the true reason when it is refused, cancelled or expired. Sessions end soon after AccessLobby ends or suspends the person, and after 2 hours without use | All pull request checks passed, browser tests included. Not yet tried by a signed-in person on staging |
 
 ## Outstanding
 
 - Teams and organization workspaces, developer, team, operations, cost and profit pages, billing and app handoffs are still simulations. The owner's rule of 17 December is that every page works on the real server before real users.
 - Uploaded files on staging's disk are not backed up; only the database is.
+- The staging server is shared. Other teams reported it almost full from 12:06 to 13:08 UTC on 23 December, and 14 GB free at 13:55. DonLoft released nothing in that time. A full disk stops every team's builds.
 - *Not checked:* the new sign-in behaviour by a signed-in person on staging, real phones, Safari, a multi-gigabyte export, storage on real Backblaze B2.
 
 ## Blocked on the owner
@@ -50,29 +52,35 @@ Checks on `af523af`, 23 December 10:33 UTC: 200 web tests pass; API 151 tests, 1
 | Go-ahead for production, its address and server | Any production deployment |
 | Storage keys (Backblaze B2) and a Cloudflare token for donloft.com | Production storage, direct uploads, off-server backups |
 | AccessLobby production registration for DonLoft | Production sign-in |
-| Company name, country, address, contact emails; approval of the Terms and Privacy texts | Public legal pages (still marked draft) |
-| Decisions on teams, billing owner, developer access, and whether unfinished pages may launch | The simulated pages above |
+| Company name, country, address, contact emails; approval of the Terms and Privacy texts. Matlao's approved terms name BPA CETECH GLOBAL LTD in Accra; the owner has not said whether DonLoft uses the same company | Public legal pages (still marked draft) |
+| Decisions on teams, billing owner, access for other apps (Tool Tracker waits for it) and developers, and whether unfinished pages may launch | The simulated pages above |
 | Decisions on restored shares, invitation claims and withdrawn access after a restore | Access rules |
 
 ## Other teams
 
-Read on 23 December, 10:38 UTC, main branches only.
+Main branches read on 23 December, 14:32 UTC, with the Medusa, ERPNext and Tool Tracker live status files searched for DonLoft.
 
 | Team | Read at | What it means for DonLoft |
 | --- | --- | --- |
-| AccessLobby | `ea81bb0` | Now offers 12-hour session receipts and one chosen organization per app (memberships v0.3). Its production still runs the 14 December release and refuses v0.3. |
-| Matlao (ContentDomains) | `7f0bdd2` | Uses its own media storage. No DonLoft dependency for the launch. |
-| [CETECH_Medusa](https://github.com/WB-DevWorld/CETECH_Medusa/blob/claude/project-thread-vemhgr/docs/handover/LAUNCH-STATUS.md) | `ee75eea` | Its status says no part is ready yet; go or no-go is proposed for 24 December, 18:00. Asks nothing of DonLoft. |
-| [ERPNext](https://github.com/WB-DevWorld/CETECH-ERPNext/blob/claude/launch-status/docs/status/LAUNCH_STATUS.md), commerce bridge, PIM | `08a5c9d`, `677b33f`, `853a668` | Shop launch. No mention of DonLoft; no dependency found. |
-| Tool Tracker | `577d62d` | Shows DonLoft files as a preview only; not connected. |
+| AccessLobby | `3c0065b` | Guests and suppliers of an organization now have an end date; DonLoft does not use organization access yet, so nothing changes here. Also offers 12-hour session receipts and one chosen organization per app (memberships v0.3). Its production still runs the 14 December release and refuses v0.3. |
+| Matlao (ContentDomains) | `c2a14a4` | Now has code to take plan payments through Medusa. Uses its own media storage. No DonLoft dependency for the launch. |
+| [CETECH_Medusa](https://github.com/WB-DevWorld/CETECH_Medusa/blob/claude/project-thread-vemhgr/docs/handover/LAUNCH-STATUS.md) | `3469d6b` | Its status says no part is ready yet; go or no-go is proposed for 24 December, 18:00. Asks nothing of DonLoft. |
+| [ERPNext](https://github.com/WB-DevWorld/CETECH-ERPNext/blob/claude/launch-status/docs/status/LAUNCH_STATUS.md), commerce bridge, PIM | `1e6494d`, `fe39c59`, `433d0dc` | Shop launch. No mention of DonLoft; no dependency found. |
+| [Tool Tracker](https://github.com/WB-DevWorld/Tool-Tracker/blob/claude/project-thread-7tqevz/docs/handoff/LAUNCH-STATUS.md) | `1caae6b` | Needs a way for another app to store and read files for a person. Without it, its file attachments do not launch on 26 December. |
 | POII, Monitoring-Stack | `831d45c`, `ba51b2a` | No dependency found. Monitoring does not watch DonLoft. |
 
 **DonLoft needs from others:** from AccessLobby, a production client for DonLoft once the owner approves.
 
-**Others need from DonLoft:** nothing blocking was found for 26 December.
+**Others need from DonLoft:** Tool Tracker needs access for other apps, for its attachments. DonLoft accepts signed-in people only; app access is not built and waits for the owner's decision on which apps come first. AccessLobby now keeps a register of services (MID-001), but nothing can sign in with it yet. No other request was found.
 
 ## Update log
 
+- 23 December, 14:34 UTC: other teams read again. Found that the smoke test would not notice a deploy that failed, for example on a full server; the fix is under way.
+- 23 December, 13:32 UTC: other teams read again. AccessLobby added a register of services, which DonLoft's app access could use once it supports sign-in. No new request, no change in DonLoft's code.
+- 23 December, 12:32 UTC: other teams read again. No new request for DonLoft and no change in its code. No checks have run since those of 10:54 UTC.
+- 23 December, 11:32 UTC: other teams read again. Tool Tracker says its attachments wait for app access in DonLoft; recorded as a need. No change in DonLoft's code.
+- 23 December, 11:06 UTC: checks on `main` and the staging smoke test passed after PR 76. Other teams read again: nothing new for DonLoft.
+- 23 December, 10:55 UTC: PR 75 and PR 76 merged with all checks green. Staging smoke test passed for `b628045`. Other teams read again: nothing new for DonLoft.
 - 23 December, 10:45 UTC: PR 74 merged. Staging smoke test passed for `1c8f544`. PR 76 waits for its checks.
 - 23 December, 10:42 UTC: status file merged (PR 73). Sign-in work built and tested. PR 74 and PR 75 opened. Other teams read again.
 - 23 December, 10:36 UTC: first version, from a review of the code, CI, staging and nine other repositories.
