@@ -1,6 +1,6 @@
 # Continuing DonLoft 0.3.3
 
-Start with the [current review](../20-profitability.md), [implementation status](IMPLEMENTATION_STATUS.md), [decision log](DECISIONS_LOG.md) and [build instructions](../../README.md). Keep the [registry findings](../10-ecosystem-and-journeys.md), [earlier QA](../09-review.md) and [0.2 comparison](../11-review-guide.md) as dated evidence. The 0.3.3 review rules supersede earlier defaults.
+Current state for every team: [launch status](STATUS.md). Start with the [current review](../20-profitability.md), [implementation status](IMPLEMENTATION_STATUS.md), [decision log](DECISIONS_LOG.md) and [build instructions](../../README.md). Keep the [registry findings](../10-ecosystem-and-journeys.md), [earlier QA](../09-review.md) and [0.2 comparison](../11-review-guide.md) as dated evidence. The 0.3.3 review rules supersede earlier defaults.
 
 ## Preserve independent releases
 

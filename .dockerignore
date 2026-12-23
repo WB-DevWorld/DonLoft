@@ -6,3 +6,4 @@ api/node_modules
 api/dist
 api/.data
 deploy/staging/.env
+docs

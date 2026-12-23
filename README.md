@@ -1,5 +1,7 @@
 # DonLoft
 
+**Launch status, updated through the day: [docs/handoff/STATUS.md](docs/handoff/STATUS.md)**
+
 **Updated 21 December 2026 · web app 0.3.3 · API 0.4.0**
 
 DonLoft is a file workspace (drive), storage service for other apps and media service, built as one product. This repository holds:
