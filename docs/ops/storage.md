@@ -1,8 +1,9 @@
 # File storage
 
 Files live on the server's disk until `DONLOFT_S3_BUCKET` is set, then in that S3-compatible bucket
-(Backblaze B2 is the planned provider). Files saved on disk before the switch stay readable from
-disk, so keep the `objects` volume. New files go to the bucket.
+(Backblaze B2 is the planned provider). New files then go to the bucket. Files saved on disk before
+the switch stay readable from disk until [they are moved](#moving-the-files-already-on-disk), so
+keep the `objects` volume.
 
 ## Two routes for the bytes
 
@@ -48,3 +49,28 @@ requests on and removes the provider's name from answers. It holds no keys. With
    also adds the address to the site's security policy.
 
 To go back to the API route, empty `DONLOFT_S3_PUBLIC_ENDPOINT` and deploy.
+
+## Moving the files already on disk
+
+After step 1, in the `api` container:
+
+    node dist/storage-cli.js copy
+
+It copies every file and photo size on disk to the bucket, including old versions and files in
+Trash. It reads each copy back, compares its size and SHA-256 with DonLoft's record, and only then
+reads that file from the bucket. People can keep working meanwhile.
+
+- **Run it only after the API is deployed with the bucket settings.** An API without them cannot
+  read files that have moved.
+- **Repeat it until it prints `Every file is in the bucket.`** (exit code 0). It carries on where it
+  stopped, and stops by itself when storage fails three times in a row. Uploads that were open
+  during the switch still end up on disk. They are counted, and finish or expire within 24 hours.
+- **`FAIL` lines name a file it could not move.** That file is still read from disk. `missing` or
+  `damaged in the old storage` means the disk itself no longer holds what was saved. Repeating will
+  not help: restore that object from a copy of the volume. Other failures are worth another run.
+
+The disk copies are kept. Deleting a file for good removes both copies. Keep the `objects` volume
+until the command prints `Every file is in the bucket.` and every database backup from before that
+has been replaced (`BACKUP_KEEP`, 14 nights by default), because restoring an older backup makes
+DonLoft read those files from disk again. There is no command yet that moves files from the bucket
+back to disk.

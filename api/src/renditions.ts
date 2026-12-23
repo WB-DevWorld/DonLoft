@@ -224,8 +224,10 @@ export async function removeOrphanRenditions(db: Db, store: BlobStore) {
     [accountsOf(store)],
   )
   for (const x of r.rows) {
-    await storeOf(store, x.account_id).remove(x.locator)
-    await db.query(`DELETE FROM rendition WHERE scope_id = $1 AND id = $2`, [x.scope_id, x.id])
+    // A size copied to a newer store keeps its name, and its old copy, in the older ones.
+    for (const s of [store, ...(store.older ?? [])]) await s.remove(x.locator)
+    // Moved to another store since it was read: the next sweep removes it from there.
+    await db.query(`DELETE FROM rendition WHERE scope_id = $1 AND id = $2 AND account_id = $3`, [x.scope_id, x.id, x.account_id])
   }
   return r.rows.length
 }

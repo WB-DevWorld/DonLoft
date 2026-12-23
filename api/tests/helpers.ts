@@ -43,7 +43,7 @@ export async function setup<S extends BlobStore = MemoryStore>(
   given?: S,
 ) {
   const store = given ?? (memoryStore() as BlobStore as S)
-  const { db, another } = await freshDb()
+  const { db, another, url } = await freshDb()
   await migrate(db)
   const config = { ...loadConfig({ DONLOFT_AUTH_MODE: 'dev' }), ...overrides }
   const app = buildApp({ db, config, store })
@@ -66,6 +66,7 @@ export async function setup<S extends BlobStore = MemoryStore>(
   return {
     db,
     another,
+    url,
     app,
     store,
     config,
