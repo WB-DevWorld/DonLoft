@@ -1,6 +1,6 @@
 # Implementation status
 
-**21 December 2026 · web app 0.3.3 · API 0.4.0**
+**23 December 2026 · web app 0.3.3 · API 0.4.0**
 
 ## On the real server (API and connected web app)
 
@@ -26,7 +26,7 @@ Teams and organization workspaces (CETECH), the Team, Operations, Costs and Prof
 
 ## Not built yet
 
-Organization scopes from AccessLobby, metering per app, payments, outgoing email, a live S3/B2 bucket, the media edge, monitoring, off-site backups and production.
+Organization scopes from AccessLobby, metering per app, payments, outgoing email, a live S3/B2 bucket, the media edge and production. Copies of the database backups off the server and the hourly production check are built and wait for their bucket and address ([production](../ops/production.md)).
 
 ## Demo areas (0.3.3)
 

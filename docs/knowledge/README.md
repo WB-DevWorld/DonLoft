@@ -1,0 +1,45 @@
+# What DonLoft learned
+
+**First written 23 December 2026, against `main` at [`b077e7a`](https://github.com/WB-DevWorld/DonLoft/commit/b077e7a).** This folder tells other teams, and the next person or agent here, what was built, what went wrong and what we would do differently. It covers 14 to 23 December 2026.
+
+| Read this | For |
+| --- | --- |
+| [Lessons learned](LESSONS_LEARNED.md) | Each problem we met, the task it came from and what to do about it. **Start here if you are on another team** |
+| [What we would do differently](WHAT_WE_WOULD_DO_DIFFERENTLY.md) | The order and choices we would make if we started again |
+| [Recommendations](RECOMMENDATIONS.md) | What to do next: here, and in a new project |
+| [Project history](PROJECT_HISTORY.md) | Every significant task: why, how, what changed, what is unfinished |
+| [Project retrospective](PROJECT_RETROSPECTIVE.md) | An honest look at twelve areas of the work |
+| [Technical decisions](TECHNICAL_DECISIONS.md) | The choices behind the code, their reasons and what would change them |
+| [Known issues and technical debt](KNOWN_ISSUES_AND_TECHNICAL_DEBT.md) | What is missing, untested or fragile today |
+| [Guide for AI agents](AI_AGENT_GUIDE.md) | How to work in this repository without repeating our mistakes |
+
+These files add to the existing documents and do not replace them. Today's state is in the [launch status](../handoff/STATUS.md) and [implementation status](../handoff/IMPLEMENTATION_STATUS.md). Product decisions are in the [decisions log](../handoff/DECISIONS_LOG.md). Where they disagree with this folder, the newer date wins.
+
+## How to read the claims
+
+- **Fact**: seen in a commit, pull request, test or file, which is linked.
+- **Conclusion**: our reading of the facts. It could be wrong.
+- **Recommendation**: advice. Nobody has decided it unless the text says so.
+
+A pull request description is its author's report. Where we rely on one alone, the wording says "reported".
+
+## What this is based on
+
+| Source | Read | Limits |
+| --- | --- | --- |
+| Pull requests 1 to 83 and issues 44 and 68 | All descriptions of our own pull requests. Merge times and commits come from GitHub | Changed code was looked at where a claim needed it, not line by line |
+| Commits on `main` | All, up to [`b077e7a`](https://github.com/WB-DevWorld/DonLoft/commit/b077e7a) | The four 0.3.x versions are snapshots. Their commit history was never exported ([VERSIONS.md](../../VERSIONS.md)) |
+| Work threads of the project | All 21 besides the one that wrote this | Very long messages were read shortened. Work that nobody wrote down in a thread or pull request is lost |
+| Documents in this repository | README, AGENTS, versions, handoff and operations documents | The pricing and competitor research was not checked again |
+| The prototype's design conversations (before 16 December) | **Not available** | We know them only through the documents and code they left |
+| Staging's database, logs and signed-in pages | **Not available** | We rely on the staging smoke test and on what the owner reported |
+
+## Review log
+
+The owner asked for a new round every three days. A round reads what is new since the row above it, adds findings to these files, and adds a row here. If the last date is much older than that, a round was missed.
+
+| Date | Covered up to | Added |
+| --- | --- | --- |
+| 23 December 2026 | `main` [`b077e7a`](https://github.com/WB-DevWorld/DonLoft/commit/b077e7a). PRs [PR 80](https://github.com/WB-DevWorld/DonLoft/pull/80), [PR 82](https://github.com/WB-DevWorld/DonLoft/pull/82) and [PR 83](https://github.com/WB-DevWorld/DonLoft/pull/83) were still open and are described as open | First version of all files |
+
+**Rule for every round:** this repository is public. No keys, passwords, server addresses, account numbers, personal names, private plans or business figures. Write "the owner".
