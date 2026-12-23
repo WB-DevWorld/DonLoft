@@ -4,8 +4,11 @@
 Production is changed only after the owner says go, and only through these steps.
 
 The kit is `deploy/production/` (Dokploy Compose file, Caddyfile, environment template).
-CI checks that it renders, publishes no host ports, forces AccessLobby sign-in, refuses to start
-without object storage, and that the Caddyfile is valid.
+CI rehearses the whole kit with `deploy/production/rehearse.sh`: it starts every service with made-up
+keys and a throwaway storage server, and runs the production smoke test against it. It also proves
+that the deploy stops while a required value is empty or the legal pages are drafts, that no host port
+is published and that only AccessLobby sign-in is possible. Anyone with Docker can run the same script.
+What it cannot prove: the real server, domain, Backblaze bucket and AccessLobby client.
 
 ## How production differs from staging
 
@@ -16,7 +19,7 @@ without object storage, and that the Caddyfile is valid.
 | Files | Server disk or object storage | Object storage required |
 | Search engines | `noindex` | Indexed |
 | HSTS | No | One year, subdomains |
-| Database backups | Nightly, 14 kept | Same, plus off-server copies (gate 4) |
+| Database backups | Nightly, 14 kept | Same, plus a copy of each off the server (gate 4) |
 
 ## Gates before the first deploy
 
@@ -29,14 +32,17 @@ Each gate needs evidence, not a promise.
    staging first.
 3. **Object storage**: a private, encrypted bucket and a key limited to that bucket.
    Evidence: the S3 adapter tests pass against it, and an upload/download round trip on staging.
-4. **Backups off the server**: database dumps copied to storage the server cannot delete
-   (separate key, versioning or object lock). Evidence: a restore from the off-server copy into a
-   scratch database (`backup.sh verify FILE`).
+4. **Backups off the server**: built (`deploy/backup/offsite.sh`), needs its bucket. Make a second
+   private bucket with encryption on, a rule that removes files after 90 days, and versioning or object
+   lock. Its key may list, read and write files in that bucket, and must not delete. The
+   backup service then copies every backup there and restores one copy a week into a scratch
+   database. Evidence: `/health/backups` says `"offsite":"ok"`, or `offsite.sh check` passes.
 5. **Legal pages approved**: placeholders in `app/legal/details.ts` filled and `DRAFT = false`.
 6. **Domain and DNS**: production host in Cloudflare (proxied), certificate issued by Dokploy.
-7. **Monitoring**: an uptime check on `/health`, one on `/health/backups` (must say
-   `"status":"ok"` with a recent `at`), and an alert when the `backup` container is
-   unhealthy.
+7. **Monitoring**: built (`.github/workflows/production-smoke.yml`). After the first deploy, set the
+   repository variable `PRODUCTION_URL`. It then checks every hour and opens a GitHub issue labelled
+   `production-down`. GitHub often starts scheduled runs late, so add an outside uptime
+   check on `/health` for faster alarms.
 
 ## Deploy (after the gates)
 
@@ -45,8 +51,17 @@ Each gate needs evidence, not a promise.
 2. Environment: copy `deploy/production/.env.example` and fill every value in Dokploy (never in Git).
 3. Domains: `SITE_HOST` → service `web`, port 80, HTTPS, Let's Encrypt.
 4. Deploy, then check: containers healthy, `https://SITE_HOST/health` is `ok`, sign-in works, a
-   test upload and download return the same bytes, `backup.sh once` and `backup.sh check` pass.
+   test upload and download return the same bytes, `node dist/storage-cli.js check https://SITE_HOST`
+   passes in the `api` container, and `scripts/staging-smoke.sh https://SITE_HOST production` passes
+   once the first backup has been copied and restored (a few minutes).
 5. Leave autodeploy **off** for production at first; deploy deliberately after staging is green.
+
+## If the server is lost
+
+On a new server: deploy as above with the same environment, stop `api`, then in the `backup` container
+run `offsite.sh fetch` and `backup.sh restore /backups/<the file it names>`. Review the access it lists
+as open again and start `api`. People's files are in object storage and are not on the server. CI
+tests this order with an empty server.
 
 ## Rollback
 

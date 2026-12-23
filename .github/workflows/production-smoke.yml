@@ -1,0 +1,55 @@
+name: Production smoke test
+
+# Checks production from outside. It does nothing until the repository variable PRODUCTION_URL is
+# set (GitHub, Settings, Secrets and variables, Actions, Variables), which happens after the first deploy.
+on:
+  schedule:
+    - cron: "47 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: production-smoke
+
+jobs:
+  smoke:
+    if: vars.PRODUCTION_URL != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      URL: ${{ vars.PRODUCTION_URL }}
+      GH_TOKEN: ${{ github.token }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - name: Check production (three tries, a minute apart)
+        run: |
+          set -o pipefail
+          for i in 1 2 3; do
+            if scripts/staging-smoke.sh "$URL" production | tee smoke.txt; then exit 0; fi
+            sleep 60
+          done
+          exit 1
+      - name: Report a failure
+        if: failure()
+        run: |
+          body=$(printf 'The production smoke test failed: %s\n\n```\n%s\n```' "$RUN_URL" "$(cat smoke.txt 2>/dev/null)")
+          open=$(gh api "repos/$GITHUB_REPOSITORY/issues?state=open&labels=production-down" --jq '.[0].number // empty')
+          if [ -n "$open" ]; then
+            gh api "repos/$GITHUB_REPOSITORY/issues/$open/comments" -f body="$body" >/dev/null
+          else
+            gh api "repos/$GITHUB_REPOSITORY/issues" -f title="Production smoke test failing" -f body="$body" -f "labels[]=production-down" >/dev/null
+          fi
+      - name: Close the failure issue once production passes
+        if: success()
+        run: |
+          for n in $(gh api "repos/$GITHUB_REPOSITORY/issues?state=open&labels=production-down" --jq '.[].number'); do
+            gh api "repos/$GITHUB_REPOSITORY/issues/$n/comments" -f body="Production passes again: $RUN_URL" >/dev/null
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/$n" -f state=closed >/dev/null
+          done

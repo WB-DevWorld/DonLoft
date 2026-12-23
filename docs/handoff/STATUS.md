@@ -2,7 +2,7 @@
 
 **Live copy: [on the working branch](https://github.com/WB-DevWorld/DonLoft/blob/claude/project-thread-95hy5z/docs/handoff/STATUS.md)**, updated every 15 minutes while work is under way. `main` gets a copy with each merge.
 
-**Updated: 23 December 2026, 21:32 UTC** · main `7ed83cb`
+**Updated: 23 December 2026, 22:44 UTC** · main `7ed83cb`
 
 **Not ready for real users.** Staging works and is healthy. A production launch waits for the owner's items below. Items marked *not checked* have no evidence yet.
 
@@ -25,7 +25,16 @@ Checks on `af523af`, 23 December 10:33 UTC: 200 web tests pass; API 151 tests, 1
 
 ## In progress
 
-Rules for AI agents on outside pull requests (`AGENTS.md`) are on the working branch and go to `main` with the next merge. [All five checks on `main`](https://github.com/WB-DevWorld/DonLoft/actions/runs/51358847759) passed for `7ed83cb`.
+The owner approved the open recommendations on 23 December, 22:30 UTC, and asked for everything to be built by 25 December, on staging first. Five pieces are being built in parallel, each merged when its checks pass:
+
+| Work | State |
+| --- | --- |
+| Other apps store files in DonLoft, Tool Tracker first | Started |
+| Team workspaces on the real server | Started |
+| Safer sharing, invitations and withdrawal, also after a restore | Started |
+| Usage and cost pages from real data | Started |
+| Every page reviewed and improved | Started |
+| Production set-up: database backups copied off the server, a full rehearsal, an hourly production check, and the AccessLobby request ([production](../ops/production.md), [AccessLobby](../ops/accesslobby.md)) | Built. The rehearsal passes on a throwaway computer; its pull request is open |
 
 ## Merged on 23 December
 
@@ -48,32 +57,31 @@ Rules for AI agents on outside pull requests (`AGENTS.md`) are on the working br
 
 | Needed | Blocks |
 | --- | --- |
-| Go-ahead for production, its address and server | Any production deployment |
-| Storage keys (Backblaze B2) and a Cloudflare token for donloft.com | Production storage, direct uploads, off-server backups |
-| AccessLobby production registration for DonLoft | Production sign-in |
-| Company name, country, address, contact emails; approval of the Terms and Privacy texts. Matlao's approved terms name BPA CETECH GLOBAL LTD in Accra; the owner has not said whether DonLoft uses the same company | Public legal pages (still marked draft) |
-| Decisions on teams, billing owner, access for other apps (Tool Tracker waits for it) and developers, and whether unfinished pages may launch | The simulated pages above |
-| Decisions on restored shares, invitation claims and withdrawn access after a restore | Access rules |
+| The production web address and server | Any production deployment, and the AccessLobby production request |
+| Backblaze B2 keys: one bucket for files, and a second one for backups with a key that cannot delete. A Cloudflare token for donloft.com | Production storage, direct uploads, off-server backups |
+| Company name, country, address, contact emails; approval of the Terms and Privacy texts. Matlao's approved terms name BPA CETECH GLOBAL LTD in Accra; the owner has not said whether DonLoft uses the same company | Public legal pages, and the production build, which refuses drafts |
+| One sign-in and sign-out on staging | Proof of the new sign-in behaviour with a real account |
 
 ## Other teams
 
-Main branches read on 23 December, 21:32 UTC, with the Medusa, ERPNext and Tool Tracker live status files searched for DonLoft.
+Main branches read on 23 December, 22:44 UTC, with the Medusa, ERPNext and Tool Tracker live status files searched for DonLoft.
 
 | Team | Read at | What it means for DonLoft |
 | --- | --- | --- |
 | AccessLobby | `c26600f` | Guests and suppliers of an organization now have an end date; DonLoft does not use organization access yet, so nothing changes here. Also offers 12-hour session receipts and one chosen organization per app (memberships v0.3). A move of its production to three servers is prepared, not installed. Its production still runs the 14 December release and refuses v0.3. |
 | Matlao (ContentDomains) | `4c40f91` | Now has code to take plan payments through Medusa. Uses its own media storage. No DonLoft dependency for the launch. |
-| [CETECH_Medusa](https://github.com/WB-DevWorld/CETECH_Medusa/blob/claude/project-thread-vemhgr/docs/handover/LAUNCH-STATUS.md) | `3469d6b` | Its record says the owner now opens the shop on three new production servers and waits for them, even past 26 December. Asks nothing of DonLoft. |
-| [ERPNext](https://github.com/WB-DevWorld/CETECH-ERPNext/blob/claude/launch-status/docs/status/LAUNCH_STATUS.md), commerce bridge, PIM | `2ae1018`, `918c6cf`, `d88baa9` | Shop launch. Product pictures now go to their own shared picture store on Cloudflare R2, not to DonLoft. No dependency found. |
+| [CETECH_Medusa](https://github.com/WB-DevWorld/CETECH_Medusa/blob/claude/project-thread-vemhgr/docs/handover/LAUNCH-STATUS.md) | `e1feced` | Its record says the owner now opens the shop on three new production servers and waits for them, even past 26 December. Asks nothing of DonLoft. |
+| [ERPNext](https://github.com/WB-DevWorld/CETECH-ERPNext/blob/claude/launch-status/docs/status/LAUNCH_STATUS.md), commerce bridge, PIM | `739db7b`, `918c6cf`, `d88baa9` | Shop launch. Product pictures now go to their own shared picture store on Cloudflare R2, not to DonLoft. No dependency found. |
 | [Tool Tracker](https://github.com/WB-DevWorld/Tool-Tracker/blob/claude/project-thread-7tqevz/docs/handoff/LAUNCH-STATUS.md) | `1caae6b` | Needs a way for another app to store and read files for a person. Without it, its file attachments do not launch on 26 December. |
 | POII, Monitoring-Stack | `831d45c`, `ba51b2a` | No dependency found. Monitoring does not watch DonLoft. |
 
-**DonLoft needs from others:** from AccessLobby, a production client for DonLoft once the owner approves.
+**DonLoft needs from others:** from AccessLobby, a production client for DonLoft. The owner approved it on 23 December. The [request](../ops/accesslobby.md#register-donloft-on-accesslobby-production) is written and waits only for the production web address.
 
-**Others need from DonLoft:** Tool Tracker needs access for other apps, for its attachments. DonLoft accepts signed-in people only; app access is not built and waits for the owner's decision on which apps come first. AccessLobby's code now lets an approved service sign in with its own key (MID-002), which DonLoft could use; whether it runs on staging is *not checked*. No other request was found.
+**Others need from DonLoft:** Tool Tracker needs access for other apps, for its attachments. DonLoft accepts signed-in people only; app access is being built, for the owner's own apps first. AccessLobby's code now lets an approved service sign in with its own key (MID-002), which DonLoft could use; whether it runs on staging is *not checked*. No other request was found.
 
 ## Update log
 
+- 23 December, 22:44 UTC: the owner approved the recommendations; five builds started. Production set-up rehearsed on a throwaway computer. AccessLobby production request written.
 - 23 December, 21:32 UTC: other teams read again. The shop launch may move past 26 December for new servers; DonLoft does not depend on it. No new request for DonLoft.
 - 23 December, 20:32 UTC: other teams read again; no new request for DonLoft. Last staging check: 19:00 UTC, passed.
 - 23 December, 19:32 UTC: staging check passed at 19:00 UTC. Other teams read again; no new request for DonLoft.
@@ -83,7 +91,6 @@ Main branches read on 23 December, 21:32 UTC, with the Medusa, ERPNext and Tool 
 - 23 December, 15:32 UTC: other teams read again. An outside pull request in AccessLobby tried to collect credentials through AI tools. DonLoft was checked: no pull request from an outside person, and no workflow runs outside code with secrets or a write token.
 - 23 December, 14:49 UTC: PR 77 merged. Staging is confirmed to run `7ed83cb`, which includes PRs 73 to 76.
 - 23 December, 14:34 UTC: other teams read again. Found that the smoke test would not notice a deploy that failed, for example on a full server; the fix is under way.
-- 23 December, 13:32 UTC: other teams read again. AccessLobby added a register of services, which DonLoft's app access could use once it supports sign-in. No new request, no change in DonLoft's code.
 
 ## How this file is updated
 
