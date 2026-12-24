@@ -50,7 +50,7 @@ and since when. The same warning comes when its virus list is more than seven da
 ## Switching the scanner on
 
 ClamAV keeps its whole virus list in memory. **Look at the server's free memory and disk first**
-(`free -h`, `df -h`): it needs about 1.5 GB of memory, is stopped at 3 GB, and takes about 1 GB of disk.
+(`free -h`, `df -h`): it uses about 1 GB of memory at rest (measured), more while it scans or loads a new list, is stopped at 3 GB, and takes about 1 GB of disk.
 
 1. Add `COMPOSE_PROFILES=scanner` to the deploy's environment and deploy. This starts the scanner's
    container ([`deploy/scanner.yml`](../deploy/scanner.yml)) and tells the API to use it. The first start loads the virus list,

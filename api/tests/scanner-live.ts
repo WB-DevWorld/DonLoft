@@ -87,14 +87,7 @@ test('and inside a zip, whatever it is called', async () =>
 test('a small archive that opens past the limits is blocked', async () =>
   assert.deepEqual(await check('d.gz', gzipSync(Buffer.alloc(600 * 1024 ** 2))), ['blocked', 'archive_bomb', 409]))
 
-// The image brings a list that may be weeks old, and the container fetches the newest one once it runs.
-test('the virus list becomes recent by itself', async () => {
-  for (let i = 0; ; i++) {
-    try {
-      return console.log(await checkScanner(scanner))
-    } catch (e) {
-      if (i === 40) throw e
-      await new Promise((r) => setTimeout(r, 10_000))
-    }
-  }
+// The image brings a list that may be weeks old; deploy/scanner.yml fetches the newest before the start.
+test('the virus list is recent', async () => {
+  console.log(await checkScanner(scanner))
 })

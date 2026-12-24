@@ -8,7 +8,7 @@ trap 'compose logs --no-log-prefix | grep -v retrying | grep -iE "fresh|database
 compose up -d --wait --wait-timeout 600
 id=$(compose ps -q scanner)
 # What the settings became inside the container, for whoever reads this log.
-docker exec "$id" grep -hE "^(TestDatabases|SelfCheck|ConcurrentDatabaseReload)" /etc/clamav/clamd.conf /etc/clamav/freshclam.conf
+docker exec "$id" grep -hE "^(TestDatabases|ConcurrentDatabaseReload)" /etc/clamav/clamd.conf /etc/clamav/freshclam.conf
 address() { docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$id"; }
 echo "Memory at rest: $(docker stats --no-stream --format '{{.MemUsage}}' "$id")"
 (cd api && TEST_SCANNER="$(address):3310" node --import tsx --test tests/scanner-live.ts)

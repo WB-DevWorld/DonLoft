@@ -4,7 +4,13 @@ services:
   scanner:
     image: clamav/clamav:1.4
     restart: unless-stopped
-    # About 1.5 GB in use; more only while it scans something large. Never the whole server.
+    # The image fetches the newest list while the scanner loads the old one, and the scanner then keeps
+    # the old one until the next day's list. So fetch it first; without a network, go on with the old one.
+    entrypoint:
+      - /bin/sh
+      - -c
+      - rm -f /tmp/clamd.sock; timeout 600 freshclam --foreground --stdout || true; exec /init
+    # About 1 GB in use; more only while it scans something large. Never the whole server.
     mem_limit: 3g
     cpus: 1
     environment:
@@ -21,9 +27,6 @@ services:
       CLAMD_CONF_ConcurrentDatabaseReload: 'no'
       FRESHCLAM_CONF_TestDatabases: 'no'
       FRESHCLAM_CHECKS: '4'
-      # On a first start the newest list arrives while the scanner still loads the one in the image, and
-      # nobody tells it. It looks for itself this often (seconds).
-      CLAMD_CONF_SelfCheck: '120'
     volumes:
       # The virus list only, about 300 MB.
       - signatures:/var/lib/clamav
@@ -32,7 +35,7 @@ services:
       test:
         [
           'CMD-SHELL',
-          'clamdcheck.sh || { [ -S /run/clamav/clamd.sock ] && ! pgrep clamd >/dev/null && kill 1; exit 1; }',
+          'clamdcheck.sh || { [ -S /tmp/clamd.sock ] && ! pgrep clamd >/dev/null && kill 1; exit 1; }',
         ]
       interval: 30s
       timeout: 20s
