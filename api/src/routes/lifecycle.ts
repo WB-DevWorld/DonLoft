@@ -15,6 +15,7 @@ import { assertNotHeld, heldBelow } from '../holds.ts'
 import { once, type Outcome } from '../idempotency.ts'
 import { cleanName } from '../names.ts'
 import { commit } from '../quota.ts'
+import { assertSafe, type Safety } from '../safety.ts'
 import { cutAbove, newlyReached, rejoin } from '../shares.ts'
 import { accountsOf, storeOf, type BlobStore } from '../storage.ts'
 import { assertNameFree } from './items.ts'
@@ -296,12 +297,13 @@ export const lifecycleRoutes =
             const file = await liveEntry(q, scopeId, itemId, true)
             if (file.kind !== 'file' || !/^[0-9a-f-]{36}$/i.test(versionId)) throw notFound()
             checkRevision(file, expected)
-            const old = await q.query<{ content_id: string; byte_length: number }>(
-              `SELECT v.content_id, c.byte_length FROM file_version v JOIN content c ON c.scope_id = v.scope_id AND c.id = v.content_id
+            const old = await q.query<{ content_id: string; byte_length: number; safety: Safety }>(
+              `SELECT v.content_id, c.byte_length, c.safety FROM file_version v JOIN content c ON c.scope_id = v.scope_id AND c.id = v.content_id
                WHERE v.scope_id = $1 AND v.file_id = $2 AND v.id = $3 AND v.removed_at IS NULL`,
               [scopeId, file.id, versionId],
             )
             if (!old.rows[0]) throw notFound()
+            assertSafe(old.rows[0].safety)
             const v = await q.query<{ id: string; created_at: Date }>(
               `INSERT INTO file_version (scope_id, file_id, sequence, content_id, created_by, restored_from)
                VALUES ($1, $2, (SELECT max(sequence) + 1 FROM file_version WHERE scope_id = $1 AND file_id = $2), $3, $4, $5)

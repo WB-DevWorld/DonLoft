@@ -4,7 +4,11 @@
 import type { About } from './about'
 import { sha256Stream } from './sha256'
 
+/** An app's record that uses a file, as the app named it. Its address is on the app's website. */
+export type UsedFor = { label: string; url?: string }
 export type Author = { id: string; name: string }
+/** What the server's virus check says about a version (docs/33-file-safety.md). */
+export type Safety = 'unscanned' | 'pending' | 'clean' | 'skipped' | 'blocked'
 export interface ReviewLink {
   id: string
   token: string
@@ -39,6 +43,7 @@ export type Entry = {
   versionId?: string
   bytes?: number
   mediaType?: string
+  safety?: Safety
   actions?: string[]
   starred?: boolean
   tags?: string[]
@@ -64,6 +69,7 @@ export type Entry = {
     versionNumber: number
     note?: string
     expiresAt: string
+    records?: UsedFor[]
   }[]
   /** Served sizes made by the API; variant URLs start with /v1. */
   media?: Media
@@ -100,6 +106,7 @@ export type Revision = {
   createdAt: string
   addedBy?: Author
   restoredFrom?: string
+  safety?: Safety
   about?: About
 }
 /** What a person may do with something shared with them. Everyone can look at it. */
@@ -185,6 +192,8 @@ export type SharedEntry = {
   updatedAt: string
   by?: string
   versionId?: string
+  /** Set while it can't be opened. */
+  safety?: 'pending' | 'blocked'
   bytes?: number
   mediaType?: string
   about?: About
@@ -322,6 +331,8 @@ export type ConnectedApp = {
   name: string
   accessLobbyId: string
   state: 'on' | 'off'
+  /** Its own site, where people are sent back to and its records are. */
+  website?: string
   createdAt: string
   usedBytes: number
   limitBytes: number
@@ -352,6 +363,20 @@ export type Handoff = {
   endedAt?: string
   /** When the app first downloaded it. */
   fetchedAt?: string
+  records?: UsedFor[]
+}
+/** What an app asks this person for (docs/31-apps.md). */
+export type PickQuestion = {
+  id: string
+  app: HandoffApp
+  state: 'open' | 'given' | 'expired'
+  days: 1 | 7 | 30 | 90
+  accept: string[]
+  note?: string
+  /** The app's record it is for. */
+  record?: string
+  returnUrl?: string
+  expiresAt: string
 }
 export type AppList = {
   items: ConnectedApp[]
@@ -1127,11 +1152,16 @@ export function apiClient({ base, person, csrf, onEnded, fetch: f = fetch }: Api
     retryWebhook: (s: string, id: string, eventId: string) =>
       json<{ eventId: string }>('POST', `/scopes/${s}/webhooks/${id}/deliveries/${eventId}/retry`),
     apps: () => json<AppList>('GET', '/apps'),
-    connectApp: (body: { name: string; accessLobbyId: string }) =>
+    connectApp: (body: { name: string; accessLobbyId: string; website?: string }) =>
       json<ConnectedApp>('POST', '/apps', { body }),
     changeApp: (
       id: string,
-      body: { name?: string; accessLobbyId?: string; state?: 'on' | 'off' },
+      body: {
+        name?: string
+        accessLobbyId?: string
+        state?: 'on' | 'off'
+        website?: string | null
+      },
     ) => json<ConnectedApp>('PATCH', `/apps/${id}`, { body }),
     handoffApps: async () => (await json<{ items: HandoffApp[] }>('GET', '/handoff-apps')).items,
     handoffs: (s: string, cursor?: string) =>
@@ -1142,8 +1172,15 @@ export function apiClient({ base, person, csrf, onEnded, fetch: f = fetch }: Api
     handOver: (
       s: string,
       id: string,
-      body: { appId: string; versionId: string; note?: string; days: 1 | 7 | 30 | 90 },
+      body: {
+        appId: string
+        versionId: string
+        note?: string
+        days: 1 | 7 | 30 | 90
+        pickId?: string
+      },
     ) => json<Handoff>('POST', `/scopes/${s}/items/${id}/handoffs`, { body, headers: cmd() }),
+    pickQuestion: (id: string) => json<PickQuestion>('GET', `/picks/${encodeURIComponent(id)}`),
     endHandoff: (s: string, id: string) => call('DELETE', `/scopes/${s}/handoffs/${id}`),
     me: () => json<Me>('GET', '/me'),
     marks: (s: string, id: string, marks: Marks) =>

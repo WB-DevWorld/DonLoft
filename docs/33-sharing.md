@@ -11,6 +11,7 @@ How a person outside a workspace gets a file or folder. Server: `api/src/shares.
 | Can edit | yes | yes | yes | no |
 
 - A file can be shared as one fixed version or as always the latest. A folder, and editing, always follow the latest.
+- A version that waits for its virus check, or was blocked, never opens for the people it is shared with. "Always the latest" means the latest version that passed; the one before it stays open meanwhile. A file with no such version is listed in a shared folder as "Being checked" or "Blocked, not safe". What an editor uploads to a shared folder goes through the same check.
 - Someone with a folder sees what is in it now and later. They never learn what is above or beside it, and cannot rename or move the shared folder itself.
 - **What an editor adds belongs to the workspace that shared the folder** and uses its storage. Uploading does not make the uploader the owner.
 - Can view is not copy protection. DonLoft offers no download and shows photos in a smaller size, but a document, sound or video must reach the browser to be shown. Pages must never promise more.

@@ -24,6 +24,7 @@ import { once } from '../idempotency.ts'
 import { heldBelow } from '../holds.ts'
 import { cleanName } from '../names.ts'
 import { mediaFor } from '../renditions.ts'
+import { assertSafe } from '../safety.ts'
 import { handoffsFor } from './handoffs.ts'
 import { linksFor } from './links.ts'
 import { blockedIn } from '../takedown.ts'
@@ -190,6 +191,8 @@ export const itemRoutes =
           const src = await liveEntry(q, scopeId, itemId)
           if (src.kind !== 'file' || !src.current_version_id)
             throw conflict('not_a_file', 'Only files can be copied. Make the folder, then copy its files.')
+          // One still being checked may be copied: the copy has the same bytes and the same answer.
+          if (src.safety === 'blocked') assertSafe(src.safety)
           const parentId = await requireFolder(q, scopeId, body.parentId)
           // A copy into a shared folder shows the file to the people it is shared with.
           if ((await newlyReached(q, scopeId, src.id, parentId)).length) await requireSharing(q, actor, scopeId)

@@ -8,9 +8,8 @@ import { liveEntry, lockTree } from '../entries.ts'
 import { normalizeEmail, queueInvite } from '../email.ts'
 import { ApiError, badRequest, conflict, notFound } from '../errors.ts'
 import { once } from '../idempotency.ts'
-import { checkShare, giveAccess, type ShareRole } from '../shares.ts'
-import { outsideVersion, refuseIfTakenDown } from '../takedown.ts'
-import { liveVersion } from './versions.ts'
+import { checkShare, giveAccess, mayBeShared, shownId, type ShareRole } from '../shares.ts'
+import { outsideVersion } from '../takedown.ts'
 
 /**
  * Invitation links (migrations 0006 and 0023). The owner shares a file or folder with a person
@@ -91,9 +90,7 @@ export const inviteRoutes =
           const file = await liveEntry(q, scopeId, itemId)
           const versionId = body.versionId ?? null
           checkShare(file.kind, versionId, body.role)
-          if (versionId) await liveVersion(q, scopeId, file.id, versionId)
-          const now = versionId ?? file.current_version_id
-          if (now) await refuseIfTakenDown(q, scopeId, now)
+          await mayBeShared(q, file, versionId)
           // The token is returned once; only its digest is kept.
           const token = randomBytes(24).toString('base64url')
           const r = await q.query<InviteRow>(
@@ -197,9 +194,10 @@ export const inviteRoutes =
           throw new ApiError(403, 'wrong_recipient', 'This invitation is for a different email address than the one you signed in with.')
         try {
           const file = await liveEntry(q, i.scope_id, i.file_id)
-          const now = i.version_id ?? file.current_version_id
+          const now = await shownId(q, file, i.version_id)
           if (now) await outsideVersion(q, i.scope_id, i.file_id, now)
-        } catch {
+        } catch (e) {
+          if (e instanceof ApiError && e.code === 'being_checked') throw e
           throw new ApiError(404, 'not_found', 'What was shared is no longer available.')
         }
         const { id: grantId } = await giveAccess(q, {

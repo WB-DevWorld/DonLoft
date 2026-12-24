@@ -338,3 +338,62 @@ test('a file blocked by staff leaves the shared folder, and can be reported from
   assert.equal((await kofi.read(access, good.id)).statusCode, 200)
   assert.equal((await ama.share(home, bad, await kofi.id())).json().code, 'taken_down')
 })
+
+test('a file waiting for its virus check, or blocked, opens for nobody it is shared with', async () => {
+  const ama = as('s-ama'), kofi = as('s-kofi'), esi = as('s-esi')
+  const home = await ama.home()
+  const folder = await ama.folder(home, 'Drop')
+  const old = await ama.file(home, 'plan.txt', folder.id, 'one')
+  const direct = await ama.file(home, 'offer.txt', null, 'offer one')
+  const editing = (await ama.share(home, folder, await kofi.id(), 'editor')).json().id
+  const looking = (await ama.share(home, folder, await esi.id(), 'viewer')).json().id
+  const latest = (await ama.share(home, direct, await esi.id())).json().id
+  const set = (safety: string, versionId: string) =>
+    t.db.query(`UPDATE content c SET safety = $1 FROM file_version v WHERE v.id = $2 AND c.scope_id = v.scope_id AND c.id = v.content_id`, [safety, versionId])
+  const listed = async (who: typeof kofi, access: string, name: string) =>
+    ((await who.req('GET', `/v1/shared/${access}/items`)).json().items as (Item & { safety?: string; by?: string })[]).find((x) => x.name === name)!
+
+  t.config.scanner = { host: '127.0.0.1', port: 1 }
+  try {
+    // What an editor adds waits as well, and is listed as waiting.
+    const added = await kofi.put(`/v1/shared/${editing}`, { name: 'new.txt', parentId: null }, 'new')
+    assert.equal(added.statusCode, 202, added.body)
+    const fresh = added.json()
+    assert.equal((await listed(esi, looking, 'new.txt')).safety, 'pending')
+    assert.equal((await kofi.read(editing, fresh.fileId)).json().code, 'being_checked')
+    assert.equal((await esi.read(looking, fresh.fileId, 'preview')).json().code, 'being_checked')
+    // It cannot be shared on its own yet, by a grant, an invitation or an answered request.
+    const waiting = await ama.item(home, fresh.fileId)
+    assert.equal((await ama.share(home, waiting, await esi.id())).json().code, 'being_checked')
+    assert.equal((await ama.req('POST', `${home}/items/${fresh.fileId}/invites`, { anyone: true })).json().code, 'being_checked')
+
+    // A new version that waits does not take the place of the one before it.
+    const now = await ama.item(home, old.id)
+    const v2 = await kofi.put(`/v1/shared/${editing}`, { fileId: old.id, expectedRevision: now.revision }, 'two')
+    assert.equal(v2.statusCode, 202, v2.body)
+    const shown = await listed(esi, looking, 'plan.txt')
+    assert.deepEqual([shown.versionId, shown.safety, shown.by], [old.versionId, undefined, 's-ama'])
+    assert.equal((await kofi.read(editing, old.id)).body, 'one')
+    // The editor can still rename it meanwhile, and the answer names the version they can open.
+    const renamed = await kofi.change(`/v1/shared/${editing}`, old, '', { name: 'plan b.txt' })
+    assert.deepEqual([renamed.statusCode, renamed.json().versionId], [200, old.versionId], renamed.body)
+    await set('blocked', v2.json().versionId)
+    assert.equal((await kofi.read(editing, old.id)).body, 'one')
+    await set('clean', v2.json().versionId)
+    assert.equal((await kofi.read(editing, old.id)).body, 'two')
+
+    // A single file shared as always the latest.
+    const d = await ama.item(home, direct.id)
+    const next = await ama.put(home, { fileId: d.id, expectedRevision: d.revision }, 'offer two')
+    assert.equal((await esi.req('GET', `/v1/shared/${latest}/content`)).body, 'offer one')
+    assert.equal((await esi.shared()).find((x) => x.name === 'offer.txt')!.versionId, direct.versionId)
+    await set('clean', next.json().versionId)
+    assert.equal((await esi.req('GET', `/v1/shared/${latest}/content`)).body, 'offer two')
+
+    await set('blocked', fresh.versionId)
+    assert.equal((await listed(kofi, editing, 'new.txt')).safety, 'blocked')
+    assert.equal((await kofi.read(editing, fresh.fileId)).json().code, 'file_blocked')
+  } finally {
+    t.config.scanner = null
+  }
+})

@@ -102,3 +102,20 @@ export function handoffWords(h: Handoff): string {
     ? `${yet} · Until ${when(h.expiresAt)}`
     : `${yet} · On hold: ${handoffAppWords(h.app).label.toLowerCase()}`
 }
+
+/** Whether an app that asked for these kinds of file takes this one. The server checks again. */
+export function fitsPick(accept: string[], mime: string): boolean {
+  const type = mime.split(';')[0].trim()
+  return (
+    !accept.length ||
+    accept.some((a) => (a.endsWith('/*') ? type.startsWith(a.slice(0, -1)) : type === a))
+  )
+}
+
+/** The app's own address to go back to, saying what the person did. */
+export function pickReturn(returnUrl: string, pickId: string, result: 'given' | 'cancelled') {
+  const u = new URL(returnUrl)
+  u.searchParams.set('donloft_pick', pickId)
+  u.searchParams.set('donloft_result', result)
+  return u.href
+}

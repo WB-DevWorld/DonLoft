@@ -334,6 +334,11 @@ export default function SharedFolder(p: {
                   <span className="grow">
                     {x.name}
                     <small>
+                      {v?.held === 'checking'
+                        ? 'Being checked · '
+                        : v?.held === 'blocked'
+                          ? 'Blocked, not safe · '
+                          : ''}
                       {v ? bytes(v.size) + ' · ' + stamp(x.date) + ' · ' + v.by : 'Folder'}
                     </small>
                   </span>

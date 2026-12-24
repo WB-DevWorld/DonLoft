@@ -1,0 +1,47 @@
+# The virus scanner (docs/33-file-safety.md), one definition for every deploy. Off until the deploy's
+# environment has COMPOSE_PROFILES=scanner: ClamAV keeps its whole virus list in memory.
+services:
+  scanner:
+    image: clamav/clamav:1.4
+    restart: unless-stopped
+    # The image fetches the newest list while the scanner loads the old one, and the scanner then keeps
+    # the old one until the next day's list. So fetch it first; without a network, go on with the old one.
+    entrypoint:
+      - /bin/sh
+      - -c
+      - rm -f /tmp/clamd.sock; timeout 600 freshclam --foreground --stdout || true; exec /init
+    # About 1 GB in use; more only while it scans something large. Never the whole server.
+    mem_limit: 3g
+    cpus: 1
+    environment:
+      # What one file may be, packed and unpacked. At least DONLOFT_SCAN_MAX_BYTES.
+      CLAMD_CONF_StreamMaxLength: 512M
+      CLAMD_CONF_MaxFileSize: 512M
+      CLAMD_CONF_MaxScanSize: 512M
+      CLAMD_CONF_MaxScanTime: '300000'
+      # Say so when a limit stopped the scan, instead of calling the file clean.
+      CLAMD_CONF_AlertExceedsMax: 'yes'
+      CLAMD_CONF_MaxThreads: '2'
+      # A new list is loaded in place of the old one, not next to it and not once more as a test:
+      # each would need the same memory again. Files wait the minute that takes.
+      CLAMD_CONF_ConcurrentDatabaseReload: 'no'
+      FRESHCLAM_CONF_TestDatabases: 'no'
+      FRESHCLAM_CHECKS: '4'
+    volumes:
+      # The virus list only, about 300 MB.
+      - signatures:/var/lib/clamav
+    healthcheck:
+      # The container outlives its scanner, so when the scanner has died, end it and let Docker restart it.
+      # A dead one stays in the list of processes as a zombie (Z), so look for one that is not.
+      test:
+        [
+          'CMD-SHELL',
+          'clamdcheck.sh || { [ -S /tmp/clamd.sock ] && ! grep -qsE "[(]clamd[)] [^Z]" /proc/[0-9]*/stat && kill 1; exit 1; }',
+        ]
+      interval: 30s
+      timeout: 20s
+      start_period: 5m
+      retries: 5
+
+volumes:
+  signatures:

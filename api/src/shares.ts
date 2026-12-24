@@ -3,7 +3,9 @@ import type { Queryable } from './db.ts'
 import { liveEntry, type EntryRow } from './entries.ts'
 import { ApiError, badRequest, notFound } from './errors.ts'
 import { emit } from './events.ts'
-import { outsideVersion } from './takedown.ts'
+import { liveVersion } from './routes/versions.ts'
+import { safeSql } from './safety.ts'
+import { hideTakenDown, refuseIfTakenDown } from './takedown.ts'
 
 /**
  * Access given to one person (table access_grant): to one version of a file, to a file as it is
@@ -63,7 +65,7 @@ const NOT_CUT = `NOT EXISTS (SELECT 1 FROM share_cut c WHERE c.scope_id = $1 AND
 export async function reached(q: Queryable, g: Grant, itemId: string, lock = false): Promise<EntryRow> {
   const e = await liveEntry(q, g.scope_id, itemId, lock)
   // Blocked by staff: gone for everyone outside the workspace, for changes too.
-  if (!g.version_id && e.current_version_id) await outsideVersion(q, g.scope_id, e.id, e.current_version_id)
+  if (!g.version_id && e.current_version_id) await hideTakenDown(q, g.scope_id, e.current_version_id)
   if (e.id === g.file_id) return e
   const r = await q.query(`${UP} SELECT 1 FROM up JOIN access_grant g ON g.scope_id = $1 AND g.id = $3 AND g.file_id = up.id WHERE ${NOT_CUT}`, [
     g.scope_id,
@@ -72,6 +74,29 @@ export async function reached(q: Queryable, g: Grant, itemId: string, lock = fal
   ])
   if (!r.rowCount) throw notFound()
   return e
+}
+
+/**
+ * SQL: the newest version of file e that may be opened. One that is being checked for viruses or
+ * was blocked never takes the place of the one before it.
+ */
+export const LATEST_SAFE = `(SELECT sv.id FROM file_version sv JOIN content sc ON sc.scope_id = sv.scope_id AND sc.id = sv.content_id
+  WHERE sv.scope_id = e.scope_id AND sv.file_id = e.id AND sv.removed_at IS NULL AND ${safeSql('sc')} ORDER BY sv.sequence DESC LIMIT 1)`
+/**
+ * The version a share shows: the one it names, or the latest that may be opened. When there is none
+ * yet, the current one, which reading then refuses with the reason. Null for a folder.
+ */
+export async function shownId(q: Queryable, e: EntryRow, versionId: string | null) {
+  if (versionId || !e.current_version_id) return versionId
+  const r = await q.query<{ id: string | null }>(`SELECT ${LATEST_SAFE} AS id FROM entry e WHERE e.scope_id = $1 AND e.id = $2`, [e.scope_id, e.id])
+  return r.rows[0]?.id ?? e.current_version_id
+}
+/** Before something is shared: what the other person would open is there, passed its check and is not blocked by staff. */
+export async function mayBeShared(q: Queryable, e: EntryRow, versionId: string | null) {
+  const shown = await shownId(q, e, versionId)
+  if (!shown) return
+  await liveVersion(q, e.scope_id, e.id, shown)
+  await refuseIfTakenDown(q, e.scope_id, shown)
 }
 
 /** A folder this grant reaches, to put something in. Null means the shared folder itself. */

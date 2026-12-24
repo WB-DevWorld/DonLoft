@@ -6,7 +6,14 @@ export const EVENT_GROUPS: { label: string; detail: string; types: string[] }[] 
   {
     label: 'Files and folders',
     detail: 'Added, changed, renamed or moved',
-    types: ['entry.created', 'entry.updated', 'version.created', 'version.restored'],
+    types: [
+      'entry.created',
+      'entry.updated',
+      'version.created',
+      'version.restored',
+      'version.available',
+      'version.blocked',
+    ],
   },
   {
     label: 'Trash',
@@ -46,6 +53,11 @@ export const EVENT_GROUPS: { label: string; detail: string; types: string[] }[] 
       'upload.failed',
     ],
   },
+  {
+    label: 'Files people give an app',
+    detail: 'Given or stopped. Only an app’s own webhooks get these',
+    types: ['handoff.created', 'handoff.ended'],
+  },
 ]
 
 /** Whether all, some or none of a group's types are chosen. */
@@ -75,6 +87,8 @@ const EVENT_WORDS: Record<string, string> = {
   'entry.purged': 'Item deleted for good',
   'version.created': 'File uploaded',
   'version.restored': 'Earlier version restored',
+  'version.available': 'File passed the virus check',
+  'version.blocked': 'File blocked by the safety check',
   'version.removed': 'Earlier versions deleted for good',
   'grant.created': 'Access given',
   'grant.revoked': 'Access removed',
@@ -87,6 +101,8 @@ const EVENT_WORDS: Record<string, string> = {
   'upload.rejected': 'Upload refused',
   'upload.conflict': 'Upload conflicted',
   'upload.failed': 'Upload failed',
+  'handoff.created': 'File given to the app',
+  'handoff.ended': 'File no longer given to the app',
   'retention.changed': 'Rule for keeping a file changed',
   'webhook.test': 'Test message',
 }

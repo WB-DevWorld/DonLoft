@@ -1,4 +1,5 @@
 import type { Queryable } from './db.ts'
+import { endHandoffs } from './events.ts'
 import { grantsAbove } from './shares.ts'
 
 /**
@@ -74,7 +75,7 @@ export async function endSharing(q: Queryable, scopeId: string, ids: string[]) {
   await q.query(`UPDATE access_invite SET revoked_at = now() ${live} AND claimed_at IS NULL`, args)
   await q.query(`UPDATE file_link SET revoked_at = now() ${live}`, args)
   // Not in ended_share: the Apps page lists what was handed to apps, ended ones included.
-  await q.query(`UPDATE file_handoff SET ended_at = now() WHERE scope_id = $1 AND file_id = ANY($2::uuid[]) AND ended_at IS NULL`, args)
+  await endHandoffs(q, 'h.scope_id = $1 AND h.file_id = ANY($2::uuid[])', args)
   await q.query(
     `UPDATE access_request SET state = 'cancelled', decided_at = now() WHERE scope_id = $1 AND item_id = ANY($2::uuid[]) AND state = 'pending'`,
     args,

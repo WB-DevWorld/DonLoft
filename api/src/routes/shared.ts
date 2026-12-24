@@ -4,13 +4,14 @@ import { noteActivity } from '../activity.ts'
 import { ABOUT, withAbout, type About } from '../about.ts'
 import { actorOf, parse, type Deps } from '../app.ts'
 import type { Queryable } from '../db.ts'
-import { decodeCursor, encodeCursor, ENTRY_COLUMNS, ENTRY_FROM, lockTree, type EntryRow } from '../entries.ts'
+import { decodeCursor, encodeCursor, ENTRY_COLUMNS, lockTree, type EntryRow } from '../entries.ts'
 import { ApiError, badRequest, conflict } from '../errors.ts'
 import { emit } from '../events.ts'
 import { once } from '../idempotency.ts'
 import { cleanName } from '../names.ts'
 import { PHOTO_PROFILE, PHOTO_TYPES } from '../renditions.ts'
-import { LIVE_GRANT, openGrant, reached, reachedFolder, type Grant } from '../shares.ts'
+import { isSafe } from '../safety.ts'
+import { LATEST_SAFE, LIVE_GRANT, openGrant, reached, reachedFolder, shownId, type Grant } from '../shares.ts'
 import { storeOf } from '../storage.ts'
 import { NOT_TAKEN_DOWN, outsideVersion } from '../takedown.ts'
 import { makeFolder } from './items.ts'
@@ -39,7 +40,13 @@ const Change = z
 /** Kinds a browser can show by itself, as the web app's preview does. SVG and HTML can run code and are absent. */
 const SHOWN = /^(image\/(jpeg|png|gif|webp|avif)|video\/.+|audio\/.+|application\/(pdf|json)|text\/(plain|markdown|csv))$/
 
-type Listed = EntryRow & { about?: About | null }
+type Listed = EntryRow & { about?: About | null; shown_version?: string | null; shown_by?: string | null }
+/** Items with the version people outside see (LATEST_SAFE), which can be older than the current one. */
+const SHOWN_COLUMNS = `${ENTRY_COLUMNS}, ${ABOUT}, v.id AS shown_version,
+  (SELECT coalesce(a.display_name, '') FROM principal a WHERE a.id = v.created_by) AS shown_by`
+const SHOWN_FROM = `entry e
+  LEFT JOIN file_version v ON v.scope_id = e.scope_id AND v.id = coalesce(${LATEST_SAFE}, e.current_version_id)
+  LEFT JOIN content c ON c.scope_id = v.scope_id AND c.id = v.content_id`
 /** An item as its recipient sees it. */
 const toSharedEntry = (e: Listed) => ({
   id: e.id,
@@ -48,8 +55,10 @@ const toSharedEntry = (e: Listed) => ({
   kind: e.kind,
   revision: e.revision,
   updatedAt: new Date(e.modified_at).toISOString(),
-  ...(e.version_by ? { by: e.version_by.name } : {}),
-  ...(e.current_version_id ? { versionId: e.current_version_id } : {}),
+  ...(e.shown_by != null ? { by: e.shown_by } : {}),
+  ...(e.shown_version ? { versionId: e.shown_version } : {}),
+  // Nothing of it can be opened yet, or at all.
+  ...(e.safety && !isSafe(e.safety) ? { safety: e.safety } : {}),
   ...(e.byte_length != null ? { bytes: e.byte_length } : {}),
   ...(e.media_type ? { mediaType: e.media_type } : {}),
   ...withAbout(e.about),
@@ -71,7 +80,7 @@ async function pathFrom(q: Queryable, g: Grant, folderId: string) {
 /** The version of an item this grant shows now. `wanted` is the one the caller expects, if any. */
 export async function shownVersion(q: Queryable, g: Grant, itemId: string, wanted?: string) {
   const e = await reached(q, g, itemId)
-  const versionId = g.version_id ?? e.current_version_id
+  const versionId = await shownId(q, e, g.version_id)
   if (!versionId) throw badRequest('not_a_file', 'This is a folder. Open it and choose a file.')
   if (wanted && wanted !== versionId) throw conflict('version_changed', 'This file has a newer version now.')
   return outsideVersion(q, g.scope_id, e.id, versionId)
@@ -91,7 +100,7 @@ export const sharedRoutes =
         const g = await openGrant(q, actor, req.params.accessId, 'viewer')
         const folder = await reachedFolder(q, g, p.parentId ?? null)
         const r = await q.query<Listed>(
-          `SELECT ${ENTRY_COLUMNS}, ${ABOUT} FROM ${ENTRY_FROM}
+          `SELECT ${SHOWN_COLUMNS} FROM ${SHOWN_FROM}
            WHERE e.scope_id = $1 AND e.parent_id = $2 AND e.state = 'active'
              AND NOT EXISTS (SELECT 1 FROM share_cut x WHERE x.scope_id = $1 AND x.grant_id = $3 AND x.entry_id = e.id)
              AND ${NOT_TAKEN_DOWN}
@@ -195,7 +204,8 @@ export const sharedRoutes =
           const e = await changeItem(q, actor, scopeId, item, change, async () => {
             throw new ApiError(403, 'sharing_restricted', 'That folder is shared with other people. Only its workspace can move things there.')
           })
-          return { status: 200, body: toSharedEntry(e) }
+          const r = await q.query<Listed>(`SELECT ${SHOWN_COLUMNS} FROM ${SHOWN_FROM} WHERE e.scope_id = $1 AND e.id = $2`, [scopeId, e.id])
+          return { status: 200, body: toSharedEntry(r.rows[0]!) }
         })
       })
       return reply.code(out.status).send(out.body)

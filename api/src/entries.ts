@@ -1,6 +1,7 @@
 import type { Queryable } from './db.ts'
 import { badRequest, notFound } from './errors.ts'
 import type { MediaBlock } from './renditions.ts'
+import { isSafe, withSafety, type Safety } from './safety.ts'
 
 export interface EntryRow {
   scope_id: string
@@ -21,6 +22,8 @@ export interface EntryRow {
   /** When something in Trash goes, where the listing asked for it. */
   deletes_at?: Date | string | null
   content_id?: string | null
+  safety?: Safety | null
+  safety_reason?: string | null
   /** Who added it, when read with ENTRY_COLUMNS. */
   added_by?: { id: string; name: string } | null
   /** Who looks after it, once it was handed over (src/handover.ts). */
@@ -57,7 +60,7 @@ const KEPT_COLUMN = `(SELECT json_build_object('until', CASE WHEN bool_and(h.ret
 /** Columns for an entry plus its current content's size and type. */
 export const ENTRY_COLUMNS = `e.scope_id, e.id, e.kind, e.parent_id, e.display_name, e.normalized_name, e.state,
   e.revision, e.current_version_id, e.modified_at, e.trashed_at, e.expires_at, c.byte_length, c.media_type,
-  c.id AS content_id,
+  c.id AS content_id, c.safety, c.safety_reason,
   (SELECT json_build_object('id', a.id, 'name', coalesce(a.display_name, '')) FROM principal a WHERE a.id = e.created_by) AS added_by,
   (SELECT json_build_object('id', a.id, 'name', coalesce(a.display_name, '')) FROM principal a WHERE a.id = e.responsible_id) AS responsible,
   (SELECT json_build_object('id', a.id, 'name', coalesce(a.display_name, '')) FROM file_version w JOIN principal a ON a.id = w.created_by
@@ -77,9 +80,14 @@ export function toEntry(
   media?: MediaBlock,
 ) {
   const write = role !== 'viewer'
+  const open = !e.safety || isSafe(e.safety)
   const actions =
     e.kind === 'file' && e.current_version_id
-      ? ['preview', 'download', ...(write ? ['replace', 'manage'] : []), ...(role === 'owner' ? ['publish', 'export'] : [])]
+      ? [
+          ...(open ? ['preview', 'download'] : []),
+          ...(write ? ['replace', 'manage'] : []),
+          ...(open && role === 'owner' ? ['publish', 'export'] : []),
+        ]
       : write
         ? ['manage']
         : []
@@ -109,6 +117,7 @@ export function toEntry(
     ...(e.current_version_id ? { versionId: e.current_version_id } : {}),
     ...(e.byte_length != null ? { bytes: e.byte_length } : {}),
     ...(e.media_type ? { mediaType: e.media_type } : {}),
+    ...withSafety(e),
     tags: mark?.tags ?? ([] as string[]),
     actions,
     ...(media ? { media } : {}),

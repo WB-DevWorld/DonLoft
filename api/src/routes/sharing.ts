@@ -9,9 +9,10 @@ import { decodeCursor, encodeCursor, liveEntry, lockTree } from '../entries.ts'
 import { ApiError, badRequest, notFound } from '../errors.ts'
 import { emit } from '../events.ts'
 import { once } from '../idempotency.ts'
-import { checkShare, giveAccess, GRANT_COLUMNS, grantsAbove, LIVE_GRANT, openGrant, type Grant } from '../shares.ts'
-import { NOT_TAKEN_DOWN, outsideVersion, refuseIfTakenDown } from '../takedown.ts'
-import { liveVersion, sendVersion } from './versions.ts'
+import { checkShare, giveAccess, GRANT_COLUMNS, grantsAbove, LATEST_SAFE, LIVE_GRANT, mayBeShared, openGrant, shownId, type Grant } from '../shares.ts'
+import { safeSql } from '../safety.ts'
+import { NOT_TAKEN_DOWN, outsideVersion } from '../takedown.ts'
+import { sendVersion } from './versions.ts'
 
 const NewGrant = z
   .object({
@@ -128,9 +129,7 @@ export const sharingRoutes =
           const versionId = body.versionId ?? null
           checkShare(file.kind, versionId, body.role)
           if (file.revision !== expected) throw new ApiError(412, 'stale_revision', 'This item changed since you opened it.')
-          if (versionId) await liveVersion(q, scopeId, file.id, versionId)
-          const now = versionId ?? file.current_version_id
-          if (now) await refuseIfTakenDown(q, scopeId, now)
+          await mayBeShared(q, file, versionId)
           if (body.principalId === actor.principalId) throw badRequest('self_share', 'You already have this item.')
           const person = await q.query(`SELECT 1 FROM principal WHERE id = $1 AND status = 'active' AND kind = 'person'`, [body.principalId])
           if (person.rowCount === 0) throw notFound()
@@ -249,8 +248,8 @@ export const sharingRoutes =
          FROM access_grant g
          JOIN storage_scope s ON s.id = g.scope_id AND s.state = 'active'
          JOIN entry e ON e.scope_id = g.scope_id AND e.id = g.file_id AND e.state = 'active'
-         LEFT JOIN file_version v ON v.scope_id = g.scope_id AND v.id = coalesce(g.version_id, e.current_version_id)
-         LEFT JOIN content c ON c.scope_id = v.scope_id AND c.id = v.content_id AND c.verified_at IS NOT NULL
+         LEFT JOIN file_version v ON v.scope_id = g.scope_id AND v.id = coalesce(g.version_id, ${LATEST_SAFE})
+         LEFT JOIN content c ON c.scope_id = v.scope_id AND c.id = v.content_id AND c.verified_at IS NOT NULL AND ${safeSql('c')}
          JOIN principal o ON o.id = g.created_by
          WHERE g.principal_id = $1 AND ${LIVE_GRANT} AND (e.kind = 'folder' OR (c.id IS NOT NULL AND ${NOT_TAKEN_DOWN}))
            AND ($2::timestamptz IS NULL OR (g.created_at, g.id) < ($2::timestamptz, $3::uuid))
@@ -331,7 +330,7 @@ export const sharingRoutes =
       const device = deviceOf(req.headers['x-device-id'])
       const { file, version } = await db.tx(async (q) => {
         const g = await openGrant(q, actor, req.params.accessId, 'downloader', true)
-        const versionId = g.version_id ?? (await liveEntry(q, g.scope_id, g.file_id)).current_version_id
+        const versionId = await shownId(q, await liveEntry(q, g.scope_id, g.file_id), g.version_id)
         if (!versionId) throw badRequest('not_a_file', 'This is a folder. Open it and choose a file.')
         const found = await outsideVersion(q, g.scope_id, g.file_id, versionId)
         if (device) await rememberCopy(q, g, device)

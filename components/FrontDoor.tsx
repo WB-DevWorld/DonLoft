@@ -364,16 +364,22 @@ export function Recipient({
               <LockKeyhole />
             </span>
             <h1>
-              {problem?.code === 'download_limit' ? 'Download limit reached' : 'Link unavailable'}
+              {problem?.code === 'download_limit'
+                ? 'Download limit reached'
+                : problem?.code === 'being_checked'
+                  ? 'Still being checked'
+                  : 'Link unavailable'}
             </h1>
             <p>
               {problem?.code === 'download_limit'
                 ? 'This link could be used a set number of times, and all of them are used. Ask the person who sent it for a new one.'
-                : problem?.status === 429
-                  ? problem.message
-                  : connected
-                    ? 'This link may have expired or been withdrawn. Ask the person who sent it for a new one.'
-                    : 'This link may have expired or been withdrawn. Local links only open in the browser profile where they were made.'}
+                : problem?.code === 'being_checked'
+                  ? 'DonLoft is still checking this file for viruses. Open the link again in a few minutes.'
+                  : problem?.status === 429
+                    ? problem.message
+                    : connected
+                      ? 'This link may have expired or been withdrawn. Ask the person who sent it for a new one.'
+                      : 'This link may have expired or been withdrawn. Local links only open in the browser profile where they were made.'}
             </p>
             <button className="fbtn" onClick={() => go('help-center')}>
               Get help
@@ -1037,7 +1043,7 @@ export default function FrontDoor({
               <small className="privacy-note">
                 {connected
                   ? page === 'privacy'
-                    ? 'Your files are kept on DonLoft’s servers. Files are not scanned for viruses yet. Copies that people already downloaded stay with them.'
+                    ? 'Your files are kept on DonLoft’s servers. Do not count on DonLoft to catch viruses: take care with files from people you do not know. Copies that people already downloaded stay with them.'
                     : 'Free during early access. No payment method needed.'
                   : page === 'privacy'
                     ? 'This demo stores test files in the current browser profile. Anyone using that profile could open them. Signing out keeps local data. No cloud backup, scanning or external invitations are enabled.'

@@ -9,11 +9,11 @@ import type { Db, Queryable } from '../db.ts'
 import { liveEntry, lockTree, requireFolder, type EntryRow } from '../entries.ts'
 import { ApiError, badRequest, conflict, notFound } from '../errors.ts'
 import { emit, type EventType } from '../events.ts'
+import { inspect, REFUSED, type Looked } from '../filetype.ts'
 import { once } from '../idempotency.ts'
-import { mediaTypeFor } from '../media.ts'
 import { cleanName } from '../names.ts'
 import { commit, release, reserve } from '../quota.ts'
-import { queueMedia } from '../renditions.ts'
+import { saveContent } from '../safety.ts'
 import { SIGNED_WRITE_SECONDS } from '../s3.ts'
 import { openGrant, reached, reachedFolder } from '../shares.ts'
 import { storeOf, type BlobStore } from '../storage.ts'
@@ -312,7 +312,7 @@ export const uploadRoutes =
   }
 
 const uploadsTo =
-  ({ db, config, store, onMediaQueued }: Deps, open: OpenPlace): FastifyPluginAsync =>
+  ({ db, config, store, onContentSaved }: Deps, open: OpenPlace): FastifyPluginAsync =>
   async (app) => {
     type Params = { scopeId?: string; accessId?: string; uploadId: string; partNumber: string }
     type Req = FastifyRequest<{ Params: Params }>
@@ -586,6 +586,24 @@ const uploadsTo =
         await finish(db, store, u, 'rejected', 'digest_mismatch')
         throw new ApiError(422, 'digest_mismatch', 'The assembled file does not match its declared size or SHA-256.')
       }
+      let looked: Looked
+      try {
+        const known = u.is_new_file
+          ? u.display_name
+          : (await db.query<{ display_name: string }>(`SELECT display_name FROM entry WHERE scope_id = $1 AND id = $2`, [scopeId, u.file_id])).rows[0]
+              ?.display_name
+        looked = await inspect(s, locator, length, known ?? '')
+      } catch (e) {
+        if (!u.object_key) await s.remove(locator).catch(() => {})
+        req.log.error(e)
+        await finish(db, store, u, 'failed', 'storage_unavailable')
+        throw new ApiError(503, 'retry_later', 'Storage is not reachable right now. Start the upload again.')
+      }
+      if (looked.refused) {
+        if (!u.object_key) await s.remove(locator).catch(() => {})
+        await finish(db, store, u, 'rejected', looked.refused)
+        throw new ApiError(422, looked.refused, REFUSED[looked.refused])
+      }
 
       // 3. Commit the version, the placement and the usage together.
       const result = await db.tx(async (q) => {
@@ -605,7 +623,6 @@ const uploadsTo =
         } catch {
           return reject('access_ended')
         }
-        let name: string
         if (u.is_new_file) {
           const n = cleanName(u.display_name)
           try {
@@ -614,7 +631,6 @@ const uploadsTo =
           } catch {
             return reject('name_or_folder_changed')
           }
-          name = n.display
           await q.query(
             `INSERT INTO entry (scope_id, id, kind, parent_id, display_name, normalized_name, created_by, expires_at)
              VALUES ($1, $2, 'file', $3, $4, $5, $6, now() + make_interval(hours => $7::int))`,
@@ -628,22 +644,17 @@ const uploadsTo =
             return reject('file_unavailable')
           }
           if (file.revision !== u.expected_revision) return reject('stale_revision')
-          name = file.display_name
         }
         await q.query(
           `INSERT INTO provider_account (id, adapter) VALUES ($1, $2) ON CONFLICT (id) DO NOTHING`,
           [s.account, s.adapter],
         )
-        await q.query(
-          `INSERT INTO content (scope_id, id, byte_length, sha256, media_type, verified_at, digest_basis) VALUES ($1, $2, $3, $4, $5, now(), $6)`,
-          [scopeId, contentId, length, digest, mediaTypeFor(name), basis],
-        )
+        const safety = await saveContent(q, config, { scopeId, id: contentId, bytes: length, sha256: digest, mediaType: looked.mediaType, basis })
         await q.query(
           `INSERT INTO placement (scope_id, content_id, account_id, locator, status, preferred, verified_at)
            VALUES ($1, $2, $3, $4, 'verified', true, now())`,
           [scopeId, contentId, s.account, locator],
         )
-        await queueMedia(q, scopeId, contentId)
         const v = await q.query<{ id: string }>(
           `INSERT INTO file_version (scope_id, file_id, sequence, content_id, created_by)
            VALUES ($1, $2, (SELECT coalesce(max(sequence), 0) + 1 FROM file_version WHERE scope_id = $1 AND file_id = $2), $3, $4)
@@ -662,14 +673,14 @@ const uploadsTo =
           uploadId,
           versionId,
         ])
-        await emit(q, scopeId, 'version.created', u.file_id, { versionId, newFile: u.is_new_file })
+        await emit(q, scopeId, 'version.created', u.file_id, { versionId, newFile: u.is_new_file, safety })
         await noteActivity(q, scopeId, actor.principalId, u.is_new_file ? 'file.uploaded' : 'file.updated', u.file_id)
         return { stage: 'ready', versionId, reason: null, committed: true }
       })
       // Another request finished this upload first: a copy assembled here is spare. An object
       // written in place is the same one for both, so it stays once the upload is a file.
       if (!result.committed && (result.stage !== 'ready' || !u.object_key)) await s.remove(locator).catch(() => {})
-      if (result.committed) onMediaQueued?.()
+      if (result.committed) onContentSaved?.()
       await Promise.all(parts.filter((p) => p.receipt).map((p) => s.remove(p.receipt).catch(() => {})))
       const final = await db.tx(async (q) => {
         const done = await loadUpload(q, actor, scopeId, uploadId)

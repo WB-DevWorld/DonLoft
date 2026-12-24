@@ -31,6 +31,8 @@ import {
   RefreshCcw,
   RotateCcw,
   Share2,
+  ShieldAlert,
+  ShieldCheck,
   Star,
   UploadCloud,
   X,
@@ -364,7 +366,7 @@ function Viewer({
   report: (blob: Blob | null) => void
 }) {
   const [resource, setResource] = useState<Resource>()
-  const [failure, setFailure] = useState<'missing' | 'format'>()
+  const [failure, setFailure] = useState<'missing' | 'format' | 'checking' | 'blocked'>()
   // Why the server did not send the file, when it said so.
   const [reason, setReason] = useState('')
   const [attempt, setAttempt] = useState(0)
@@ -374,14 +376,16 @@ function Viewer({
   const Icon = glyph(kind)
   useEffect(() => {
     let url = '',
-      active = true
-    setFailure(undefined)
+      active = true,
+      later: ReturnType<typeof setTimeout> | undefined
+    setFailure((f) => (f === 'checking' ? f : undefined))
     setReason('')
     setResource(undefined)
     report(null)
     getBlob(version.src)
       .then(async (blob) => {
         if (!active) return
+        setFailure(undefined)
         report(blob)
         if (kind === 'csv' || kind === 'text') {
           const text = await blob.slice(0, TEXT_LIMIT).text()
@@ -395,17 +399,47 @@ function Viewer({
       })
       .catch((e) => {
         if (!active) return
-        if (e instanceof ApiProblem && ['preview_unavailable', 'preview_pending'].includes(e.code))
-          setReason(e.message)
-        setFailure('missing')
+        const code = e instanceof ApiProblem ? e.code : ''
+        if (['preview_unavailable', 'preview_pending'].includes(code))
+          setReason((e as Error).message)
+        setFailure(
+          code === 'being_checked' ? 'checking' : code === 'file_blocked' ? 'blocked' : 'missing',
+        )
+        // A check takes seconds; look again a few times without being asked.
+        if (code === 'being_checked' && attempt < 12)
+          later = setTimeout(() => setAttempt((n) => n + 1), 5000)
       })
     return () => {
       active = false
+      clearTimeout(later)
       if (url) URL.revokeObjectURL(url)
     }
   }, [attempt, version.src, kind, report])
 
   const fail = () => setFailure('format')
+  if (failure === 'checking')
+    return (
+      <div className="pv-fallback" role="status">
+        <ShieldCheck size={34} />
+        <h2>Being checked</h2>
+        <p>DonLoft checks every new file for viruses before it can be opened or shared.</p>
+        <button className="pv-primary" onClick={() => setAttempt((n) => n + 1)}>
+          <RefreshCcw />
+          Look again
+        </button>
+      </div>
+    )
+  if (failure === 'blocked')
+    return (
+      <div className="pv-fallback" role="alert">
+        <ShieldAlert size={34} />
+        <h2>File blocked</h2>
+        <p>
+          It did not pass the safety check, so it cannot be opened or shared.
+          {!version.src.startsWith('shared:') && ' You can move it to Trash.'}
+        </p>
+      </div>
+    )
   if (failure === 'missing')
     return (
       <div className="pv-fallback" role="alert">
@@ -723,7 +757,12 @@ function FileDialog({
   const Icon = glyph(fileKind ?? 'other')
   const download = () => {
     if (!selected) return
-    const failed = () => notify('Download unavailable. Please try again.')
+    const failed = (e?: unknown) =>
+      notify(
+        e instanceof ApiProblem && e.status === 409
+          ? e.message
+          : 'Download unavailable. Please try again.',
+      )
     // Still opening, or replaced by a newer version a moment ago: fetch it instead.
     if (loaded?.id !== selected.id) {
       downloadVersion(selected, item.name).catch(failed)

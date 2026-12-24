@@ -9,8 +9,7 @@ import { liveEntry, lockTree } from '../entries.ts'
 import { ApiError, notFound } from '../errors.ts'
 import { once } from '../idempotency.ts'
 import { enforce, RateLimiter } from '../ratelimit.ts'
-import { giveAccess, GRANT_COLUMNS, LIVE_GRANT, reached, type Grant, type ShareRole } from '../shares.ts'
-import { refuseIfTakenDown } from '../takedown.ts'
+import { giveAccess, GRANT_COLUMNS, LIVE_GRANT, mayBeShared, reached, type Grant, type ShareRole } from '../shares.ts'
 
 /**
  * Asking for access. The answer to asking is always the same, whether or not there is such an item,
@@ -206,7 +205,7 @@ export const accessRequestRoutes =
           await lockTree(q, scopeId)
           const r = await waiting(q, req.params)
           const item = await liveEntry(q, scopeId, r.item_id)
-          if (item.current_version_id) await refuseIfTakenDown(q, scopeId, item.current_version_id)
+          await mayBeShared(q, item, null)
           const person = await q.query(`SELECT 1 FROM principal WHERE id = $1 AND status = 'active'`, [r.principal_id])
           if (!person.rowCount) throw notFound()
           const g = await giveAccess(q, { scopeId, itemId: item.id, versionId: null, principalId: r.principal_id, role, by: actor.principalId })

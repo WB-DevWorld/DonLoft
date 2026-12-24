@@ -23,6 +23,7 @@ import {
   reviewIntent,
   unpublishIntent,
 } from '../lib/intents'
+import { Records } from './AppsPage'
 import './access-v2.css'
 import { useEffect, useRef, useState } from 'react'
 import {
@@ -197,6 +198,12 @@ export function Actions({
   const affectedAccess = affected.filter(
     (item) => audience(item).length > 0 || collectionUses(collections, item.id).length > 0,
   ).length
+  // Real apps that can still download something here. The preview's pretend ones are counted above.
+  const appsUsing = affected.flatMap((file) =>
+    appUses(file)
+      .filter((use) => use.live && use.status === 'Active')
+      .map((use) => ({ file, use })),
+  )
   const block =
     mode === 'move' || mode === 'copy'
       ? descendants(
@@ -310,6 +317,30 @@ export function Actions({
                 Moving to Trash removes invitations, links, publications, collection entries and app
                 previews. People keep any copies they downloaded.
               </p>
+            )}
+            {appsUsing.length > 0 && (
+              <>
+                <p>
+                  <strong>
+                    {appsUsing.length === 1 ? 'An app still uses' : 'Apps still use'} what you are
+                    deleting.
+                  </strong>{' '}
+                  They won’t be able to download it any more, even if you restore it:
+                </p>
+                <ul>
+                  {appsUsing.slice(0, 5).map(({ file, use }) => (
+                    <li key={use.id}>
+                      {use.app}: {file.name}
+                      {use.records && (
+                        <>
+                          , used for <Records of={use.records} />
+                        </>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+                {appsUsing.length > 5 && <p>And {appsUsing.length - 5} more.</p>}
+              </>
             )}
             <p>
               You can restore these items from Trash. Restored files are private until you share
