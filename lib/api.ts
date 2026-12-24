@@ -39,6 +39,8 @@ export type Entry = {
     versionId?: string
   }
   publication?: { id: string; versionId: string; name: string }
+  /** Set while DonLoft's staff block it from being shared. */
+  takenDown?: Blocked
   /** Apps that can download it now. */
   handoffs?: {
     id: string
@@ -149,12 +151,14 @@ type Edition = {
 }
 export type ServerCollection = {
   id: string
+  takenDown?: Blocked
   updatedAt: string
   draft?: Edition
   published?: Edition & { token: string; date: string }
 }
 export type ServerRequest = {
   id: string
+  takenDown?: Blocked
   title: string
   folderId: string
   expiresAt: string
@@ -186,6 +190,9 @@ export type ServerActivity = {
     days?: number
     access?: string
     app?: string
+    /** What DonLoft's staff blocked, and what they told the owner. */
+    kind?: string
+    message?: string
   }
   by: string
 }
@@ -283,6 +290,7 @@ export type Operations = {
   storage: { usedBytes: number; reservedBytes: number; allowedBytes: number }
   countMismatches: number
   webhooksOff: number
+  openReports: number
   accounts: {
     id: string
     adapter: string
@@ -347,7 +355,117 @@ export type Bill = {
   amountMinor: number
 }
 export type Role = 'owner' | 'editor' | 'viewer'
-export type Scope = { id: string; label: string; kind: string; role: Role }
+/** Why DonLoft's staff blocked something, as its owner is told (docs/32-moderation.md). */
+export type Blocked = { reason: ReportReason; message: string; at: string }
+export type Scope = {
+  id: string
+  label: string
+  kind: string
+  role: Role
+  /** Members can read and download, and change nothing. */
+  suspended?: Blocked
+}
+export type ReportReason =
+  'malware' | 'scam' | 'child_safety' | 'violence' | 'privacy' | 'copyright' | 'other'
+export type ReportBody = {
+  reason: ReportReason
+  details?: string
+  contact?: string
+  versionId?: string
+  allowOpen?: boolean
+}
+export type TargetKind = 'file' | 'collection' | 'request'
+export type Report = {
+  id: string
+  workspaceId: string
+  kind: TargetKind
+  via: 'public' | 'review' | 'gallery' | 'request' | 'shared'
+  reason: ReportReason
+  state: 'open' | 'closed'
+  outcome?: 'taken_down' | 'no_action'
+  createdAt: string
+  closedAt?: string
+  openReports: number
+}
+export type SupportWorkspace = {
+  id: string
+  kind: string
+  label: string
+  state: 'active' | 'suspended' | 'closed'
+  createdAt: string
+  usedBytes: number
+  limitBytes: number
+  owner?: Author
+}
+export type SupportFile = {
+  id: string
+  kind: 'file' | 'folder'
+  state: 'active' | 'trashed' | 'purged'
+  createdAt: string
+  updatedAt: string
+  trashedAt?: string
+  mediaType?: string
+  bytes?: number
+  readable?: boolean
+  versions?: number
+  openTo?: { people: number; links: number; apps: number }
+}
+export type Takedown = {
+  id: string
+  kind: TargetKind | 'workspace'
+  workspaceId: string
+  targetId: string
+  reason: ReportReason
+  message: string
+  createdAt: string
+  by: Author
+}
+export type NewTakedown = Pick<
+  Takedown,
+  'kind' | 'workspaceId' | 'targetId' | 'reason' | 'message'
+> & { note?: string; reportId?: string }
+export type ReportDetail = Report & {
+  name: string
+  targetId: string
+  versionId?: string
+  details?: string
+  contact?: string
+  link?: string
+  workspace: SupportWorkspace
+  file?: SupportFile
+  takedowns: Takedown[]
+}
+export type AuditRecord = {
+  id: string
+  at: string
+  action: string
+  decision: 'allowed' | 'denied'
+  workspace?: { id: string; label: string }
+  by?: Author
+  targetId?: string
+  requestId?: string
+  detail: Record<string, unknown>
+}
+export type Lookup = {
+  workspace: SupportWorkspace
+  file?: SupportFile
+  place?: { kind: 'collection' | 'request'; id: string }
+  uploads: {
+    id: string
+    fileId: string
+    newFile: boolean
+    stage: string
+    reason?: string
+    extension?: string
+    bytes: number
+    parts: number
+    partsReceived: number
+    createdAt: string
+    expiresAt: string
+  }[]
+  takedowns: Takedown[]
+  records: AuditRecord[]
+}
 /** Where the person stands with the organization they use with DonLoft, from AccessLobby. */
 export type TeamStatus = {
   state: 'not_chosen' | 'chosen' | 'none' | 'ended'
@@ -540,6 +658,26 @@ export function apiClient({ base, person, csrf, onEnded, fetch: f = fetch }: Api
     bills: async (month: string) =>
       (await json<{ items: Bill[] }>('GET', `/operator/costs?month=${month}`)).items,
     saveBill: ({ id, ...body }: Bill) => json<Bill>('PUT', `/operator/costs/${id}`, { body }),
+    reports: (state: 'open' | 'closed', cursor?: string) =>
+      json<{ open: number; items: Report[]; nextCursor?: string }>(
+        'GET',
+        '/operator/reports?' + new URLSearchParams({ state, ...(cursor ? { cursor } : {}) }),
+      ),
+    report: (id: string) => json<ReportDetail>('GET', `/operator/reports/${id}`),
+    dismissReport: (id: string, note: string) =>
+      call('POST', `/operator/reports/${id}/dismiss`, { body: { note } }),
+    takedowns: async () => (await json<{ items: Takedown[] }>('GET', '/operator/takedowns')).items,
+    takeDown: (body: NewTakedown) => json<Takedown>('POST', '/operator/takedowns', { body }),
+    liftTakedown: (id: string, note: string) =>
+      call('POST', `/operator/takedowns/${id}/lift`, { body: { note } }),
+    lookUp: (id: string) => json<Lookup>('GET', '/operator/lookup?' + new URLSearchParams({ id })),
+    auditRecords: (query: Record<string, string>) =>
+      json<{ items: AuditRecord[]; nextCursor?: string }>(
+        'GET',
+        '/operator/audit?' + new URLSearchParams(query),
+      ),
+    reportShared: (accessId: string, body: ReportBody) =>
+      call('POST', `/shared/${accessId}/report`, { body }),
     removeBill: (id: string) => call('DELETE', `/operator/costs/${id}`),
     async list(
       s: string,
