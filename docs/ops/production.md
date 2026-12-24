@@ -20,6 +20,7 @@ What it cannot prove: the real server, domain, Backblaze bucket and AccessLobby 
 | Search engines | `noindex` | Indexed |
 | HSTS | No | One year, subdomains |
 | Database backups | Nightly, 14 kept | Same, plus a copy of each off the server (gate 4) |
+| Logs | Limited by size | Also by age: 60 days, checked weekly (gate 8) |
 | Virus scanner | Off until its memory is known to be free | Off until switched on; decide before people outside the company upload ([file safety](../33-file-safety.md)) |
 
 ## Gates before the first deploy
@@ -45,6 +46,16 @@ Each gate needs evidence, not a promise.
    repository variable `PRODUCTION_URL`. It then checks every hour and opens a GitHub issue labelled
    `production-down`. GitHub often starts scheduled runs late, so add an outside uptime
    check on `/health` for faster alarms.
+
+8. **Logs end within 90 days**, as the privacy notice says. Docker limits logs by size only, so
+   `deploy/production/renew-logs.sh` makes each container older than 60 days again, which ends its log. The
+   data is in volumes and stays; DonLoft answers nothing for a few seconds. After the first deploy, make a
+   weekly schedule in Dokploy, at a quiet hour, that runs
+   `bash <the app's folder>/code/deploy/production/renew-logs.sh <App Name>`: a "Dokploy Server" job, or a
+   "Server" job when Dokploy runs elsewhere. INFERRED from Dokploy's documentation: the folder is
+   `/etc/dokploy/compose/<App Name>`; look before you save it. Run it once by hand.
+   Evidence: `/health/backups` shows `logsSince`. The hourly check fails while it is empty or older than
+   90 days. To keep a log for an investigation, copy it out first, and switch the schedule off meanwhile.
 
 ## Deploy (after the gates)
 

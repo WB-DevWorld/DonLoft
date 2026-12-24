@@ -8,6 +8,7 @@ What changed for people, newest first. DonLoft has **no public release**: everyt
 
 **Added**
 - Close your DonLoft account in Settings, with 30 days to change your mind and your files to take along first
+- An email when your account starts closing and when it has closed, once email is switched on
 - Share a folder, or always the latest version of a file, to view, download or edit; ask for access; hand over a team member's files when they leave ([107](https://github.com/WB-DevWorld/DonLoft/pull/107))
 - Operators can keep files in several storages by rule, move them, and keep second copies ([110](https://github.com/WB-DevWorld/DonLoft/pull/110))
 - Files are checked before anyone can open them: real type, disguised programs, archive bombs, and viruses once the scanner is switched on ([108](https://github.com/WB-DevWorld/DonLoft/pull/108))

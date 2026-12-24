@@ -66,6 +66,7 @@ Look it up by its ID in Support. Run `node dist/storage-cli.js report` in the `a
 | Storage key | None for people, if the new one works first |
 | Database password | A short stop. Change it in the database and the settings together |
 | `DONLOFT_SECRETS_KEY` | Copies to customers' storage pause until the owner enters their key again |
+| `DONLOFT_MEDIA_SIGNING_SECRET` | Every signed media address stops working. Give the media edge the same new value; apps need new keys |
 | Email password | Emails wait and are tried again |
 | An app's key | Changed in AccessLobby, not here |
 

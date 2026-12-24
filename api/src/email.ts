@@ -40,6 +40,10 @@ interface RequestData {
   title: string
   count: number
 }
+interface AccountData {
+  /** When the account closes, or closed. */
+  day: string
+}
 
 /** Enough for real use, too few for DonLoft to be worth abusing as a mailer. */
 const INVITES_PER_SCOPE_DAY = 50
@@ -77,6 +81,26 @@ export async function queueReceived(q: Queryable, config: Config, scopeId: strin
   )
 }
 
+/** Starting and stopping again and again must not fill a mailbox. */
+const CLOSING_PER_DAY = 5
+
+/**
+ * Tell a person that their account is closing, or has closed. The person's own workspace carries the
+ * message; closing an account deletes its other messages, but not the last one (src/account.ts).
+ */
+export async function queueAccountNotice(q: Queryable, kind: 'account_closing' | 'account_closed', principalId: string, to: string, day: Date) {
+  await q.query(
+    `INSERT INTO email_message (scope_id, kind, ref_id, to_address, data)
+     SELECT s.id, $2, $1::uuid, $3, $4 FROM storage_scope s JOIN scope_binding b ON b.scope_id = s.id
+     WHERE b.principal_id = $1::uuid AND b.role = 'owner' AND s.kind = 'personal'
+       AND (SELECT count(*) FROM email_message m WHERE m.scope_id = s.id AND m.kind = $2 AND m.created_at > now() - interval '1 day') < ${CLOSING_PER_DAY}
+     LIMIT 1`,
+    [principalId, kind, to, JSON.stringify({ day: day.toISOString() } satisfies AccountData)],
+  )
+}
+
+const longDate = (at: string) => new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })
+
 const oneLine = (s: string, max: number) => {
   const t = s.replace(/[\p{C}\p{Zl}\p{Zp}]+/gu, ' ').trim()
   return t.length > max ? t.slice(0, max - 1) + '…' : t
@@ -91,7 +115,7 @@ export function compose(kind: string, data: unknown, to: string, siteUrl: string
   if (kind === 'invite') {
     const d = data as InviteData
     const from = senderName(d.from)
-    const until = new Date(d.expiresAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })
+    const until = longDate(d.expiresAt)
     return {
       subject: `${from} shared a ${d.folder ? 'folder' : 'file'} with you on DonLoft`,
       text: `${from} shared "${oneLine(d.fileName, 255)}" with you.
@@ -102,6 +126,35 @@ ${siteUrl}/#invite/${d.token}
 This invitation is only for ${to}. Sign in with the AccessLobby account that has this email address, or create one. The link works until ${until}.
 
 If you did not expect this, you can ignore it.
+`,
+    }
+  }
+  if (kind === 'account_closing') {
+    const day = longDate((data as AccountData).day)
+    return {
+      subject: `Your DonLoft account closes on ${day}`,
+      text: `Your DonLoft account closes on ${day}, because we were asked to close it.
+
+Until then you can open and download your files, and nobody else can open them. On that day the files in your own workspace are deleted for good.
+
+If you did not ask for this, or changed your mind, sign in before that day and choose "Keep my account":
+${siteUrl}/#home
+
+Files you added to a team stay with the team. Your AccessLobby account stays too.
+`,
+    }
+  }
+  if (kind === 'account_closed') {
+    const day = longDate((data as AccountData).day)
+    return {
+      subject: 'Your DonLoft account has closed',
+      text: `Your DonLoft account closed on ${day}. This cannot be undone.
+
+The files in your own workspace can no longer be opened and are deleted. DonLoft keeps a file only where the law or evidence requires it, closed to everyone, until that ends. Files you added to a team stay with the team, without your name.
+
+Backups can hold records, such as file names, for up to 90 days more. They do not hold your files.
+
+Your AccessLobby account stays. Signing in to DonLoft again makes a new, empty account.
 `,
     }
   }
@@ -198,6 +251,8 @@ export async function relayEmails(db: Db, send: SendMail, siteUrl: string, onErr
        WHERE id = $1 AND attempts = $2 AND state = 'pending'`,
       [m.id, m.attempts, state, error, RETRY_AFTER[Math.min(m.attempts, RETRY_AFTER.length) - 1]],
     )
+    // The account is gone, so its address goes with the last message about it.
+    if (state !== 'pending' && m.kind === 'account_closed') await db.query('DELETE FROM email_message WHERE id = $1', [m.id])
     // A service that is down would fail the rest too; they wait for the next round.
     if (state === 'pending') break
   }

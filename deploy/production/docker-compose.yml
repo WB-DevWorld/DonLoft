@@ -51,6 +51,8 @@ services:
       # Set by the same switch that starts the scanner below, or to a scanner elsewhere.
       DONLOFT_SCANNER: ${DONLOFT_SCANNER:-${COMPOSE_PROFILES:+scanner:3310}}
       DONLOFT_SECRETS_KEY: ${DONLOFT_SECRETS_KEY:?set DONLOFT_SECRETS_KEY}
+      # Without it the API keeps one in the database, and so in every backup.
+      DONLOFT_MEDIA_SIGNING_SECRET: ${DONLOFT_MEDIA_SIGNING_SECRET:?set DONLOFT_MEDIA_SIGNING_SECRET}
       # Only the backup service needs this key.
       BACKUP_S3_SECRET_ACCESS_KEY: ''
       DONLOFT_CLIENT_IP_HEADER: ${DONLOFT_CLIENT_IP_HEADER:-cf-connecting-ip}

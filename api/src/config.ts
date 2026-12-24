@@ -165,6 +165,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     throw new Error('Dev sign-in is off in production. Set DONLOFT_ALLOW_DEV_AUTH=1 only on a closed staging host.')
   const secretsKey = env.DONLOFT_SECRETS_KEY ?? ''
   if (secretsKey && secretsKey.length < 32) throw new Error('DONLOFT_SECRETS_KEY must have at least 32 characters')
+  // Said at the start, not when the first photo is opened (src/media-addresses.ts reads it).
+  if (env.DONLOFT_MEDIA_SIGNING_SECRET && env.DONLOFT_MEDIA_SIGNING_SECRET.length < 32) throw new Error('DONLOFT_MEDIA_SIGNING_SECRET must have at least 32 characters')
   const email = emailConfig(env)
   const siteUrl = (env.DONLOFT_SITE_URL || (env.DONLOFT_OIDC_REDIRECT_URI ? new URL(env.DONLOFT_OIDC_REDIRECT_URI).origin : '')).replace(/\/+$/, '')
   if (email && !siteUrl) throw new Error('DONLOFT_SITE_URL is required when DONLOFT_SMTP_HOST is set')

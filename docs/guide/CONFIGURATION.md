@@ -82,6 +82,7 @@ How to register and test: [AccessLobby runbook](../ops/accesslobby.md).
 | `DONLOFT_SCANNER` | off | `host:port` of the virus scanner. In the deploy kits `COMPOSE_PROFILES=scanner` starts one and sets this ([file safety](../33-file-safety.md)) |
 | `DONLOFT_SCAN_MAX_BYTES` | 512 MB | Largest file sent to the scanner. Raise the scanner's own limits with it |
 | `DONLOFT_SECRETS_KEY` 🔑 | new at each start | At least 32 characters. Seals keys customers lend while their files are copied out. Without it a copy pauses at each deploy |
+| `DONLOFT_MEDIA_SIGNING_SECRET` 🔑 | one kept in the database | At least 32 characters. Signs [media addresses](../29-media.md). Without it the key is in every database backup, so the production kit requires it |
 
 Order of steps: [storage runbook](../ops/storage.md#turning-it-on).
 

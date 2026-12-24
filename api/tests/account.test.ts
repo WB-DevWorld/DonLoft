@@ -3,8 +3,9 @@ import { createHash, randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { after, before, test } from 'node:test'
 import { CLOSING_DAYS } from '../../app/legal/details.ts'
-import { closeDueAccounts } from '../src/account.ts'
+import { closeDueAccounts, startClosing } from '../src/account.ts'
 import { ACCOUNT_CLOSING_DAYS } from '../src/config.ts'
+import { relayEmails, type Mail } from '../src/email.ts'
 import { placeHold, releaseHold } from '../src/holds.ts'
 import { removeWithdrawnPublic } from '../src/media-addresses.ts'
 import { expireUploads } from '../src/routes/uploads.ts'
@@ -89,7 +90,7 @@ test('closing waits 30 days: the owner can read and leave, nobody else gets in, 
   assert.deepEqual([(await visit(token)).statusCode, await sharedWith('kofi')], [404, 0])
 
   // Not due: the timed work leaves it alone.
-  assert.equal(await closeDueAccounts(s.db, s.store), 0)
+  assert.equal(await closeDueAccounts(s.db, s.store, s.config), 0)
 
   const kept = await send('ama', 'DELETE', '/account/closing')
   assert.equal(kept.json().closing, undefined)
@@ -134,10 +135,10 @@ test('when the time is over the files, the names and the access are gone, and te
   assert.deepEqual(c.teams, [{ name: 'Harbour' }])
   assert.equal((await read('tola', teamFile)).statusCode, 200, 'the team stays open until the day')
   await timePasses(id)
-  assert.equal(await closeDueAccounts(s.db, s.store), 0, 'the unfinished upload has to go first')
+  assert.equal(await closeDueAccounts(s.db, s.store, s.config), 0, 'the unfinished upload has to go first')
   await expireUploads(s.db, s.store)
-  assert.equal(await closeDueAccounts(s.db, s.store), 1)
-  assert.equal(await closeDueAccounts(s.db, s.store), 0, 'and it is done once')
+  assert.equal(await closeDueAccounts(s.db, s.store, s.config), 1)
+  assert.equal(await closeDueAccounts(s.db, s.store, s.config), 0, 'and it is done once')
 
   assert.deepEqual(tracesIn(await everything()), [])
   assert.equal((s.store as MemoryStore).keys().length, bytesBefore - 1)
@@ -165,7 +166,7 @@ test('a file that must be kept stays closed to everyone until that ends', async 
   const hold = await s.db.tx((q) => placeHold(q, { scopeId: held.scope, fileId: held.id, kind: 'legal_hold', reason: 'Case 7', actorId: staff }))
   await close('esi')
   await timePasses(id)
-  assert.equal(await closeDueAccounts(s.db, s.store), 0)
+  assert.equal(await closeDueAccounts(s.db, s.store, s.config), 0)
   const states = async () =>
     Object.fromEntries((await s.db.query<{ id: string; state: string }>('SELECT id, state FROM entry WHERE scope_id = $1', [held.scope])).rows.map((e) => [e.id, e.state]))
   assert.deepEqual(await states(), { [held.id]: 'active', [reported.id]: 'active', [free.id]: 'purged' })
@@ -173,7 +174,7 @@ test('a file that must be kept stays closed to everyone until that ends', async 
 
   await s.db.tx((q) => releaseHold(q, held.scope, hold.id, staff, 'Case closed'))
   await s.db.query(`UPDATE abuse_report SET state = 'closed', outcome = 'no_action', closed_at = now()`)
-  assert.equal(await closeDueAccounts(s.db, s.store), 1)
+  assert.equal(await closeDueAccounts(s.db, s.store, s.config), 1)
   assert.deepEqual(Object.values(await states()), ['purged', 'purged', 'purged'])
 })
 
@@ -193,10 +194,10 @@ test('staff suspending and lifting does not undo a closing, and keeping does not
   // Closed while suspended: the files wait for the staff's decision.
   await close('abena')
   await timePasses(await idOf('abena'))
-  assert.equal(await closeDueAccounts(s.db, s.store), 0)
+  assert.equal(await closeDueAccounts(s.db, s.store, s.config), 0)
   assert.deepEqual([await state(), (await s.db.query(`SELECT 1 FROM entry WHERE scope_id = $1 AND state = 'active'`, [f.scope])).rowCount], ['closed', 1])
   await send('jane', 'POST', `/operator/takedowns/${second}/lift`, {})
-  assert.equal(await closeDueAccounts(s.db, s.store), 1)
+  assert.equal(await closeDueAccounts(s.db, s.store, s.config), 1)
   assert.equal(await state(), 'closed')
 })
 
@@ -205,7 +206,7 @@ test('an account comes back closed when a backup brings it back', async () => {
   const id = await idOf('kojo')
   // What a restore leaves: the rows of before, and the person disabled (deploy/backup/backup.sh).
   await s.db.query(`UPDATE principal SET status = 'disabled' WHERE id = $1`, [id])
-  assert.equal(await closeDueAccounts(s.db, s.store), 1)
+  assert.equal(await closeDueAccounts(s.db, s.store, s.config), 1)
   assert.deepEqual((await everything()).filter((l) => /old-secret|dev:kojo/.test(l)), [])
   assert.notEqual(await idOf('kojo'), id)
   assert.equal((await read('kojo', f)).statusCode, 404)
@@ -217,10 +218,10 @@ test('a copy to the person’s own storage finishes before the account closes', 
   await close('akua')
   await timePasses(id)
   await s.db.query(`INSERT INTO export_job (scope_id, created_by, selection, target) VALUES ($1, $2, '{}', '{}')`, [f.scope, id])
-  assert.equal(await closeDueAccounts(s.db, s.store), 0)
+  assert.equal(await closeDueAccounts(s.db, s.store, s.config), 0)
   assert.equal((await read('akua', f)).statusCode, 200)
   await s.db.query(`UPDATE export_job SET state = 'done' WHERE scope_id = $1`, [f.scope])
-  assert.equal(await closeDueAccounts(s.db, s.store), 1)
+  assert.equal(await closeDueAccounts(s.db, s.store, s.config), 1)
 })
 
 test('an app must be off first; then its storage goes with the account', async () => {
@@ -240,7 +241,7 @@ test('an app must be off first; then its storage goes with the account', async (
     assert.equal((await go('POST', '/apps', { name: 'More', accessLobbyId: randomUUID() })).json().code, 'account_closing')
     assert.equal((await go('PATCH', `/apps/${app.id}`, { state: 'on' })).json().code, 'account_closing')
     await dev.db.query(`UPDATE account_closing SET closes_at = now()`)
-    assert.equal(await closeDueAccounts(dev.db, dev.store), 1)
+    assert.equal(await closeDueAccounts(dev.db, dev.store, dev.config), 1)
     assert.equal((await dev.db.query(`SELECT 1 FROM storage_scope WHERE label = 'Tools-app' OR state <> 'closed'`)).rowCount, 0)
     assert.equal((await dev.db.query(`SELECT 1 FROM media_key WHERE revoked_at IS NULL`)).rowCount, 0)
     assert.equal((await dev.db.query(`SELECT 1 FROM media_profile WHERE name = 'tools'`)).rowCount, 0)
@@ -273,9 +274,9 @@ test('media addresses stop at once, come back unless they were public, and leave
   await send('jane', 'POST', `/operator/takedowns/${block}/lift`, {})
   assert.equal((await refused()).length, 2)
   await timePasses(id)
-  assert.equal(await closeDueAccounts(s.db, s.store), 0, 'the public copy goes first')
+  assert.equal(await closeDueAccounts(s.db, s.store, s.config), 0, 'the public copy goes first')
   await removeWithdrawnPublic(s.db, s.store)
-  assert.equal(await closeDueAccounts(s.db, s.store), 1)
+  assert.equal(await closeDueAccounts(s.db, s.store, s.config), 1)
   assert.equal((await s.db.query('SELECT 1 FROM media_public WHERE scope_id = $1', [f.scope])).rowCount, 0)
 })
 
@@ -308,8 +309,72 @@ test('a shared folder closes with the account, for editors too, and requests for
 
   await close('adjoa')
   await timePasses(await idOf('adjoa'))
-  assert.equal(await closeDueAccounts(s.db, s.store), 1)
+  assert.equal(await closeDueAccounts(s.db, s.store, s.config), 1)
   assert.deepEqual((await everything()).filter((l) => /ask@example|Together|From yaw|^share_cut/.test(l)), [])
+})
+
+test('with email on, the person is told when it starts and when it is over, and the address goes with the last message', async () => {
+  const m = await setup({ email: { host: 'smtp.test', port: 587, tls: 'starttls', user: '', password: '', from: 'DonLoft <a@donloft.test>' }, siteUrl: 'https://donloft.test' })
+  try {
+    const go = async (person: string, method: Method, url: string) => (await m.app.inject({ method, url: '/v1' + url, headers: { 'x-dev-person': person } })).json()
+    const box: Mail[] = []
+    const relay = async (send = async (x: Mail) => void box.push(x)) => {
+      await m.db.query('UPDATE email_message SET next_attempt_at = now()')
+      return relayEmails(m.db, send, 'https://donloft.test')
+    }
+    const rows = async () => (await m.db.query(`SELECT 1 FROM email_message UNION ALL SELECT 1 FROM account_closing WHERE email IS NOT NULL`)).rowCount
+    const due = async () => {
+      await m.db.query(`UPDATE account_closing SET closes_at = now() - interval '1 minute'`)
+      return closeDueAccounts(m.db, m.store, m.config)
+    }
+
+    const { closing } = await go('ama', 'PUT', '/account/closing')
+    await go('ama', 'PUT', '/account/closing')
+    assert.deepEqual(await relay(), { sent: 1, failed: 0 }, 'asking twice sends one message')
+    const day = new Date(closing.closesAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })
+    assert.deepEqual([box[0]!.to, box[0]!.subject], ['ama@example.com', `Your DonLoft account closes on ${day}`])
+    assert.match(box[0]!.text, /Keep my account[^]*https:\/\/donloft\.test\/#home/)
+
+    // Kept before the message left: nothing is sent, and nothing at the end.
+    await go('kofi', 'PUT', '/account/closing')
+    await go('kofi', 'DELETE', '/account/closing')
+    assert.deepEqual(await relay(), { sent: 0, failed: 0 })
+
+    const { principalId } = await go('ama', 'GET', '/me')
+    assert.equal(await due(), 1)
+    const down = async () => Promise.reject(Object.assign(new Error('down'), { code: 'ECONNECTION' }))
+    assert.deepEqual(await relay(down), { sent: 0, failed: 1 })
+    await closeDueAccounts(m.db, m.store, m.config)
+    assert.deepEqual(await relay(), { sent: 1, failed: 0 }, 'the last message outlives the account until it is sent')
+    assert.deepEqual([box.length, box[1]!.to, box[1]!.subject], [2, 'ama@example.com', 'Your DonLoft account has closed'])
+    await m.db.query(`DELETE FROM email_message WHERE state = 'cancelled'`)
+    assert.equal(await rows(), 0, 'no address is left')
+
+    // A backup from the waiting time brings the row back; they were told already.
+    await m.db.query(`UPDATE account_closing SET closed_at = NULL, finished_at = NULL, email = 'ama@example.com' WHERE principal_id = $1`, [principalId])
+    assert.equal(await due(), 1)
+    assert.deepEqual([(await relay()).sent, await rows()], [0, 0])
+
+    // Staff close it for someone: the address of their newest session.
+    const efua = (await go('efua', 'GET', '/me')).principalId as string
+    await m.db.query(
+      `INSERT INTO browser_session (token_digest, principal_id, issuer, subject, csrf_token, expires_at, verified_email) VALUES (decode(repeat('01', 32), 'hex'), $1, 'i', 's', 'c', now(), 'efua@home.example')`,
+      [efua],
+    )
+    await m.db.tx((q) => startClosing(q, m.config, efua, { actorId: null }))
+    await relay()
+    assert.equal(box[2]!.to, 'efua@home.example')
+  } finally {
+    await m.close()
+  }
+})
+
+test('with email off no address is kept', async () => {
+  await close('araba')
+  const r = await s.db.query<{ email: string | null }>('SELECT email FROM account_closing WHERE principal_id = $1', [await idOf('araba')])
+  assert.deepEqual(r.rows, [{ email: null }])
+  assert.equal((await s.db.query(`SELECT 1 FROM email_message WHERE kind LIKE 'account_%'`)).rowCount, 0)
+  await send('araba', 'DELETE', '/account/closing')
 })
 
 /** Tables that closing an account leaves alone, and why. */
