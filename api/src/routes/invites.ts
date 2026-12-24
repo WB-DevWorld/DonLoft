@@ -9,6 +9,7 @@ import { normalizeEmail, queueInvite } from '../email.ts'
 import { ApiError, badRequest, conflict, notFound } from '../errors.ts'
 import { emit } from '../events.ts'
 import { once } from '../idempotency.ts'
+import { outsideVersion, refuseIfTakenDown } from '../takedown.ts'
 import { liveVersion } from './versions.ts'
 
 /**
@@ -91,6 +92,7 @@ export const inviteRoutes =
           const file = await liveEntry(q, scopeId, itemId)
           if (file.kind !== 'file') throw badRequest('not_a_file', 'Only files can be shared for now.')
           await liveVersion(q, scopeId, file.id, body.versionId)
+          await refuseIfTakenDown(q, scopeId, body.versionId)
           // The token is returned once; only its digest is kept.
           const token = randomBytes(24).toString('base64url')
           const r = await q.query<InviteRow>(
@@ -127,7 +129,7 @@ export const inviteRoutes =
       const actor = actorOf(req)
       const { scopeId, itemId } = req.params
       return db.tx(async (q) => {
-        await requireRole(q, actor, scopeId, 'editor')
+        await requireRole(q, actor, scopeId, 'editor', 'read')
         const file = await liveEntry(q, scopeId, itemId)
         const r = await q.query<InviteRow>(
           `SELECT ${COLUMNS} FROM ${FROM} WHERE i.scope_id = $1 AND i.file_id = $2 ORDER BY i.created_at DESC LIMIT 200`,
@@ -193,7 +195,7 @@ export const inviteRoutes =
           throw new ApiError(403, 'wrong_recipient', 'This invitation is for a different email address than the one you signed in with.')
         try {
           await liveEntry(q, i.scope_id, i.file_id)
-          await liveVersion(q, i.scope_id, i.file_id, i.version_id)
+          await outsideVersion(q, i.scope_id, i.file_id, i.version_id)
         } catch {
           throw new ApiError(404, 'not_found', 'The shared file is no longer available.')
         }
