@@ -184,16 +184,26 @@ let current: RemoteSession | null = null
 function bindBlobs(session: RemoteSession | null) {
   current = session
 }
+/** Why a link did not open. */
+async function linkProblem(r: Response) {
+  const p = (await r.json().catch(() => ({}))) as { code?: string; message?: string }
+  return new ApiProblem(
+    r.status,
+    p.code ?? 'link_unavailable',
+    p.message ?? 'This link has ended or does not exist.',
+  )
+}
+/** The link shows something else now, or asks for its password again. */
+const linkChanged = (e: unknown) =>
+  e instanceof ApiProblem && ['version_changed', 'password_required'].includes(e.code)
 /** Read a public address, of the given version only if one is named. */
 const anonBlob = (path: string, versionId?: string) =>
   readContent(configuredApi, async (query) => {
     const version = versionId
       ? (query ? '&' : '?') + 'version=' + encodeURIComponent(versionId)
       : ''
-    const r = await fetch(configuredApi + path + query + version)
-    if (r.status === 409)
-      throw new ApiProblem(409, 'version_changed', 'This link now shows a newer version.')
-    if (!r.ok) throw new ApiProblem(r.status, 'link_unavailable', 'This link has ended.')
+    const r = await fetch(configuredApi + path + query + version, { credentials: 'include' })
+    if (!r.ok) throw await linkProblem(r)
     return r
   })
 
@@ -273,7 +283,7 @@ export async function clearAllCopies(s: RemoteSession) {
 }
 
 let linkMoved: ((token: string) => void) | undefined
-/** Called when a link has moved to another version since it was opened, so it can be read again. */
+/** Called when a link must be read again: it moved to another version or wants its password. */
 export function onLinkMoved(f: ((token: string) => void) | undefined) {
   linkMoved = f
 }
@@ -283,7 +293,7 @@ export function onLinkMoved(f: ((token: string) => void) | undefined) {
  */
 export const linkContent = (token: string, versionId: string) =>
   anonBlob(`/v1/links/${encodeURIComponent(token)}/content`, versionId).catch((e) => {
-    if (e instanceof ApiProblem && e.code === 'version_changed') linkMoved?.(token)
+    if (linkChanged(e)) linkMoved?.(token)
     throw e
   })
 
@@ -427,7 +437,7 @@ async function browserAddress(src: string): Promise<string | undefined> {
       configuredApi,
       `/links/${encodeURIComponent(a!)}/content?version=${b}`,
     ).catch((e) => {
-      if (e instanceof ApiProblem && e.code === 'version_changed') linkMoved?.(a!)
+      if (linkChanged(e)) linkMoved?.(a!)
       throw e
     })
   // Test sign-in is a header, which the browser cannot send by itself.
@@ -518,13 +528,26 @@ export type LinkInfo = {
   mode: 'pinned' | 'latest' | 'approved'
   name: string
   comments: boolean
+  limited?: boolean
   expiresAt?: string
   version: { id: string; bytes: number; mediaType: string; createdAt: string; about?: About }
 }
+/** Give a link's password. The server remembers it in a cookie for that link only. */
+export async function unlockLink(token: string, password: string) {
+  const r = await fetch(`${configuredApi}/v1/links/${encodeURIComponent(token)}/unlock`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ password }),
+  })
+  if (!r.ok) throw await linkProblem(r)
+}
 /** A review link or public page as a recipient sees it: one version, no owner details. */
 export async function loadLink(token: string): Promise<Item> {
-  const r = await fetch(`${configuredApi}/v1/links/${encodeURIComponent(token)}`)
-  if (!r.ok) throw new ApiProblem(r.status, 'link_unavailable', 'This link has ended.')
+  const r = await fetch(`${configuredApi}/v1/links/${encodeURIComponent(token)}`, {
+    credentials: 'include',
+  })
+  if (!r.ok) throw await linkProblem(r)
   const l = (await r.json()) as LinkInfo
   const src = `link:${token}/${l.version.id}`
   sizes.set(src, l.version.bytes)
@@ -546,6 +569,7 @@ export async function loadLink(token: string): Promise<Item> {
         about: l.version.about,
       },
     ],
+    ...(l.limited ? { limited: true } : {}),
     // A fixed-version review link with comments: the reviewer's panel works on this item.
     ...(l.kind === 'review' && l.mode === 'pinned' && l.comments && l.expiresAt
       ? {
@@ -640,6 +664,13 @@ export function itemOf(e: Entry, history?: Revision[], whose?: Partial<Whose>): 
           reviewVersion: e.review.versionId,
           reviewRoom: e.review.comments ? 'room-' + e.review.token : undefined,
           reviewPublication: e.review.mode === 'approved' ? e.publication?.id : undefined,
+        }
+      : {}),
+    ...(e.reviewRooms?.length
+      ? {
+          reviewRooms: Object.fromEntries(
+            e.reviewRooms.map((r) => ['room-' + r.token, r.versionId]),
+          ),
         }
       : {}),
     ...(e.handoffs?.length
@@ -1070,7 +1101,9 @@ export function planNotes(prev: Thread[], next: Thread[]): NoteOp[] {
 
 /** Threads on a review link, as its reviewer sees them. */
 export async function loadReviewThreads(token: string, itemId: string): Promise<Thread[]> {
-  const r = await fetch(`${configuredApi}/v1/links/${encodeURIComponent(token)}/threads`)
+  const r = await fetch(`${configuredApi}/v1/links/${encodeURIComponent(token)}/threads`, {
+    credentials: 'include',
+  })
   if (r.status === 404) return []
   if (!r.ok) throw new ApiProblem(r.status, 'threads_unavailable', 'Could not load comments.')
   const { items } = (await r.json()) as { items: ServerThread[] }
@@ -1098,6 +1131,7 @@ export async function sendReviewNotes(token: string, ops: NoteOp[]) {
     if (!url) continue
     const r = await fetch(url, {
       method: 'POST',
+      credentials: 'include',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
     })
@@ -1216,6 +1250,8 @@ const KEPT = new Set([
   ...['name', 'parent', 'color', 'date', 'versions', 'star', 'tags', 'trash'],
   ...REVIEW,
   ...PUBLIC,
+  // Follows the review links on the server.
+  'reviewRooms',
   // Trash clears these locally; the server never stored them on a trashed item.
   'grants',
   'apps',

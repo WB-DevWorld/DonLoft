@@ -126,11 +126,11 @@ export const publishIntent = (before: Item, versionId: string): Op[] => [
   { kind: 'publish', id: before.id, versionId, name: before.name },
 ]
 
-/** Take the public page down. A review link that follows it ends first, so it never outlives it. */
-export const unpublishIntent = (before: Item): Op[] => [
-  ...(before.link && before.reviewMode === 'approved' ? endReviewIntent(before) : []),
-  { kind: 'unpublish', id: before.id },
-]
+/**
+ * Take the public page down. The server ends the review links that follow it in the same step, and
+ * only those: asking for it here would end the file's other review links too.
+ */
+export const unpublishIntent = (before: Item): Op[] => [{ kind: 'unpublish', id: before.id }]
 
 /** Stop one app from downloading a file it was given. */
 export const endHandoffIntent = (before: Item, handoff: string): Op[] => [

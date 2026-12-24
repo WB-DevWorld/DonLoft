@@ -701,6 +701,26 @@
   overflow-wrap: anywhere;
   max-width: 100%;
 }
+.recipient-password {
+  display: grid;
+  gap: 14px;
+  width: min(100%, 360px);
+  text-align: left;
+}
+.recipient-password label {
+  display: grid;
+  gap: 7px;
+  font-weight: 570;
+}
+.recipient-password input {
+  width: 100%;
+  min-height: 48px;
+  padding: 0 14px;
+  border: 1px solid #8a97ab;
+  border-radius: 12px;
+  background: #fff;
+  font: inherit;
+}
 .recipient-about {
   max-width: 100%;
   white-space: pre-wrap;
