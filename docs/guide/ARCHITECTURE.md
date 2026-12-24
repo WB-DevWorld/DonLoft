@@ -32,11 +32,11 @@ flowchart LR
 
 | Part | Where | Job |
 | --- | --- | --- |
-| Web app | `app/`, `components/`, `lib/` | Static Next.js export. No web server renders pages |
+| Web app | `app/`, `components/`, `lib/` | Static Next.js export. Only public pages are made by the server |
 | API | `api/src` | Every rule about who may do what. One process holds requests and timed work |
 | Database | `api/migrations` | Records, limits, locks, queues. See [database](DATABASE.md) |
 | File storage | `api/src/storage.ts`, `api/src/s3.ts` | Disk today, a bucket when it is configured |
-| Proxy | `deploy/staging/Caddyfile`, `deploy/production/Caddyfile` | Serves the site, sends security headers, passes `/v1`, `/auth` and `/health` to the API |
+| Proxy | `deploy/staging/Caddyfile`, `deploy/production/Caddyfile` | Serves the site, sends security headers, passes `/v1`, `/auth`, `/health`, `/p` and `/embed` to the API |
 | App kit | `kit/` | A TypeScript client for other apps, attached to a GitHub release by hand. See [apps](../31-apps.md) |
 | Backups | `deploy/backup` | Nightly database copies and a weekly restore |
 | Storage edge | `deploy/storage-edge` | A Cloudflare Worker that hides the provider's address. Not deployed (INFERRED from its empty settings) |
@@ -115,6 +115,10 @@ sequenceDiagram
 
 With a bucket and a public storage address, parts go from the browser to storage directly through signed addresses, and the whole-file digest comes from the uploader. The database marks such files (`content.digest_basis = 'parts'`). Neither is in use on staging.
 
+### Where files are kept
+
+There is one main storage, and there can be more. Operators' rules decide where a new file goes (`api/src/store-rules.ts`). Stored files follow only after an operator starts the move: each copy is read back and compared before it is used, and the old one stays 15 days (`store-moves.ts`). If a storage does not answer, a second copy is read, where a rule asked for one. An entry's ID and links never change. VERIFIED with a stand-in only; staging has one storage, its disk. See the [runbook](../ops/storage.md#several-storages-at-once).
+
 ### Signing in
 
 The browser goes to AccessLobby and comes back with a code. The API exchanges it, checks the tokens, asks AccessLobby who the person is and whether they may enter, and sets one cookie. Tokens stay on the server, encrypted with a key made from that cookie. While the person works, the API asks AccessLobby every 30 seconds whether the sign-in still stands. Without an answer it trusts the last one for 90 seconds, then refuses. Every step and refusal is in the [AccessLobby runbook](../ops/accesslobby.md).
@@ -166,5 +170,6 @@ The API can run as [several copies](../ops/copies.md). Staging runs one.
 
 - One database holds records, queues, locks and rate limits. It is simple, and it is the single point of failure.
 - The API sends every byte itself until a bucket with a public address is set, so large downloads use its network and memory.
-- There are no server-made pages, so link previews and search engines see little. Work on public pages is in review ([PR 109](https://github.com/WB-DevWorld/DonLoft/pull/109)).
+- Only public pages (`/p`, `/embed`, `api/src/pages.ts`) are made by the server. Search engines see nothing else, and those only when the owner lets them.
+- The daily ceiling on what links and public pages send (`api/src/traffic.ts`) reads traffic written every ten seconds, so a rush can pass it by that much.
 - Measured capacity, and what was not measured, is in the [load report](../ops/load.md).
