@@ -12,7 +12,7 @@ Checked on 24 December 2026 against `main` at [`01b7bc1`](https://github.com/WB-
 | Files on staging's disk have no backup | A lost disk loses them | A bucket, then the copy command ([storage](../ops/storage.md)) |
 | Storage never tried with the real provider | Differences in deletes, headers and signatures may appear | The storage check in the runbook, on a throwaway bucket |
 | Moving between storages and second copies were tried only with an S3 stand-in ([runbook](../ops/storage.md)) | A real provider may be slower, charge for reads or answer differently | A second bucket with real keys on staging, and a few files moved there and back |
-| The storage check cannot tell a provider that accepts files but loses them later | A lost file shows only in the daily comparison | A sample of stored files read back and compared each day |
+| A damaged stored file is reported, not repaired, even when a good second copy exists ([storage](../ops/storage.md#are-the-files-still-what-was-saved)) | Until a person acts, people get the damaged copy | After the first real finding: read the good copy instead, and offer the repair in Operations |
 | Copying a workspace to the owner's own storage was tried only with an S3 stand-in ([guide](../32-moving-out.md)) | A real service may answer differently | One copy to a throwaway bucket at each service we name |
 | `DONLOFT_SECRETS_KEY` is not set on staging | A copy under way pauses at each deploy, and the owner types the key again | Set it once in the staging settings |
 | Team workspaces never tried by a real AccessLobby person | Choosing an organization and opening its workspace may fail | Two people from one organization on staging |

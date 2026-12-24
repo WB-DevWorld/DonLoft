@@ -69,9 +69,12 @@ A rule whose storage is not set up is passed over. Customers never see any of th
 
 **Moving.** New files follow the rules at once. Files already stored wait until an operator presses
 Start moving files, after seeing how many would move. Each copy is read back and compared with its
-SHA-256 before it is used. File IDs, links and names in storage stay the same. The old copy stays 15
-days, longer than the 14 nightly database backups; **keep both numbers in that order** if you change
-`BACKUP_KEEP`. Changing a rule stops moving. Failed files stay where they are and are tried again.
+SHA-256 before it is used. File IDs, links and names in storage stay the same. The old copy stays 97
+days, longer than any database backup: 14 nights on the server and 90 days in the
+[copy away from it](production.md). **Keep the numbers in that order** if you change either
+(`KEEP_OLD_DAYS` in `api/src/copy-storage.ts`): a database restored from a backup made before the
+move looks for the file in the old place. Both providers charge for the file until then. An old copy
+also stays while either copy is [known to be damaged](#are-the-files-still-what-was-saved). Changing a rule stops moving. Failed files stay where they are and are tried again.
 
 **Second copies** are made while moving is on. When a storage does not answer within 10 seconds, or no
 longer has a file, DonLoft reads any other copy. New files are never sent to another provider because
@@ -86,7 +89,8 @@ Operations page and `/metrics` (`donloft_storage_check_*`) show the result.
 1. Set another storage as the main one, and list the old one in `DONLOFT_EXTRA_STORES` with
    the same settings and the **same account name** (`DONLOFT_S3_ACCOUNT`, `s3-primary` by default). Deploy.
 2. Remove rules that name the old one, then press Start moving files.
-3. When nothing is left to move and no old copies are left (15 days), take it out of the list.
+3. When nothing is left to move and no old copies are left (97 days), take it out of the list. Leaving sooner is
+   possible, but a database backup from before the move can then no longer open those files directly.
 
 If a provider is lost without warning, start at step 1 without listing it. Files with a second copy
 open at once and are moved to where they belong; the others cannot be read.
@@ -116,6 +120,32 @@ Once a day the API compares each storage with its own records and writes the cou
 up here as "without a record", and they are the only copy. Deleting leftovers needs a person's
 decision and a check that no restore is being undone.
 
+## Are the files still what was saved?
+
+The daily comparison above sees names and sizes, not contents. So once a day the API also reads some
+stored files from beginning to end and compares them with the SHA-256 recorded when they were saved
+(job `read-stored-files`, `api/src/reread.ts`). Second copies and old copies left by a move count too.
+Previews do not: they can be made again.
+
+- New files are read once after a day. After that each copy comes round about every 90 days, and never
+  more than once in 30, because providers may charge for downloads. A day's share is 500 files and
+  2 GB of new files, and the same of older ones, or a ninetieth of the storage where that is more. A
+  run ends after two hours and the next one goes on from there.
+- A file is read twice before anything is said about it. When reading fails, DonLoft first checks that
+  the storage itself works.
+
+**Nothing is deleted or repaired.** A damaged copy may be the best one there is, so a person decides.
+Findings are on the Operations page, in the log (`stored files are not what was saved`) and in
+`/metrics` (`donloft_storage_damaged`). `node dist/storage-cli.js report --list` names each one:
+
+| It says | Meaning and what to do |
+| --- | --- |
+| `contents` | Same size, other bytes. If it says `also kept on …`, that copy was not found damaged: compare it, then put it in place of the bad one under the same name. If it is the only copy, look for an earlier one at the provider or in a copy of the disk. |
+| `unreadable` | It is there, but reading it fails while the rest of the storage works. On a disk this can be the first sign that the disk is failing. |
+| `unproven` | It differs from a SHA-256 that only the uploading device worked out, and DonLoft has never read it well. The device may have been wrong. Ask the owner to open the file. |
+
+A finding is looked at again every week and goes away once the copy reads well.
+
 ## Moving the files already on disk
 
 After step 1, in the `api` container:
@@ -137,6 +167,7 @@ reads that file from the bucket. People can keep working meanwhile.
 
 The disk copies are kept. Deleting a file for good removes both copies. Keep the `objects` volume
 until the command prints `Every file is in the bucket.` and every database backup from before that
-has been replaced (`BACKUP_KEEP`, 14 nights by default), because restoring an older backup makes
+has been replaced (`BACKUP_KEEP`, 14 nights by default, and 90 days once backups are also kept away
+from the server), because restoring an older backup makes
 DonLoft read those files from disk again. There is no command that moves files from the bucket
 back to disk.

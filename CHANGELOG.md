@@ -11,6 +11,7 @@ What changed for people, newest first. DonLoft has **no public release**: everyt
 - Picture sizes have their own addresses: short-lived ones for apps and websites, lasting ones for published photos. Apps can add sizes they made ([103](https://github.com/WB-DevWorld/DonLoft/pull/103))
 - Public pages have a title, description and picture text, an owner's choice about search engines and other websites, and view counts. Links and pages have a daily limit, which operators can change ([109](https://github.com/WB-DevWorld/DonLoft/pull/109), [115](https://github.com/WB-DevWorld/DonLoft/pull/115))
 - Close your DonLoft account in Settings, with 30 days to change your mind and your files to take along first ([114](https://github.com/WB-DevWorld/DonLoft/pull/114))
+- DonLoft reads a sample of the stored files again every day and tells operators about damage
 - Share a folder, or always the latest version of a file, to view, download or edit; ask for access; hand over a team member's files when they leave ([107](https://github.com/WB-DevWorld/DonLoft/pull/107))
 - Operators can keep files in several storages by rule, move them, and keep second copies ([110](https://github.com/WB-DevWorld/DonLoft/pull/110))
 - Files are checked before anyone can open them: real type, disguised programs, archive bombs, and viruses once the scanner is switched on ([108](https://github.com/WB-DevWorld/DonLoft/pull/108))
@@ -27,6 +28,7 @@ What changed for people, newest first. DonLoft has **no public release**: everyt
 
 **Changed**
 - Lists show a small picture of every photo the server can read, also above 8 MB, and no longer download the whole photo for it
+- After a file moves to another storage, its old copy stays 97 days instead of 15, so that an older backup can still find it
 - A share or a withdrawal is reported only after the server agrees ([106](https://github.com/WB-DevWorld/DonLoft/pull/106))
 - Moving a file to Trash ends its sharing for good; a restored file is private ([83](https://github.com/WB-DevWorld/DonLoft/pull/83))
 - Shared files stay out of search engines ([97](https://github.com/WB-DevWorld/DonLoft/pull/97))

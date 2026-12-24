@@ -4451,7 +4451,7 @@ paths:
       summary: Start or stop moving stored files
       description: >-
         Operator. While on, stored files are moved to the storage their rule names and second copies are
-        made. IDs and links do not change. A file's old copy stays 15 days after its move.
+        made. IDs and links do not change. A file's old copy stays 97 days after its move, longer than any database backup.
       requestBody:
         required: true
         content:
@@ -5337,6 +5337,16 @@ components:
               previewBytes: {$ref: '#/components/schemas/Bytes'}
               freeBytes: {$ref: '#/components/schemas/Bytes'}
               totalBytes: {$ref: '#/components/schemas/Bytes'}
+              reread:
+                type: object
+                description: Stored files read again, a sample every day, and compared with what was saved. Absent until the first one.
+                additionalProperties: false
+                required: [at, copies, damaged, unproven]
+                properties:
+                  at: {type: string, format: date-time}
+                  copies: {type: integer, description: Copies read in the last 90 days.}
+                  damaged: {type: integer, description: Copies that hold other bytes than were saved or cannot be read. Nothing deletes them. It should be 0.}
+                  unproven: {type: integer, description: Copies that differ from a SHA-256 only the uploader worked out.}
               check:
                 type: object
                 description: The last daily comparison of this storage with DonLoft's records. Absent until the first one.

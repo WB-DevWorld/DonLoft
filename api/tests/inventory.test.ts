@@ -98,6 +98,7 @@ describe('storage report', () => {
     assert.deepEqual(kept.rows.map((x) => x.counts.leftovers), [3])
 
     if (!t.url) return
+    await t.db.query(`INSERT INTO storage_damage (scope_id, placement_id, found) SELECT scope_id, id, 'contents' FROM placement LIMIT 1`)
     const cli = await new Promise<{ code: unknown; out: string }>((done) =>
       execFile(process.execPath, ['--import', 'tsx', 'src/storage-cli.ts', 'report', '--list'],
         { env: { ...process.env, DONLOFT_S3_BUCKET: '', DATABASE_URL: t.url, DONLOFT_STORAGE_DIR: dir } },
@@ -105,7 +106,7 @@ describe('storage report', () => {
     )
     assert.equal(cli.code, 1, cli.out)
     assert.match(cli.out, /without a record: 3 \(12 bytes\), and 2 too new to say/)
-    assert.match(cli.out, /missing: 1, or has another size: 1\nNothing was changed or deleted/)
+    assert.match(cli.out, /missing: 1, or has another size: 1\nCopies that did not read back as what was saved: 1\n  contents local-disk \S+, the only copy\nNothing was changed or deleted/)
   })
 
   test('sizes left in the old store after a move belong to their record there', async () => {

@@ -9,6 +9,7 @@ import { placeHold, releaseHold, type HoldRow } from '../holds.ts'
 import type { Inventory } from '../inventory.ts'
 import type { Meter } from '../meter.ts'
 import { JOBS, QUEUES, scrub } from '../observe.ts'
+import { READINGS, type Reading } from '../reread.ts'
 import { activeStores, allStores } from '../storage.ts'
 import { storageRuleRoutes } from './operator-storage.ts'
 import { publicDailyLimit } from '../traffic.ts'
@@ -131,7 +132,7 @@ export const operatorRoutes =
       storageRuleRoutes(own, deps, audit)
 
       own.get('/operator/overview', async () => {
-        const [totals, accounts, uploads, queues, jobs, reports, health] = await Promise.all([
+        const [totals, accounts, uploads, queues, jobs, reports, readings, health] = await Promise.all([
           db.query<{
             people: number
             workspaces: number
@@ -168,6 +169,7 @@ export const operatorRoutes =
           db.query<{ queue: string; waiting: number; failed: number; oldest: number | null }>(QUEUES),
           db.query<{ job: string; failures: number; since: number | null; last_error: string | null }>(JOBS),
           db.query<{ account_id: string; at: Date; counts: Omit<Inventory, 'account'> }>(`SELECT account_id, at, counts FROM storage_report`),
+          db.query<Reading>(READINGS),
           db.query<HealthRow>(`SELECT account_id, checked_at, failures, failing_since, last_ok_at, milliseconds, last_error FROM storage_health`),
         ])
         const t = totals.rows[0]!
@@ -189,6 +191,7 @@ export const operatorRoutes =
               const s = stores.find((x) => x.account === id)
               const a = known.get(id)
               const check = checked.get(id)
+              const reading = readings.rows.find((x) => x.account_id === id)
               const h = s && health.rows.find((x) => x.account_id === id)
               const space = await s?.space?.().catch(() => null)
               return {
@@ -215,6 +218,10 @@ export const operatorRoutes =
                         ...(h.last_error ? { error: h.last_error } : {}),
                       },
                     }
+                  : {}),
+                // Files read again and compared with what was saved (src/reread.ts).
+                ...(reading?.at
+                  ? { reread: { at: new Date(reading.at).toISOString(), copies: reading.copies, damaged: reading.damaged, unproven: reading.unproven } }
                   : {}),
                 // Yesterday's comparison of this storage with the records (src/inventory.ts).
                 ...(check
