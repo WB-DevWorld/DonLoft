@@ -74,6 +74,7 @@ type Props = {
   exportFile: FileOut
   calculate: (id: Plan, w?: Work) => void
   view: 'profit' | 'providers'
+  blank?: boolean
   openRates: (id: Plan) => void
 }
 type Pool = ReturnType<typeof allocate>['pools'][number]
@@ -143,13 +144,16 @@ export default function Profit({
   exportFile,
   calculate,
   openRates,
+  blank,
 }: Props) {
   const key = profitKey(space)
   const saved = useRef<string | null>(null)
   const [data, setData] = useState<Ledger | null>(() => {
     try {
       saved.current = localStorage.getItem(key)
-      return saved.current ? check(JSON.parse(saved.current)) : demo()
+      if (saved.current) return check(JSON.parse(saved.current))
+      // On the real server nothing starts from the sample figures.
+      return blank ? { ...demo(), lines: [], bills: [] } : demo()
     } catch {
       return null
     }
@@ -187,7 +191,10 @@ export default function Profit({
       </section>
     )
   const d = data
-  const { items, pools, fallback } = allocate(d, book)
+  // allocate() rejects an empty ledger, which is how the real server starts.
+  const { items, pools, fallback }: ReturnType<typeof allocate> = d.lines.length
+    ? allocate(d, book)
+    : { items: [], pools: [], fallback: false }
   const options = [...new Set(items.map((r) => r.row.app))].sort()
   const total = summarize(items, d.target)
   const sel = app ? items.filter((r) => r.row.app === app) : items

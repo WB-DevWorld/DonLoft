@@ -16,6 +16,7 @@ import { commit, release, reserve } from '../quota.ts'
 import { queueMedia } from '../renditions.ts'
 import { SIGNED_WRITE_SECONDS } from '../s3.ts'
 import { storeOf, type BlobStore } from '../storage.ts'
+import { checkUploadSize } from '../usage.ts'
 import { assertNameFree } from './items.ts'
 
 const SHA = z.string().regex(/^[a-f0-9]{64}$/)
@@ -281,6 +282,7 @@ export const uploadRoutes =
       const out = await db.tx(async (q) => {
         await requireRole(q, actor, scopeId, 'editor')
         return once(q, actor, scopeId, 'startUpload', req.headers['idempotency-key'], intent, async () => {
+          await checkUploadSize(q, config, scopeId, intent.bytes)
           let fileId: string
           let fields: { name: string | null; parent: string | null; expected: number | null }
           if ('name' in intent) {

@@ -8,8 +8,10 @@ import type { Config } from './config.ts'
 import type { Db } from './db.ts'
 import { clientIp, enforce, RateLimiter } from './ratelimit.ts'
 import { ApiError, badRequest } from './errors.ts'
+import { Meter, meterTransfers } from './meter.ts'
 import { createMetrics, logOptions, metricsRoute, observeRequests } from './observe.ts'
 import { oidcRoutes, readCookie, SESSION_COOKIE } from './oidc.ts'
+import { operatorRoutes } from './routes/operator.ts'
 import { itemRoutes } from './routes/items.ts'
 import { lifecycleRoutes } from './routes/lifecycle.ts'
 import { appRoutes } from './routes/apps.ts'
@@ -34,6 +36,8 @@ export interface Deps {
   store: BlobStore
   /** Called after new content is queued for sizes, so a worker can start at once. */
   onMediaQueued?: () => void
+  /** Counts what leaves DonLoft. The caller writes it out on a timer. */
+  meter?: Meter
 }
 
 declare module 'fastify' {
@@ -74,6 +78,8 @@ export function buildApp(deps: Deps, opts: AppOptions = {}): FastifyInstance {
   if (opts.onRoute) app.addHook('onRoute', opts.onRoute)
   app.decorateRequest('actor', null)
   observeRequests(app, metrics)
+  const meter = deps.meter ?? new Meter(deps.db)
+  meterTransfers(app, meter)
 
   // Browsers may call the API only from the configured web origins (DONLOFT_CORS_ORIGINS).
   const origins = new Set(deps.config.corsOrigins)
@@ -166,7 +172,7 @@ export function buildApp(deps: Deps, opts: AppOptions = {}): FastifyInstance {
         const { scopeId } = (req.params ?? {}) as { scopeId?: string }
         if (req.actor && !req.actor.app && scopeId) await gate(readCookie(req, SESSION_COOKIE), req.actor, scopeId)
       })
-      await v1.register(scopeRoutes(deps, checkTeam))
+      await v1.register(scopeRoutes(deps, meter, checkTeam))
       await v1.register(teamRoutes(deps, checkTeam))
       await v1.register(itemRoutes(deps))
       await v1.register(uploadRoutes(deps))
@@ -179,6 +185,7 @@ export function buildApp(deps: Deps, opts: AppOptions = {}): FastifyInstance {
       await v1.register(collectionRoutes(deps))
       await v1.register(commentRoutes(deps))
       await v1.register(webhookRoutes(deps))
+      await v1.register(operatorRoutes(deps, meter))
       await v1.register(appRoutes(deps))
     },
     { prefix: '/v1' },

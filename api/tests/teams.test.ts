@@ -239,6 +239,26 @@ test('one team never reaches another, and only managers see who is waiting', asy
   }
 })
 
+test('a team without a plan has the team limit, also after a plan is taken away', async () => {
+  const t = await setup({ devTeams: [cetech()], operators: ['jane'], defaultQuotaBytes: 1000, teamQuotaBytes: 5000 })
+  try {
+    const call = (person: string, method: 'GET' | 'POST' | 'PUT', url: string, payload?: object) =>
+      t.app.inject({ method, url, payload, headers: { 'x-dev-person': person, 'idempotency-key': randomUUID() } })
+    const scope = (await call('ama', 'POST', '/v1/team/workspace')).json().workspace.scopeId
+    const limit = async () => (await call('ama', 'GET', `/v1/scopes/${scope}/usage`)).json().limitBytes
+    assert.equal(await limit(), 5000)
+    const plan = randomUUID()
+    assert.equal((await call('jane', 'PUT', `/v1/operator/plans/${plan}`, { name: 'Big', storageBytes: 9000, maxUploadBytes: null })).statusCode, 200)
+    const assign = (planId: string | null) => call('jane', 'PUT', `/v1/operator/workspaces/${scope}/plan`, { planId })
+    assert.equal((await assign(plan)).statusCode, 200)
+    assert.equal(await limit(), 9000)
+    assert.equal((await assign(null)).statusCode, 200)
+    assert.equal(await limit(), 5000)
+  } finally {
+    await t.close()
+  }
+})
+
 test('the choose-organization link goes to the right AccessLobby website', () => {
   assert.equal(websiteOf('https://stagingapi.accesslobby.com'), 'https://staging.accesslobby.com')
   assert.equal(websiteOf('https://api.accesslobby.com'), 'https://app.accesslobby.com')

@@ -1,6 +1,7 @@
 import { buildApp } from './app.ts'
 import { loadConfig } from './config.ts'
 import { embedded, migrate, postgres } from './db.ts'
+import { Meter } from './meter.ts'
 import { pruneEmails, relayEmails, smtpSender } from './email.ts'
 import { pruneReceipts } from './idempotency.ts'
 import { jobRunner, registerJobs, type Job } from './jobs.ts'
@@ -26,7 +27,8 @@ const track = (work: Promise<unknown>) => {
 }
 // Sizes are made one image at a time, right after each upload and once a minute.
 const makeSizes = () => track(processMediaJobs(db, store))
-const app = buildApp({ db, config, store, onMediaQueued: makeSizes }, { logger: true })
+const meter = new Meter(db)
+const app = buildApp({ db, config, store, meter, onMediaQueued: makeSizes }, { logger: true })
 // Each of these runs in one copy of the API at a time, about once a minute (src/jobs.ts).
 const minutely = (name: string, run: Job['run']): Job => ({ name, everyMs: 60_000, run })
 const jobs = [
@@ -56,6 +58,9 @@ const relay = setInterval(() => {
   )
 }, 5_000)
 relay.unref()
+// Every copy writes out what it counted itself.
+const count = setInterval(() => track(meter.flush()), 10_000)
+count.unref()
 // Off until an email service is set (docs/ops/email.md). One round at a time in each copy.
 let mailing = false
 const sendMail = config.email && smtpSender(config.email)
@@ -71,10 +76,12 @@ const close = async () => {
   clearInterval(sweep)
   clearInterval(sizes)
   clearInterval(relay)
+  clearInterval(count)
   clearInterval(mail)
   await Promise.all([app.close(), runner.stop().catch((e) => app.log.error(e))])
   // Another copy takes over what takes longer than this.
   await Promise.race([Promise.all(underWay), new Promise((r) => setTimeout(r, 5_000))])
+  await meter.flush().catch((e) => app.log.error(e))
   await db.close()
   process.exit(0)
 }

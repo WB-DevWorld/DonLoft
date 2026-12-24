@@ -48,6 +48,8 @@ const session = (): RemoteSession => ({
   team: { scope: 'ours', name: 'CETECH', role: 'editor' },
   me: kojo.id,
   name: 'Kojo',
+  operator: false,
+  accountId: 'kojo',
   mode: 'dev',
   stay: deviceStay(),
   api: {

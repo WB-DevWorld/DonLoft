@@ -63,6 +63,7 @@ const api = spawn(process.execPath, ['dist/main.js'], {
     PORT: '8797',
     HOST: '127.0.0.1',
     DONLOFT_AUTH_MODE: 'dev',
+    DONLOFT_OPERATORS: 'a11y-desktop,a11y-phone',
     DONLOFT_CORS_ORIGINS: WEB,
     DONLOFT_DATA_DIR: join(work, 'pg'),
     DONLOFT_STORAGE_DIR: join(work, 'objects'),
@@ -139,6 +140,19 @@ try {
           await page.waitForSelector('text=Changes are kept')
         },
       ],
+      ...[
+        ['operations', 'Everything is working'],
+        ['limits', 'For every workspace without a plan'],
+        ['costs', 'What was sent out'],
+        ['profit', 'What each workspace costs'],
+        ['billing', 'Stored on average'],
+      ].map(([route, text]) => [
+        route,
+        async () => {
+          await page.goto(WEB + '/#' + route)
+          await page.waitForSelector(`text=${text}`)
+        },
+      ]),
       [
         'team',
         async () => {
@@ -179,6 +193,11 @@ try {
         '/#signin',
         '/#webhooks',
         '/#team',
+        '/#operations',
+        '/#limits',
+        '/#costs',
+        '/#profit',
+        '/#billing',
         '/#developers',
         '/server/',
         '/legal/terms/',
