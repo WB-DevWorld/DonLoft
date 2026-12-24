@@ -2,7 +2,7 @@
 
 **24 December 2026.** For the teams that build the shops, the product data and the marketplaces, and for whoever maintains DonLoft. The owner asked for a Product Detail Page Data Requirements Matrix for every kind of product. That matrix exists already and is not repeated here. This page fills its gap: **files**, which are the pictures, documents, videos and private papers behind a product.
 
-**The teams agreed on this in writing on 24 December 2026. The owner has not approved it yet.** What was agreed, who does what and what stays open is in [What the teams agreed](#what-the-teams-agreed). The discussion is in [issue 122](https://github.com/WB-DevWorld/DonLoft/issues/122).
+**The teams agreed on this in writing on 24 December 2026. The owner has not approved it yet. A team may still correct its lines here until 25 December, 18:00 UTC.** What was agreed, who does what and what stays open is in [What the teams agreed](#what-the-teams-agreed). The discussion is in [issue 122](https://github.com/WB-DevWorld/DonLoft/issues/122).
 
 ## Where the matrix is
 
