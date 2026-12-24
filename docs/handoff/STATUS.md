@@ -2,7 +2,7 @@
 
 **Live copy: [on the working branch](https://github.com/WB-DevWorld/DonLoft/blob/claude/project-thread-95hy5z/docs/handoff/STATUS.md)**, updated every 15 minutes while work is under way. `main` gets a copy with each merge.
 
-**Updated: 24 December 2026, 12:33 UTC** · main `4f8f1bb`
+**Updated: 24 December 2026, 12:37 UTC** · main `4f8f1bb`
 
 **Not ready for real users.** Staging works and is healthy. A production launch waits for the owner's items below. Items marked *not checked* have no evidence yet.
 
@@ -107,7 +107,7 @@ Older and technical decisions: [technical decisions](../knowledge/TECHNICAL_DECI
 - Before files are moved between storages for real: the old copy is deleted after 15 days, but off-server backups are planned to live 90. A database restored from an older one could look for files that are gone. Nothing has been moved, and neither is switched on yet.
 - Payments are not built: plans have limits, no prices.
 - Uploaded files on staging's disk are not backed up; only the database is.
-- The staging server is shared and close to full: Tool Tracker measured 91% used, 7.1 GB free, at 12:07 UTC on 24 December (14 GB free a day earlier). DonLoft released about ten times today, so some of it is probably ours; not measured yet. A full disk stops every team's builds, so DonLoft pauses its merges until its own old images are looked at.
+- The shared staging server is close to full: 93% used, 5.2 GB free, measured at 12:36 UTC on 24 December (14 GB free a day earlier). The build cache that all teams share holds about 9.3 GB. DonLoft has 47 unused images, but they share most of their content, so removing them frees at most 0.36 GB. Nothing has been removed. A full disk stops every team's builds, so DonLoft merges nothing that builds there until there is room.
 - *Not checked:* the new sign-in behaviour by a signed-in person on staging, real phones, Safari itself, a multi-gigabyte export, storage on real Backblaze B2, a real app, a real email, a team workspace with a real organization.
 
 ## Blocked on the owner
@@ -119,6 +119,7 @@ Older and technical decisions: [technical decisions](../knowledge/TECHNICAL_DECI
 | An email service account with the sending domain verified ([steps](../ops/email.md)). Optional: without it the owner of a file copies the invitation link | Invitation and file request emails |
 | Company name, country, address, contact emails; approval of the Terms and Privacy texts. Matlao's approved terms name BPA CETECH GLOBAL LTD in Accra; the owner has not said whether DonLoft uses the same company | Public legal pages, and the production build, which refuses drafts |
 | Optional: the virus scanner switched on in Dokploy, after reading the staging server's free memory. It uses about 1 GB of memory at rest, may use up to 3 GB, and about 1 GB of disk ([steps](../33-file-safety.md)) | Virus scanning on staging; the other file checks work without it |
+| A yes to clearing the shared build cache on the staging server, and DonLoft's own unused images. Asked on 24 December | Merging pull requests 103, 107 and 114 |
 | One signed-in walk through staging: sign in, choose an organization, open the team workspace, share a file, sign out | Proof of sign-in and team workspaces with a real account |
 
 ## Other teams
@@ -148,6 +149,7 @@ Main branches read on 24 December, 12:33 UTC, with the Medusa, ERPNext and Tool 
 
 ## Update log
 
+- 24 December, 12:37 UTC: staging disk measured: 5.2 GB free. Merging stays paused until the owner answers about clearing the build cache.
 - 24 December, 12:33 UTC: PR 113 merged (documents). Merging is paused: the shared staging server had 7.1 GB free at 12:07 UTC. Other teams read again; no new request.
 - 24 December, 12:16 UTC: staging passed with `18a9bc7` (PRs 109 and 112). PR 103's checks are partly done. Other teams read again; no new request.
 - 24 December, 12:07 UTC: the owner began the signed-in check of staging. DonLoft passed 25 steps against AccessLobby's own API code; no fault found. The staging check of `18a9bc7` is still queued.
@@ -157,7 +159,6 @@ Main branches read on 24 December, 12:33 UTC, with the Medusa, ERPNext and Tool 
 - 24 December, 11:17 UTC: PR 110 merged; its staging check is queued. Four pull requests are open. Other teams read again; no new request.
 - 24 December, 11:05 UTC: staging passed with `ea4fb4a` (PR 108). Five pull requests are open; 110 now goes before 109. Other teams read again; no new request.
 - 24 December, 10:48 UTC: PR 108 merged; its staging check is queued. Four pull requests are open. Other teams read again; no new request.
-- 24 December, 10:34 UTC: PR 102 merged; staging passed with `2b56bd5`. Five pull requests are open. Other teams read again; no new request.
 
 ## How this file is updated
 
