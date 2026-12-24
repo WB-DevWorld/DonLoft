@@ -109,7 +109,7 @@ function Apps({ session, notify }: { session: RemoteSession; notify: Notify }) {
           <p>
             {list.mayConnect
               ? 'Register the app in AccessLobby under Services and AI agents, then connect it here.'
-              : 'Connecting apps is open to chosen people for now.'}
+              : 'Connecting apps is open to chosen people for now. Ask the person who manages DonLoft to add you.'}
           </p>
         </div>
       )}
@@ -259,7 +259,11 @@ function Card({
       )}
       {open === 'webhooks' && (
         <div className="dev-details">
-          <Webhooks session={{ ...session, scope: app.id }} notify={notify} />
+          <Webhooks
+            session={{ ...session, scope: app.id }}
+            notify={notify}
+            files="this app’s files"
+          />
         </div>
       )}
     </section>

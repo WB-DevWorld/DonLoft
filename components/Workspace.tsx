@@ -308,9 +308,15 @@ export function AppsHub({
   return (
     <div className="hub">
       <p>
-        Choose a file and approve one version for a specific task. This preview sends no data and
-        uses no credits.
+        Choose a file and approve one version for a specific task.{' '}
+        {connected ? 'This is practice: no file is sent' : 'This preview sends no data'} and no
+        credits are used.
       </p>
+      {connected && (
+        <button className="textbtn hub-real" onClick={() => go('developers')}>
+          Give a real app its own storage
+        </button>
+      )}
       <div className="peer-grid">
         {peers.map(({ icon: I, name, text }) => (
           <button

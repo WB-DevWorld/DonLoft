@@ -1,5 +1,6 @@
 // What a list page says when it has nothing to show: what belongs here and the next step.
 import type { ReactNode } from 'react'
+import { connected } from '../lib/remote'
 import {
   Clock3,
   CloudCheck,
@@ -38,7 +39,9 @@ export function emptyWords(page: Page, tab = 'All', inFolder = false): Words {
                 }
               : {
                   title: 'Nothing shared yet',
-                  text: 'Files you share, and files people share with you, appear here.',
+                  text: connected
+                    ? 'Files people share with you appear here. A file you share appears once someone opens your invitation, or while it has a review link.'
+                    : 'Files you share, and files people share with you, appear here.',
                 }),
       }
     case 'Public':

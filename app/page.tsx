@@ -1812,10 +1812,10 @@ export default function Home() {
                       : 'Published versions are local previews. No file is public on the internet.'
                     : connected
                       ? 'Your own files, kept on this device to open without a connection. Files others share with you cannot be kept. Signing out removes them.'
-                      : 'Pinned files are stored in this browser. ' +
+                      : 'Offline files are stored in this browser. ' +
                         (shell
-                          ? 'Offline shell ready.'
-                          : 'The offline shell is not yet verified on this device.')}
+                          ? 'They are ready to open without a connection.'
+                          : 'This device is still getting ready to open them offline.')}
             </div>
           )}
           {specialty ? (
@@ -2175,7 +2175,7 @@ export default function Home() {
                           patch(
                             cur,
                             { offline: !cur.offline },
-                            cur.offline ? 'Removed offline pin' : 'Pinned on this device',
+                            cur.offline ? 'Removed from Offline' : 'Kept on this device',
                           )
                         } catch {
                           notify('Could not open the local copy.')

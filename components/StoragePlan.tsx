@@ -367,6 +367,16 @@ function WorkspaceStorage({
             Trash <b>{bytes(trash)}</b>
           </button>
         </div>
+        {used >= capacity * 0.9 && (
+          <p className="dl-storage-full">
+            <b>{used >= capacity ? 'This workspace is full.' : 'This workspace is almost full.'}</b>{' '}
+            {used >= capacity
+              ? 'New uploads are refused. '
+              : 'Uploads that do not fit are refused. '}
+            To make room, {trash > 0 ? 'empty Trash or ' : ''}move files you no longer need to Trash
+            and delete them there forever.
+          </p>
+        )}
       </section>
       {billing ? (
         <section className="dl-billing">
