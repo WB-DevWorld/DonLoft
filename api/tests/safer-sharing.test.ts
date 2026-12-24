@@ -192,6 +192,10 @@ describe('withdrawal', () => {
     assert.deepEqual([await waiting(), await stored(), await ended(phone)], [1, 'pending', []])
     await cleared(laptop)
     assert.deepEqual([await waiting(), await stored()], [0, 'complete'])
+    // The owner keeps a record: when it ended, and how many browsers had it.
+    const [past] = (await ama.req('GET', await ama.at(file.id, '/access'))).json().items
+    assert.equal(past.openedDevices, 2)
+    assert.ok(Math.abs(Date.now() - Date.parse(past.endedAt)) < 60_000)
   })
 
   test('moving to Trash asks the same browsers to remove their copies', async () => {

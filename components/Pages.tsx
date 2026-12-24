@@ -2,6 +2,7 @@ import { Fragment, useState } from 'react'
 import { Activity as Event, Item, stamp } from '../lib/types'
 import { ChevronRight, History, Settings2 } from 'lucide-react'
 import { TypeIcon } from './Visual'
+import { setLessData, useLessData } from '../lib/dataUse'
 
 type SettingsProps = {
   modal: string
@@ -29,6 +30,7 @@ export function SettingsContent({
   account,
 }: SettingsProps & { account?: string }) {
   const [ask, confirm] = useState(false)
+  const less = useLessData()
   if (modal === 'help')
     return (
       <>
@@ -106,6 +108,29 @@ export function SettingsContent({
           <i />
         </button>
       </div>
+      {account !== undefined && (
+        <div className="row">
+          <span>
+            Use less data
+            <small className="hint" id="less-data">
+              Lists show small pictures only for small files. Files you open or download stay the
+              same.
+            </small>
+          </span>
+          <button
+            role="switch"
+            aria-label="Use less data"
+            aria-describedby="less-data"
+            aria-checked={less}
+            className="switch push"
+            onClick={() => {
+              if (!setLessData(!less)) notify('This browser did not let DonLoft save this choice.')
+            }}
+          >
+            <i />
+          </button>
+        </div>
+      )}
       <button className="textbtn" onClick={() => show('custom')}>
         <Settings2 size={17} />
         Customize Home and start page

@@ -115,7 +115,8 @@ jobs:
       - run: node tests/e2e/workspace-files.mjs
       - run: node tests/e2e/team-workspace.mjs
       - run: node --import tsx tests/e2e/stability.mjs
-      - run: node tests/e2e/operator.mjs
+      - run: node --import tsx tests/e2e/withdrawal.mjs
+      - run: node --import tsx tests/e2e/operator.mjs
       - run: node tests/e2e/apps.mjs
       # A 4.3 GB file exported and read back; about three minutes, so weekly and by hand only
       - if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
@@ -123,6 +124,9 @@ jobs:
       # The same journeys with files going straight to storage
       - run: scripts/test-s3.sh
       - run: node tests/e2e/server-files.mjs && node tests/e2e/workspace-files.mjs
+        env:
+          E2E_S3_ENDPOINT: http://localhost:7070
+      - run: node tests/e2e/moving-out.mjs
         env:
           E2E_S3_ENDPOINT: http://localhost:7070
       # WCAG 2.2 A/AA ratchet (axe-core); known problems in tests/e2e/a11y-baseline.json.
@@ -162,7 +166,9 @@ jobs:
       - if: ${{ !cancelled() }}
         run: node --import tsx tests/e2e/stability.mjs
       - if: ${{ !cancelled() }}
-        run: node tests/e2e/operator.mjs
+        run: node --import tsx tests/e2e/withdrawal.mjs
+      - if: ${{ !cancelled() }}
+        run: node --import tsx tests/e2e/operator.mjs
       - if: ${{ !cancelled() }}
         run: node tests/e2e/apps.mjs
       # 2 GB only: this engine keeps a download in memory (docs/knowledge/KNOWN_ISSUES_AND_TECHNICAL_DEBT.md)

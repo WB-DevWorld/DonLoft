@@ -20,7 +20,7 @@ import {
   MoveHorizontal,
   MessageSquareText,
 } from 'lucide-react'
-import { type Item, type Version, bytes, stamp, latest } from '../lib/types'
+import { type Item, type Version, bytes, stamp, latest, versionNumber } from '../lib/types'
 import { getBlob, saveAs } from '../lib/blobs'
 import { liveReview, reviewedVersion } from '../lib/access'
 import {
@@ -58,11 +58,11 @@ const viewTypes = [
   ['split', 'Split', MoveHorizontal],
 ] as const
 const limit = 512 * 1024
-const num = (item: Item, v: Version) => item.versions.findIndex((r) => r.id === v.id) + 1
+const num = (item: Item, v: Version) => versionNumber(item, v.id)
 const displayDate = (v: Version) =>
   stamp(v.date) +
   ' · ' +
-  new Date(v.date).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
+  new Date(v.date).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
 const type = (v: Version) => v.mime.split(';')[0].toLowerCase().trim()
 const isText = (v: Version) =>
   type(v).startsWith('text/') || ['application/json', 'application/xml'].includes(type(v))
@@ -225,13 +225,15 @@ function Confirmation({
   close: () => void
 }) {
   const { kind, snapshot: x, target, ids } = request
-  const n = x.versions.findIndex((v) => v.id === target) + 1
+  const n = versionNumber(x, target)
   const [comments, allowComments] = useState(false)
   const [replace, startOver] = useState(false)
   const [days, expiry] = useState(7)
   const [error, fail] = useState('')
   const [result, finish] = useState<Item>()
-  const changed = JSON.stringify(item) !== JSON.stringify(result || x)
+  const [busy, work] = useState(false)
+  // Once this window made the change itself, the file is meant to look different.
+  const changed = !busy && !result && JSON.stringify(item) !== JSON.stringify(x)
   const published = kind === 'publish',
     share = kind === 'share',
     restore = kind === 'restore'
@@ -248,7 +250,7 @@ function Confirmation({
         : undefined)
   const title = (restore ? 'Restore' : share ? 'Share' : 'Publish') + ' version ' + n
   const action = restore
-    ? 'Restore as v' + (x.versions.length + 1)
+    ? 'Restore as v' + (versionNumber(x) + 1)
     : share
       ? live
         ? 'Replace review link'
@@ -308,7 +310,7 @@ function Confirmation({
                   ? 'Add version ' +
                     n +
                     ' as v' +
-                    (x.versions.length + 1) +
+                    (versionNumber(x) + 1) +
                     '. This keeps the full history and leaves pinned links and publications unchanged.'
                   : share
                     ? 'Create a viewing and download link for version ' +
@@ -358,15 +360,19 @@ function Confirmation({
             {!changed && !ready && (
               <button
                 className="btn primary"
-                onClick={() => {
+                disabled={busy}
+                onClick={async () => {
+                  work(true)
+                  fail('')
                   try {
-                    finish(commit(x, ids, target, kind, days, comments))
+                    finish(await commit(x, ids, target, kind, days, comments))
                   } catch (err) {
                     fail((err as Error).message)
                   }
+                  work(false)
                 }}
               >
-                {action}
+                {busy ? 'Saving…' : action}
               </button>
             )}
           </footer>
@@ -423,7 +429,7 @@ function FileSurface({
       <File />
       <strong>{mime || 'Unknown type'}</strong>
       {bytes(v.size)}
-      <span>Download this revision to inspect its contents.</span>
+      <span>Download this version to inspect its contents.</span>
     </div>
   )
 }

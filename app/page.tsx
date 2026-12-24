@@ -55,6 +55,7 @@ import Preview from '../components/Preview'
 import { SettingsContent, ActivityPage } from '../components/Pages'
 import Developers from '../components/Developers'
 import Webhooks from '../components/Webhooks'
+import { Toast } from '../components/Toast'
 import FrontDoor, { Recipient } from '../components/FrontDoor'
 import { Overview, AppsHub } from '../components/Workspace'
 import StoragePlan from '../components/StoragePlan'
@@ -106,7 +107,14 @@ import {
 } from '../lib/intents'
 import { isPublicView, listItems, shown, type Listing } from '../lib/listing'
 import { DEMO_KEY, openModel, resetLocalData } from '../lib/store'
-import { ApiProblem, configuredApi, signInUrl, signOut, type EndedShare } from '../lib/api'
+import {
+  ApiProblem,
+  configuredApi,
+  signInUrl,
+  signOut,
+  unanswered,
+  type EndedShare,
+} from '../lib/api'
 
 /** Browser tab names for addresses whose first word is not the name of the page. */
 const pageTitles: Record<string, string> = {
@@ -157,7 +165,8 @@ export default function Home() {
   const notify = useCallback((s: string, stay = false) => {
     clearTimeout(timer.current)
     message(s)
-    if (!stay) timer.current = setTimeout(() => message(''), 3600)
+    // Long enough to read: about 15 characters a second, and never under 5 seconds.
+    if (!stay) timer.current = setTimeout(() => message(''), Math.max(5000, 1500 + s.length * 65))
   }, [])
   const workspace = useWorkspace({
     view,
@@ -181,7 +190,8 @@ export default function Home() {
     } = workspace,
     { who, setWho, syncing, setSyncing, stranded, strand, authMode, setAuthMode } = workspace,
     { quota, team, setTeam, attach, knowTeam, reload, openSpace } = workspace,
-    { settled, save, patch, notes, describeVersion, toggleOffline, sendFile, commit } = workspace,
+    { settled, saving, save, patch, notes, describeVersion, toggleOffline, sendFile, commit } =
+      workspace,
     { mayEdit, mayManage, viewOnly, suspended } = workspace
   const items = model.items.filter((x) => x.space === space),
     events = model.events.filter((e) => e.space === space)
@@ -548,6 +558,13 @@ export default function Home() {
     }
   }, [])
   useEffect(() => {
+    // Settings and Help open over a page, so their addresses lead there and open them.
+    if (!ready || !signed || (section !== 'settings' && section !== 'help')) return
+    window.history.replaceState(null, '', '#home')
+    setRoute('home')
+    show(section)
+  }, [ready, signed, section])
+  useEffect(() => {
     document.documentElement.dataset.mode =
       dark && signed && !publicPages.includes(section) && !isRecipient(route) ? 'dark' : 'light'
     document.title =
@@ -853,6 +870,7 @@ export default function Home() {
     space,
     token: slug || '',
     go,
+    saving,
     save: (next: Item[], requests: FileRequest[], msg: string, org: Space) =>
       model === state.current && save(next, msg, undefined, org, true, { requests }),
   }
@@ -863,6 +881,8 @@ export default function Home() {
           <p>Opening link…</p>
         </main>
       )
+    if (outside.failed)
+      return <Recipient problem={unanswered()} review={false} go={go} signed={signed} />
     if (section === 'gallery')
       return (
         <Gallery
@@ -1247,6 +1267,11 @@ export default function Home() {
               </button>
             )}
           </div>
+          {workspace.unsure && online && !stranded && (
+            <div className="hint" role="status">
+              DonLoft stopped answering, so this list may be out of date. Checking again.
+            </div>
+          )}
           {(!online || stranded) && (
             <div className="hint">
               {connected
@@ -1291,7 +1316,12 @@ export default function Home() {
             />
           )}
           {!searching && (
-            <PageNote {...{ page, connected, space }} inFolder={!!here} offlineReady={shell} />
+            <PageNote
+              {...{ page, connected, space }}
+              inFolder={!!here}
+              offlineReady={shell}
+              trashDays={quota?.trashDays}
+            />
           )}
           {specialty ? (
             home ? (
@@ -1349,7 +1379,7 @@ export default function Home() {
             ) : page === 'Collections' ? (
               <Collections
                 key={space}
-                {...{ space, items, collections, notify }}
+                {...{ space, items, collections, notify, saving }}
                 session={remote.current}
                 save={(all, msg) =>
                   model === state.current &&
@@ -1388,6 +1418,17 @@ export default function Home() {
                 key={space + page}
                 {...{ items, space, go, notify, quota }}
                 billing={page === 'Billing'}
+                cleanup={
+                  connected && remote.current
+                    ? {
+                        session: remote.current,
+                        changed: async (id) => {
+                          workspace.history.current.delete(id)
+                          await workspace.reload()
+                        },
+                      }
+                    : undefined
+                }
                 loadMonths={
                   connected
                     ? async () => {
@@ -1397,6 +1438,8 @@ export default function Home() {
                     : undefined
                 }
                 onOpen={(id) => see(id)}
+                session={connected ? remote.current : undefined}
+                changed={() => void reload().catch(() => {})}
                 exportBy={mayManage ? undefined : 'Only managers can export this workspace.'}
                 loadExport={
                   connected
@@ -1588,6 +1631,8 @@ export default function Home() {
           close={closeAction}
           apply={apply}
           patch={(p, msg, intents) => patch(acting[0], p, msg, intents)}
+          saving={saving}
+          settled={() => settled.current}
         />
       )}
       {active && !active.trash && (!publicView || publication(active)) && (
@@ -1596,7 +1641,7 @@ export default function Home() {
           annotations={publicView ? undefined : notes(active)}
           initialVersions={modal === 'versions'}
           initialCompare={modal === 'compare'}
-          onCompareAction={(snapshot, ids, target, kind, days, comments) => {
+          onCompareAction={async (snapshot, ids, target, kind, days, comments) => {
             const item = state.current.items.find((x) => x.id === active.id && x.space === space)
             if (!item || publicView) throw Error('Return to the original file to continue.')
             const change = comparisonChange(
@@ -1611,7 +1656,17 @@ export default function Home() {
             )
             if (!patch(item, change.patch, change.message, change.intents))
               throw Error('Could not save this change. Check local storage and reload the file.')
-            return { ...item, ...change.patch }
+            const made = { ...item, ...change.patch }
+            if (!connected) return made
+            // The server makes the link: show nothing before it has.
+            const problem = await settled.current
+            if (problem) throw Error(problem)
+            const saved = state.current.items.find((x) => x.id === item.id)
+            const [was, now] =
+              kind === 'share' ? [made.link, saved?.link] : [made.publicId, saved?.publicId]
+            if (!saved || (kind !== 'restore' && was === now && was !== item.publicId))
+              throw Error('Saved, but its link did not arrive. Open Manage access to copy it.')
+            return saved
           }}
           readOnly={publicView}
           item={display(active)}
@@ -1645,7 +1700,10 @@ export default function Home() {
               active,
               {
                 date: Date.now(),
-                versions: [...active.versions, { ...v, id: uid(), by: 'You', date: Date.now() }],
+                versions: [
+                  ...active.versions,
+                  { ...v, id: uid(), n: undefined, by: 'You', date: Date.now() },
+                ],
               },
               'Restored as a new version',
               restoreVersionIntent(active, v),
@@ -1780,14 +1838,7 @@ export default function Home() {
           </button>
         </div>
       )}
-      {toast && (
-        <div className="toast" role="status">
-          {toast}
-          <button aria-label="Dismiss" onClick={() => message('')}>
-            <X size={18} />
-          </button>
-        </div>
-      )}
+      <Toast message={toast} dismiss={() => message('')} />
     </div>
   )
 }

@@ -11,6 +11,8 @@ Checked on 24 December 2026 against `main` at [`01b7bc1`](https://github.com/WB-
 | Production has never been deployed | Nothing is proven there | The [seven gates](../ops/production.md) |
 | Files on staging's disk have no backup | A lost disk loses them | A bucket, then the copy command ([storage](../ops/storage.md)) |
 | Storage never tried with the real provider | Differences in deletes, headers and signatures may appear | The storage check in the runbook, on a throwaway bucket |
+| Copying a workspace to the owner's own storage was tried only with an S3 stand-in ([guide](../32-moving-out.md)) | A real service may answer differently | One copy to a throwaway bucket at each service we name |
+| `DONLOFT_SECRETS_KEY` is not set on staging | A copy under way pauses at each deploy, and the owner types the key again | Set it once in the staging settings |
 | Team workspaces never tried by a real AccessLobby person | Choosing an organization and opening its workspace may fail | Two people from one organization on staging |
 | AccessLobby's production does not support organizations or app sign-in yet (read on 23 December) | Teams and connected apps would not work in production | A newer AccessLobby release there |
 | Someone who leaves an organization is noticed only when they next use DonLoft | Their review links stay open until then, or until a manager removes them | A message from AccessLobby when a membership ends |

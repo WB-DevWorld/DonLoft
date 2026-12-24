@@ -305,3 +305,12 @@
 .dl-storage-full b {
   color: var(--red);
 }
+.dl-cleanup {
+  margin-top: 26px;
+}
+.dl-cleanup dt {
+  min-width: 0;
+}
+.dl-cleanup dd {
+  flex: 0 1 auto;
+}

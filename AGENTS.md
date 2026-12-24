@@ -14,6 +14,7 @@ Never add a workflow that runs an outside pull request's code with secrets or a 
 ## Before you start, and when you finish
 
 - Read the [guide for AI agents](docs/knowledge/AI_AGENT_GUIDE.md) and the [known issues](docs/knowledge/KNOWN_ISSUES_AND_TECHNICAL_DEBT.md).
+- When something people meet changes, follow the [experience standard](docs/quality/EXPERIENCE-STANDARD.md): its words, its states, and nothing called done before the server agrees. A problem you leave behind goes in the [audit](docs/quality/EXPERIENCE-AUDIT.md).
 - When you learn something another team could use, add it to the [lessons learned](docs/knowledge/LESSONS_LEARNED.md), with the task, the evidence and what to do.
 - This repository is public. Never write keys, passwords, server addresses, account numbers, personal names, private plans or unpublished business figures in it. Write "the owner".
 

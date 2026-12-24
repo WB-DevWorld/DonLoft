@@ -26,7 +26,6 @@ import {
   signInUrl,
   signOut,
   SIGN_IN_REFUSALS,
-  TRASH_RETENTION_DAYS,
   type AuthSession,
   type Access,
   type Entry,
@@ -550,7 +549,10 @@ export default function ServerFiles() {
 
       {view === 'trash' && (
         <p className="srvNote">
-          Items in Trash are deleted forever {TRASH_RETENTION_DAYS} days after they were trashed.
+          Items in Trash are deleted forever
+          {usage && usage.trashDays === null
+            ? ' only when someone does it.'
+            : ` ${usage?.trashDays ?? 30} days after they were trashed.`}
         </p>
       )}
 
@@ -792,8 +794,8 @@ export default function ServerFiles() {
             {history.versions.map((v, i) => (
               <li key={v.id}>
                 <div>
-                  <b>{i === 0 ? 'Current' : `Version ${history.versions.length - i}`}</b> ·{' '}
-                  {size(v.bytes)} · {when(v.createdAt)}
+                  <b>{i === 0 ? 'Current' : `Version ${v.number}`}</b> · {size(v.bytes)} ·{' '}
+                  {when(v.createdAt)}
                   {v.restoredFrom && ' · restored'}
                   <code title="SHA-256">{v.sha256.slice(0, 12)}…</code>
                 </div>
