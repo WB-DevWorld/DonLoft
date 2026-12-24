@@ -76,9 +76,9 @@ A **scope** is a workspace. An **entry** is a file or folder. A **version** poin
 | `file_link` | 0007, 0052 | Review links and public pages, with password, limit and count |
 | `public_page` | 0053 | What an owner chose for a public page: title, description, picture text, search engines, other websites |
 | `page_view` | 0057 | How often a public page was opened, by day. Never who |
+| `public_limit` | 0067 | The daily limit an operator chose for links and public pages. One row, or none |
 | `media_public` | 0044 | Public copies of a published photo's sizes, and when they were withdrawn |
 | `media_withdrawal` | 0044 | Media addresses that must be refused, here and by the media edge |
-| `public_limit` | 0067 | The daily limit an operator chose for links and public pages. One row, or none |
 | `collection` | 0008 | A set of versions: the draft and the published edition |
 | `file_request` | 0008 | A link through which others add files |
 | `file_handoff` | 0027 | A version given to an app until a date |

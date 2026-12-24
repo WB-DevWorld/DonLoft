@@ -72,7 +72,6 @@ export function useWorkspace({ view, online, busy, notify, closed, remember }: P
     [syncing, setSyncing] = useState(connected),
     // Connected mode without a connection: the last file list, read-only.
     [stranded, strand] = useState(false),
-    [authMode, setAuthMode] = useState<'oidc' | 'dev' | ''>(''),
     [quota, setQuota] = useState<Quota>(),
     [team, setTeam] = useState<TeamSpace>()
   /** Connected mode: use this session, and show its workspace. */
@@ -592,8 +591,6 @@ export function useWorkspace({ view, online, busy, notify, closed, remember }: P
     setSyncing,
     stranded,
     strand,
-    authMode,
-    setAuthMode,
     quota,
     team,
     setTeam,

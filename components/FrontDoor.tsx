@@ -1,6 +1,13 @@
-import { ApiProblem, noAnswer, SIGN_IN_REFUSALS } from '../lib/api'
+import {
+  ApiProblem,
+  configuredApi,
+  noAnswer,
+  SIGN_IN_REFUSALS,
+  switchAccountUrl,
+  SWITCHING_KEY,
+} from '../lib/api'
 import { faqsFor } from '../lib/help'
-import { connected } from '../lib/remote'
+import { connected, signInMode } from '../lib/remote'
 import type { AnnotationAccess } from '../lib/annotations'
 import { Scenic } from './Scenic'
 import { CloudOff, CodeXml, BookOpen, Inbox, Library, HardDriveDownload } from 'lucide-react'
@@ -56,28 +63,50 @@ export type DoorProps = {
   dismiss?: () => void
   /** Connected mode: sign in with AccessLobby, or with a test name on test servers. */
   signIn?: (dest: string, options: { join: boolean; testName?: string }) => Promise<void>
-  /** Connected mode: how the server signs people in. */
-  signInMode?: 'oidc' | 'dev' | ''
 }
 
 function ConnectedEntry({
   signup,
   title,
   pending,
-  mode,
   signIn,
   go,
 }: {
   signup: boolean
   title: string
   pending?: string
-  mode: 'oidc' | 'dev' | ''
   signIn: NonNullable<DoorProps['signIn']>
   go: (path: string) => void
 }) {
   const [name, setName] = useState(''),
     [busy, setBusy] = useState(false),
-    [error, setError] = useState('')
+    [error, setError] = useState(''),
+    // Until the server says otherwise, people sign in with AccessLobby. The button never waits.
+    [mode, setMode] = useState<'oidc' | 'dev'>('oidc')
+  // Ask how the server signs people in, and again when they come back to the page or the network
+  // does, so that a problem that has passed does not stay on the page.
+  useEffect(() => {
+    let gone = false
+    const ask = () =>
+      signInMode().then(
+        (m) => {
+          if (gone) return
+          setMode(m)
+          setError('')
+        },
+        (e) => {
+          if (!gone) setError((e as Error).message)
+        },
+      )
+    void ask()
+    window.addEventListener('focus', ask)
+    window.addEventListener('online', ask)
+    return () => {
+      gone = true
+      window.removeEventListener('focus', ask)
+      window.removeEventListener('online', ask)
+    }
+  }, [])
   const refusal = (() => {
     try {
       return new URLSearchParams(location.search).get('signin') ?? ''
@@ -127,7 +156,7 @@ function ConnectedEntry({
             </label>
           )}
           {error && <p role="alert">{error}</p>}
-          <button className="fbtn entry-main" disabled={busy || !mode}>
+          <button className="fbtn entry-main" disabled={busy}>
             <ShieldCheck />
             {mode === 'dev'
               ? 'Continue'
@@ -135,6 +164,19 @@ function ConnectedEntry({
                 ? 'Create account with AccessLobby'
                 : 'Continue with AccessLobby'}
           </button>
+          {(refusal === 'denied' || refusal === 'suspended') && (
+            <a
+              className="plain-link"
+              href={switchAccountUrl(configuredApi)}
+              onClick={() => {
+                try {
+                  sessionStorage.setItem(SWITCHING_KEY, '1')
+                } catch {}
+              }}
+            >
+              Use another account
+            </a>
+          )}
           <button
             type="button"
             className="plain-link"
@@ -574,7 +616,6 @@ export default function FrontDoor({
   pending,
   blocked,
   signIn,
-  signInMode = '',
   message,
   dismiss,
 }: DoorProps) {
@@ -768,7 +809,6 @@ export default function FrontDoor({
             signup={signup}
             title={title}
             pending={pending}
-            mode={signInMode}
             signIn={signIn}
             go={jump}
           />

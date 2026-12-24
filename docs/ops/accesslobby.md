@@ -11,6 +11,7 @@ permissions, and authentication alone never grants access to files.
 | --- | --- |
 | Sign in | `GET /auth/login`: authorization code with PKCE S256, `state` and `nonce`. The login attempt is stored server-side and can be used once. |
 | Join | `GET /auth/login?intent=join` adds `prompt=create`, which opens AccessLobby's sign-up form. |
+| Another account | After a refusal for one account, `GET /auth/login?intent=switch` opens the issuer's end-session endpoint without an ID token, so AccessLobby asks before it signs the person out. AccessLobby keeps one account per browser. |
 | Callback | `GET /auth/callback` checks the ID token (signature, issuer, audience, expiry, nonce). It also checks that the access token is signed by the issuer, for `accesslobby-api`, with `azp` set to DonLoft's client and the same `sub`. |
 | Person | `GET /v1/me` with that token returns `person.id`. DonLoft links `(issuer, sub)` to `issuer#person.id` and never matches by email. A subject that is already linked cannot move to another person (409). |
 | Verified email | When the ID token has `email_verified: true`, the session remembers that address. It opens invitations sent to it and receives notices the person asked for. It never finds, links or merges accounts. Someone without a verified address is sent to `<DONLOFT_ACCESSLOBBY_WEB>/verify-email`; the change counts from their next sign-in. |

@@ -1508,12 +1508,35 @@ export type AuthSession =
 
 /** How this server signs people in, and the current browser session if any. */
 export async function authSession(base: string, f: typeof fetch = fetch): Promise<AuthSession> {
-  const r = await f(base + '/auth/session', { credentials: 'include' })
-  if (!r.ok) throw new ApiProblem(r.status, 'unavailable', 'The server is not reachable.')
-  return r.json()
+  const r = await f(base + '/auth/session', {
+    credentials: 'include',
+    signal: AbortSignal.timeout(ANSWER_MS),
+  }).catch(() => {
+    throw unanswered()
+  })
+  // The API itself never refuses this: a 401 comes from a password in front of the whole site.
+  if (r.status === 401)
+    throw new ApiProblem(
+      401,
+      'site_password',
+      'This site has its own password. Continue, and your browser will ask for it before AccessLobby opens.',
+    )
+  if (!r.ok)
+    throw new ApiProblem(
+      r.status,
+      'unavailable',
+      'DonLoft is not working properly right now. Try again in a few minutes.',
+    )
+  return r.json().catch(() => {
+    throw unanswered()
+  })
 }
 export const signInUrl = (base: string, returnTo = '/server/', join = false) =>
   `${base}/auth/login?returnTo=${encodeURIComponent(returnTo)}${join ? '&intent=join' : ''}`
+/** Signs this browser out of AccessLobby, which asks first, to sign in with another account. */
+export const switchAccountUrl = (base: string) => `${base}/auth/login?intent=switch`
+/** Set while a person switches accounts: AccessLobby can only send them back to /server/. */
+export const SWITCHING_KEY = 'donloft.switching'
 /**
  * Sign out of DonLoft only, or (everywhere) also end the AccessLobby browser session, which
  * signs this browser out of every connected app. Returns where to send the browser, if anywhere.
@@ -1538,7 +1561,7 @@ export async function signOut(
 /** Why a sign-in did not work (the API opens the sign-in page with ?signin=<reason>). */
 export const SIGN_IN_REFUSALS: Record<string, string> = {
   denied:
-    'Your AccessLobby account does not have access to DonLoft yet. Ask the DonLoft owner for access.',
+    'Your AccessLobby account does not have access to DonLoft yet. Ask the DonLoft owner for access, or use another account.',
   closed: 'DonLoft is not taking new sign-ups right now.',
   suspended: 'This AccessLobby account is suspended. Contact AccessLobby support.',
   retry: 'Your sign-in ended before it finished. Please sign in again.',

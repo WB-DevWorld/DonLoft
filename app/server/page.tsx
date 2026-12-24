@@ -26,6 +26,7 @@ import {
   signInUrl,
   signOut,
   SIGN_IN_REFUSALS,
+  SWITCHING_KEY,
   type AuthSession,
   type Access,
   type Entry,
@@ -98,6 +99,13 @@ export default function ServerFiles() {
   const [auth, setAuth] = useState<AuthSession | null>(null)
   useEffect(() => {
     if (!configuredApi) return
+    try {
+      if (sessionStorage.getItem(SWITCHING_KEY)) {
+        sessionStorage.removeItem(SWITCHING_KEY)
+        location.replace('/#signin')
+        return
+      }
+    } catch {}
     // Ask the server how it signs people in: AccessLobby (a browser session) or test names.
     authSession(configuredApi)
       .then((a) => {
