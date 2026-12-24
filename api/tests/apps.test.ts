@@ -4,11 +4,12 @@ import { createHash, createPublicKey, generateKeyPairSync, randomUUID, sign, ver
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { after, before, beforeEach, test } from 'node:test'
-// @ts-expect-error Plain JavaScript, for apps to copy.
-import { donloft } from '../../docs/examples/donloft-app.mjs'
+import { donloft, readWebhook } from '../../kit/src/index.ts'
 import { APP_ROUTES, appSignIn } from '../src/apps.ts'
 import { loadConfig } from '../src/config.ts'
 import { removeExpiredFiles } from '../src/routes/lifecycle.ts'
+import { prunePicks } from '../src/routes/picks.ts'
+import { dispatchEvents, pruneEvents, sign as signWebhook } from '../src/webhooks.ts'
 import { placeHold, releaseHold } from '../src/holds.ts'
 import { built, operations, routeKey } from './contract.ts'
 import { setup } from './helpers.ts'
@@ -78,7 +79,7 @@ before(async () => {
     DONLOFT_OIDC_REDIRECT_URI: 'https://donloft.test/auth/callback',
     DONLOFT_ACCESSLOBBY_API: issuer,
   })
-  t = await setup({ oidc, appDevelopers: '*', partSize: 8, defaultQuotaBytes: 10_000 })
+  t = await setup({ oidc, appDevelopers: '*', siteUrl: 'https://donloft.test', partSize: 8, defaultQuotaBytes: 10_000 })
   await t.app.listen({ port: 0, host: '127.0.0.1' })
   base = `http://127.0.0.1:${(t.app.server.address() as AddressInfo).port}`
 })
@@ -94,11 +95,11 @@ beforeEach(() => {
 const jane = () => t.as('jane')
 const change = (person: string, id: string, payload: object) =>
   t.app.inject({ method: 'PATCH', url: `/v1/apps/${id}`, payload, headers: { 'x-dev-person': person } })
-/** Connect an app nobody else in these tests uses. */
-async function connect(access: 'read' | 'write' = 'write') {
+/** Connect an app nobody else in these tests uses. One person can connect 20. */
+async function connect(access: 'read' | 'write' = 'write', person = 'jane') {
   const accessLobbyId = randomUUID()
   register[accessLobbyId] = access
-  const r = await jane().post('/v1/apps', { name: 'An app', accessLobbyId })
+  const r = await t.as(person).post('/v1/apps', { name: 'An app', accessLobbyId })
   assert.equal(r.statusCode, 201, r.body)
   return { ...r.json(), accessLobbyId } as { id: string; accessLobbyId: string }
 }
@@ -110,7 +111,7 @@ const asApp = (id: string, url: string, init: { method?: 'GET' | 'POST' | 'PUT' 
     headers: { authorization: `Bearer ${init.token ?? token(id)}`, 'idempotency-key': randomUUID(), ...init.headers },
   })
 
-test('the example client signs in with its key, stores a file, reads that version and removes it', async () => {
+test('the kit signs in with its key, stores a file, reads that version and removes it', async () => {
   const made = await jane().post('/v1/apps', { name: 'Tool Tracker', accessLobbyId: TRACKER })
   assert.equal(made.statusCode, 201)
   const app = donloft({ url: base, issuer, appId: TRACKER, privateKey: appKey.privateKey.export({ type: 'pkcs8', format: 'pem' }) as string })
@@ -136,21 +137,24 @@ test('the example client signs in with its key, stores a file, reads that versio
   await assert.rejects(app.get(file.fileId, file.versionId), { status: 404 })
 })
 
-test('a temporary file goes when its time is over, unless it is kept or shared', async () => {
-  const own = await connect()
-  const app = donloft({
+/** The kit for any app. The stand-in signs in one app only, so this brings its own tokens. */
+const kitFor = (appId: string) =>
+  donloft({
     url: base,
     issuer,
-    appId: own.accessLobbyId,
-    privateKey: appKey.privateKey.export({ type: 'pkcs8', format: 'pem' }) as string,
-    // The stand-in signs in one app only, so this one brings its own tokens.
-    fetch: (url: string, init: RequestInit) => {
+    appId,
+    privateKey: appKey.privateKey,
+    fetch: (url, init) => {
       const headers = new Headers(init?.headers)
-      if (headers.has('authorization')) headers.set('authorization', `Bearer ${token(own.accessLobbyId)}`)
-      if (url.endsWith('/token')) return Promise.resolve(Response.json({ access_token: 'x', expires_in: 300 }))
+      if (headers.has('authorization')) headers.set('authorization', `Bearer ${token(appId)}`)
+      if (String(url).endsWith('/token')) return Promise.resolve(Response.json({ access_token: 'x', expires_in: 300 }))
       return fetch(url, { ...init, headers })
     },
   })
+
+test('a temporary file goes when its time is over, unless it is kept or shared', async () => {
+  const own = await connect()
+  const app = kitFor(own.accessLobbyId)
   const temp = await app.put('export.zip', 'zip', { keepHours: 24 })
   const kept = await app.put('kept.zip', 'kept', { keepHours: 24 })
   const linked = await app.put('linked.zip', 'linked', { keepHours: 24 })
@@ -187,6 +191,41 @@ test('a temporary file goes when its time is over, unless it is kept or shared',
   const back = await asApp(own.accessLobbyId, `/v1/scopes/${own.id}/items/${linked.fileId}/restore`, { method: 'POST', payload: {}, headers: { 'if-match': '"2"' } })
   assert.equal(back.statusCode, 200, back.body)
   assert.equal(await removeExpiredFiles(t.db, t.store), 0)
+})
+
+test('a file or version that a record uses is not cleaned up', async () => {
+  const own = await connect('write', 'esi')
+  const app = kitFor(own.accessLobbyId)
+  const record = { type: 'loan', id: '1' }
+  const whole = await app.put('whole.txt', 'whole', { keepHours: 1 })
+  const exact = await app.put('exact.txt', 'exact', { keepHours: 1 })
+  const free = await app.put('free.txt', 'free', { keepHours: 1 })
+  const link = await app.link(record, { fileId: whole.fileId })
+  await app.link(record, exact)
+  await t.db.query(`UPDATE entry SET expires_at = now() - interval '1 minute' WHERE scope_id = $1 AND expires_at IS NOT NULL`, [own.id])
+  assert.equal(await removeExpiredFiles(t.db, t.store), 1)
+  await assert.rejects(app.item(free.fileId), { status: 404 })
+  await app.item(exact.fileId)
+  await app.unlink(link.id)
+  assert.equal(await removeExpiredFiles(t.db, t.store), 1, 'unlinked, so its time counts again')
+  await assert.rejects(app.item(whole.fileId), { status: 404 })
+
+  // Earlier versions: only the exact one stays. A link to the file as a whole keeps no old version.
+  const next = async (f: { fileId: string }) => {
+    const { revision } = await app.item(f.fileId)
+    const bytes = Buffer.from('newer')
+    const digest = createHash('sha256').update(bytes).digest('hex')
+    const post = async (path: string, json: object) => (await app.call('POST', `/scopes/${own.id}/uploads${path}`, { json, headers: { 'idempotency-key': randomUUID() } })).json()
+    const u = (await post('', { fileId: f.fileId, expectedRevision: revision, bytes: 5 })) as { id: string }
+    await app.call('PUT', `/scopes/${own.id}/uploads/${u.id}/parts/1`, { bytes, headers: { 'x-part-sha256': digest } })
+    await post(`/${u.id}/complete`, { parts: [{ index: 1, bytes: 5, sha256: digest }] })
+  }
+  const other = await app.put('other.txt', 'other')
+  await app.link(record, { fileId: other.fileId })
+  await next(exact)
+  await next(other)
+  const seen = (await t.as('esi').get(`/v1/scopes/${own.id}/cleanup/versions?keepLatest=1`)).json()
+  assert.deepEqual([seen.versions, seen.keptVersions, seen.largest[0].name], [1, 1, 'other.txt'])
 })
 
 test('people’s own files are never temporary, and an app cannot make a stored file so', async () => {
@@ -396,13 +435,14 @@ test('a file handed to an app is that version only, and the person sees when it 
 
   const app = donloft({ url: base, issuer, appId: TRACKER, privateKey: appKey.privateKey.export({ type: 'pkcs8', format: 'pem' }) as string })
   const [file] = await app.received()
+  assert.ok(file)
   assert.equal(file.id, made.json().id)
   assert.deepEqual([file.note, file.from, file.fetched], ['Receipt for the drill', 'jane', false])
   const bytes = await (await app.receive(file.id)).text()
   assert.equal(bytes, 'Paid in full')
   assert.equal(createHash('sha256').update(bytes).digest('hex'), file.sha256)
   assert.ok((await list('jane', f.scope))[0].fetchedAt)
-  assert.equal((await app.received())[0].fetched, true)
+  assert.equal((await app.received())[0]?.fetched, true)
 
   // Nothing else of this person opened up.
   assert.equal((await asApp(TRACKER, `/v1/scopes/${f.scope}/items/${f.fileId}`)).statusCode, 404)
@@ -515,6 +555,218 @@ test('both lists come in pages', async () => {
   } finally {
     t.config.sharedApps = []
   }
+})
+
+const kit = () =>
+  donloft({ url: base, issuer, appId: TRACKER, privateKey: appKey.privateKey.export({ type: 'pkcs8', format: 'pem' }) as string })
+const trackerId = async () =>
+  (await jane().get('/v1/apps')).json().items.find((a: { accessLobbyId: string }) => a.accessLobbyId === TRACKER).id as string
+const SITE = 'https://tracker.example'
+
+test('the event list tells an app what it was given and what ended, in order, from where it stopped', async () => {
+  const app = kit()
+  const id = await trackerId()
+  await dispatchEvents(t.db)
+  const start = (await app.events({ from: 'end' })).cursor
+  assert.deepEqual(await app.events({ cursor: start }), { items: [], cursor: start, more: false })
+
+  const f = await fileOf('jane')
+  const first = (await hand('jane', f, id)).json().id
+  const second = (await hand('jane', f, id)).json().id
+  await stop('jane', f.scope, second)
+  await stop('jane', f.scope, second)
+  assert.deepEqual((await app.events({ cursor: start })).items, [], 'nothing is listed before it has its place')
+  await dispatchEvents(t.db)
+
+  const seen: [string, unknown, unknown][] = []
+  const saved: string[] = []
+  const at = await app.catchUp(start, (e) => seen.push([e.type, e.data.resourceId, e.data.replaces]), (c) => saved.push(c))
+  assert.deepEqual(seen, [
+    ['handoff.created', first, undefined],
+    ['handoff.ended', first, undefined],
+    ['handoff.created', second, first],
+    ['handoff.ended', second, undefined],
+  ])
+  assert.deepEqual(saved, [at])
+  const page = await app.events({ cursor: start, limit: 3 })
+  assert.deepEqual([page.items.length, page.more], [3, true])
+  assert.equal((await app.events({ cursor: page.cursor, limit: 3 })).items.length, 1)
+  // It holds IDs only: not whose file it was, nor its name.
+  assert.deepEqual(Object.keys(page.items[0]!.data).sort(), ['resourceId', 'scopeId'])
+
+  // The person's own list is theirs; the app's is for the app and whoever connected it.
+  assert.equal((await jane().get(`/v1/scopes/${id}/events?from=end`)).statusCode, 200)
+  assert.equal((await t.as('kofi').get(`/v1/scopes/${id}/events`)).statusCode, 404)
+  assert.equal((await asApp(TRACKER, `/v1/scopes/${f.scope}/events`)).statusCode, 404)
+})
+
+test('Trash and leaving out of order: every way of ending a handoff is an event', async () => {
+  const app = kit()
+  const id = await trackerId()
+  await dispatchEvents(t.db)
+  const start = (await app.events({ from: 'end' })).cursor
+  const f = await fileOf('jane')
+  const given = (await hand('jane', f, id)).json().id
+  const entry = (await jane().get(`/v1/scopes/${f.scope}/items/${f.fileId}`)).json()
+  await jane().post(`/v1/scopes/${f.scope}/items/${f.fileId}/trash`, undefined, { 'if-match': `"${entry.revision}"`, 'idempotency-key': randomUUID() })
+  await dispatchEvents(t.db)
+  assert.deepEqual((await app.events({ cursor: start })).items.map((e) => [e.type, e.data.resourceId]), [
+    ['handoff.created', given],
+    ['handoff.ended', given],
+  ])
+})
+
+test('a reader who missed dropped events, or whose server was restored, is told', async () => {
+  const { id, accessLobbyId } = await connect('write', 'esi')
+  const list = async (query = '') => asApp(accessLobbyId, `/v1/scopes/${id}/events${query}`)
+  const make = async () => {
+    await asApp(accessLobbyId, `/v1/scopes/${id}/folders`, { method: 'POST', payload: { name: randomUUID(), parentId: null } })
+    await dispatchEvents(t.db)
+  }
+  const cursor = async (query = '') => (await list(query)).json().cursor as string
+  const empty = await cursor('?from=end')
+  await make()
+  const one = await cursor()
+  await make()
+  const two = await cursor()
+  await t.db.query(`UPDATE outbox SET delivered_at = now() - interval '31 days' WHERE scope_id = $1`, [id])
+  await pruneEvents(t.db)
+  assert.equal((await list(`?cursor=${two}`)).statusCode, 200, 'a reader who had seen them all missed nothing')
+  for (const c of [empty, one]) {
+    assert.equal((await list(`?cursor=${c}`)).statusCode, 410)
+    assert.equal((await list(`?cursor=${c}`)).json().code, 'events_gone')
+  }
+  assert.equal(await cursor(), await cursor('?from=end'))
+  await make()
+  assert.equal((await list(`?cursor=${two}`)).json().items.length, 1)
+
+  // Restored from a backup: the same position belongs to another event now.
+  const three = await cursor(`?cursor=${two}`)
+  await t.db.query(`UPDATE outbox SET id = gen_random_uuid() WHERE scope_id = $1`, [id])
+  assert.equal((await list(`?cursor=${three}`)).json().code, 'events_gone')
+  assert.equal((await list('?cursor=nonsense')).json().code, 'invalid_cursor')
+  assert.equal((await list(`?cursor=${two}&from=end`)).statusCode, 400)
+})
+
+test('the kit reads a genuine webhook and refuses any other', () => {
+  const secret = `whsec_${Buffer.from('a secret of the right length 1234').toString('base64')}`
+  const body = '{"type":"handoff.created","timestamp":"2026-12-24T09:00:00.000Z","data":{"scopeId":"s","resourceId":"é"}}'
+  const at = now()
+  const headers = (more = {}) => ({ 'webhook-id': 'e1', 'webhook-timestamp': String(at), 'webhook-signature': `v1,AAAA ${signWebhook(secret, 'e1', at, body)}`, ...more })
+  assert.equal(readWebhook(secret, body, headers()).data.resourceId, 'é')
+  assert.equal(readWebhook(secret, Buffer.from(body), new Headers(headers())).id, 'e1')
+  const refused = { code: 'bad_webhook' }
+  assert.throws(() => readWebhook(secret, body.replace('é', 'e'), headers()), refused)
+  assert.throws(() => readWebhook(secret, body, headers({ 'webhook-id': 'e2' })), refused)
+  assert.throws(() => readWebhook('whsec_AAAA', body, headers()), refused)
+  assert.throws(() => readWebhook(secret, body, {}), refused)
+  const old = at - 600
+  assert.throws(() => readWebhook(secret, body, headers({ 'webhook-timestamp': String(old), 'webhook-signature': signWebhook(secret, 'e1', old, body) })), refused)
+})
+
+test('an app asks for a file, the person gives one, and it is linked to the record', async () => {
+  const app = kit()
+  const id = await trackerId()
+  const record = { type: 'drill', id: '12', label: 'Drill 12', url: SITE + '/tools/12', purpose: 'receipt' }
+  const ask = { note: 'Receipt for Drill 12', days: 30 as const, accept: ['text/*'], record, returnUrl: SITE + '/done?x=1' }
+  await assert.rejects(app.askForFile(ask), { code: 'website_needed' })
+  assert.equal((await change('jane', id, { website: 'ftp://tracker.example' })).statusCode, 400)
+  assert.equal((await change('jane', id, { website: 'http://tracker.example' })).statusCode, 400)
+  assert.equal((await change('jane', id, { website: SITE + '/about' })).json().website, SITE)
+  for (const returnUrl of ['https://elsewhere.example/', 'https://tracker.example.elsewhere.example/', 'https://x@tracker.example/', 'javascript:alert(1)', '/done'])
+    await assert.rejects(app.askForFile({ returnUrl }), { code: 'not_on_website' }, returnUrl)
+  await assert.rejects(app.askForFile({ record: { ...record, url: 'https://elsewhere.example/' } }), { code: 'not_on_website' })
+
+  const pick = await app.askForFile(ask)
+  assert.equal(pick.url, `https://donloft.test/#pick/${pick.id}`)
+  assert.equal(pick.state, 'open')
+  const q = (await jane().get(`/v1/picks/${pick.id}`)).json()
+  assert.deepEqual([q.app.name, q.app.state, q.note, q.record, q.days, q.returnUrl], ['Tool Tracker', 'ready', ask.note, 'Drill 12', 30, ask.returnUrl])
+  // Someone this app is not offered to sees who asks, and cannot give it anything.
+  assert.equal((await t.as('kofi').get(`/v1/picks/${pick.id}`)).json().app.state, 'off')
+  const k = await fileOf('kofi')
+  assert.equal((await hand('kofi', k, id, { pickId: pick.id })).statusCode, 404)
+  // Another app cannot use it.
+  const other = await signedIn()
+  assert.equal((await asApp(other.accessLobbyId, `/v1/scopes/${other.id}/picks/${pick.id}`)).statusCode, 404)
+
+  const f = await fileOf('jane', 'Paid')
+  assert.equal((await hand('jane', f, other.id, { pickId: pick.id })).statusCode, 404)
+  const given = await hand('jane', f, id, { pickId: pick.id })
+  assert.equal(given.statusCode, 201, given.body)
+  assert.deepEqual(given.json().records, [{ label: 'Drill 12', url: record.url }])
+  assert.equal(given.json().note, ask.note)
+  assert.equal((await hand('jane', f, id, { pickId: pick.id })).json().code, 'pick_closed')
+  const answered = await app.pick(pick.id)
+  assert.deepEqual([answered.state, answered.receivedId], ['given', given.json().id])
+  assert.equal(await (await app.receive(answered.receivedId!)).text(), 'Paid')
+  const [link] = await app.links({ type: 'drill', record: '12' })
+  assert.deepEqual([link!.receivedId, link!.record, link!.state], [answered.receivedId, record, 'available'])
+  const entry = (await jane().get(`/v1/scopes/${f.scope}/items/${f.fileId}`)).json()
+  assert.deepEqual(entry.handoffs[0].records, [{ label: 'Drill 12', url: record.url }])
+  await dispatchEvents(t.db)
+
+  // Given again for longer: the record moves to the new handoff.
+  const again = (await hand('jane', f, id, { days: 90 })).json()
+  assert.deepEqual(again.records, given.json().records)
+  assert.equal((await app.links({ receivedId: again.id })).length, 1)
+  await stop('jane', f.scope, again.id)
+  assert.equal((await app.links({ receivedId: again.id }))[0]!.state, 'unavailable')
+
+  // The address of a site that is no longer the app's is not shown.
+  await change('jane', id, { website: null })
+  const pastRow = (await list('jane', f.scope)).find((h: { id: string }) => h.id === again.id)
+  assert.deepEqual(pastRow.records, [{ label: 'Drill 12' }])
+  assert.equal((await jane().get(`/v1/picks/${pick.id}`)).json().returnUrl, undefined)
+
+  // A wrong kind of file, and a request that ran out.
+  const photo = await app.askForFile({ accept: ['image/*'] })
+  assert.equal((await hand('jane', f, id, { pickId: photo.id })).json().code, 'wrong_type')
+  await t.db.query(`UPDATE file_pick SET expires_at = now() - interval '8 days' WHERE id = $1`, [photo.id])
+  assert.equal((await app.pick(photo.id)).state, 'expired')
+  assert.equal(await prunePicks(t.db), 1)
+  await assert.rejects(app.pick(photo.id), { status: 404 })
+})
+
+test('an app links its own files to its records', async () => {
+  const app = kit()
+  const file = await app.put(`${randomUUID()}.txt`, new Blob(['Long enough for ', 'several parts']))
+  const record = { type: 'loan', id: 'L 7' }
+  const made = await app.link(record, file)
+  assert.deepEqual([made.fileId, made.versionId, made.state], [file.fileId, file.versionId, 'available'])
+  assert.equal((await app.link({ ...record, label: 'Loan 7' }, file)).id, made.id)
+  assert.equal((await app.links({ fileId: file.fileId }))[0]!.record.label, 'Loan 7')
+  assert.ok((await app.list()).some((x) => x.id === file.fileId))
+  await app.remove(file.fileId)
+  assert.equal((await app.links({ fileId: file.fileId }))[0]!.state, 'unavailable')
+  await assert.rejects(app.link({ type: 'loan', id: '8' }, file), { status: 404 })
+  await app.unlink(made.id)
+  assert.deepEqual(await app.links({ fileId: file.fileId }), [])
+  await assert.rejects(app.link(record, { receivedId: randomUUID() }), { status: 404 })
+  assert.equal((await jane().get(`/v1/scopes/${await trackerId()}/references`)).statusCode, 404)
+})
+
+test('the kit gets a new token after a refusal, and asks again when DonLoft is busy', async () => {
+  let refusals = 1
+  let busy = 1
+  const asked: string[] = []
+  const app = donloft({
+    url: base,
+    issuer,
+    appId: TRACKER,
+    privateKey: appKey.privateKey,
+    fetch: async (u, init) => {
+      const path = new URL(String(u)).pathname
+      asked.push(path)
+      if (path === '/v1/scopes' && refusals-- > 0) return Response.json({ code: 'app_sign_in_failed' }, { status: 401 })
+      if (path === '/v1/scopes' && busy-- > 0) return Response.json({ code: 'rate_limited' }, { status: 429 })
+      return fetch(u, init)
+    },
+  })
+  await app.scope()
+  assert.equal(asked.filter((p) => p === '/token').length, 2)
+  const refusing = donloft({ url: base, issuer, appId: TRACKER, privateKey: appKey.privateKey, fetch: async () => Promise.reject(new TypeError('fetch failed')) })
+  await assert.rejects(refusing.scope(), { code: 'unreachable' })
 })
 
 test('an app keeps its own files as evidence, and cannot end what DonLoft placed', async () => {

@@ -67,6 +67,8 @@ export const problemWords: Record<string, string> = {
   unreadable: 'DonLoft could not read it',
   mismatch: 'Your storage returned something else than was sent',
   deleted: 'Deleted forever while the copy ran',
+  being_checked: 'Still being checked for viruses; try again in a few minutes',
+  file_blocked: 'Blocked, because it did not pass the safety check',
 }
 
 export const kindChoices = [

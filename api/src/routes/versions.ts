@@ -10,6 +10,7 @@ import { ApiError, notFound } from '../errors.ts'
 import type { TransferKind } from '../meter.ts'
 import { attachment } from '../media.ts'
 import { PHOTO_PROFILE } from '../renditions.ts'
+import { assertSafe, withSafety, type Safety } from '../safety.ts'
 import { allStores, readObject, type BlobStore, type ByteRange } from '../storage.ts'
 import type { FastifyReply, FastifyRequest } from 'fastify'
 
@@ -23,9 +24,11 @@ export interface VersionRow {
   byte_length: number
   sha256: Uint8Array
   media_type: string
+  safety: Safety
+  safety_reason: string | null
   about?: About | null
 }
-export const VERSION_SELECT = `SELECT v.id, v.file_id, v.sequence, v.created_at, v.restored_from, c.byte_length, c.sha256, c.media_type,
+export const VERSION_SELECT = `SELECT v.id, v.file_id, v.sequence, v.created_at, v.restored_from, c.byte_length, c.sha256, c.media_type, c.safety, c.safety_reason,
   (SELECT json_build_object('id', a.id, 'name', coalesce(a.display_name, '')) FROM principal a WHERE a.id = v.created_by) AS added_by,
   ${ABOUT}
   FROM file_version v JOIN content c ON c.scope_id = v.scope_id AND c.id = v.content_id`
@@ -40,6 +43,7 @@ export const toRevision = (v: VersionRow) => ({
   createdAt: new Date(v.created_at).toISOString(),
   ...(v.added_by ? { addedBy: v.added_by } : {}),
   ...(v.restored_from ? { restoredFrom: v.restored_from } : {}),
+  ...withSafety(v),
   ...withAbout(v.about),
 })
 
@@ -67,12 +71,16 @@ export function parseRange(
   return { start, end }
 }
 
-/** A version is readable only while its file and every folder above it are live. */
+/**
+ * A version is readable only while its file and every folder above it are live, and once its bytes
+ * passed the safety check. Pass `unchecked` only for what neither opens nor shares it.
+ */
 export async function liveVersion(
   q: Queryable,
   scopeId: string,
   itemId: string,
   versionId: string,
+  unchecked = false,
 ) {
   const file = await liveEntry(q, scopeId, itemId)
   if (file.kind !== 'file' || !/^[0-9a-f-]{36}$/i.test(versionId)) throw notFound()
@@ -83,6 +91,7 @@ export async function liveVersion(
     [scopeId, file.id, versionId],
   )
   if (!r.rows[0]) throw notFound()
+  if (!unchecked) assertSafe(r.rows[0].safety)
   return { file, version: r.rows[0] }
 }
 
@@ -140,10 +149,10 @@ export const versionRoutes =
           await requireRole(q, actor, scopeId, 'editor')
           // The lock keeps the file from being purged in between.
           await lockTree(q, scopeId)
-          const { file, version } = await liveVersion(q, scopeId, itemId, versionId)
+          const { file, version } = await liveVersion(q, scopeId, itemId, versionId, true)
           await saveAbout(q, scopeId, version.id, actor.principalId, body)
           await noteActivity(q, scopeId, actor.principalId, 'version.described', file.id)
-          return toRevision((await liveVersion(q, scopeId, itemId, versionId)).version)
+          return toRevision((await liveVersion(q, scopeId, itemId, versionId, true)).version)
         })
       },
     )

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { noteActivity } from './activity.ts'
 import type { Db, Queryable } from './db.ts'
 import type { Meter } from './meter.ts'
+import { isSafe, type Safety } from './safety.ts'
 import type { Sealer } from './sealed.ts'
 import { allStores, readObject, type BlobStore } from './storage.ts'
 import { openTarget, SourceError, TargetError, type OpenTarget, type Target, type TargetKeys } from './target.ts'
@@ -25,7 +26,7 @@ export interface Selection {
 /** Why a job is paused or was cancelled. */
 export type JobReason = 'refused' | 'bucket' | 'blocked' | 'unreachable' | 'keys_gone' | 'asked' | 'no_access'
 /** Why one version was not copied. */
-export type ItemReason = 'damaged' | 'unreadable' | 'mismatch' | 'deleted'
+export type ItemReason = 'damaged' | 'unreadable' | 'mismatch' | 'deleted' | 'being_checked' | 'file_blocked'
 
 export interface JobRow {
   scope_id: string
@@ -283,8 +284,8 @@ async function copyOne(d: Deps, job: JobRow, target: OpenTarget, x: Item) {
       state,
       reason,
     ])
-  const r = await d.db.query<{ account_id: string; locator: string; byte_length: number; sha256: Uint8Array }>(
-    `SELECT p.account_id, p.locator, c.byte_length, c.sha256 FROM file_version v
+  const r = await d.db.query<{ account_id: string; locator: string; byte_length: number; sha256: Uint8Array; safety: Safety }>(
+    `SELECT p.account_id, p.locator, c.byte_length, c.sha256, c.safety FROM file_version v
      JOIN entry e ON e.scope_id = v.scope_id AND e.id = v.file_id AND e.state <> 'purged'
      JOIN content c ON c.scope_id = v.scope_id AND c.id = v.content_id
      JOIN placement p ON p.scope_id = c.scope_id AND p.content_id = c.id AND p.preferred AND p.status = 'verified'
@@ -294,6 +295,9 @@ async function copyOne(d: Deps, job: JobRow, target: OpenTarget, x: Item) {
   const v = r.rows[0]
   // Deleted for good since the job started.
   if (!v) return settle('skipped', 'deleted')
+  // Not safe to hand out (src/safety.ts). One still being checked goes with "Try the failed files again".
+  if (v.safety === 'blocked') return settle('skipped', 'file_blocked')
+  if (!isSafe(v.safety)) return settle('failed', 'being_checked')
   // Any store with a whole copy will do; none has one only when the file is lost or cut short.
   const sizes = await Promise.allSettled(allStores(d.store).map((s) => s.size(v.locator)))
   if (!sizes.some((s) => s.status === 'fulfilled' && s.value === v.byte_length)) {

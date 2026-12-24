@@ -171,6 +171,20 @@ describe('earlier versions', () => {
     assert.equal((await me.preview('keepLatest=1')).versions, 1)
   })
 
+  test('the newest version that can be opened stays while a newer one is checked or blocked', async () => {
+    const me = await client('serwaa')
+    const f = await withVersions(me, 'letter.txt', 'one', 'two!', 'three', 'four!!')
+    await me.age(400)
+    const mark = (text: string, safety: string) =>
+      t.db.query(`UPDATE content SET safety = $3 WHERE scope_id = $1 AND sha256 = $2`, [me.scope, Buffer.from(sha(Buffer.from(text)), 'hex'), safety])
+    await mark('four!!', 'pending')
+    await mark('three', 'blocked')
+    // 'two!' is the newest usable one. The blocked one goes like any earlier version.
+    assert.deepEqual((await me.preview('keepLatest=1')).versions, 2)
+    await mark('four!!', 'clean')
+    assert.equal((await me.preview('keepLatest=1')).versions, 3)
+  })
+
   test('a removed version cannot be read, restored, shared or exported', async () => {
     const me = await client('abena')
     const f = await withVersions(me, 'a.txt', 'old', 'newer')

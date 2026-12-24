@@ -9,6 +9,7 @@ import { decodeCursor, encodeCursor, liveEntry, lockTree } from '../entries.ts'
 import { ApiError, badRequest, conflict, notFound } from '../errors.ts'
 import { emit } from '../events.ts'
 import { once } from '../idempotency.ts'
+import { safeSql } from '../safety.ts'
 import { NOT_TAKEN_DOWN, outsideVersion, refuseIfTakenDown } from '../takedown.ts'
 import { liveVersion, sendVersion } from './versions.ts'
 
@@ -255,7 +256,7 @@ export const sharingRoutes =
          JOIN storage_scope s ON s.id = g.scope_id AND s.state = 'active'
          JOIN entry e ON e.scope_id = g.scope_id AND e.id = g.file_id AND e.state = 'active'
          JOIN file_version v ON v.scope_id = g.scope_id AND v.id = g.version_id
-         JOIN content c ON c.scope_id = v.scope_id AND c.id = v.content_id AND c.verified_at IS NOT NULL
+         JOIN content c ON c.scope_id = v.scope_id AND c.id = v.content_id AND c.verified_at IS NOT NULL AND ${safeSql('c')}
          JOIN principal o ON o.id = g.created_by
          WHERE g.principal_id = $1 AND g.revoked_at IS NULL AND (g.expires_at IS NULL OR g.expires_at > now())
            AND ${NOT_TAKEN_DOWN}

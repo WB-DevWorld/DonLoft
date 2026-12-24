@@ -265,6 +265,7 @@ export async function mediaFor(
     current_version_id: string | null
     content_id?: string | null
     media_type?: string | null
+    safety?: string | null
   }[],
 ): Promise<Map<string, MediaBlock>> {
   const files = rows.filter((e) => e.kind === 'file' && e.current_version_id && e.content_id)
@@ -303,8 +304,8 @@ export async function mediaFor(
       }))
     const job = jobs.rows.find((j) => j.content_id === f.content_id)?.state
     // Sizes are written one by one: while the job still runs, the set may be incomplete.
-    const busy = job === 'pending' || job === 'running'
-    if (variants.length && !busy) {
+    const busy = job === 'pending' || job === 'running' || f.safety === 'pending'
+    if (variants.length && !busy && f.safety !== 'blocked') {
       const largest = variants.at(-1)!
       out.set(f.id, {
         state: 'ready',
