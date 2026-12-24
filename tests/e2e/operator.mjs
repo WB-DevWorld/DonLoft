@@ -7,7 +7,7 @@ import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { extname, join, resolve } from 'node:path'
 import assert from 'node:assert/strict'
-import { chromium } from 'playwright'
+import { browserType } from './browser.mjs'
 import { cspWithApi } from '../../scripts/csp.mjs'
 
 const API = 'http://127.0.0.1:8797'
@@ -66,7 +66,7 @@ try {
     if (i > 60) throw new Error('The API did not start')
     await new Promise((r) => setTimeout(r, 500))
   }
-  browser = await chromium.launch()
+  browser = await browserType.launch()
   const errors = []
   // E2E_SHOTS names a folder for pictures of each page.
   const shots = process.env.E2E_SHOTS

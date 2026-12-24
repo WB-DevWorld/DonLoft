@@ -151,8 +151,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     uploadTtlSeconds: int(env.DONLOFT_UPLOAD_TTL_SECONDS, 24 * 3600),
     trashRetentionDays: int(env.DONLOFT_TRASH_RETENTION_DAYS, 30),
     rateLimitPerPerson: int(env.DONLOFT_RATE_LIMIT_PER_PERSON, 600),
-    rateLimitPerIp: int(env.DONLOFT_RATE_LIMIT_PER_IP, 1200),
-    signInLimitPerIp: int(env.DONLOFT_SIGN_IN_LIMIT_PER_IP, 30),
+    // An address can be a whole office or thousands of phones on one mobile network. Opening DonLoft
+    // takes 14 requests, so this is about 400 openings a minute (docs/ops/load.md).
+    rateLimitPerIp: int(env.DONLOFT_RATE_LIMIT_PER_IP, 6000),
+    signInLimitPerIp: int(env.DONLOFT_SIGN_IN_LIMIT_PER_IP, 120),
     maxOpenUploads: int(env.DONLOFT_MAX_OPEN_UPLOADS, 20),
     clientIpHeader: (env.DONLOFT_CLIENT_IP_HEADER ?? '').trim().toLowerCase(),
     webhooksAllowLocal: env.DONLOFT_WEBHOOKS_ALLOW_LOCAL === '1' && env.NODE_ENV !== 'production',

@@ -19,7 +19,7 @@ import { createServer } from 'node:http'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { extname, join, resolve } from 'node:path'
-import { chromium } from 'playwright'
+import { browserType } from './browser.mjs'
 import { cspWithApi } from '../../scripts/csp.mjs'
 
 const API = 'http://127.0.0.1:8797'
@@ -103,7 +103,7 @@ try {
     if (i > 60) throw new Error('The API did not start')
     await new Promise((r) => setTimeout(r, 500))
   }
-  browser = await chromium.launch()
+  browser = await browserType.launch()
   const found = {}
   for (const [width, height, label] of [
     [1280, 800, 'desktop'],

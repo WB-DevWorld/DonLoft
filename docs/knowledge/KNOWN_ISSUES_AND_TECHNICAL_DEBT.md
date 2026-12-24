@@ -16,7 +16,6 @@ Checked on 24 December 2026 against `main` at [`01b7bc1`](https://github.com/WB-
 | Someone who leaves an organization is noticed only when they next use DonLoft | Their review links stay open until then, or until a manager removes them | A message from AccessLobby when a membership ends |
 | New sign-in behaviour ([PR 76](https://github.com/WB-DevWorld/DonLoft/pull/76)) not tried by a signed-in person | Unknown | A two-minute check on staging |
 | Terms and privacy are drafts | Production refuses to build with them | The company's details and approval |
-| Restoring an old backup can reopen access withdrawn since then | Known and reported by the restore, not prevented | A decision, then a step that closes that access again |
 
 ## Soon
 
@@ -24,13 +23,14 @@ Checked on 24 December 2026 against `main` at [`01b7bc1`](https://github.com/WB-
 | --- | --- | --- |
 | No real app uses app access or webhooks | The contracts are unproven | One team, one real call |
 | [`app/page.tsx`](../../app/page.tsx) still has about 1,700 lines (2,690 before). It holds sign-in, page choice and dialogs | Changes there need care | Move sign-in and starting up, then the pages for visitors, after launch |
-| No sweep for stored objects without a record | Space may be used by leftovers | A report first, deletion later |
+| Stored objects without a record are reported once a day, not removed ([storage](../ops/storage.md)) | Space may be used by leftovers | Read the first real report, then a decision on deletion |
 | Copies named "(1)" from resent file requests before [PR 60](https://github.com/WB-DevWorld/DonLoft/pull/60) may remain on staging | Confusing, counted against the limit | A person looks and deletes |
 | Nothing outside our own accounts watches the site | GitHub can start scheduled checks late | An outside check of `/health` |
-| Multi-gigabyte export, Safari, real phones and screen readers untested | Unknown | People and devices |
+| Safari itself, real phones and screen readers untested. The main journeys run in Safari's engine (WebKit) in CI | Unknown | People and devices |
+| Safari's engine keeps an export in memory: 2 GB took 5 GB of memory on a computer, and 4.3 GB failed. Single files over 32 MB go straight to disk instead (`contentAddress` in `lib/api.ts`); for signed-in people that is not yet tried on staging | A large export may fail in Safari, above all on a phone | A signed-in person downloads one large file; exports advise a computer with another browser |
 | Email never sent through a real provider ([runbook](../ops/email.md)) | Invitations must be copied by hand until then | A provider and one real message |
 | Downloads are counted, not limited; with direct storage, a handed-out address counts as one full download | Costs can grow without a stop | A decision on limits, then a check against the provider's own numbers |
-| No load test | No basis for a promise about numbers | A measured test on a copy |
+| [Load test](../ops/load.md) measured one copy on one computer, without Cloudflare, AccessLobby or the storage provider | An upper bound, not a promise | Watch [the metrics](../ops/monitoring.md) as people arrive; add a second copy before it is needed |
 
 ## Later
 
@@ -49,3 +49,5 @@ Checked on 24 December 2026 against `main` at [`01b7bc1`](https://github.com/WB-
 - Port 443 could not be opened on GitHub's runners from 21 December. The cause is unknown; the tests use high ports ([PR 46](https://github.com/WB-DevWorld/DonLoft/pull/46), [PR 52](https://github.com/WB-DevWorld/DonLoft/pull/52)).
 - A count that could not be made must be shown as unknown, never as zero.
 - Every merge to `main` rebuilds staging on a server other teams share.
+- A row that points at a workspace holds a share of that workspace's lock. Take the lock with `lockTree` (`FOR NO KEY UPDATE`), never a plain `FOR UPDATE`, or several files added at once fail ([load](../ops/load.md)).
+- Safari cannot store a file object in a private window. Store and read files on the device only through `lib/blobs.ts`, which falls back to their bytes.

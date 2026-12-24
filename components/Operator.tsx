@@ -239,7 +239,7 @@ function Health({ api }: PageProps) {
         </p>
         {o.accounts.map((a) => (
           <p className="op-note" key={a.id}>
-            {a.id}:{' '}
+            {a.adapter === 'disk' ? 'This server’s disk' : a.id}:{' '}
             {a.check
               ? a.check.leftovers
                 ? a.check.leftovers.toLocaleString() +

@@ -134,7 +134,7 @@ export async function liveEntry(q: Queryable, scopeId: string, id: string, lock 
   )
   const row = r.rows[0]
   if (!row || row.dead > 0) throw notFound()
-  if (lock) await q.query('SELECT 1 FROM entry WHERE scope_id = $1 AND id = $2 FOR UPDATE', [scopeId, id])
+  if (lock) await q.query('SELECT 1 FROM entry WHERE scope_id = $1 AND id = $2 FOR NO KEY UPDATE', [scopeId, id])
   return row
 }
 
@@ -147,9 +147,14 @@ export async function requireFolder(q: Queryable, scopeId: string, parentId: unk
   return parent.id
 }
 
-/** Serialize tree changes within a scope, as docs/07 asks for the first implementation. */
+/**
+ * Serialize tree changes within a scope, as docs/07 asks for the first implementation. NO KEY,
+ * because rows added earlier in the transaction (the command receipt) already hold their reference
+ * to the scope: a plain FOR UPDATE waits for everyone else's, and they for ours, until PostgreSQL
+ * ends one of them. That failed uploads whenever several files were added at once.
+ */
 export async function lockTree(q: Queryable, scopeId: string) {
-  await q.query('SELECT 1 FROM storage_scope WHERE id = $1 FOR UPDATE', [scopeId])
+  await q.query('SELECT 1 FROM storage_scope WHERE id = $1 FOR NO KEY UPDATE', [scopeId])
 }
 
 export const encodeCursor = (v: unknown[]) => Buffer.from(JSON.stringify(v)).toString('base64url')

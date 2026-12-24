@@ -6,6 +6,7 @@ import {
   apiClient,
   authSession,
   configuredApi,
+  contentAddress,
   readContent,
   type Api,
   type Author,
@@ -377,6 +378,28 @@ export async function sendToDrop(token: string, files: File[], signal: AbortSign
     }
   }
 }
+/** From this size the browser downloads a file by itself. */
+const BY_BROWSER_BYTES = 32 * 1024 ** 2
+async function browserAddress(src: string): Promise<string | undefined> {
+  if ((sizes.get(src) ?? 0) < BY_BROWSER_BYTES || cache.has(src)) return
+  const [kind, a, b] = src.split(/[:/]/)
+  if (kind === 'link')
+    return contentAddress(
+      configuredApi,
+      `/links/${encodeURIComponent(a!)}/content?version=${b}`,
+    ).catch((e) => {
+      if (e instanceof ApiProblem && e.code === 'version_changed') linkMoved?.(a!)
+      throw e
+    })
+  // Test sign-in is a header, which the browser cannot send by itself.
+  if (current?.mode !== 'oidc') return
+  if (kind === 'api')
+    return contentAddress(
+      configuredApi,
+      `/scopes/${current.scope}/items/${a}/versions/${b}/content`,
+    )
+  if (kind === 'shared') return contentAddress(configuredApi, `/shared/${a}/content`)
+}
 if (connected)
   setRemoteBlobs(async (src, thumb) => {
     const session = current
@@ -418,7 +441,7 @@ if (connected)
       )
     }
     return p
-  })
+  }, browserAddress)
 
 /** An export reads many files in a row: when the server asks to slow down, wait and go on. */
 async function patiently<T>(run: () => Promise<T>): Promise<T> {

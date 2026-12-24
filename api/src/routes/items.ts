@@ -80,14 +80,16 @@ export const itemRoutes =
           from = ENTRY_FROM
           where.push('e.scope_id = $1', `e.state = 'trashed'`)
         } else if (live) {
-          // Every live item (all, starred, or a search): walk down from the root through active entries only.
-          from = `(WITH RECURSIVE live AS (
-              SELECT scope_id, id FROM entry WHERE scope_id = $1 AND parent_id IS NULL AND state = 'active'
-              UNION ALL
-              SELECT c.scope_id, c.id FROM entry c JOIN live ON c.scope_id = live.scope_id AND c.parent_id = live.id
-              WHERE c.state = 'active'
-            ) SELECT * FROM live) l JOIN ${ENTRY_FROM} ON e.scope_id = l.scope_id AND e.id = l.id`
-          where.push('TRUE')
+          // Every live item (all, starred, or a search): active, and not under a folder that is in Trash
+          // or gone. The hidden folders are few, so they are what gets walked; the page itself comes
+          // off entry_live_in_order (0032), so the last page of a large workspace costs what the first does.
+          from = ENTRY_FROM
+          where.push('e.scope_id = $1', `e.state = 'active'`)
+          where.push(`(e.parent_id IS NULL OR e.parent_id NOT IN (WITH RECURSIVE hidden AS (
+              SELECT id FROM entry WHERE scope_id = $1 AND kind = 'folder' AND state <> 'active'
+              UNION
+              SELECT c.id FROM hidden h JOIN entry c ON c.scope_id = $1 AND c.parent_id = h.id AND c.kind = 'folder'
+            ) SELECT id FROM hidden))`)
           if (p.query) {
             params.push(`%${likeText(p.query.trim().normalize('NFC').toLowerCase())}%`)
             where.push(`e.normalized_name LIKE $${params.length}`)

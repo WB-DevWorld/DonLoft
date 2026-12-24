@@ -8,7 +8,7 @@ import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { extname, join, resolve } from 'node:path'
 import assert from 'node:assert/strict'
-import { chromium } from 'playwright'
+import { browserType, ownAnswers } from './browser.mjs'
 import { cspWithApi } from '../../scripts/csp.mjs'
 import { journeyStorage } from './storage-edge.mjs'
 
@@ -92,8 +92,8 @@ try {
     throw new Error('Timed out waiting for ' + what)
   }
 
-  browser = await chromium.launch()
-  const page = await browser.newPage({ viewport: { width: 1280, height: 800 } })
+  browser = await browserType.launch()
+  const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, ...ownAnswers })
   const errors = []
   page.on('pageerror', (e) => errors.push(String(e)))
   page.on('console', (m) => {
