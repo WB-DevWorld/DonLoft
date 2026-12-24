@@ -17,9 +17,11 @@
 | Plain words, and true ones | Developers, an app's webhooks | Said "your files", but an app has files of its own | Says "this app’s files" |
 | Plain words, and true ones | Shared | Said that files you share appear there, but an invitation nobody has opened does not | Says when a shared file appears |
 | One name per thing | Offline, Trash, Publish, file details | "Pinned", "offline shell" and "unpublished" for things the menus call something else | The words in the menus |
+| No dead ends | Storage, Plan & billing | A full workspace showed a full bar and nothing else | Says that uploads are refused and how to make room |
+| Small and large screens | Plan & billing, Operations | On a phone the last columns of a table were off the screen: the plan chooser and what each workspace costs | They fit at 390 pixels |
 | Small and large screens | Developers | "Connection details" and "Webhooks" were hard to tap | Taller |
 | Small and large screens | Server files | Notes were shown in giant letters on wide screens | Normal text |
 | Small and large screens | Sidebar | Half the list was hidden with no sign of it, and the open page could be out of view | Fades at the edge and brings the open page into view |
 | Small and large screens | Top bar at 320 pixels, offline | Pushed the page sideways | Fits |
 
-Not covered here, because other work was changing them at the same time: Team, Storage, Plan & billing, Operations, Costs and Profit. The company details in Terms and Privacy are still missing.
+Not covered here, because other work was changing them at the same time: Team. The company details in Terms and Privacy are still missing.
