@@ -40,7 +40,7 @@ export const teamRoutes =
         ? await db.query<{ id: string; role: string | null; status: string | null }>(
             `SELECT s.id, b.role, b.status FROM storage_scope s
              LEFT JOIN scope_binding b ON b.scope_id = s.id AND b.principal_id = $2
-             WHERE s.kind = 'organization' AND s.state = 'active' AND s.owner_ref = $1`,
+             WHERE s.kind = 'organization' AND s.state <> 'closed' AND s.owner_ref = $1`,
             [o.ref, principalId],
           )
         : null

@@ -3,6 +3,7 @@ import type { Queryable } from './db.ts'
 import { liveEntry, type EntryRow } from './entries.ts'
 import { ApiError, badRequest, notFound } from './errors.ts'
 import { emit } from './events.ts'
+import { outsideVersion } from './takedown.ts'
 
 /**
  * Access given to one person (table access_grant): to one version of a file, to a file as it is
@@ -61,6 +62,8 @@ const NOT_CUT = `NOT EXISTS (SELECT 1 FROM share_cut c WHERE c.scope_id = $1 AND
 /** A live item this grant reaches: the shared item itself, or something inside the shared folder. */
 export async function reached(q: Queryable, g: Grant, itemId: string, lock = false): Promise<EntryRow> {
   const e = await liveEntry(q, g.scope_id, itemId, lock)
+  // Blocked by staff: gone for everyone outside the workspace, for changes too.
+  if (!g.version_id && e.current_version_id) await outsideVersion(q, g.scope_id, e.id, e.current_version_id)
   if (e.id === g.file_id) return e
   const r = await q.query(`${UP} SELECT 1 FROM up JOIN access_grant g ON g.scope_id = $1 AND g.id = $3 AND g.file_id = up.id WHERE ${NOT_CUT}`, [
     g.scope_id,

@@ -71,7 +71,7 @@ export async function recordMembership(db: Db, principalId: string, issuer: stri
     // Choosing another organization only pauses the old place. Leaving ends it.
     const left = a.state === 'ended' ? before.rows[0]?.org_ref : null
     if (left) {
-      const s = await q.query<{ id: string }>(`SELECT id FROM storage_scope WHERE kind = 'organization' AND state = 'active' AND owner_ref = $1`, [left])
+      const s = await q.query<{ id: string }>(`SELECT id FROM storage_scope WHERE kind = 'organization' AND state <> 'closed' AND owner_ref = $1`, [left])
       if (s.rows[0]) await endMembership(q, s.rows[0].id, principalId, 'removed')
     }
     if (o?.status === 'active') await joinTeam(q, principalId, ref!)
@@ -84,7 +84,7 @@ export async function joinTeam(q: Queryable, principalId: string, ref: string) {
     `SELECT s.id, s.label, m.org_name, m.org_role, t.new_members FROM storage_scope s
      JOIN team_settings t ON t.scope_id = s.id
      JOIN team_membership m ON m.principal_id = $1 AND m.org_ref = s.owner_ref
-     WHERE s.kind = 'organization' AND s.state = 'active' AND s.owner_ref = $2`,
+     WHERE s.kind = 'organization' AND s.state <> 'closed' AND s.owner_ref = $2`,
     [principalId, ref],
   )
   const team = s.rows[0]

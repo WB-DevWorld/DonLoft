@@ -12,10 +12,11 @@ import { cleanName } from '../names.ts'
 import { PHOTO_PROFILE, PHOTO_TYPES } from '../renditions.ts'
 import { LIVE_GRANT, openGrant, reached, reachedFolder, type Grant } from '../shares.ts'
 import { storeOf } from '../storage.ts'
+import { NOT_TAKEN_DOWN, outsideVersion } from '../takedown.ts'
 import { makeFolder } from './items.ts'
 import { changeItem, checkRevision } from './lifecycle.ts'
 import { deviceOf, ifMatch, rememberCopy } from './sharing.ts'
-import { liveVersion, sendVersion } from './versions.ts'
+import { sendVersion } from './versions.ts'
 
 /**
  * What the person a file or folder was shared with can do with it (docs/05: private, shared and
@@ -68,12 +69,12 @@ async function pathFrom(q: Queryable, g: Grant, folderId: string) {
 }
 
 /** The version of an item this grant shows now. `wanted` is the one the caller expects, if any. */
-async function shownVersion(q: Queryable, g: Grant, itemId: string, wanted?: string) {
+export async function shownVersion(q: Queryable, g: Grant, itemId: string, wanted?: string) {
   const e = await reached(q, g, itemId)
   const versionId = g.version_id ?? e.current_version_id
   if (!versionId) throw badRequest('not_a_file', 'This is a folder. Open it and choose a file.')
   if (wanted && wanted !== versionId) throw conflict('version_changed', 'This file has a newer version now.')
-  return liveVersion(q, g.scope_id, e.id, versionId)
+  return outsideVersion(q, g.scope_id, e.id, versionId)
 }
 
 export const sharedRoutes =
@@ -93,6 +94,7 @@ export const sharedRoutes =
           `SELECT ${ENTRY_COLUMNS}, ${ABOUT} FROM ${ENTRY_FROM}
            WHERE e.scope_id = $1 AND e.parent_id = $2 AND e.state = 'active'
              AND NOT EXISTS (SELECT 1 FROM share_cut x WHERE x.scope_id = $1 AND x.grant_id = $3 AND x.entry_id = e.id)
+             AND ${NOT_TAKEN_DOWN}
              AND ($4::int IS NULL OR ((e.kind = 'file')::int, e.normalized_name, e.id) > ($4::int, $5::text, $6::uuid))
            ORDER BY (e.kind = 'file')::int, e.normalized_name, e.id LIMIT $7`,
           [g.scope_id, folder, g.id, after?.[0] ?? null, after?.[1] ?? null, after?.[2] ?? null, p.limit + 1],

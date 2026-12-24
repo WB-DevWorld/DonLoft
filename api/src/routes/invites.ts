@@ -9,6 +9,7 @@ import { normalizeEmail, queueInvite } from '../email.ts'
 import { ApiError, badRequest, conflict, notFound } from '../errors.ts'
 import { once } from '../idempotency.ts'
 import { checkShare, giveAccess, type ShareRole } from '../shares.ts'
+import { outsideVersion, refuseIfTakenDown } from '../takedown.ts'
 import { liveVersion } from './versions.ts'
 
 /**
@@ -88,8 +89,11 @@ export const inviteRoutes =
         return once(q, actor, scopeId, 'createInvite', req.headers['idempotency-key'], { itemId, body }, async () => {
           await lockTree(q, scopeId)
           const file = await liveEntry(q, scopeId, itemId)
-          checkShare(file.kind, body.versionId ?? null, body.role)
-          if (body.versionId) await liveVersion(q, scopeId, file.id, body.versionId)
+          const versionId = body.versionId ?? null
+          checkShare(file.kind, versionId, body.role)
+          if (versionId) await liveVersion(q, scopeId, file.id, versionId)
+          const now = versionId ?? file.current_version_id
+          if (now) await refuseIfTakenDown(q, scopeId, now)
           // The token is returned once; only its digest is kept.
           const token = randomBytes(24).toString('base64url')
           const r = await q.query<InviteRow>(
@@ -127,7 +131,7 @@ export const inviteRoutes =
       const actor = actorOf(req)
       const { scopeId, itemId } = req.params
       return db.tx(async (q) => {
-        await requireRole(q, actor, scopeId, 'editor')
+        await requireRole(q, actor, scopeId, 'editor', 'read')
         const file = await liveEntry(q, scopeId, itemId)
         const r = await q.query<InviteRow>(
           `SELECT ${COLUMNS} FROM ${FROM} WHERE i.scope_id = $1 AND i.file_id = $2 ORDER BY i.created_at DESC LIMIT 200`,
@@ -192,8 +196,9 @@ export const inviteRoutes =
         if (i.email && i.email !== actor.verifiedEmail)
           throw new ApiError(403, 'wrong_recipient', 'This invitation is for a different email address than the one you signed in with.')
         try {
-          await liveEntry(q, i.scope_id, i.file_id)
-          if (i.version_id) await liveVersion(q, i.scope_id, i.file_id, i.version_id)
+          const file = await liveEntry(q, i.scope_id, i.file_id)
+            const now = i.version_id ?? file.current_version_id
+            if (now) await outsideVersion(q, i.scope_id, i.file_id, now)
         } catch {
           throw new ApiError(404, 'not_found', 'What was shared is no longer available.')
         }

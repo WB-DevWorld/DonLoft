@@ -314,3 +314,27 @@ test('in a team, moving or copying into a folder shared outside needs whoever ma
   assert.equal((await kofi.read(access, file.id, 'preview')).statusCode, 404)
   assert.deepEqual(await kofi.shared(), [])
 })
+
+test('a file blocked by staff leaves the shared folder, and can be reported from it', async () => {
+  const ama = as('b-ama'), kofi = as('b-kofi')
+  const home = await ama.home()
+  const folder = await ama.folder(home, 'Mixed')
+  const good = await ama.file(home, 'good.txt', folder.id)
+  const bad = await ama.file(home, 'bad.txt', folder.id)
+  const access = (await ama.share(home, folder, await kofi.id(), 'editor')).json().id
+  const report = (body: object) => kofi.req('POST', `/v1/shared/${access}/report`, { reason: 'scam', ...body })
+  assert.equal((await report({})).json().code, 'not_a_file')
+  assert.equal((await report({ itemId: randomUUID() })).statusCode, 404)
+  assert.equal((await report({ itemId: bad.id })).statusCode, 201)
+
+  await t.db.query(
+    `INSERT INTO takedown (scope_id, target_kind, target_id, reason, message, digests, created_by) VALUES ($1, 'file', $2, 'scam', 'No', '{}', $3)`,
+    [home.split('/').pop(), bad.id, await ama.id()],
+  )
+  assert.deepEqual(await kofi.names(access), ['good.txt'])
+  for (const how of ['content', 'preview']) assert.equal((await kofi.read(access, bad.id, how)).statusCode, 404)
+  assert.equal((await kofi.req('PATCH', `/v1/shared/${access}/items/${bad.id}`, { name: 'x' }, { 'if-match': '"1"' })).statusCode, 404)
+  assert.equal((await kofi.put(`/v1/shared/${access}`, { fileId: bad.id, expectedRevision: 1 }, 'x')).statusCode, 404)
+  assert.equal((await kofi.read(access, good.id)).statusCode, 200)
+  assert.equal((await ama.share(home, bad, await kofi.id())).json().code, 'taken_down')
+})

@@ -10,6 +10,7 @@ import { ApiError, badRequest, notFound } from '../errors.ts'
 import { emit } from '../events.ts'
 import { once } from '../idempotency.ts'
 import { checkShare, giveAccess, GRANT_COLUMNS, grantsAbove, LIVE_GRANT, openGrant, type Grant } from '../shares.ts'
+import { NOT_TAKEN_DOWN, outsideVersion, refuseIfTakenDown } from '../takedown.ts'
 import { liveVersion, sendVersion } from './versions.ts'
 
 const NewGrant = z
@@ -128,6 +129,8 @@ export const sharingRoutes =
           checkShare(file.kind, versionId, body.role)
           if (file.revision !== expected) throw new ApiError(412, 'stale_revision', 'This item changed since you opened it.')
           if (versionId) await liveVersion(q, scopeId, file.id, versionId)
+          const now = versionId ?? file.current_version_id
+          if (now) await refuseIfTakenDown(q, scopeId, now)
           if (body.principalId === actor.principalId) throw badRequest('self_share', 'You already have this item.')
           const person = await q.query(`SELECT 1 FROM principal WHERE id = $1 AND status = 'active' AND kind = 'person'`, [body.principalId])
           if (person.rowCount === 0) throw notFound()
@@ -155,7 +158,7 @@ export const sharingRoutes =
       const actor = actorOf(req)
       const { scopeId, itemId } = req.params
       return db.tx(async (q) => {
-        await requireRole(q, actor, scopeId, 'editor')
+        await requireRole(q, actor, scopeId, 'editor', 'read')
         const file = await liveEntry(q, scopeId, itemId)
         const r = await q.query<Grant & { name: string | null; waiting: number }>(
           `SELECT ${GRANT_COLUMNS}, p.display_name AS name, (SELECT count(*)::int ${COPIES}) AS waiting FROM access_grant g JOIN principal p ON p.id = g.principal_id
@@ -246,7 +249,7 @@ export const sharingRoutes =
          LEFT JOIN file_version v ON v.scope_id = g.scope_id AND v.id = coalesce(g.version_id, e.current_version_id)
          LEFT JOIN content c ON c.scope_id = v.scope_id AND c.id = v.content_id AND c.verified_at IS NOT NULL
          JOIN principal o ON o.id = g.created_by
-         WHERE g.principal_id = $1 AND ${LIVE_GRANT} AND (e.kind = 'folder' OR c.id IS NOT NULL)
+         WHERE g.principal_id = $1 AND ${LIVE_GRANT} AND (e.kind = 'folder' OR (c.id IS NOT NULL AND ${NOT_TAKEN_DOWN}))
            AND ($2::timestamptz IS NULL OR (g.created_at, g.id) < ($2::timestamptz, $3::uuid))
          ORDER BY g.created_at DESC, g.id DESC LIMIT $4`,
         [actor.principalId, after?.data[0] ?? null, after?.data[1] ?? null, p.limit + 1],
@@ -327,7 +330,7 @@ export const sharingRoutes =
         const g = await openGrant(q, actor, req.params.accessId, 'downloader', true)
         const versionId = g.version_id ?? (await liveEntry(q, g.scope_id, g.file_id)).current_version_id
         if (!versionId) throw badRequest('not_a_file', 'This is a folder. Open it and choose a file.')
-        const found = await liveVersion(q, g.scope_id, g.file_id, versionId)
+        const found = await outsideVersion(q, g.scope_id, g.file_id, versionId)
         if (device) await rememberCopy(q, g, device)
         return found
       })
