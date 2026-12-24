@@ -155,3 +155,17 @@
 .tm .tm-foot {
   margin-top: 16px;
 }
+
+.tm-heir select {
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+}
+.tm-heir {
+  display: grid;
+  gap: 8px;
+  margin-top: 14px;
+}

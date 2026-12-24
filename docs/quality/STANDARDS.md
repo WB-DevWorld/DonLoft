@@ -54,8 +54,8 @@ INFERRED: Ghana's Data Protection Act, 2012 (Act 843) is likely to matter, becau
 | Tell people what is collected | [Draft notice](../../app/legal/privacy/page.tsx) | A draft with open placeholders; production refuses to build with it |
 | Collect little | No analytics; personal fields are [listed](../guide/SECURITY_AND_PRIVACY.md#personal-data) | |
 | Get a copy, move away | Export and [moving out](../32-moving-out.md) | Not tried with a real provider |
-| Be deleted | Files yes | **No closing of an account.** Audit, activity and account rows have no end |
-| Keep no longer than needed | [Rules for files](../32-keeping-files.md) | The draft's log and backup times do not match the code |
+| Be deleted | [Closing an account](../closing-an-account.md), with 30 days to change one's mind | No real person has done it. DonLoft is not told when an AccessLobby account ends |
+| Keep no longer than needed | [Rules for files](../32-keeping-files.md) | The draft's time for security logs is not set anywhere |
 | Tell people about a breach | [First steps](../ops/incidents.md#if-peoples-data-was-exposed) | No named person |
 | Registration as a controller | | UNKNOWN. For the owner |
 

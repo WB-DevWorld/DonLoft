@@ -42,6 +42,9 @@ export const ownerMessage = (kind: TargetKind | 'workspace', reason: ReportReaso
 }
 
 const actionWords: Record<string, string> = {
+  'account.close': 'Asked to close a DonLoft account',
+  'account.keep': 'Kept an account that was closing',
+  'account.closed': 'Closed a DonLoft account after its waiting time',
   'grant.create': 'Shared a file with a person',
   'grant.revoke': 'Took a person’s access away',
   'invite.create': 'Made an invitation',

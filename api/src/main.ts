@@ -1,3 +1,4 @@
+import { closeDueAccounts } from './account.ts'
 import { buildApp } from './app.ts'
 import { applyVersionRules } from './cleanup.ts'
 import { loadConfig } from './config.ts'
@@ -16,6 +17,7 @@ import { emptyExpiredTrash, removeExpiredFiles, removeRetired } from './routes/l
 import { pruneReports } from './routes/moderation.ts'
 import { expireUploads } from './routes/uploads.ts'
 import { processMediaJobs, removeOrphanRenditions } from './renditions.ts'
+import { pruneWithdrawals, removeWithdrawnPublic } from './media-addresses.ts'
 import { storeFromEnv } from './s3.ts'
 import { checkStores } from './store-health.ts'
 import { followRules } from './store-moves.ts'
@@ -69,6 +71,8 @@ const jobs = [
   // Only in workspaces whose owner chose a rule. Bytes go with remove-retired-files.
   { name: 'remove-old-versions', everyMs: 10 * 60_000, run: () => applyVersionRules(db) },
   minutely('remove-orphan-renditions', () => removeOrphanRenditions(db, store)),
+  minutely('remove-withdrawn-public-sizes', () => removeWithdrawnPublic(db, store)),
+  minutely('prune-media-withdrawals', () => pruneWithdrawals(db)),
   minutely('prune-sessions', () => db.query(`DELETE FROM browser_session WHERE expires_at < now() - interval '1 day'`)),
   minutely('prune-sign-ins', () => db.query(`DELETE FROM auth_attempt WHERE expires_at < now()`)),
   minutely('prune-logout-tokens', () => db.query(`DELETE FROM logout_token_seen WHERE expires_at < now()`)),
@@ -85,6 +89,8 @@ const jobs = [
   minutely('file-checks', () => (scanner ? queueUnscanned(db, config) : releaseWaiting(db))),
   ...(scanner ? [{ name: 'virus-scanner', everyMs: 600_000, run: () => checkScanner(scanner) }] : []),
   minutely('prune-exports', () => pruneExports(db)),
+  // Accounts whose waiting time is over, and accounts a restored backup brought back.
+  minutely('close-accounts', () => closeDueAccounts(db, store)),
   minutely('prune-reports', () => pruneReports(db)),
   // Compares storage with the records and only counts (src/inventory.ts).
   { name: 'storage-report', everyMs: 24 * 3600_000, run: async () => app.log.info({ stores: await recordInventory(db, store) }, 'storage report') },
