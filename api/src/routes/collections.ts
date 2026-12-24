@@ -7,6 +7,7 @@ import { actorOf, parse, type Deps } from '../app.ts'
 import { requireRole, type Actor } from '../auth.ts'
 import type { Queryable } from '../db.ts'
 import { liveEntry, lockTree, requireFolder } from '../entries.ts'
+import { queueReceived } from '../email.ts'
 import { ApiError, badRequest, notFound } from '../errors.ts'
 import { emit } from '../events.ts'
 import { once } from '../idempotency.ts'
@@ -36,6 +37,8 @@ const RequestBody = z
     folderId: z.uuid(),
     expiresAt: z.iso.datetime({ offset: true }),
     open: z.boolean().default(true),
+    /** Email the person asking when files arrive, at the address AccessLobby verified. */
+    notify: z.boolean().optional(),
   })
   .strict()
 
@@ -91,6 +94,7 @@ interface RequestRow {
   token: string | null
   expires_at: Date
   received: number
+  notify_email: string | null
 }
 const toRequest = (r: RequestRow) => ({
   id: r.id,
@@ -98,6 +102,7 @@ const toRequest = (r: RequestRow) => ({
   folderId: r.folder_id,
   expiresAt: iso(r.expires_at),
   received: r.received,
+  notify: !!r.notify_email,
   ...(r.token ? { token: r.token } : {}),
 })
 
@@ -216,7 +221,7 @@ export const collectionRoutes =
       return db.tx(async (q) => {
         await requireRole(q, actor, req.params.scopeId, 'viewer')
         const r = await q.query<RequestRow>(
-          `SELECT id, title, folder_id, token, expires_at, received FROM file_request WHERE scope_id = $1 ORDER BY created_at DESC`,
+          `SELECT id, title, folder_id, token, expires_at, received, notify_email FROM file_request WHERE scope_id = $1 ORDER BY created_at DESC`,
           [req.params.scopeId],
         )
         return { items: r.rows.map(toRequest) }
@@ -229,22 +234,26 @@ export const collectionRoutes =
       const { scopeId, id } = req.params
       return db.tx(async (q) => {
         await requireRole(q, actor, scopeId, 'editor')
-        const folder = await requireFolder(q, scopeId, body.folderId)
+        // Against a move to Trash at the same moment, which closes the folder's requests.
+        await lockTree(q, scopeId)
         const days = (new Date(body.expiresAt).getTime() - Date.now()) / 86400000
         if (body.open && (days <= 0 || days > 31)) throw badRequest('invalid_expiry', 'Choose an expiry within 30 days.')
-        const old = await q.query<{ token: string | null }>(`SELECT token FROM file_request WHERE scope_id = $1 AND id = $2 FOR UPDATE`, [
+        const old = await q.query<{ token: string | null; folder_id: string; notify_email: string | null }>(`SELECT token, folder_id, notify_email FROM file_request WHERE scope_id = $1 AND id = $2 FOR UPDATE`, [
           scopeId,
           id,
         ])
         // Closing drops the token for good; a closed request never reopens on the same link.
         const t = body.open ? (old.rows[0] ? old.rows[0].token : token()) : null
         if (body.open && old.rows[0] && !old.rows[0].token) throw badRequest('closed', 'This request is closed. Create a new one.')
+        // A request can be closed after its folder is gone.
+        const folder = !body.open && old.rows[0] ? old.rows[0].folder_id : await requireFolder(q, scopeId, body.folderId)
+        const notify = body.notify === undefined ? (old.rows[0]?.notify_email ?? null) : body.notify ? (actor.verifiedEmail ?? null) : null
         const r = await q.query<RequestRow>(
-          `INSERT INTO file_request (scope_id, id, title, folder_id, token, expires_at, created_by)
-           VALUES ($1, $2, $3, $4, $5, $6, $7)
-           ON CONFLICT (scope_id, id) DO UPDATE SET title = $3, folder_id = $4, token = $5, expires_at = $6
-           RETURNING id, title, folder_id, token, expires_at, received`,
-          [scopeId, id, body.title, folder, t, body.expiresAt, actor.principalId],
+          `INSERT INTO file_request (scope_id, id, title, folder_id, token, expires_at, created_by, notify_email)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+           ON CONFLICT (scope_id, id) DO UPDATE SET title = $3, folder_id = $4, token = $5, expires_at = $6, notify_email = $8
+           RETURNING id, title, folder_id, token, expires_at, received, notify_email`,
+          [scopeId, id, body.title, folder, t, body.expiresAt, actor.principalId, notify],
         )
         if (!old.rows[0]) await noteActivity(q, scopeId, actor.principalId, 'request.created', folder, {}, body.title)
         else if (!t && old.rows[0].token) await noteActivity(q, scopeId, actor.principalId, 'request.closed', folder, {}, body.title)
@@ -265,7 +274,7 @@ export const collectionRoutes =
     async function drop(q: Queryable, t: string, lock = false) {
       if (!/^[A-Za-z0-9_-]{16,64}$/.test(t)) throw notFound()
       const r = await q.query<RequestRow & { scope_id: string; created_by: string }>(
-        `SELECT r.scope_id, r.id, r.title, r.folder_id, r.token, r.expires_at, r.received, r.created_by FROM file_request r
+        `SELECT r.scope_id, r.id, r.title, r.folder_id, r.token, r.expires_at, r.received, r.notify_email, r.created_by FROM file_request r
          JOIN storage_scope s ON s.id = r.scope_id AND s.state = 'active'
          WHERE r.token = $1 AND r.expires_at > now() ${lock ? 'FOR UPDATE OF r' : ''}`,
         [t],
@@ -312,9 +321,10 @@ export const collectionRoutes =
         let saved = false
         try {
           const out = await db.tx(async (q) => {
+            // The tree first, as a move to Trash does, so the two never wait on each other.
+            await lockTree(q, first.scope_id)
             const d = await drop(q, req.params.token, true)
             if (d.scope_id !== first.scope_id) throw new ApiError(404, 'request_closed', 'This file request is closed.')
-            await lockTree(q, d.scope_id)
             const sha = createHash('sha256').update(body).digest()
             const save = async () => {
               // Same name in the folder: add (1), (2)… as the frontend does.
@@ -359,6 +369,7 @@ export const collectionRoutes =
               await q.query(`UPDATE file_request SET received = received + 1 WHERE scope_id = $1 AND id = $2`, [d.scope_id, d.id])
               await noteActivity(q, d.scope_id, null, 'request.received', fileId, { title: d.title })
               await emit(q, d.scope_id, 'entry.created', fileId, { requestId: d.id })
+              if (d.notify_email) await queueReceived(q, config, d.scope_id, d.id, d.notify_email, d.title)
               saved = true
               return { status: 201, body: { name: final } }
             }

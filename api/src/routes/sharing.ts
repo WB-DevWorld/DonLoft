@@ -58,6 +58,12 @@ const toAccess = (g: GrantRow) => ({
   ...(g.expires_at ? { expiresAt: iso(g.expires_at) } : {}),
 })
 
+/** Most browsers remembered for one grant, so nobody can fill the table. */
+const MAX_DEVICES = 100
+const COPIES = 'FROM shared_copy s WHERE s.scope_id = g.scope_id AND s.grant_id = g.id AND s.cleared_at IS NULL'
+const Device = z.uuid()
+const Cleared = z.object({ deviceId: Device, accessIds: z.array(z.uuid()).max(1000).optional() }).strict()
+
 function ifMatch(h: unknown): number {
   if (h === undefined) throw new ApiError(428, 'revision_required', 'Send If-Match with the revision you last saw.')
   const m = typeof h === 'string' ? /^"([1-9][0-9]*)"$/.exec(h) : null
@@ -81,7 +87,13 @@ export const sharingRoutes =
     app.get('/me', async (req) => {
       const actor = actorOf(req)
       const r = await db.query<{ display_name: string | null }>('SELECT display_name FROM principal WHERE id = $1', [actor.principalId])
-      return { principalId: actor.principalId, name: r.rows[0]?.display_name ?? '' }
+      return {
+        principalId: actor.principalId,
+        name: r.rows[0]?.display_name ?? '',
+        ...(actor.verifiedEmail ? { email: actor.verifiedEmail } : {}),
+        sendsEmail: !!config.email,
+        ...(config.accessLobbyWeb ? { verifyEmailUrl: `${config.accessLobbyWeb}/verify-email` } : {}),
+      }
     })
 
     // Find a person to share with. With test sign-in this looks up test names; with AccessLobby
@@ -157,12 +169,18 @@ export const sharingRoutes =
       return db.tx(async (q) => {
         await requireRole(q, actor, scopeId, 'editor')
         const file = await liveEntry(q, scopeId, itemId)
-        const r = await q.query<GrantRow & { name: string | null }>(
-          `SELECT ${GRANT_COLUMNS}, p.display_name AS name FROM access_grant g JOIN principal p ON p.id = g.principal_id
+        const r = await q.query<GrantRow & { name: string | null; waiting: number }>(
+          `SELECT ${GRANT_COLUMNS}, p.display_name AS name, (SELECT count(*)::int ${COPIES}) AS waiting FROM access_grant g JOIN principal p ON p.id = g.principal_id
            WHERE g.scope_id = $1 AND g.file_id = $2 ORDER BY g.created_at DESC LIMIT 200`,
           [scopeId, file.id],
         )
-        return { items: r.rows.map((g) => ({ ...toAccess(g), ...(g.name ? { name: g.name } : {}) })) }
+        return {
+          items: r.rows.map((g) => ({
+            ...toAccess(g),
+            ...(g.name ? { name: g.name } : {}),
+            ...(grantState(g) === 'active' ? {} : { waitingDevices: g.waiting }),
+          })),
+        }
       })
     })
 
@@ -174,6 +192,7 @@ export const sharingRoutes =
         const out = await db.tx(async (q) => {
           await requireRole(q, actor, scopeId, 'editor')
           return once(q, actor, scopeId, 'revokeAccess', req.headers['idempotency-key'], { itemId, accessId }, async () => {
+            await lockTree(q, scopeId)
             const grant = await loadGrant(q, scopeId, itemId, accessId)
             if (!grant.revoked_at) {
               await q.query('UPDATE access_grant SET revoked_at = now() WHERE scope_id = $1 AND id = $2', [scopeId, grant.id])
@@ -181,12 +200,17 @@ export const sharingRoutes =
               await emit(q, scopeId, 'grant.revoked', grant.file_id, { accessId: grant.id, versionId: grant.version_id })
             }
             const gen = (await q.query<{ g: number }>('SELECT policy_generation AS g FROM storage_scope WHERE id = $1', [scopeId])).rows[0]!.g
-            // Named grants have no caches or peers to clean up, so the withdrawal completes at once.
+            // Reading stopped just now. The withdrawal is complete once every browser that opened the
+            // file has removed its copy (POST /v1/shared/cleared).
+            const waiting = await q.query<{ opened_at: Date }>(
+              `SELECT s.opened_at FROM shared_copy s WHERE s.scope_id = $1 AND s.grant_id = $2 AND s.cleared_at IS NULL ORDER BY s.opened_at`,
+              [scopeId, grant.id],
+            )
             const w = await q.query<{ id: string; blocked_at: Date; generation: number }>(
-              `INSERT INTO withdrawal (scope_id, target_id, generation, state) VALUES ($1, $2, $3, 'complete')
-               ON CONFLICT (scope_id, target_id, generation) DO UPDATE SET state = withdrawal.state
+              `INSERT INTO withdrawal (scope_id, target_id, generation, state) VALUES ($1, $2, $3, $4)
+               ON CONFLICT (scope_id, target_id, generation) DO UPDATE SET state = EXCLUDED.state
                RETURNING id, blocked_at, generation`,
-              [scopeId, grant.id, gen],
+              [scopeId, grant.id, gen, waiting.rows.length ? 'pending' : 'complete'],
             )
             await q.query(
               `INSERT INTO audit_event (scope_id, actor_id, action, target_id, decision, request_id) VALUES ($1, $2, 'grant.revoke', $3, 'allowed', $4)`,
@@ -196,7 +220,14 @@ export const sharingRoutes =
             const row = w.rows[0]!
             return {
               status: 202,
-              body: { id: row.id, targetId: grant.id, revision: row.generation, blockedAt: iso(row.blocked_at), state: 'complete', outstanding: [] },
+              body: {
+                id: row.id,
+                targetId: grant.id,
+                revision: row.generation,
+                blockedAt: iso(row.blocked_at),
+                state: waiting.rows.length ? 'pending' : 'complete',
+                outstanding: waiting.rows.map((d) => ({ kind: 'device', openedAt: iso(d.opened_at) })),
+              },
             }
           })
         })
@@ -252,20 +283,70 @@ export const sharingRoutes =
       return { items, ...(r.rows.length > p.limit && last ? { nextCursor: encodeCursor([last.sort_at, last.id]) } : {}) }
     })
 
+    // Copies this browser still has to remove: files it opened whose access has ended.
+    app.get<{ Querystring: { deviceId?: string } }>('/shared/ended', async (req) => {
+      const actor = actorOf(req)
+      const deviceId = parse(Device, req.query.deviceId)
+      const r = await db.query<{ id: string }>(
+        `SELECT g.id FROM shared_copy c JOIN access_grant g ON g.scope_id = c.scope_id AND g.id = c.grant_id
+         WHERE c.device_id = $1 AND c.cleared_at IS NULL AND g.principal_id = $2
+           AND (g.revoked_at IS NOT NULL OR g.expires_at <= now()) ORDER BY g.id LIMIT 1000`,
+        [deviceId, actor.principalId],
+      )
+      return { items: r.rows.map((x) => x.id) }
+    })
+
+    // This browser removed its copies of these files, or without a list, of every shared file.
+    app.post('/shared/cleared', async (req, reply) => {
+      const actor = actorOf(req)
+      const body = parse(Cleared, req.body)
+      const held = await db.query<{ scope_id: string; id: string }>(
+        `SELECT g.scope_id, g.id FROM shared_copy c JOIN access_grant g ON g.scope_id = c.scope_id AND g.id = c.grant_id
+         WHERE c.device_id = $1 AND c.cleared_at IS NULL AND g.principal_id = $2 AND ($3::uuid[] IS NULL OR g.id = ANY($3::uuid[]))`,
+        [body.deviceId, actor.principalId, body.accessIds ?? null],
+      )
+      for (const g of held.rows)
+        await db.tx(async (q) => {
+          // One device at a time per grant, so the last one always sees it is the last.
+          await q.query('SELECT 1 FROM access_grant WHERE scope_id = $1 AND id = $2 FOR UPDATE', [g.scope_id, g.id])
+          await q.query('UPDATE shared_copy SET cleared_at = now() WHERE scope_id = $1 AND grant_id = $2 AND device_id = $3', [
+            g.scope_id,
+            g.id,
+            body.deviceId,
+          ])
+          await q.query(
+            `UPDATE withdrawal w SET state = 'complete' WHERE w.scope_id = $1 AND w.target_id = $2 AND w.state <> 'complete'
+               AND NOT EXISTS (SELECT 1 FROM shared_copy s WHERE s.scope_id = $1 AND s.grant_id = $2 AND s.cleared_at IS NULL)`,
+            [g.scope_id, g.id],
+          )
+        })
+      return reply.code(204).send()
+    })
+
     // Separate delivery route for shared files (docs/05: private, shared and public routes differ).
     app.get<{ Params: { accessId: string } }>('/shared/:accessId/content', async (req, reply) => {
       const actor = actorOf(req)
+      const device = req.headers['x-device-id'] === undefined ? null : parse(Device, req.headers['x-device-id'])
       const { file, version } = await db.tx(async (q) => {
         if (!/^[0-9a-f-]{36}$/i.test(req.params.accessId)) throw notFound()
         const r = await q.query<GrantRow>(
           `SELECT ${GRANT_COLUMNS} FROM access_grant g JOIN storage_scope s ON s.id = g.scope_id AND s.state = 'active'
-           WHERE g.id = $1 AND g.principal_id = $2`,
+           WHERE g.id = $1 AND g.principal_id = $2 FOR SHARE OF g`,
           [req.params.accessId, actor.principalId],
         )
         const g = r.rows[0]
         if (!g || grantState(g) !== 'active') throw notFound()
         if (g.role !== 'downloader') throw conflict('preview_unavailable', 'Only a preview was shared, and previews are not ready yet.')
-        return liveVersion(q, g.scope_id, g.file_id, g.version_id)
+        const found = await liveVersion(q, g.scope_id, g.file_id, g.version_id)
+        // Remembered in the same step as the check, so a withdrawal never misses a copy.
+        if (device)
+          await q.query(
+            `INSERT INTO shared_copy (scope_id, grant_id, device_id)
+             SELECT $1, $2, $3 WHERE (SELECT count(*) FROM shared_copy WHERE scope_id = $1 AND grant_id = $2 AND device_id <> $3) < $4
+             ON CONFLICT (scope_id, grant_id, device_id) DO UPDATE SET opened_at = now(), cleared_at = NULL`,
+            [g.scope_id, g.id, device, MAX_DEVICES],
+          )
+        return found
       })
       return sendVersion(req, reply, store, version, file.display_name, { scopeId: file.scope_id, kind: 'shared' })
     })

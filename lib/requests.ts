@@ -10,6 +10,8 @@ export type FileRequest = {
   folderId: string
   expires: number
   received: number
+  /** Connected mode: email the owner when files arrive. */
+  notify?: boolean
 }
 export const requestLimit = 25 * 1024 ** 2
 export const acceptFiles = '.jpg,.jpeg,.png,.webp,.mp4,.mp3,.txt,.pdf'
@@ -37,6 +39,7 @@ export function createRequest(
   title: string,
   days: number,
   now = Date.now(),
+  notify = false,
 ) {
   const name = clean(title)
   if (name.length > 80 || ![1, 7, 30].includes(days))
@@ -58,6 +61,7 @@ export function createRequest(
     folderId: folder.id,
     expires: now + days * 86400000,
     received: 0,
+    ...(notify ? { notify } : {}),
   }
   return { items: [...items, folder], requests: [request, ...requests] }
 }

@@ -2,6 +2,7 @@ import { buildApp } from './app.ts'
 import { loadConfig } from './config.ts'
 import { embedded, migrate, postgres } from './db.ts'
 import { Meter } from './meter.ts'
+import { pruneEmails, relayEmails, smtpSender } from './email.ts'
 import { pruneReceipts } from './idempotency.ts'
 import { jobRunner, registerJobs, type Job } from './jobs.ts'
 import { pruneRateLimits } from './ratelimit.ts'
@@ -34,6 +35,7 @@ const jobs = [
   minutely('prune-logout-tokens', () => db.query(`DELETE FROM logout_token_seen WHERE expires_at < now()`)),
   minutely('prune-receipts', () => pruneReceipts(db)),
   minutely('prune-events', () => pruneEvents(db)),
+  minutely('prune-emails', () => pruneEmails(db)),
   minutely('prune-rate-limits', () => pruneRateLimits(db)),
 ]
 await registerJobs(db, jobs)
@@ -53,11 +55,23 @@ relay.unref()
 // Every copy writes out what it counted itself.
 const count = setInterval(() => void meter.flush().catch((e) => app.log.error(e)), 10_000)
 count.unref()
+// Off until an email service is set (docs/ops/email.md). One round at a time in each copy.
+let mailing = false
+const sendMail = config.email && smtpSender(config.email)
+const mail = setInterval(() => {
+  if (!sendMail || mailing) return
+  mailing = true
+  relayEmails(db, sendMail, config.siteUrl, (err) => app.log.warn({ err }, 'email not sent'))
+    .catch((e) => app.log.error(e))
+    .finally(() => (mailing = false))
+}, 5_000)
+mail.unref()
 const close = async () => {
   clearInterval(sweep)
   clearInterval(sizes)
   clearInterval(relay)
   clearInterval(count)
+  clearInterval(mail)
   await Promise.all([app.close(), runner.stop().catch((e) => app.log.error(e))])
   await meter.flush().catch((e) => app.log.error(e))
   await db.close()

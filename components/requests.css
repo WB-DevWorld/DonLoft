@@ -192,3 +192,19 @@
     width: 100%;
   }
 }
+.dl-request-form .dl-request-tell {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  overflow-wrap: anywhere;
+}
+.dl-request-form .dl-request-tell input {
+  flex: none;
+  width: 18px;
+  min-height: 18px;
+  height: 18px;
+  margin: 2px 0 0;
+}
+.dl-request-form .dl-request-tell span {
+  min-width: 0;
+}

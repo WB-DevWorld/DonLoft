@@ -117,13 +117,16 @@ describe('named sharing', () => {
     assert.equal(listed[0].name, 'rev-reader')
   })
 
-  test('trashing the file hides it from the recipient; restoring does not need a new grant', async () => {
+  test('trashing the file ends access, and restoring does not bring it back', async () => {
     const ama = as('trash-owner')
     const kofi = as('trash-reader')
     const file = await ama.file('notes.md', 'hi')
     const access = (await ama.share(file, (await kofi.me()).principalId)).json()
     const s = await ama.scope()
     await ama.req('POST', `/v1/scopes/${s}/items/${file.id}/trash`, undefined, { 'if-match': '"1"' })
+    assert.equal((await kofi.req('GET', `/v1/shared/${access.id}/content`)).statusCode, 404)
+    assert.deepEqual(await kofi.shared(), [])
+    await ama.req('POST', `/v1/scopes/${s}/items/${file.id}/restore`, undefined, { 'if-match': '"2"' })
     assert.equal((await kofi.req('GET', `/v1/shared/${access.id}/content`)).statusCode, 404)
     assert.deepEqual(await kofi.shared(), [])
   })
@@ -198,15 +201,15 @@ describe('named sharing', () => {
     assert.deepEqual(all.slice(2).flat().sort(), ['1.txt', '2.txt', '3.txt'])
     assert.deepEqual((await kofi.shared()).map((x) => x.name), all.flat(), 'one page holds the same')
 
-    // A file inside a folder that went to Trash leaves an empty page, not the end of the list.
+    // A folder that went to Trash ended the access to the file inside it.
     const folder = (await ama.req('POST', `/v1/scopes/${s}/folders`, { name: 'Old', parentId: null })).json()
     const moved = await ama.req('PATCH', `/v1/scopes/${s}/items/${files[3].id}`, { parentId: folder.id }, { 'if-match': `"${files[3].revision}"` })
     assert.equal(moved.statusCode, 200, moved.body)
     const gone = await ama.req('POST', `/v1/scopes/${s}/items/${folder.id}/trash`, undefined, { 'if-match': `"${folder.revision}"` })
     assert.equal(gone.statusCode, 200, gone.body)
     const left = await pages()
-    assert.deepEqual(left.slice(0, 2), [['5.txt'], []])
-    assert.equal(left.flat().length, 4)
+    assert.deepEqual(left[0], ['5.txt'])
+    assert.deepEqual(left.flat().sort(), ['1.txt', '2.txt', '3.txt', '5.txt'])
 
     for (const bad of ['nonsense', Buffer.from('["x","y"]').toString('base64url'), Buffer.from('[]').toString('base64url')]) {
       const r = await kofi.req('GET', '/v1/shared?cursor=' + bad)
@@ -217,13 +220,13 @@ describe('named sharing', () => {
 })
 
 describe('invitation links', () => {
-  test('a link turns into a grant for whoever signs in with it, once', async () => {
+  test('a link for anyone turns into a grant for whoever signs in with it, once', async () => {
     const owner = as('inviter')
     const file = await owner.file('brief.pdf', 'the brief')
     const s = await owner.scope()
     const make = (body: object) => owner.req('POST', `/v1/scopes/${s}/items/${file.id}/invites`, body)
-    assert.equal((await make({ versionId: file.versionId, label: 'x', role: 'viewer' })).statusCode, 400)
-    const r = await make({ versionId: file.versionId, label: 'akosua@example.com' })
+    assert.equal((await make({ versionId: file.versionId, anyone: true, label: 'x', role: 'viewer' })).statusCode, 400)
+    const r = await make({ versionId: file.versionId, anyone: true, label: 'Akosua' })
     assert.equal(r.statusCode, 201, r.body)
     const { token, id } = r.json()
     assert.ok(token.length >= 30)
@@ -245,7 +248,7 @@ describe('invitation links', () => {
     assert.equal((await owner.req('DELETE', `/v1/scopes/${s}/items/${file.id}/invites/${id}`)).statusCode, 404, 'claimed links stay')
 
     // A withdrawn link stops working.
-    const second = (await make({ versionId: file.versionId, label: 'Yaw' })).json()
+    const second = (await make({ versionId: file.versionId, anyone: true, label: 'Yaw' })).json()
     assert.equal((await owner.req('DELETE', `/v1/scopes/${s}/items/${file.id}/invites/${second.id}`)).statusCode, 204)
     assert.equal((await as('yaw').req('POST', '/v1/invites/claim', { token: second.token })).statusCode, 404)
   })

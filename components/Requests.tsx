@@ -34,6 +34,8 @@ type Props = {
   save: RequestCommit
   /** Connected mode: send the files to the server instead of this browser. */
   send?: (files: File[], signal: AbortSignal) => Promise<void>
+  /** Connected mode, when the server sends email: the owner's verified address. */
+  email?: string
 }
 const date = (n: number) =>
   new Date(n).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })
@@ -53,13 +55,14 @@ function useClock(expiries: number[]) {
 export function Requests(props: Props) {
   return <Owner key={props.space} {...props} />
 }
-function Owner({ model, space, go, save }: Props) {
+function Owner({ model, space, go, save, email }: Props) {
   const now = useClock(
     model.requests?.filter((r) => r.token && r.space === space).map((r) => r.expires) ?? [],
   )
   const [creating, setCreating] = useState(false)
   const [title, setTitle] = useState('')
   const [days, setDays] = useState('7')
+  const [tell, setTell] = useState(true)
   const [error, fail] = useState('')
   const [copy, setCopy] = useState('')
   const [notice, setNotice] = useState('')
@@ -125,6 +128,7 @@ function Owner({ model, space, go, save }: Props) {
                     · {active ? 'Expires' : 'Expired'} {date(r.expires)}
                   </>
                 )}
+                {active && r.notify && <> · Emails you when files arrive</>}
               </p>
               <div className="dl-request-actions">
                 {folder && (
@@ -198,7 +202,15 @@ function Owner({ model, space, go, save }: Props) {
             onSubmit={(e) => {
               e.preventDefault()
               try {
-                const next = createRequest(model.items, all, space, title, Number(days))
+                const next = createRequest(
+                  model.items,
+                  all,
+                  space,
+                  title,
+                  Number(days),
+                  Date.now(),
+                  !!email && tell,
+                )
                 if (!save(next.items, next.requests, 'Created a file request', space))
                   throw Error('Could not create this request. Reload and try again.')
                 setCreating(false)
@@ -232,6 +244,12 @@ function Owner({ model, space, go, save }: Props) {
                 <option value="30">30 days</option>
               </select>
             </label>
+            {email && (
+              <label className="dl-request-tell">
+                <input type="checkbox" checked={tell} onChange={(e) => setTell(e.target.checked)} />
+                <span>Email {email} when files arrive</span>
+              </label>
+            )}
             {error && (
               <p role="alert" className="red">
                 {error}

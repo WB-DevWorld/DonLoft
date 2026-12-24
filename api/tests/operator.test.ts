@@ -191,6 +191,6 @@ test('the overview shows storage, uploads and background work without file names
   assert.equal(o.countMismatches, 0)
   assert.deepEqual([o.accounts[0].id, o.accounts[0].use, o.accounts[0].files], ['memory', 'new', 2])
   assert.ok(o.uploads.find((u: { stage: string }) => u.stage === 'ready').count >= 2)
-  assert.deepEqual(o.queues.map((q: { name: string }) => q.name).sort(), ['photo_sizes', 'webhook_deliveries'])
+  assert.deepEqual(o.queues.map((q: { name: string }) => q.name).sort(), ['emails', 'photo_sizes', 'webhook_deliveries'])
   assert.ok(!r.body.includes('.txt'))
 })

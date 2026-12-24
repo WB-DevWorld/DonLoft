@@ -162,7 +162,11 @@ export const QUEUES = `
   UNION ALL
   SELECT 'webhook_deliveries', count(*) FILTER (WHERE state = 'pending'), count(*) FILTER (WHERE state = 'failed'),
     extract(epoch FROM now() - min(created_at) FILTER (WHERE state = 'pending'))::float8
-  FROM webhook_delivery`
+  FROM webhook_delivery
+  UNION ALL
+  SELECT 'emails', count(*) FILTER (WHERE state = 'pending'), count(*) FILTER (WHERE state = 'failed'),
+    extract(epoch FROM now() - min(created_at) FILTER (WHERE state = 'pending'))::float8
+  FROM email_message`
 
 export const JOBS = `
   SELECT name AS job, failures, last_error, extract(epoch FROM now() - last_finished_at)::float8 AS since

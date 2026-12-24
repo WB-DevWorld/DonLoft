@@ -75,6 +75,28 @@ export type Access = {
   role: 'viewer' | 'downloader'
   expiresAt?: string
   name?: string
+  /** Access that has ended: browsers that opened the file and have not confirmed removing it. */
+  waitingDevices?: number
+}
+/** Something that was shared until its file went to Trash. */
+export type EndedShare = {
+  id: string
+  fileId: string
+  fileName: string
+  kind: 'person' | 'invite' | 'review' | 'public' | 'collection' | 'request'
+  /** The person, the address or note of an invitation, or the title of a link. */
+  label: string
+  principalId?: string
+  versionId?: string
+  endedAt: string
+}
+export type Me = {
+  principalId: string
+  name: string
+  /** The address AccessLobby verified at this sign-in. */
+  email?: string
+  sendsEmail?: boolean
+  verifyEmailUrl?: string
 }
 export type SharedItem = {
   access: Access
@@ -91,6 +113,9 @@ export type Invite = {
   fileId: string
   versionId: string
   label: string
+  /** The only address that can use it; without one, the first person with the link can. */
+  email?: string
+  emailed?: 'waiting' | 'sent' | 'failed'
   role: string
   state: 'pending' | 'claimed' | 'expired' | 'revoked'
   createdAt: string
@@ -115,6 +140,7 @@ export type ServerRequest = {
   expiresAt: string
   received: number
   token?: string
+  notify?: boolean
 }
 export type ServerAnchor = { page: number; x: number; y: number; width: number; height: number }
 export type ServerThread = {
@@ -428,9 +454,14 @@ export function apiClient({ base, person, csrf, onEnded, fetch: f = fetch }: Api
         body: { parentId, name },
         headers: cmd(),
       }),
-    invite: (s: string, fileId: string, versionId: string, label: string) =>
+    invite: (
+      s: string,
+      fileId: string,
+      versionId: string,
+      who: { email: string } | { anyone: true; label?: string },
+    ) =>
       json<Invite & { token: string }>('POST', `/scopes/${s}/items/${fileId}/invites`, {
-        body: { versionId, label },
+        body: { versionId, ...who },
         headers: cmd(),
       }),
     invites: async (s: string, fileId: string) =>
@@ -469,7 +500,7 @@ export function apiClient({ base, person, csrf, onEnded, fetch: f = fetch }: Api
     saveRequest: (
       s: string,
       id: string,
-      body: { title: string; folderId: string; expiresAt: string; open: boolean },
+      body: { title: string; folderId: string; expiresAt: string; open: boolean; notify: boolean },
     ) => json<ServerRequest>('PUT', `/scopes/${s}/requests/${id}`, { body }),
     deleteRequest: (s: string, id: string) => call('DELETE', `/scopes/${s}/requests/${id}`),
     threads: async (s: string) =>
@@ -526,7 +557,7 @@ export function apiClient({ base, person, csrf, onEnded, fetch: f = fetch }: Api
       id: string,
       body: { name?: string; accessLobbyId?: string; state?: 'on' | 'off' },
     ) => json<ConnectedApp>('PATCH', `/apps/${id}`, { body }),
-    me: () => json<{ principalId: string; name: string }>('GET', '/me'),
+    me: () => json<Me>('GET', '/me'),
     marks: (s: string, id: string, marks: Marks) =>
       json<Entry>('PUT', `/scopes/${s}/items/${id}/marks`, { body: marks }),
     item: (s: string, id: string) => json<Entry>('GET', `/scopes/${s}/items/${id}`),
@@ -549,6 +580,11 @@ export function apiClient({ base, person, csrf, onEnded, fetch: f = fetch }: Api
         ...(name ? { body: { name } } : {}),
         headers: cmd(e.revision),
       }),
+    /** What an item, or anything in a folder, was shared as before it went to Trash. */
+    endedSharing: async (s: string, id: string) =>
+      (await json<{ items: EndedShare[] }>('GET', `/scopes/${s}/items/${id}/ended-sharing`)).items,
+    forgetEnded: (s: string, id: string) =>
+      call('DELETE', `/scopes/${s}/items/${id}/ended-sharing`),
     purge: (s: string, e: Entry) =>
       json<Entry>('DELETE', `/scopes/${s}/items/${e.id}`, { headers: cmd(e.revision) }),
     /** Every version of a file, newest first, read page by page. */
@@ -611,9 +647,11 @@ export function apiClient({ base, person, csrf, onEnded, fetch: f = fetch }: Api
     access: async (s: string, fileId: string) =>
       (await json<{ items: Access[] }>('GET', `/scopes/${s}/items/${fileId}/access`)).items,
     revoke: (s: string, fileId: string, accessId: string) =>
-      json<{ state: string }>('DELETE', `/scopes/${s}/items/${fileId}/access/${accessId}`, {
-        headers: cmd(),
-      }),
+      json<{ state: 'pending' | 'complete'; outstanding: { kind: string }[] }>(
+        'DELETE',
+        `/scopes/${s}/items/${fileId}/access/${accessId}`,
+        { headers: cmd() },
+      ),
     /**
      * Everything shared with me, or an error: never only some of it, since a file missing from
      * this list loses its offline copy.
@@ -636,8 +674,22 @@ export function apiClient({ base, person, csrf, onEnded, fetch: f = fetch }: Api
       } while (cursor)
       return items
     },
-    downloadShared: async (accessId: string) =>
-      readContent(base, (query) => call('GET', `/shared/${accessId}/content${query}`), f),
+    /** `deviceId` lets the owner see, after withdrawing a file this page keeps, that it let go. */
+    downloadShared: async (accessId: string, deviceId?: string) =>
+      readContent(
+        base,
+        (query) =>
+          call('GET', `/shared/${accessId}/content${query}`, {
+            headers: deviceId ? { 'X-Device-ID': deviceId } : {},
+          }),
+        f,
+      ),
+    /** Files this browser opened whose access has ended since. */
+    endedCopies: async (deviceId: string) =>
+      (await json<{ items: string[] }>('GET', `/shared/ended?deviceId=${deviceId}`)).items,
+    /** Say that this browser no longer holds these shared files, or without a list, any of them. */
+    cleared: (deviceId: string, accessIds?: string[]) =>
+      call('POST', '/shared/cleared', { body: { deviceId, ...(accessIds ? { accessIds } : {}) } }),
     /**
      * A served size by the URL the API listed: a small, ready-made copy instead of the whole
      * original. Every read is checked by the API and nothing is kept on the device.

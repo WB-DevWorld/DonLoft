@@ -9,6 +9,8 @@ import type { ReceiptCheck } from './receipts.ts'
 export interface Actor {
   principalId: string
   personRef: string
+  /** The address AccessLobby had verified at this sign-in. Never used to find or link an account. */
+  verifiedEmail?: string
   /** A connected app (src/apps.ts) rather than a person. */
   app?: true
 }
@@ -26,7 +28,9 @@ export async function authenticate(req: FastifyRequest, db: Db, config: Config, 
   const ref = req.headers['x-dev-person']
   if (typeof ref !== 'string' || !/^[a-z0-9][a-z0-9._-]{0,63}$/.test(ref)) throw unauthenticated()
   const name = typeof req.headers['x-dev-name'] === 'string' ? req.headers['x-dev-name'].slice(0, 128) : ref
-  return provisionPerson(db, `dev:${ref}`, name, config.defaultQuotaBytes)
+  const actor = await provisionPerson(db, `dev:${ref}`, name, config.defaultQuotaBytes)
+  // Test people have a made-up verified address, so invitations can be tried without AccessLobby.
+  return { ...actor, verifiedEmail: `${ref}@example.com` }
 }
 
 /** First sign-in creates the person, a personal storage scope they own, and its quota row. */

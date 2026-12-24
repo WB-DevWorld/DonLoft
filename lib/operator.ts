@@ -175,7 +175,9 @@ export const queueWords = (name: string) =>
     ? 'Photo previews'
     : name === 'webhook_deliveries'
       ? 'Webhook messages'
-      : name
+      : name === 'emails'
+        ? 'Emails'
+        : name
 export const stageWords: Record<string, string> = {
   created: 'Not started',
   uploading: 'In progress',

@@ -63,7 +63,7 @@ export function emptyWords(page: Page, tab = 'All', inFolder = false): Words {
       return {
         icon: <CloudCheck />,
         title: 'No files kept offline',
-        text: 'Open a file’s menu and choose Make available offline before you lose connection.',
+        text: 'Open the menu of one of your own files and choose Make available offline before you lose connection.',
       }
     case 'Trash':
       return {
