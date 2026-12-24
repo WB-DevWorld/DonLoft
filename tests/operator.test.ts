@@ -22,6 +22,7 @@ const quiet: Operations = {
   storage: { usedBytes: 0, reservedBytes: 0, allowedBytes: 1 },
   countMismatches: 0,
   webhooksOff: 0,
+  openReports: 0,
   accounts: [
     {
       id: 'local-disk',
