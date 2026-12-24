@@ -43,6 +43,7 @@ Use Node 24 and npm. Run `npm ci` and `npm run verify` for type checks, tests, t
 | [Product](docs/01-product.md) | Intelligence report, evidence limits, decisions, vision, requirements, roadmap |
 | [Competition](docs/02-competition.md) | Research on six products and opportunities for DonLoft |
 | [Ecosystem](docs/03-ecosystem.md) | Ownership and evidence for possible integrations |
+| [Experience quality](docs/quality/README.md) | What DonLoft promises people, one list of what went wrong for them, and what is proven |
 | [Experience](docs/04-experience.md) | 0.2 navigation and design baseline |
 | [Technical architecture](docs/05-architecture.md) | Backend boundaries and connected workflows (partly built: see the status page) |
 | [OpenAPI](docs/06-api.yaml) | What the server answers today; tests keep it in step |

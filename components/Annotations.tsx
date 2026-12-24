@@ -34,7 +34,7 @@ type Props = {
   children: ReactNode
   backTo: string
 }
-const date = new Intl.DateTimeFormat('en-GB', {
+const date = new Intl.DateTimeFormat(undefined, {
   day: 'numeric',
   month: 'short',
   hour: '2-digit',

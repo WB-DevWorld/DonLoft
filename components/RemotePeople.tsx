@@ -41,6 +41,13 @@ export default function RemotePeople({ session, entry, item, notify, changed }: 
   const team = session.space === 'cetech' ? session.team : undefined
   const people = access.filter((x) => x.state === 'active')
   const waiting = access.filter((x) => x.state !== 'active' && x.waitingDevices)
+  // Finished withdrawals stay on record. An older version replaced by "Give latest" is not one.
+  const finished = access.filter(
+    (x) =>
+      x.state !== 'active' &&
+      !x.waitingDevices &&
+      !access.some((y) => y.principalId === x.principalId && y.state === 'active'),
+  )
   const versionNumber = (id: string) => item.versions.findIndex((v) => v.id === id) + 1
 
   const load = useCallback(async () => {
@@ -317,7 +324,7 @@ export default function RemotePeople({ session, entry, item, notify, changed }: 
           </div>
           <p>
             They can no longer open the file. A device confirms the next time DonLoft is open there.
-            Copies they downloaded themselves cannot be taken back.
+            Copies they saved themselves cannot be taken back, and DonLoft cannot see them.
           </p>
           {waiting.map((g) => (
             <div className="dl-person" key={g.id}>
@@ -327,13 +334,41 @@ export default function RemotePeople({ session, entry, item, notify, changed }: 
               <span className="grow">
                 {g.name || 'Someone'}
                 <small>
-                  Version {versionNumber(g.versionId) || '?'} withdrawn, waiting for{' '}
+                  Version {versionNumber(g.versionId) || '?'}{' '}
+                  {g.state === 'expired' ? 'ended' : 'withdrawn'}, waiting for{' '}
                   {devices(g.waitingDevices!)}
                 </small>
               </span>
             </div>
           ))}
         </section>
+      )}
+      {!!finished.length && (
+        <details className="dl-past">
+          <summary>Access that has ended ({finished.length})</summary>
+          <p>
+            They can no longer open the file in DonLoft. Copies they saved themselves cannot be
+            taken back, and DonLoft cannot see them.
+          </p>
+          {finished.map((g) => (
+            <div className="dl-person" key={g.id}>
+              <span className="dl-initial" aria-hidden="true">
+                {(g.name || '?').slice(0, 1).toUpperCase()}
+              </span>
+              <span className="grow">
+                {g.name || 'Someone'}
+                <small>
+                  Version {versionNumber(g.versionId) || '?'}{' '}
+                  {g.state === 'expired' ? 'ended' : 'withdrawn'}
+                  {g.endedAt && ' on ' + day(g.endedAt)}
+                  {g.openedDevices
+                    ? ' · removed from ' + devices(g.openedDevices)
+                    : ' · no DonLoft copy to remove'}
+                </small>
+              </span>
+            </div>
+          ))}
+        </details>
       )}
       {!!ended.length && (
         <section aria-label="Shared before Trash">
