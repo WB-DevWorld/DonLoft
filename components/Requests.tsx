@@ -33,13 +33,15 @@ type Props = {
   go: (dest: string) => void
   token: string
   save: RequestCommit
+  /** A change is on its way to the server: what it makes has no address yet. */
+  saving?: boolean
   /** Connected mode: send the files to the server instead of this browser. */
   send?: (files: File[], signal: AbortSignal) => Promise<void>
   /** Connected mode, when the server sends email: the owner's verified address. */
   email?: string
 }
 const date = (n: number) =>
-  new Date(n).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })
+  new Date(n).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 function useClock(expiries: number[]) {
   const [now, setNow] = useState(Date.now)
   const next = Math.min(...expiries.filter((x) => x > now))
@@ -56,7 +58,7 @@ function useClock(expiries: number[]) {
 export function Requests(props: Props) {
   return <Owner key={props.space} {...props} />
 }
-function Owner({ model, space, go, save, email }: Props) {
+function Owner({ model, space, go, save, email, saving }: Props) {
   const now = useClock(
     model.requests?.filter((r) => r.token && r.space === space).map((r) => r.expires) ?? [],
   )
@@ -144,11 +146,12 @@ function Owner({ model, space, go, save, email }: Props) {
                 )}
                 {active && (
                   <>
-                    <button className="btn" onClick={() => go('drop/' + r.token)}>
+                    <button className="btn" disabled={saving} onClick={() => go('drop/' + r.token)}>
                       Open upload page
                     </button>
                     <button
                       className="btn"
+                      disabled={saving}
                       onClick={async () => {
                         if (copy === r.id) {
                           setCopy('')
@@ -178,7 +181,7 @@ function Owner({ model, space, go, save, email }: Props) {
                   </>
                 )}
               </div>
-              {active && copy === r.id && (
+              {active && !saving && copy === r.id && (
                 <>
                   <p role="status">{notice}</p>
                   <input

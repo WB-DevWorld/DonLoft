@@ -1,12 +1,16 @@
 // Connected mode: the main workspace reads and changes files on the DonLoft API instead of this
 // browser. It is on when the build has an API address (NEXT_PUBLIC_API_URL); the demo build has
 // none and keeps its sample data in the browser.
+import { LESS_DATA_MAX_BYTES, lessData } from './dataUse'
 import {
   ApiProblem,
   apiClient,
   authSession,
   configuredApi,
   contentAddress,
+  noAnswer,
+  unanswered,
+  ANSWER_MS,
   readContent,
   type Api,
   type Author,
@@ -193,6 +197,17 @@ async function linkProblem(r: Response) {
     p.message ?? 'This link has ended or does not exist.',
   )
 }
+/** Read a visitor's link. No answer, or a server in trouble, is never "this link has ended". */
+async function visit(path: string) {
+  const r = await fetch(`${configuredApi}/v1/links/${path}`, {
+    credentials: 'include',
+    signal: AbortSignal.timeout(ANSWER_MS),
+  }).catch(() => {
+    throw unanswered()
+  })
+  if (r.status >= 500) throw await linkProblem(r)
+  return r
+}
 /** The link shows something else now, or asks for its password again. */
 const linkChanged = (e: unknown) =>
   e instanceof ApiProblem && ['version_changed', 'password_required'].includes(e.code)
@@ -301,7 +316,7 @@ export const linkContent = (token: string, versionId: string) =>
 export async function loadGallery(
   token: string,
 ): Promise<{ items: Item[]; collections: Collection[] }> {
-  const r = await fetch(`${configuredApi}/v1/links/gallery/${encodeURIComponent(token)}`)
+  const r = await visit(`gallery/${encodeURIComponent(token)}`)
   if (!r.ok) return { items: [], collections: [] }
   const g = (await r.json()) as {
     title: string
@@ -354,7 +369,7 @@ export async function loadGallery(
 
 /** A file request as its sender sees it: a title, an expiry and one folder to fill. */
 export async function loadDrop(token: string): Promise<Model | null> {
-  const r = await fetch(`${configuredApi}/v1/links/drop/${encodeURIComponent(token)}`)
+  const r = await visit(`drop/${encodeURIComponent(token)}`)
   if (!r.ok) return null
   const d = (await r.json()) as { title: string; expiresAt: string }
   return {
@@ -457,7 +472,9 @@ if (connected)
       // Read once into the ZIP, so not worth a place in the page's cache.
       return patiently(() => session.api.exportContent(session.scope, src.slice(7)))
     }
-    if (thumb && (sizes.get(src) ?? 0) > THUMB_MAX_BYTES) throw Error('Too large for a thumbnail')
+    const most = lessData() ? LESS_DATA_MAX_BYTES : THUMB_MAX_BYTES
+    if (thumb && !cache.has(src) && (sizes.get(src) ?? 0) > most)
+      throw Error('Too large for a thumbnail')
     let p = cache.get(src)
     if (!p) {
       if (src.startsWith('link:')) {
@@ -544,9 +561,7 @@ export async function unlockLink(token: string, password: string) {
 }
 /** A review link or public page as a recipient sees it: one version, no owner details. */
 export async function loadLink(token: string): Promise<Item> {
-  const r = await fetch(`${configuredApi}/v1/links/${encodeURIComponent(token)}`, {
-    credentials: 'include',
-  })
+  const r = await visit(encodeURIComponent(token))
   if (!r.ok) throw await linkProblem(r)
   const l = (await r.json()) as LinkInfo
   const src = `link:${token}/${l.version.id}`
@@ -728,7 +743,7 @@ export function sharedItemOf(x: SharedItem): Item {
 /** Files shared with me, or undefined when the list could not be read just now. */
 const sharedNow = (s: RemoteSession) =>
   s.api.shared().catch((e) => {
-    const refused = e instanceof ApiProblem && e.status < 500 && e.status !== 429
+    const refused = e instanceof ApiProblem && !noAnswer(e) && e.status < 500 && e.status !== 429
     return refused ? ([] as SharedItem[]) : undefined
   })
 /** The shared files this device saw last, to keep showing them while their list can't be read. */
@@ -1011,7 +1026,7 @@ export function mayOpenSnapshot(
   session?: { scope: string } | null,
 ) {
   if (!snapshot) return false
-  if (error instanceof ApiProblem && ![502, 503, 504].includes(error.status)) return false
+  if (error instanceof ApiProblem && ![0, 502, 503, 504].includes(error.status)) return false
   if (session && session.scope !== snapshot.scope) return false
   return true
 }

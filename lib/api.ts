@@ -112,6 +112,9 @@ export type Access = {
   name?: string
   /** Access that has ended: browsers that opened the file and have not confirmed removing it. */
   waitingDevices?: number
+  /** Access that has ended: browsers known to have opened the file, those included. */
+  openedDevices?: number
+  endedAt?: string
 }
 /** Something that was shared until its file went to Trash. */
 export type EndedShare = {
@@ -600,6 +603,15 @@ export class ApiProblem extends Error {
   }
 }
 
+/** No answer at all: no connection, or nothing within the time limit. The change may have arrived. */
+export const noAnswer = (e: unknown) => e instanceof ApiProblem && e.status === 0
+export const unanswered = () =>
+  new ApiProblem(0, 'no_answer', 'DonLoft did not answer. Check your connection and try again.')
+/** How long a list or a change to sharing may take. File contents and long jobs have no limit. */
+export const ANSWER_MS = 45_000
+const SHARING =
+  /\/(access|invites|grants|review-links?|publication|handoffs|collections|requests|marks)(\/|$)/
+
 /** The API address baked in at build time; empty means the Server page shows setup help. */
 export const configuredApi = (process.env.NEXT_PUBLIC_API_URL ?? '').replace(/\/+$/, '')
 
@@ -679,18 +691,26 @@ export function apiClient({ base, person, csrf, onEnded, fetch: f = fetch }: Api
   async function call(
     method: string,
     path: string,
-    init: { body?: unknown; headers?: Record<string, string>; raw?: BodyInit } = {},
+    init: {
+      body?: unknown
+      headers?: Record<string, string>
+      raw?: BodyInit
+      /** Give up after a while. Only for answers that are quick to make. */
+      limited?: boolean
+    } = {},
   ) {
     const headers: Record<string, string> = { ...(init.headers ?? {}) }
     if (person) headers['X-Dev-Person'] = person
     if (csrf && method !== 'GET') headers['X-CSRF-Token'] = csrf
     if (init.body !== undefined) headers['Content-Type'] = 'application/json'
+    const limited = init.limited || (method !== 'GET' && SHARING.test(path))
     const r = await f(base + '/v1' + path, {
       method,
       headers,
       body: init.raw ?? (init.body === undefined ? undefined : JSON.stringify(init.body)),
       credentials: 'include',
-    })
+      ...(limited ? { signal: AbortSignal.timeout(ANSWER_MS) } : {}),
+    }).catch(() => Promise.reject(unanswered()))
     if (!r.ok) {
       let code = 'error',
         message = `The server answered ${r.status}.`
@@ -705,7 +725,12 @@ export function apiClient({ base, person, csrf, onEnded, fetch: f = fetch }: Api
     return r
   }
   const json = async <T>(method: string, path: string, init?: Parameters<typeof call>[2]) =>
-    (await (await call(method, path, init)).json()) as T
+    (await (
+      await call(method, path, { limited: method === 'GET', ...init })
+    )
+      .json()
+      // The connection can also be lost, or the time run out, halfway through an answer.
+      .catch((e) => Promise.reject(e instanceof SyntaxError ? e : unanswered()))) as T
   const cmd = (revision?: number) => ({
     'Idempotency-Key': key(),
     ...(revision ? { 'If-Match': `"${revision}"` } : {}),

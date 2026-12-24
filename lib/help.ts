@@ -6,11 +6,11 @@ export const demoFaqs = [
   ],
   [
     'Which version will a reviewer see?',
-    'A new review link pins one version by default. Pick Follow edits for the newest revision or Follow published versions to show only deliberate releases. Turn on comments for a fixed link to discuss that revision. An expired or withdrawn link stops opening.',
+    'A new review link pins one version by default. Pick Follow edits for the newest version or Follow published versions to show only deliberate releases. Turn on comments for a fixed link to discuss that version. An expired or withdrawn link stops opening.',
   ],
   [
     'Where can I see which apps use my file?',
-    'Choose Inspect file in the file menu. Under Usage you can compare each app, purpose, revision and destination. Manage access removes a single use.',
+    'Choose Inspect file in the file menu. Under Usage you can compare each app, purpose, version and destination. Manage access removes a single use.',
   ],
   [
     'How can I make a public gallery?',
@@ -18,7 +18,7 @@ export const demoFaqs = [
   ],
   [
     'Does restoring an old version cost extra space?',
-    'Restoring a revision reuses the retained content of that file. A separate copy counts towards your workspace allowance.',
+    'Restoring a version reuses the retained content of that file. A separate copy counts towards your workspace allowance.',
   ],
 
   [
@@ -27,11 +27,11 @@ export const demoFaqs = [
   ],
   [
     'How do I take back a link?',
-    'Open Shared, choose By me and use Manage access on the file. Select Revoke link. For a published version, open Public and choose Manage publication, then Unpublish. Previously downloaded copies remain with the recipient.',
+    'Open Shared, choose By me and use Manage access on the file. Select Withdraw link. For a published version, open Public and choose Manage publication, then Unpublish. Previously downloaded copies remain with the recipient.',
   ],
   [
     'Why can’t I open a link?',
-    'This preview opens local links only in the browser profile that made them. A revoked or expired link also stops working. Ask the owner for a new link or try the example collection.',
+    'This preview opens local links only in the browser profile that made them. A withdrawn or expired link also stops working. Ask the owner for a new link or try the example collection.',
   ],
   [
     'Can I undo a change?',
@@ -65,7 +65,7 @@ export const serverAnswers: Record<string, string> = {
   'Why can’t I open a link?':
     'The link may have expired, reached its download limit, or been withdrawn by its owner. If it asks for a password, use the one the owner gave you. Ask the person who sent it for a new one.',
   'How do I take back a link?':
-    'Open Manage access on the file and select Revoke next to the link. The file’s other links keep working. You can also set a password or a download limit on a link there. For a public page, choose Unpublish. Copies people already downloaded stay with them.',
+    'Open Manage access on the file and select Withdraw next to the link. The file’s other links keep working. You can also set a password or a download limit on a link there. For a public page, choose Unpublish. Copies people already downloaded stay with them.',
   'Can I undo a change?':
     'Open Versions from the file menu, preview an earlier version and restore it. It becomes a new version. Files you delete stay in Trash for 30 days, unless Storage shows another time, and you can restore them until then. A restored file is private until you share it again.',
   'Can I work without a connection?':

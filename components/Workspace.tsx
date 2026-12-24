@@ -140,12 +140,9 @@ export function Overview({
           <div className="quick-grid">
             {quick.map((x) => (
               <article key={x.id} className="quick-item">
-                <button
-                  className="quick-main"
-                  aria-label={'Open ' + x.name}
-                  onClick={() => open(x)}
-                >
-                  <span className="quick-art">
+                <button className="quick-main" onClick={() => open(x)}>
+                  <span className="sr-only">Open </span>
+                  <span className="quick-art" aria-hidden="true">
                     <Thumb x={x} />
                   </span>
                   <span className="quick-line">

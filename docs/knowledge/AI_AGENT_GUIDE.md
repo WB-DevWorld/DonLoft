@@ -58,6 +58,8 @@ cd api && npm ci && npm run verify                # server, with an embedded dat
 | "Deployed" | The staging check has compared the version |
 | "Works with AccessLobby" | A real signed-in person or app did it. A stand-in is "tested against a stand-in" |
 | "Backed up" | It was restored |
+| "Withdrawn", "saved" or "sent", on a screen | The server has answered ([standard](../quality/EXPERIENCE-STANDARD.md)) |
+| "Accessible" | A person used it with a screen reader. A passing scan is "no known failures" |
 | "All" | You read past the first page of the list |
 | "Nobody needs anything from us" | You searched the other teams' status files |
 | "The owner must do X" | You checked that X is not already done, and copied the exact value from the code |

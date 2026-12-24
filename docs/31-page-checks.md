@@ -1,5 +1,7 @@
 # Page checks
 
+> New findings go in the [experience audit](quality/EXPERIENCE-AUDIT.md). This page is the record of the 23 December round.
+
 **23 December 2026.** Every page was opened at 390 and 1280 pixels wide against a real DonLoft server, once with no files and once with files. The checks come from ten that the Matlao team found useful. They have not been tried with first-time users.
 
 | Check | Page | What was wrong | Result |

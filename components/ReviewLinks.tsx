@@ -3,7 +3,7 @@
 // limit, kept on the server.
 import { useCallback, useEffect, useState } from 'react'
 import { Link2, LockKeyhole } from 'lucide-react'
-import type { Entry, ManagedLink } from '../lib/api'
+import { noAnswer, type Entry, type ManagedLink } from '../lib/api'
 import type { RemoteSession } from '../lib/remote'
 import { versionNumber, type Item } from '../lib/types'
 import { pinnedNumber } from '../lib/usage'
@@ -20,7 +20,7 @@ type Props = {
 }
 type Limits = { label: string; password: string; max: string }
 const none: Limits = { label: '', password: '', max: '' }
-const times = (n: number) => (n === 1 ? '1 download' : n.toLocaleString('en-GB') + ' downloads')
+const times = (n: number) => (n === 1 ? '1 download' : n.toLocaleString(undefined) + ' downloads')
 
 /** The parts of a link that can still change after it was sent. */
 function LimitFields({
@@ -85,6 +85,7 @@ export default function ReviewLinks({ session, entry, item, notify, changed }: P
   const { api, scope } = session
   const [links, setLinks] = useState<ManagedLink[]>()
   const [error, setError] = useState('')
+  const [stale, setStale] = useState(false)
   const [busy, setBusy] = useState(false)
   const [policy, setPolicy] = useState('Only this version')
   const [comments, allowComments] = useState(false)
@@ -99,13 +100,28 @@ export default function ReviewLinks({ session, entry, item, notify, changed }: P
   const load = useCallback(async () => {
     try {
       setLinks(await api.reviewLinks(scope, entry.id))
+      setStale(false)
+      return true
     } catch (e) {
       setError((e as Error).message)
+      setStale(true)
+      return false
     }
   }, [api, scope, entry.id])
   useEffect(() => {
     void load()
   }, [load, item.publicId, item.link])
+  // The list could not be read: read it again by itself once DonLoft answers.
+  useEffect(() => {
+    if (!stale) return
+    const again = () => void load().then((ok) => ok && setError(''))
+    const timer = setInterval(again, 10_000)
+    window.addEventListener('online', again)
+    return () => {
+      clearInterval(timer)
+      window.removeEventListener('online', again)
+    }
+  }, [stale, load])
 
   async function act(run: () => Promise<unknown>, message: string) {
     setBusy(true)
@@ -118,6 +134,11 @@ export default function ReviewLinks({ session, entry, item, notify, changed }: P
       return true
     } catch (e) {
       setError((e as Error).message)
+      // The change may have arrived although its answer was lost, so show how things really are.
+      if (noAnswer(e) && (await load())) {
+        setError('DonLoft did not answer at first. This list now shows how things are.')
+        changed()
+      }
       return false
     } finally {
       setBusy(false)
@@ -173,6 +194,7 @@ export default function ReviewLinks({ session, entry, item, notify, changed }: P
       {error && (
         <p role="alert" className="error">
           {error}
+          {stale && links && ' This list may be out of date.'}
         </p>
       )}
       {links?.map((l) => {
@@ -185,12 +207,12 @@ export default function ReviewLinks({ session, entry, item, notify, changed }: P
               <button
                 className="dl-revoke"
                 disabled={busy}
-                aria-label={'Revoke ' + (l.label ? 'the link for ' + l.label : 'this link')}
+                aria-label={'Withdraw ' + (l.label ? 'the link for ' + l.label : 'this link')}
                 onClick={() =>
-                  act(() => api.endReviewLink(scope, entry.id, l.id), 'Revoked review link')
+                  act(() => api.endReviewLink(scope, entry.id, l.id), 'Withdrew the review link')
                 }
               >
-                Revoke
+                Withdraw
               </button>
             </div>
             <p>
@@ -206,7 +228,7 @@ export default function ReviewLinks({ session, entry, item, notify, changed }: P
             {l.name !== item.name && l.mode !== 'approved' && <p>Reviewers see “{l.name}”.</p>}
             <p>
               {l.maxDownloads
-                ? `${l.downloads.toLocaleString('en-GB')} of ${times(l.maxDownloads)} used`
+                ? `${l.downloads.toLocaleString(undefined)} of ${times(l.maxDownloads)} used`
                 : l.downloads
                   ? times(l.downloads)
                   : 'Not downloaded yet'}
