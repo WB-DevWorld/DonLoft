@@ -2,7 +2,7 @@
 
 **Live copy: [on the working branch](https://github.com/WB-DevWorld/DonLoft/blob/claude/project-thread-95hy5z/docs/handoff/STATUS.md)**, updated every 15 minutes while work is under way. `main` gets a copy with each merge.
 
-**Updated: 24 December 2026, 12:01 UTC** · main `18a9bc7`
+**Updated: 24 December 2026, 12:07 UTC** · main `18a9bc7`
 
 **Not ready for real users.** Staging works and is healthy. A production launch waits for the owner's items below. Items marked *not checked* have no evidence yet.
 
@@ -35,6 +35,16 @@ On 24 December, 08:33 UTC, the owner asked for everything in ten design document
 | Describe public pages in the guide | [113](https://github.com/WB-DevWorld/DonLoft/pull/113): Checks waiting to start; not part of the order |
 
 GitHub starts only a few of our checks at a time, so they queue. The first three merge in the order of this table, one at a time. Each one takes in `main` and passes its checks again when its turn comes.
+
+### Signed-in check of staging
+
+The owner began connecting and checking AccessLobby sign-in on staging at 12:01 UTC on 24 December. No result has been reported yet.
+
+| Checked before it | Result |
+| --- | --- |
+| AccessLobby staging, from outside | It runs `a83a82f`. It knows DonLoft, opens "Sign in to DonLoft Staging", refuses a wrong return address, and has every address DonLoft calls |
+| DonLoft's code at `18a9bc7` with AccessLobby's own API code at `a83a82f`, on a test machine | All 25 steps passed: sign-in and its refusals, session checks, suspension, choosing an organization, a team workspace, a member joining and leaving, token renewal, an app signing in and being stopped, operator access, signing out of all apps |
+| What that test does not prove | The sign-in server was a stand-in, not Keycloak, and nothing was clicked. Some of AccessLobby's records were written straight into its test database |
 
 ## Merged on 23 and 24 December
 
@@ -132,13 +142,14 @@ Main branches read on 24 December, 11:59 UTC, with the Medusa, ERPNext and Tool 
 | AccessLobby | A production release with memberships v0.3 (team workspaces) and sign-in for services (connected apps). Its 14 December release has neither; personal workspaces work without them. Later: a notice when a membership ends, so that review links close at once | [Issue 346](https://github.com/WB-DevWorld/AccessLobby/issues/346), 24 December. Not for the 26th |
 | AccessLobby | A production client for DonLoft. The [request](../ops/accesslobby.md#register-donloft-on-accesslobby-production) is written; the owner sends it once the web address is known | Same issue |
 | AccessLobby | A signed notice when a person's account ends for good, separate from a suspension, and a way to confirm it. Checked in its code: today the event looks like any suspension and is sent to no app. Until then DonLoft staff close such an account on request | [Comment on issue 346](https://github.com/WB-DevWorld/AccessLobby/issues/346#issuecomment-8032137781), 24 December. Not for the 26th |
-| Tool Tracker | Its public key and registration in AccessLobby staging, then the owner connects it on the Developers page | [Comment on its PR 65](https://github.com/WB-DevWorld/Tool-Tracker/pull/65#issuecomment-8017410162), 24 December |
+| Tool Tracker | For file storage: a key made on its staging server, registration as a service with Read and change access by the account that owns DonLoft in AccessLobby staging, approval by a second person who reviews there, then the owner connects its ID on the Developers page. Its own sign-in is a separate request, [started today](https://github.com/WB-DevWorld/AccessLobby/issues/344) | [Comment on its PR 65](https://github.com/WB-DevWorld/Tool-Tracker/pull/65#issuecomment-8017410162), 24 December |
 | Monitoring-Stack | An outside check of staging's `/health` | [Issue 3](https://github.com/WB-DevWorld/Monitoring-Stack/issues/3), 24 December |
 
 **Others need from DonLoft:** Tool Tracker's storage is ready on staging ([guide](../31-apps.md)). We read its client code against our API and found nothing to change. No other request was found. To ask DonLoft for something, open an issue here.
 
 ## Update log
 
+- 24 December, 12:07 UTC: the owner began the signed-in check of staging. DonLoft passed 25 steps against AccessLobby's own API code; no fault found. The staging check of `18a9bc7` is still queued.
 - 24 December, 12:01 UTC: PRs 109 and 112 merged; their staging check is queued. Asked AccessLobby for a notice when an account ends for good. Four pull requests are open. No new request from other teams.
 - 24 December, 11:49 UTC: staging passed with `e147c07` (PRs 110 and 111). PR 109 is close to done with its checks. Other teams read again; no new request.
 - 24 December, 11:34 UTC: PR 111 merged (documents). The staging check of PR 110 is still queued. Four pull requests are open. Other teams read again; no new request.
@@ -148,7 +159,6 @@ Main branches read on 24 December, 11:59 UTC, with the Medusa, ERPNext and Tool 
 - 24 December, 10:34 UTC: PR 102 merged; staging passed with `2b56bd5`. Five pull requests are open. Other teams read again; no new request.
 - 24 December, 10:12 UTC: PRs 104 and 106 merged; staging passed with `b60248a`. Six pull requests are open, with an agreed order. Added next steps and decisions. Other teams read again; no new request.
 - 24 December, 09:33 UTC: PRs 96 to 101 and 105 merged; staging passed at 09:25 UTC with `bf9a7ec`. Seven pull requests are open. Other teams read again; no new request.
-- 24 December, 08:34 UTC: the owner asked for everything in ten design documents. Six pieces started.
 
 ## How this file is updated
 
