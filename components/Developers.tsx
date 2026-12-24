@@ -291,6 +291,7 @@ function Editor({
 }) {
   const [name, setName] = useState(app?.name ?? '')
   const [id, setId] = useState(app?.accessLobbyId ?? '')
+  const [site, setSite] = useState(app?.website ?? '')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   async function submit(e: React.FormEvent) {
@@ -302,10 +303,18 @@ function Editor({
     setError('')
     try {
       if (app) {
-        await api.changeApp(app.id, { name: name.trim(), accessLobbyId: found })
+        await api.changeApp(app.id, {
+          name: name.trim(),
+          accessLobbyId: found,
+          website: site.trim() || null,
+        })
         await saved('App saved')
       } else {
-        await api.connectApp({ name: name.trim(), accessLobbyId: found })
+        await api.connectApp({
+          name: name.trim(),
+          accessLobbyId: found,
+          ...(site.trim() ? { website: site.trim() } : {}),
+        })
         await saved(name.trim() + ' connected')
       }
     } catch (e) {
@@ -343,6 +352,20 @@ function Editor({
           {app
             ? 'Change this only when the app was registered again. The earlier registration loses access and the files stay.'
             : 'In AccessLobby, open Services and AI agents and choose the app. Its ID is the last part of the page’s address.'}
+        </small>
+        <label>
+          App’s website (optional)
+          <input
+            type="url"
+            maxLength={300}
+            autoComplete="off"
+            placeholder="https://"
+            value={site}
+            onChange={(e) => setSite(e.target.value)}
+          />
+        </label>
+        <small>
+          Needed when the app asks people to choose a file: they go back to this site afterwards.
         </small>
         {error && (
           <p role="alert" className="error">

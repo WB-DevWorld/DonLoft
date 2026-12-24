@@ -172,7 +172,10 @@ export const publicPageRoutes =
         if (req.method !== 'HEAD') meter.view({ token, scopeId: o.scopeId, embed })
         return html(reply, 200, ancestors, pageHtml(p, config.siteUrl, embed))
       } catch (e) {
-        if (!(e instanceof ApiError) || e.status !== 404) throw e
+        // The file is still being checked for viruses, or did not pass. Visitors are not told which one failed.
+        if (e instanceof ApiError && e.code === 'being_checked')
+          return html(reply.header('Retry-After', '30'), 409, "'none'", goneHtml('This file is being checked for viruses. Try again in a minute.'))
+        if (!(e instanceof ApiError) || (e.status !== 404 && e.code !== 'file_blocked')) throw e
         return html(reply, 404, "'none'", goneHtml('It may have been unpublished, or the address is mistyped.'))
       }
     }

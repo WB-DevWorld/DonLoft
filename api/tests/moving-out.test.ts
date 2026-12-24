@@ -186,7 +186,8 @@ describe('moving out', { skip }, () => {
     const t = await world()
     const a = await t.api.createFolder(t.s, 'A', null)
     const inA = await t.api.createFolder(t.s, 'Inner', a.id)
-    await t.put('pic.jpg', 'not really a photo', inA.id)
+    // A name alone does not make it an image: the first bytes do.
+    await t.put('pic.jpg', Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4]), inA.id)
     const n = await t.put('note.txt', 'v1', a.id)
     await t.api.upload(t.s, new Blob(['v2']), { replace: n })
     await t.put('outside.jpg', 'outside')
@@ -241,6 +242,12 @@ describe('moving out', { skip }, () => {
     const gone = await t.put('gone.txt', 'gone')
     const deleted = await t.put('deleted.txt', 'bye')
     await t.put('good.txt', 'good')
+    const waiting = await t.put('waiting.txt', 'waiting')
+    const unsafe = await t.put('unsafe.txt', 'unsafe')
+    const mark = (file: string, safety: string) =>
+      t.db.query(`UPDATE content SET safety = $2 WHERE id IN (SELECT content_id FROM file_version WHERE file_id = $1)`, [file, safety])
+    await mark(waiting.id, 'pending')
+    await mark(unsafe.id, 'blocked')
     const locator = async (id: string) =>
       (await t.db.query<{ locator: string }>(`SELECT p.locator FROM placement p JOIN file_version v ON v.content_id = p.content_id WHERE v.file_id = $1`, [id])).rows[0]!.locator
     await store.put(await locator(bad.id), Buffer.from('wrong'))
@@ -250,12 +257,15 @@ describe('moving out', { skip }, () => {
     await t.api.purge(t.s, (await t.api.list(t.s, { view: 'trash' }))[0]!)
     await t.work()
     const j = await t.read(id)
-    assert.deepEqual([j.state, j.copied, j.failed, j.skipped], ['done', 1, 2, 1])
+    assert.deepEqual([j.state, j.copied, j.failed, j.skipped], ['done', 1, 3, 2])
     assert.deepEqual(j.problems, [
       { path: 'Files/bad.txt', state: 'failed', reason: 'damaged' },
       { path: 'Files/deleted.txt', state: 'skipped', reason: 'deleted' },
       { path: 'Files/gone.txt', state: 'failed', reason: 'unreadable' },
+      { path: 'Files/unsafe.txt', state: 'skipped', reason: 'file_blocked' },
+      { path: 'Files/waiting.txt', state: 'failed', reason: 'being_checked' },
     ])
+    await mark(waiting.id, 'clean')
     // Repaired from a copy: only the failed ones go again, with new keys.
     await store.put(await locator(bad.id), Buffer.from('right'))
     await store.put(await locator(gone.id), Buffer.from('gone'))
@@ -263,7 +273,7 @@ describe('moving out', { skip }, () => {
     assert.equal(again.statusCode, 200, again.body)
     await t.work()
     const k = await t.read(id)
-    assert.deepEqual([k.state, k.copied, k.failed, k.skipped], ['done', 3, 0, 1])
+    assert.deepEqual([k.state, k.copied, k.failed, k.skipped], ['done', 4, 0, 2])
     assert.equal((await t.ama.post(`/v1/scopes/${t.s}/exports/${id}/resume`, KEYS)).json().code, 'nothing_to_resume')
     await t.close()
   })

@@ -9,6 +9,10 @@ export interface Config {
   maxUploadBytes: number
   partSize: number
   uploadTtlSeconds: number
+  /** The ClamAV daemon that checks every new file, or null while there is none (docs/33-file-safety.md). */
+  scanner: { host: string; port: number } | null
+  /** Larger files are not sent to the scanner. Its own limits must be at least this. */
+  scanMaxBytes: number
   /** Days an item stays in trash before it is emptied automatically; 0 keeps trash until emptied by hand. */
   trashRetentionDays: number
   /** Requests per minute for one signed-in person (0 = no limit). */
@@ -136,6 +140,15 @@ function emailConfig(env: NodeJS.ProcessEnv): EmailConfig | null {
   return { host, port, tls, user: env.DONLOFT_SMTP_USER ?? '', password: env.DONLOFT_SMTP_PASSWORD ?? '', from }
 }
 
+/** host:port, or only a host when it listens on clamd's usual port. */
+function scannerAt(v = ''): Config['scanner'] {
+  if (!v.trim()) return null
+  const m = /^([a-z0-9.-]+)(?::(\d{1,5}))?$/i.exec(v.trim())
+  const port = Number(m?.[2] ?? 3310)
+  if (!m || port < 1 || port > 65535) throw new Error('DONLOFT_SCANNER must be host:port, such as scanner:3310')
+  return { host: m[1]!, port }
+}
+
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const authMode = (env.DONLOFT_AUTH_MODE ?? 'oidc') as Config['authMode']
   if (authMode !== 'dev' && authMode !== 'oidc') throw new Error('DONLOFT_AUTH_MODE must be dev or oidc')
@@ -157,6 +170,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     maxUploadBytes: int(env.DONLOFT_MAX_UPLOAD_BYTES, 5 * 1024 ** 3),
     partSize: int(env.DONLOFT_PART_SIZE, 8 * 1024 ** 2),
     uploadTtlSeconds: int(env.DONLOFT_UPLOAD_TTL_SECONDS, 24 * 3600),
+    scanner: scannerAt(env.DONLOFT_SCANNER),
+    scanMaxBytes: int(env.DONLOFT_SCAN_MAX_BYTES, 512 * 1024 ** 2),
     trashRetentionDays: int(env.DONLOFT_TRASH_RETENTION_DAYS, 30),
     rateLimitPerPerson: int(env.DONLOFT_RATE_LIMIT_PER_PERSON, 600),
     // An address can be a whole office or thousands of phones on one mobile network. Opening DonLoft

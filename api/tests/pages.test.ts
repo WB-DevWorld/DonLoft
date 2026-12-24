@@ -51,6 +51,21 @@ async function owner(name: string) {
 const photo = () => sharp({ create: { width: 900, height: 600, channels: 3, background: '#3478c0' } }).jpeg().toBuffer()
 
 describe('public pages', () => {
+  test('say so in words while a file is checked, and close when it did not pass', async () => {
+    const o = await owner('checked')
+    const p = await o.publish('plan.txt', Buffer.from('being checked'))
+    const mark = (safety: string) =>
+      t.db.query(`UPDATE content SET safety = $2 WHERE id = (SELECT content_id FROM file_version WHERE id = $1)`, [p.versionId, safety])
+    await mark('pending')
+    const wait = await open('/p/' + p.token)
+    assert.equal(wait.statusCode, 409)
+    assert.match(String(wait.headers['content-type']), /^text\/html/)
+    assert.match(wait.body, /being checked/)
+    await mark('blocked')
+    assert.equal((await open('/p/' + p.token)).statusCode, 404)
+    await mark('clean')
+    assert.equal((await open('/p/' + p.token)).statusCode, 200)
+  })
   test('are closed to search engines and other websites until the owner opens them', async () => {
     const o = await owner('closed')
     const p = await o.publish('plan.txt', Buffer.from('words'))

@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { accessLobbyId, appState, handoffAppWords, handoffWords } from '../lib/apps'
+import {
+  accessLobbyId,
+  appState,
+  fitsPick,
+  handoffAppWords,
+  handoffWords,
+  pickReturn,
+} from '../lib/apps'
 import type { Handoff } from '../lib/api'
 
 const id = '7b68bd90-040e-46b1-9411-686aa8fffe76'
@@ -61,4 +68,20 @@ test('says what became of a file given to an app', () => {
     handoffWords({ ...given, state: 'ended', fetchedAt, endedAt: fetchedAt }),
     /^Downloaded .* · Stopped /,
   )
+})
+
+test('goes back to the app’s own address with the answer, and offers only what it takes', () => {
+  const back = new URL(
+    pickReturn('https://app.example/done?x=1&donloft_result=given#top', 'p1', 'cancelled'),
+  )
+  assert.equal(back.origin + back.pathname + back.hash, 'https://app.example/done#top')
+  assert.deepEqual(Object.fromEntries(back.searchParams), {
+    x: '1',
+    donloft_result: 'cancelled',
+    donloft_pick: 'p1',
+  })
+  assert.ok(fitsPick([], ''))
+  assert.ok(fitsPick(['image/*', 'application/pdf'], 'application/pdf; charset=x'))
+  assert.ok(fitsPick(['image/*'], 'image/png'))
+  assert.ok(!fitsPick(['image/*'], 'imagery/png'))
 })
