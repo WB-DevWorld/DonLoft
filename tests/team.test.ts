@@ -147,3 +147,19 @@ test('team history says who joined, changed and left', () => {
   assert.equal(line('member.left', 'Ama'), 'Ama removed Kojo from the workspace')
   assert.equal(line('member.changed', 'you', { access: 'editor' }), 'Gave Kojo editing access')
 })
+
+test('a file read again after its virus check is no longer held by its older history', () => {
+  const entry = { ...plan, safety: 'clean' as const }
+  const at = plan.updatedAt
+  const old = {
+    id: plan.versionId!,
+    fileId: plan.id,
+    bytes: 1,
+    sha256: '',
+    mediaType: 'text/plain',
+  }
+  const history = [{ ...old, createdAt: at, safety: 'pending' as const }]
+  assert.equal(itemOf(entry, history).versions[0]!.held, undefined)
+  assert.equal(itemOf({ ...entry, safety: 'blocked' }, history).versions[0]!.held, 'blocked')
+  assert.equal(itemOf({ ...entry, safety: 'pending' }).versions[0]!.held, 'checking')
+})

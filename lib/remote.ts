@@ -574,7 +574,8 @@ export function itemOf(e: Entry, history?: Revision[], whose?: Partial<Whose>): 
             date: Date.parse(r.createdAt),
             by: authorIn(whose, r.addedBy),
             about: r.about,
-            ...heldBy(r.safety),
+            // The history may have been read before the check ended; the entry is newer.
+            ...heldBy(r.id === e.versionId ? e.safety : r.safety),
           }
         })
     : current
