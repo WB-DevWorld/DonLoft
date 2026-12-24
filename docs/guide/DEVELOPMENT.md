@@ -120,6 +120,7 @@ A merge to `main` deploys to staging within minutes. The web app and the API car
 | `docs.test.ts` fails | A broken link in a document | The message names the file and the link |
 | Storage tests are skipped | No S3 server | `scripts/test-s3.sh`, then `TEST_S3_ENDPOINT=http://localhost:7070` |
 | Browser journeys fail at once | Two run together, or proxy variables are set | One at a time, with proxy variables unset |
+| `AGENTS.md` has changed and you did not touch it | `npm run local`: Next.js adds a block of its own | Do not commit it: `git checkout AGENTS.md` |
 | An old version of the page after a build | The service worker | Accept "New version, reload", or use a private window |
 | Staging has not changed after a merge | Deploy still building, or failed | The staging check waits six minutes and compares versions. Then see [deploy](../ops/deploy.md) |
 | 503 `sign_in_unconfirmed` | AccessLobby did not answer for 90 seconds | [Incidents](../ops/incidents.md#accesslobby-does-not-answer) |
