@@ -34,6 +34,7 @@ webhook-signature: v1,K5oZ…=   one or more signatures, separated by spaces
 | `handoff.created` | the received file | `replaces` when it takes the place of an earlier one, `pickId` when the app asked for it |
 | `handoff.ended` | the received file | |
 | `upload.aborted`, `.expired`, `.rejected`, `.conflict`, `.failed` | the upload | |
+| `retention.changed` | the file | `holdId`, `kind`, `change` (`placed`, `extended`, `shortened` or `ended`), `until` for a retention ([evidence](32-evidence.md)). A retention that reaches its date sends nothing |
 | `webhook.test` | none | sent only when the owner asks |
 
 - A new file sends `version.created` with `newFile: true`, not `entry.created`.

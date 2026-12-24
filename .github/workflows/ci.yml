@@ -36,6 +36,8 @@ jobs:
       - run: npm run verify
       # The kit other apps install: packed, installed in an empty app and loaded
       - run: scripts/pack-kit.sh "$RUNNER_TEMP/kit"
+      # The media edge Worker against stand-ins for R2, KV and the cache
+      - run: node --test deploy/media-edge/*.test.mjs
       - run: npm audit --omit=dev
 
   api:

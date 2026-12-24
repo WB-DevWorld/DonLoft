@@ -9,6 +9,7 @@ import { APP_ROUTES, appSignIn } from '../src/apps.ts'
 import { loadConfig } from '../src/config.ts'
 import { prunePicks } from '../src/routes/picks.ts'
 import { dispatchEvents, pruneEvents, sign as signWebhook } from '../src/webhooks.ts'
+import { placeHold } from '../src/holds.ts'
 import { built, operations, routeKey } from './contract.ts'
 import { setup } from './helpers.ts'
 
@@ -658,4 +659,50 @@ test('the kit gets a new token after a refusal, and asks again when DonLoft is b
   assert.equal(asked.filter((p) => p === '/token').length, 2)
   const refusing = donloft({ url: base, issuer, appId: TRACKER, privateKey: appKey.privateKey, fetch: async () => Promise.reject(new TypeError('fetch failed')) })
   await assert.rejects(refusing.scope(), { code: 'unreachable' })
+})
+
+test('an app keeps its own files as evidence, and cannot end what DonLoft placed', async () => {
+  const a = await connect()
+  const scope = `/v1/scopes/${a.id}`
+  const put = async (name: string) => {
+    const body = Buffer.from('proof')
+    const sha256 = createHash('sha256').update(body).digest('hex')
+    const u = (await asApp(a.accessLobbyId, `${scope}/uploads`, { method: 'POST', payload: { name, parentId: null, bytes: 5 } })).json()
+    await t.app.inject({
+      method: 'PUT',
+      url: `${scope}/uploads/${u.id}/parts/1`,
+      headers: { authorization: `Bearer ${token(a.accessLobbyId)}`, 'x-part-sha256': sha256, 'content-type': 'application/octet-stream' },
+      payload: body,
+    })
+    await asApp(a.accessLobbyId, `${scope}/uploads/${u.id}/complete`, { method: 'POST', payload: { parts: [{ index: 1, bytes: 5, sha256 }] } })
+    return u.fileId as string
+  }
+  const id = await put('delivery.txt')
+  const until = new Date(Date.now() + 86400_000).toISOString()
+  const key = { 'idempotency-key': 'hold-1' }
+  const place = () =>
+    asApp(a.accessLobbyId, `${scope}/items/${id}/holds`, { method: 'POST', headers: key, payload: { kind: 'retention', until, reason: 'Proof', reference: 'TRIP-1' } })
+  const made = await place()
+  assert.equal(made.statusCode, 201, made.body)
+  assert.equal(made.json().mode, 'governance')
+  assert.deepEqual((await place()).json(), made.json(), 'a repeated request makes one hold')
+  assert.equal((await asApp(a.accessLobbyId, `${scope}/items/${id}`)).json().kept.until, until)
+
+  const later = new Date(Date.now() + 5 * 86400_000).toISOString()
+  const moved = await t.app.inject({
+    method: 'PATCH',
+    url: `${scope}/holds/${made.json().id}`,
+    headers: { authorization: `Bearer ${token(a.accessLobbyId)}` },
+    payload: { until: later },
+  })
+  assert.equal(moved.json().until, later, moved.body)
+  const release = (hold: string) => asApp(a.accessLobbyId, `${scope}/holds/${hold}/release`, { method: 'POST', payload: { reason: 'Done' } })
+  assert.equal((await release(made.json().id)).statusCode, 200)
+  assert.equal((await release(made.json().id)).statusCode, 404)
+
+  const owner = await t.db.query<{ id: string }>('SELECT principal_id AS id FROM scope_binding WHERE scope_id = $1 LIMIT 1', [a.id])
+  const ours = await t.db.tx((q) => placeHold(q, { scopeId: a.id, fileId: id, kind: 'legal_hold', reason: 'x', actorId: owner.rows[0]!.id }))
+  assert.equal((await release(ours.id)).statusCode, 404)
+  // The person who owns the app's storage cannot place or end holds either.
+  assert.equal((await jane().post(`${scope}/items/${id}/holds`, { kind: 'legal_hold', reason: 'x' })).json().code, 'apps_only')
 })

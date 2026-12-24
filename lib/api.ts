@@ -26,6 +26,8 @@ export type Entry = {
   tags?: string[]
   color?: string
   trashedAt?: string
+  /** Set while the file may not be deleted for good; without `until`, no end is known. */
+  kept?: { until?: string }
   sharedWith?: string[]
   review?: {
     token: string

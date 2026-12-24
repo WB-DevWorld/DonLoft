@@ -58,6 +58,7 @@ await files.remove(saved.fileId)
 - **Repeat safely.** Pass the same `once` when an answer was lost, and nothing is stored twice.
 - **Keep both `fileId` and `versionId`.** A version never changes, so that pair always gives the same
   bytes. `put` checks the SHA-256 of the file on arrival.
+- **Evidence.** A file that must be kept can be [held](32-evidence.md), so nobody deletes it for good before its date.
 - **Removing** moves the file to Trash. DonLoft deletes it for good after 30 days. Until then the app
   can restore it.
 

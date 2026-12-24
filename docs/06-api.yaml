@@ -46,6 +46,8 @@ tags:
 - name: Collections and requests
 - name: Comments
 - name: Export
+- name: Evidence
+  description: Files that must be kept (32-evidence.md).
 - name: Webhooks
 - name: Operators
   description: The people who run DonLoft, named on the server by AccessLobby ID. See 31-usage-and-plans.md.
@@ -600,6 +602,92 @@ paths:
                 name: {$ref: '#/components/schemas/Name'}
       responses:
         '200': {$ref: '#/components/responses/Entry'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/scopes/{scopeId}/items/{itemId}/holds:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
+    - $ref: '#/components/parameters/itemId'
+    get:
+      operationId: listHolds
+      tags: [Evidence]
+      summary: Why a file cannot be deleted for good, newest first
+      description: >-
+        Viewer. Ended holds are included. For a hold placed by DonLoft itself the reason is left out.
+      security: [{session: []}, {testPerson: []}, {appToken: []}]
+      responses:
+        '200':
+          description: The newest 200 holds
+          content:
+            application/json:
+              schema: {type: object, additionalProperties: false, required: [items], properties: {items: {type: array, items: {$ref: '#/components/schemas/Hold'}}}}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: placeHold
+      tags: [Evidence]
+      summary: Keep a file from being deleted for good
+      description: >-
+        For apps only, on files in their own storage; people get 403 apps_only. Covers every version, now and
+        later, and works for a file in Trash. Several holds can be open at once; the file is free when all have ended.
+      security: [{appToken: []}]
+      parameters:
+      - $ref: '#/components/parameters/Key'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/NewHold'}
+      responses:
+        '201':
+          description: Held
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Hold'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/scopes/{scopeId}/holds/{holdId}:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
+    - {name: holdId, in: path, required: true, schema: {type: string, format: uuid}}
+    patch:
+      operationId: moveHold
+      tags: [Evidence]
+      summary: Change the date a retention ends
+      description: For apps only. A compliance date only moves later; otherwise 409 compliance_hold.
+      security: [{appToken: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, additionalProperties: false, required: [until], properties: {until: {type: string, format: date-time}}}
+      responses:
+        '200':
+          description: The hold
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Hold'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/scopes/{scopeId}/holds/{holdId}/release:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
+    - {name: holdId, in: path, required: true, schema: {type: string, format: uuid}}
+    post:
+      operationId: releaseHold
+      tags: [Evidence]
+      summary: End a hold early
+      description: >-
+        For apps only, and only holds an app placed. A compliance retention cannot be ended before its date
+        (409 compliance_hold). An ended hold answers 404.
+      security: [{appToken: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/HoldEnd'}
+      responses:
+        '200':
+          description: The hold, ended
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Hold'}
         default: {$ref: '#/components/responses/Error'}
   /v1/scopes/{scopeId}/items/{itemId}/ended-sharing:
     parameters:
@@ -2557,6 +2645,61 @@ paths:
             application/json:
               schema: {type: object, additionalProperties: false, required: [standard, items], properties: {standard: {type: object, additionalProperties: false, required: [storageBytes, maxUploadBytes], properties: {storageBytes: {$ref: '#/components/schemas/Bytes'}, maxUploadBytes: {$ref: '#/components/schemas/Bytes'}}}, items: {type: array, items: {$ref: '#/components/schemas/Plan'}}}}
         default: {$ref: '#/components/responses/Error'}
+  /v1/operator/holds:
+    get:
+      operationId: listOperatorHolds
+      tags: [Operators]
+      summary: Files DonLoft itself keeps from being deleted, open ones first
+      description: Operator. At most 500. Never holds file names.
+      responses:
+        '200':
+          description: The holds
+          content:
+            application/json:
+              schema: {type: object, additionalProperties: false, required: [items], properties: {items: {type: array, items: {$ref: '#/components/schemas/OperatorHold'}}}}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/operator/workspaces/{scopeId}/files/{fileId}/holds:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
+    - {name: fileId, in: path, required: true, schema: {type: string, format: uuid}}
+    post:
+      operationId: placeOperatorHold
+      tags: [Operators]
+      summary: Keep any file from being deleted for good, such as for a legal demand
+      description: Operator. The workspace sees that the file is kept, not why.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/NewHold'}
+      responses:
+        '201':
+          description: Held
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/OperatorHold'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/operator/workspaces/{scopeId}/holds/{holdId}/release:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
+    - {name: holdId, in: path, required: true, schema: {type: string, format: uuid}}
+    post:
+      operationId: releaseOperatorHold
+      tags: [Operators]
+      summary: End any hold early
+      description: Operator. A compliance retention cannot be ended before its date (409 compliance_hold).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/HoldEnd'}
+      responses:
+        '200':
+          description: The hold, ended
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/OperatorHold'}
+        default: {$ref: '#/components/responses/Error'}
   /v1/operator/plans/{id}:
     parameters:
     - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
@@ -3207,6 +3350,11 @@ components:
         versionBy:
           $ref: '#/components/schemas/AddedBy'
         trashedAt: {type: string, format: date-time}
+        kept:
+          type: object
+          additionalProperties: false
+          description: Present while the file may not be deleted for good. Without until, no end is known.
+          properties: {until: {type: string, format: date-time}}
         starred: {type: boolean, description: Your own star.}
         color: {type: string, description: Your own colour.}
         tags:
@@ -3578,6 +3726,66 @@ components:
     ReviewMode:
       enum: [pinned, latest, approved]
       description: pinned shows one version, latest the current one, approved the published one.
+    Hold:
+      type: object
+      additionalProperties: false
+      description: Keeps a file, with every version, from being deleted for good.
+      required: [id, fileId, kind, placedBy, placedAt]
+      properties:
+        id: {type: string, format: uuid}
+        fileId: {type: string, format: uuid}
+        kind: {enum: [retention, legal_hold], description: 'retention ends on its date, legal_hold when someone ends it.'}
+        placedBy: {enum: [app, operator], description: operator is DonLoft itself.}
+        placedAt: {type: string, format: date-time}
+        mode: {enum: [governance, compliance], description: Nobody can end or shorten compliance.}
+        until: {type: string, format: date-time}
+        reason: {type: string}
+        reference: {type: string}
+        endedAt: {type: string, format: date-time, description: Set when it was ended early.}
+        endReason: {type: string}
+    OperatorHold:
+      type: object
+      additionalProperties: false
+      required: [id, fileId, scopeId, kind, placedBy, placedAt, reason]
+      properties:
+        scopeId: {type: string, format: uuid}
+        id: {type: string, format: uuid}
+        fileId: {type: string, format: uuid}
+        kind: {enum: [retention, legal_hold], description: 'retention ends on its date, legal_hold when someone ends it.'}
+        placedBy: {enum: [app, operator], description: operator is DonLoft itself.}
+        placedAt: {type: string, format: date-time}
+        mode: {enum: [governance, compliance], description: Nobody can end or shorten compliance.}
+        until: {type: string, format: date-time}
+        reason: {type: string}
+        reference: {type: string}
+        endedAt: {type: string, format: date-time, description: Set when it was ended early.}
+        endReason: {type: string}
+    NewHold:
+      oneOf:
+      - type: object
+        title: Retention
+        additionalProperties: false
+        required: [kind, until, reason]
+        properties:
+          kind: {const: retention}
+          until: {type: string, format: date-time, description: At most 30 years ahead.}
+          mode: {enum: [governance, compliance], default: governance}
+          reason: {type: string, minLength: 1, maxLength: 500}
+          reference: {type: string, minLength: 1, maxLength: 200, description: 'Your own number for it, such as a case.'}
+      - type: object
+        title: Legal hold
+        additionalProperties: false
+        required: [kind, reason]
+        properties:
+          kind: {const: legal_hold}
+          reason: {type: string, minLength: 1, maxLength: 500}
+          reference: {type: string, minLength: 1, maxLength: 200}
+    HoldEnd:
+      type: object
+      additionalProperties: false
+      required: [reason]
+      properties:
+        reason: {type: string, minLength: 1, maxLength: 500}
     ReviewLink:
       type: object
       additionalProperties: false
@@ -3716,6 +3924,7 @@ components:
       - upload.rejected
       - upload.conflict
       - upload.failed
+      - retention.changed
       - handoff.created
       - handoff.ended
     Event:

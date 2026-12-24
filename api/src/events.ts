@@ -23,6 +23,7 @@ export const EVENT_TYPES = [
   'upload.rejected',
   'upload.conflict',
   'upload.failed',
+  'retention.changed',
   'handoff.created',
   'handoff.ended',
 ] as const
