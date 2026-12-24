@@ -4,7 +4,8 @@
   "version": "0.3.3",
   "scripts": {
     "build": "node scripts/prepare-pdf.mjs && next build --webpack && node scripts/build-sw.mjs",
-    "check": "tsc --noEmit",
+    "check": "tsc --noEmit && npm run kit",
+    "kit": "tsc -p kit/tsconfig.json",
     "lint": "eslint . && prettier --check .",
     "format": "prettier --write .",
     "verify": "npm run check && npm test && npm run build && node tests/export.mjs",

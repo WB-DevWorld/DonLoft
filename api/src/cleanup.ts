@@ -38,6 +38,8 @@ export const inUse = (v: string) => `(
     AND l.revoked_at IS NULL AND (l.expires_at IS NULL OR l.expires_at > now()))
   OR EXISTS (SELECT 1 FROM file_handoff h WHERE h.scope_id = ${v}.scope_id AND h.file_id = ${v}.file_id AND h.version_id = ${v}.id
     AND h.ended_at IS NULL AND h.expires_at > now())
+  -- An app's record uses exactly this version. EXPIRED covers records that use the file as a whole.
+  OR EXISTS (SELECT 1 FROM file_reference r WHERE r.app_scope_id = ${v}.scope_id AND r.file_id = ${v}.file_id AND r.version_id = ${v}.id)
   OR EXISTS (SELECT 1 FROM comment_thread t WHERE t.scope_id = ${v}.scope_id AND t.file_id = ${v}.file_id AND t.version_id = ${v}.id)
   -- A copy to the owner's own storage still has to read it.
   OR EXISTS (SELECT 1 FROM export_item i JOIN export_job j ON j.scope_id = i.scope_id AND j.id = i.job_id
@@ -238,5 +240,6 @@ export const EXPIRED = `e.state = 'active' AND e.kind = 'file' AND e.expires_at 
   AND EXISTS (SELECT 1 FROM storage_scope s WHERE s.id = e.scope_id AND s.kind = 'application' AND s.state = 'active')
   AND NOT EXISTS (SELECT 1 FROM file_link l WHERE l.scope_id = e.scope_id AND l.file_id = e.id
     AND l.revoked_at IS NULL AND (l.expires_at IS NULL OR l.expires_at > now()))
+  AND NOT EXISTS (SELECT 1 FROM file_reference r WHERE r.app_scope_id = e.scope_id AND r.file_id = e.id)
   AND NOT EXISTS (SELECT 1 FROM file_version v WHERE v.scope_id = e.scope_id AND v.file_id = e.id AND ${inUse('v')})
   AND NOT ${heldFile('e.scope_id', 'e.id')}`

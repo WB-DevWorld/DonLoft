@@ -2692,6 +2692,7 @@ paths:
               properties:
                 name: {type: string, minLength: 1, maxLength: 80}
                 accessLobbyId: {type: string, format: uuid, description: "The app's ID under Services and AI agents in AccessLobby."}
+                website: {$ref: '#/components/schemas/AppWebsite'}
       responses:
         '201':
           description: The app
@@ -2725,6 +2726,10 @@ paths:
                 name: {type: string, minLength: 1, maxLength: 80}
                 accessLobbyId: {type: string, format: uuid}
                 state: {enum: ['on', 'off']}
+                website:
+                  oneOf:
+                  - {$ref: '#/components/schemas/AppWebsite'}
+                  - {type: 'null'}
       responses:
         '200':
           description: The app
@@ -2778,6 +2783,12 @@ paths:
                 versionId: {type: string, format: uuid}
                 note: {type: string, minLength: 1, maxLength: 160, description: What it is for. The app sees it.}
                 days: {enum: [1, 7, 30, 90]}
+                pickId:
+                  type: string
+                  format: uuid
+                  description: >-
+                    The app's request this answers (readPick). Its note is used when there is none here. 409 pick_closed when it
+                    was answered or ran out, 400 wrong_type when the app does not take this kind of file.
       responses:
         '201':
           description: The handoff
@@ -2866,6 +2877,182 @@ paths:
         '200': {$ref: '#/components/responses/File'}
         '206': {$ref: '#/components/responses/FilePart'}
         '416': {$ref: '#/components/responses/BadRange'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /v1/scopes/{scopeId}/picks:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
+    post:
+      operationId: askForFile
+      tags: [Apps]
+      summary: Ask a person for a file
+      description: >-
+        For apps only. Send the person to the answer's url. It works for an hour, for one file. Addresses need the app's
+        website (409 website_needed) and must be on it (400 not_on_website).
+      security: [{appToken: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                note: {type: string, minLength: 1, maxLength: 160, description: What it is for. The person sees it.}
+                days: {$ref: '#/components/schemas/PickDays'}
+                accept: {$ref: '#/components/schemas/PickAccept'}
+                record: {$ref: '#/components/schemas/AppRecord'}
+                returnUrl:
+                  type: string
+                  minLength: 1
+                  maxLength: 2000
+                  description: >-
+                    Where the person goes afterwards. donloft_pick (the ID) and donloft_result (given or cancelled) are added to it.
+                    Anyone can type those, so ask readPickForApp.
+      responses:
+        '201':
+          description: The request
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Pick'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/scopes/{scopeId}/picks/{pickId}:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
+    - $ref: '#/components/parameters/pickId'
+    get:
+      operationId: readPickForApp
+      tags: [Apps]
+      summary: Whether the person gave a file
+      description: For apps only, their own requests. Kept for a week.
+      security: [{appToken: []}]
+      responses:
+        '200':
+          description: The request
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Pick'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/picks/{pickId}:
+    parameters:
+    - $ref: '#/components/parameters/pickId'
+    get:
+      operationId: readPick
+      tags: [Apps]
+      summary: What an app asks the signed-in person for
+      description: Anyone signed in who has its address. Answer it with createHandoff and pickId.
+      responses:
+        '200':
+          description: The question. The app's state is for this person, as in listHandoffApps.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PickQuestion'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/scopes/{scopeId}/references:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
+    get:
+      operationId: listReferences
+      tags: [Apps]
+      summary: Which of the app's records use which files, oldest first
+      description: For apps only.
+      security: [{appToken: []}]
+      parameters:
+      - {name: type, in: query, description: Only records of this type., schema: {type: string, maxLength: 40}}
+      - {name: record, in: query, description: Only the record with this ID., schema: {type: string, maxLength: 200}}
+      - {name: fileId, in: query, schema: {type: string, format: uuid}}
+      - {name: receivedId, in: query, schema: {type: string, format: uuid}}
+      - $ref: '#/components/parameters/Cursor'
+      - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: One page
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [items]
+                properties:
+                  items: {type: array, items: {$ref: '#/components/schemas/Reference'}}
+                  nextCursor: {$ref: '#/components/schemas/NextCursor'}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: saveReference
+      tags: [Apps]
+      summary: Note that one of the app's records uses a file
+      description: >-
+        For apps only. The same record, purpose and file again brings label and url up to date (200). It gives nobody access
+        and does not keep the file: people see it before they delete the file or stop the app.
+      security: [{appToken: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [record]
+              description: With fileId or receivedId, not both.
+              properties:
+                record: {$ref: '#/components/schemas/AppRecord'}
+                fileId: {type: string, format: uuid}
+                versionId: {type: string, format: uuid}
+                receivedId: {type: string, format: uuid}
+      responses:
+        '200':
+          description: Brought up to date
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Reference'}
+        '201':
+          description: Noted
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Reference'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/scopes/{scopeId}/references/{referenceId}:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
+    - {name: referenceId, in: path, required: true, schema: {type: string, format: uuid}}
+    delete:
+      operationId: removeReference
+      tags: [Apps]
+      summary: The record no longer uses the file
+      description: For apps only. The file stays.
+      security: [{appToken: []}]
+      responses:
+        '204': {description: Removed}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/scopes/{scopeId}/events:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
+    get:
+      operationId: listEvents
+      tags: [Webhooks]
+      summary: What happened after a saved position, in order
+      description: >-
+        Owner, or the scope's app. The events webhooks send, a few seconds after they happen, kept 30 days. Without a
+        cursor, from the oldest kept. 410 events_gone means some after the cursor were dropped, or the server was restored
+        from a backup: list the files again and start with from=end.
+      security: [{session: []}, {testPerson: []}, {appToken: []}]
+      parameters:
+      - {name: cursor, in: query, description: The cursor of the last page handled., schema: {type: string, minLength: 1, maxLength: 500}}
+      - {name: from, in: query, description: "end gives the present position and no events.", schema: {const: end}}
+      - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 200, default: 100}}
+      responses:
+        '200':
+          description: One page
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [items, cursor, more]
+                properties:
+                  items: {type: array, items: {$ref: '#/components/schemas/Event'}}
+                  cursor: {type: string, description: Save it once the items are handled. Always present.}
+                  more: {type: boolean, description: Ask again at once.}
         default: {$ref: '#/components/responses/Error'}
 
   /v1/operator/access:
@@ -3239,6 +3426,11 @@ components:
       in: path
       required: true
       schema: {type: string, format: uuid}
+    pickId:
+      name: pickId
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
     handoffId:
       name: handoffId
       in: path
@@ -3558,6 +3750,7 @@ components:
         name: {type: string, minLength: 1, maxLength: 80}
         accessLobbyId: {type: string, format: uuid}
         state: {enum: ['on', 'off']}
+        website: {$ref: '#/components/schemas/AppWebsite'}
         createdAt: {type: string, format: date-time}
         usedBytes: {$ref: '#/components/schemas/Bytes'}
         limitBytes: {$ref: '#/components/schemas/Bytes'}
@@ -4258,6 +4451,7 @@ components:
         expiresAt: {type: string, format: date-time}
         endedAt: {type: string, format: date-time}
         fetchedAt: {type: string, format: date-time, description: When the app first downloaded it.}
+        records: {$ref: '#/components/schemas/UsedFor'}
     LiveHandoff:
       type: object
       additionalProperties: false
@@ -4269,6 +4463,78 @@ components:
         versionId: {type: string, format: uuid}
         versionNumber: {type: integer, minimum: 1}
         note: {type: string}
+        expiresAt: {type: string, format: date-time}
+        records: {$ref: '#/components/schemas/UsedFor'}
+    UsedFor:
+      type: array
+      description: The app's records that use the file, as the app named them. At most 20.
+      items:
+        type: object
+        additionalProperties: false
+        required: [label]
+        properties:
+          label: {type: string}
+          url: {type: string, format: uri, description: "The record's page, on the app's website."}
+    AppWebsite:
+      type: string
+      format: uri
+      maxLength: 300
+      description: >-
+        The app's own site, kept without its path. People are sent back only there after they choose a file, and links to the
+        app's records must be on it. https, or http on localhost.
+    AppRecord:
+      type: object
+      additionalProperties: false
+      description: One of the app's own records. DonLoft keeps the app's name for it and nothing else about it.
+      required: [type, id]
+      properties:
+        type: {type: string, pattern: '^[a-z0-9][a-z0-9_.-]{0,39}$'}
+        id: {type: string, minLength: 1, maxLength: 200}
+        label: {type: string, minLength: 1, maxLength: 160, description: What people see.}
+        url: {type: string, minLength: 1, maxLength: 2000, description: "Its page, on the app's website."}
+        purpose: {type: string, minLength: 1, maxLength: 80, description: 'What the file is to it, such as receipt.'}
+    Reference:
+      type: object
+      additionalProperties: false
+      required: [id, record, state, createdAt]
+      properties:
+        id: {type: string, format: uuid}
+        record: {$ref: '#/components/schemas/AppRecord'}
+        fileId: {type: string, format: uuid, description: One of the app's own files.}
+        versionId: {type: string, format: uuid}
+        receivedId: {type: string, format: uuid, description: A file a person handed to the app.}
+        state: {enum: [available, unavailable], description: 'unavailable is in Trash or deleted, or no longer handed to the app.'}
+        createdAt: {type: string, format: date-time}
+    PickDays: {enum: [1, 7, 30, 90]}
+    PickAccept:
+      type: array
+      maxItems: 20
+      description: Kinds of file the app takes. Empty means any.
+      items: {type: string, pattern: '^[a-z]+/(\*|[a-z0-9][a-z0-9.+-]{0,100})$'}
+    PickState: {enum: [open, given, expired]}
+    Pick:
+      type: object
+      additionalProperties: false
+      required: [id, url, state, expiresAt]
+      properties:
+        id: {type: string, format: uuid}
+        url: {type: string, description: Where to send the person.}
+        state: {$ref: '#/components/schemas/PickState'}
+        expiresAt: {type: string, format: date-time}
+        receivedId: {type: string, format: uuid, description: The file they gave.}
+    PickQuestion:
+      type: object
+      additionalProperties: false
+      required: [id, app, state, days, accept, expiresAt]
+      properties:
+        id: {type: string, format: uuid}
+        app: {$ref: '#/components/schemas/HandoffApp'}
+        state: {$ref: '#/components/schemas/PickState'}
+        days: {$ref: '#/components/schemas/PickDays'}
+        accept: {$ref: '#/components/schemas/PickAccept'}
+        note: {type: string, description: What the app says the file is for.}
+        record: {type: string, description: "The app's record it is for."}
+        returnUrl: {type: string, format: uri, description: "Where to go afterwards, on the app's website."}
         expiresAt: {type: string, format: date-time}
     ReceivedFile:
       type: object
@@ -4558,6 +4824,24 @@ components:
       - upload.conflict
       - upload.failed
       - retention.changed
+      - handoff.created
+      - handoff.ended
+    Event:
+      type: object
+      additionalProperties: false
+      required: [id, type, timestamp, data]
+      properties:
+        id: {type: string, format: uuid, description: "The same as a webhook's webhook-id."}
+        type: {$ref: '#/components/schemas/EventType'}
+        timestamp: {type: string, format: date-time}
+        data:
+          type: object
+          description: As in a webhook (30-webhooks.md).
+          required: [scopeId]
+          properties:
+            scopeId: {type: string, format: uuid}
+            resourceId: {type: string, format: uuid}
+            revision: {type: integer}
     WebhookFields:
       type: object
       required: [id, url, events, state, failures, createdAt]

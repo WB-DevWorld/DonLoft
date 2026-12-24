@@ -34,6 +34,8 @@ jobs:
       - run: npm run lint
       # Type check, unit tests, production static build and offline export check
       - run: npm run verify
+      # The kit other apps install: packed, installed in an empty app and loaded
+      - run: scripts/pack-kit.sh "$RUNNER_TEMP/kit"
       # The media edge Worker against stand-ins for R2, KV and the cache
       - run: node --test deploy/media-edge/*.test.mjs
       - run: npm audit --omit=dev
@@ -124,6 +126,8 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: npm ci --no-audit --no-fund && npm run build
         working-directory: api
+      # The app in tests/e2e/apps.mjs uses the built kit
+      - run: npm run kit
       - run: npm run build
         env:
           NEXT_PUBLIC_API_URL: http://127.0.0.1:8797
@@ -171,6 +175,8 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: npm ci --no-audit --no-fund && npm run build
         working-directory: api
+      # The app in tests/e2e/apps.mjs uses the built kit
+      - run: npm run kit
       - run: npm run build
         env:
           NEXT_PUBLIC_API_URL: http://127.0.0.1:8797

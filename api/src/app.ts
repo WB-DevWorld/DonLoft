@@ -19,6 +19,9 @@ import { cleanupRoutes } from './routes/cleanup.ts'
 import { lifecycleRoutes } from './routes/lifecycle.ts'
 import { appRoutes } from './routes/apps.ts'
 import { handoffRoutes } from './routes/handoffs.ts'
+import { pickRoutes } from './routes/picks.ts'
+import { referenceRoutes } from './routes/references.ts'
+import { eventRoutes } from './routes/events.ts'
 import { holdRoutes } from './routes/holds.ts'
 import { scopeRoutes } from './routes/scopes.ts'
 import { sharingRoutes } from './routes/sharing.ts'
@@ -202,6 +205,9 @@ export function buildApp(deps: Deps, opts: AppOptions = {}): FastifyInstance {
       await v1.register(moderationRoutes(deps))
       await v1.register(appRoutes(deps))
       await v1.register(handoffRoutes(deps))
+      await v1.register(pickRoutes(deps))
+      await v1.register(referenceRoutes(deps))
+      await v1.register(eventRoutes(deps))
       await v1.register(holdRoutes(deps))
     },
     { prefix: '/v1' },
