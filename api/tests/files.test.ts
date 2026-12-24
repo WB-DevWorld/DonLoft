@@ -122,6 +122,7 @@ describe('one file end to end', () => {
     assert.equal(whole.headers['content-length'], '20')
     assert.match(String(whole.headers['content-disposition']), /^attachment; filename="notes.txt"/)
     assert.equal(whole.headers['x-content-type-options'], 'nosniff')
+    assert.equal(whole.headers['x-robots-tag'], 'noindex, nofollow')
 
     const part = await me.download(up.fileId, ready.versionId, 'bytes=8-14')
     assert.equal(part.statusCode, 206)

@@ -589,6 +589,7 @@ export function itemOf(e: Entry, history?: Revision[], whose?: Partial<Whose>): 
     star: e.starred || undefined,
     tags: e.tags?.length ? e.tags : undefined,
     trash: e.trashedAt ? Date.parse(e.trashedAt) : undefined,
+    ...(e.kept ? { kept: e.kept.until ? Date.parse(e.kept.until) : ('open' as const) } : {}),
     grants: e.sharedWith?.map((name) => ({ email: name, role: 'Viewer' as const })),
     ...(e.review
       ? {

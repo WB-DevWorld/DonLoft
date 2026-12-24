@@ -49,6 +49,10 @@ assert.deepEqual(
 for (const [file, size] of Object.entries(JSON.parse(fs.readFileSync('lib/sizes.json', 'utf8')))) {
   assert.equal(fs.statSync('out/media/' + file).size, size, file)
 }
+// A build connected to a server must not make people download the demo's samples.
+if (process.env.NEXT_PUBLIC_API_URL)
+  for (const file of ['journey.mp4', 'drift.mp3', 'campaign2.pdf'])
+    assert.ok(!assets.includes('/media/' + file), 'Demo sample in the offline shell: ' + file)
 const manifest = JSON.parse(fs.readFileSync('out/manifest.webmanifest', 'utf8'))
 assert.ok(assets.includes(manifest.start_url))
 for (const icon of manifest.icons) {
