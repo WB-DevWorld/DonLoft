@@ -1,6 +1,6 @@
 # Technical decisions
 
-The choices in the code on 24 December 2026, why they were made, what they cost and what should make someone reconsider. Product decisions are in the [decisions log](../handoff/DECISIONS_LOG.md). The full design is in [architecture](../05-architecture.md).
+The choices in the code on 24 December 2026, why they were made, what they cost and what should make someone reconsider. Product decisions are in the [decisions log](../handoff/DECISIONS_LOG.md). How the parts fit together is in [architecture](../guide/ARCHITECTURE.md). Reasons come from the pull requests and the code; where no link stands beside one, it is our reading (INFERRED).
 
 | Decision | Why | Cost | Reconsider when | Where |
 | --- | --- | --- | --- | --- |
@@ -21,8 +21,14 @@ The choices in the code on 24 December 2026, why they were made, what they cost 
 | **Jobs, locks and limits in PostgreSQL** | Several copies of the server work without another service ([PR 59](https://github.com/WB-DevWorld/DonLoft/pull/59)) | More load on the database | Measurements say so | [`api/src/jobs.ts`](../../api/src/jobs.ts), [`api/src/ratelimit.ts`](../../api/src/ratelimit.ts) |
 | **Photo sizes made once, at upload** | Lists load small pictures; camera and place data are removed | Work at upload time; unusual formats get no sizes | Media grows beyond photos | [`api/src/renditions.ts`](../../api/src/renditions.ts) |
 | **Trash empties after 30 days** | The owner's decision, 17 December ([PR 28](https://github.com/WB-DevWorld/DonLoft/pull/28)) | | The owner changes it (one setting) | [`api/src/config.ts`](../../api/src/config.ts) |
-| **Named commands** for changes in the web app | The server is told what the person did ([PR 45](https://github.com/WB-DevWorld/DonLoft/pull/45)) | Sharing, review links and publishing still use the older comparison | The state store exists | [`lib/intents.ts`](../../lib/intents.ts), [`lib/remote.ts`](../../lib/remote.ts) |
+| **Named commands** for changes in the web app | The server is told what the person did ([PR 45](https://github.com/WB-DevWorld/DonLoft/pull/45)) | Every new action needs its command. A few changes still use the older comparison ([PR 89](https://github.com/WB-DevWorld/DonLoft/pull/89) moved sharing and publishing) | The last ones are moved | [`lib/intents.ts`](../../lib/intents.ts), [`lib/remote.ts`](../../lib/remote.ts) |
 | **Staging follows `main`; production by hand** | Staging is always current; production changes on purpose | Each merge uses the shared server's disk and time | Production is stable | [deploy](../ops/deploy.md), [production](../ops/production.md) |
+| **Rules that may never break are in the database**, such as evidence that must be kept | New code cannot forget them ([PR 99](https://github.com/WB-DevWorld/DonLoft/pull/99)) | Triggers are harder to see and to change | A rule changes often | [`0033`](../../api/migrations/0033_file_holds.sql), [guide](../32-evidence.md) |
+| **A blocked file stays readable to its owner** | A complaint may be wrong; nothing is destroyed ([PR 98](https://github.com/WB-DevWorld/DonLoft/pull/98)) | The file still uses space | The law asks for more | [guide](../32-moderation.md#blocking) |
+| **Limits on old versions are off until an owner sets one** | Nobody loses files they did not agree to lose ([PR 104](https://github.com/WB-DevWorld/DonLoft/pull/104)) | Space grows | Costs say so | [guide](../32-keeping-files.md) |
+| **Copies to a customer's storage run on the server** | They go on when the browser closes ([PR 101](https://github.com/WB-DevWorld/DonLoft/pull/101)) | DonLoft holds the customer's key for up to 7 days, encrypted | | [guide](../32-moving-out.md) |
+| **An app kit in this repository**, attached to a GitHub release and not on a registry | It changes together with the API ([PR 102](https://github.com/WB-DevWorld/DonLoft/pull/102)) | Apps update by hand | Outside developers arrive | [`kit`](../../kit/README.md) |
+| **Requests and timed work in one process** | One thing to deploy and watch (INFERRED) | Heavy work slows answers | Photo or video work grows | [`api/src/main.ts`](../../api/src/main.ts) |
 | **The API document is tested** | It cannot drift silently ([PR 61](https://github.com/WB-DevWorld/DonLoft/pull/61)) | Each new route needs its description in the same change | | [`api/tests/contract.test.ts`](../../api/tests/contract.test.ts) |
 
 ## Tried and changed

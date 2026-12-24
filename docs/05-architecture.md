@@ -1,5 +1,7 @@
 # From the DonLoft preview to a storage service
 
+> **HISTORICAL: a design from before the server was built.** What exists is in [how DonLoft is built](guide/ARCHITECTURE.md). The server uses Fastify, not NestJS.
+
 **Architecture proposal • 14 December 2026 • approval pending**
 
 The review build runs in the browser. It does not authenticate people, move cloud objects, invite recipients, publish files on the internet, contact peers or enforce production permissions. Use disposable examples. Removing browser data can erase this work. No database, production gateway or provider credentials are required to evaluate the interface.
