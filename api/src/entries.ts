@@ -16,6 +16,10 @@ export interface EntryRow {
   byte_length?: number | null
   media_type?: string | null
   trashed_at?: Date | string | null
+  /** When a temporary file of an app goes. */
+  expires_at?: Date | string | null
+  /** When something in Trash goes, where the listing asked for it. */
+  deletes_at?: Date | string | null
   content_id?: string | null
   /** Who added it, when read with ENTRY_COLUMNS. */
   added_by?: { id: string; name: string } | null
@@ -34,6 +38,8 @@ export interface Mark {
   sharedWith?: string[]
   /** Live review link and publication (filled by the listing from routes/links.ts). */
   review?: object
+  /** The review links whose comments are open. */
+  reviewRooms?: object[]
   publication?: object
   /** Apps that can download it now (routes/handoffs.ts). */
   handoffs?: object[]
@@ -48,7 +54,7 @@ const KEPT_COLUMN = `(SELECT json_build_object('until', CASE WHEN bool_and(h.ret
 
 /** Columns for an entry plus its current content's size and type. */
 export const ENTRY_COLUMNS = `e.scope_id, e.id, e.kind, e.parent_id, e.display_name, e.normalized_name, e.state,
-  e.revision, e.current_version_id, e.modified_at, e.trashed_at, c.byte_length, c.media_type,
+  e.revision, e.current_version_id, e.modified_at, e.trashed_at, e.expires_at, c.byte_length, c.media_type,
   c.id AS content_id,
   (SELECT json_build_object('id', a.id, 'name', coalesce(a.display_name, '')) FROM principal a WHERE a.id = e.created_by) AS added_by,
   (SELECT json_build_object('id', a.id, 'name', coalesce(a.display_name, '')) FROM file_version w JOIN principal a ON a.id = w.created_by
@@ -86,10 +92,13 @@ export function toEntry(
     ...(e.added_by ? { addedBy: e.added_by } : {}),
     ...(e.version_by ? { versionBy: e.version_by } : {}),
     ...(e.trashed_at ? { trashedAt: iso(e.trashed_at) } : {}),
+    ...(e.deletes_at ? { deletesAt: iso(e.deletes_at) } : {}),
+    ...(e.expires_at ? { expiresAt: iso(e.expires_at) } : {}),
     ...(e.kept ? { kept: e.kept.until ? { until: iso(e.kept.until) } : {} } : {}),
     ...(mark?.color ? { color: mark.color } : {}),
     ...(mark?.sharedWith?.length ? { sharedWith: mark.sharedWith } : {}),
     ...(mark?.review ? { review: mark.review } : {}),
+    ...(mark?.reviewRooms ? { reviewRooms: mark.reviewRooms } : {}),
     ...(mark?.publication ? { publication: mark.publication } : {}),
     ...(mark?.handoffs ? { handoffs: mark.handoffs } : {}),
     ...(mark?.takenDown ? { takenDown: mark.takenDown } : {}),

@@ -33,6 +33,7 @@ export const VERSION_SELECT = `SELECT v.id, v.file_id, v.sequence, v.created_at,
 export const toRevision = (v: VersionRow) => ({
   id: v.id,
   fileId: v.file_id,
+  number: v.sequence,
   bytes: v.byte_length,
   sha256: Buffer.from(v.sha256).toString('hex'),
   mediaType: v.media_type,
@@ -78,7 +79,7 @@ export async function liveVersion(
   const r = await q.query<VersionRow & { account_id: string; locator: string }>(
     `${VERSION_SELECT.replace('SELECT', 'SELECT p.account_id, p.locator,')}
      JOIN placement p ON p.scope_id = c.scope_id AND p.content_id = c.id AND p.preferred AND p.status = 'verified'
-     WHERE v.scope_id = $1 AND v.file_id = $2 AND v.id = $3 AND c.verified_at IS NOT NULL`,
+     WHERE v.scope_id = $1 AND v.file_id = $2 AND v.id = $3 AND v.removed_at IS NULL AND c.verified_at IS NOT NULL`,
     [scopeId, file.id, versionId],
   )
   if (!r.rows[0]) throw notFound()
@@ -99,7 +100,7 @@ export const versionRoutes =
           if (file.kind !== 'file') throw notFound()
           const after = decodeCursor(p.cursor)
           const r = await q.query<VersionRow>(
-            `${VERSION_SELECT} WHERE v.scope_id = $1 AND v.file_id = $2 AND ($3::bigint IS NULL OR v.sequence < $3::bigint)
+            `${VERSION_SELECT} WHERE v.scope_id = $1 AND v.file_id = $2 AND v.removed_at IS NULL AND ($3::bigint IS NULL OR v.sequence < $3::bigint)
              ORDER BY v.sequence DESC LIMIT $4`,
             [file.scope_id, file.id, after ? Number(after[0]) : null, p.limit + 1],
           )

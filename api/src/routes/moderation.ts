@@ -142,7 +142,7 @@ export const reportRoutes =
     app.post<T>('/links/:token/report', async (req, reply) => {
       await limited(req)
       const body = parse(ReportBody, req.body)
-      const { link, version, name } = await resolveLink(db, req.params.token)
+      const { link, version, name } = await resolveLink(db, req, req.params.token)
       const seen = { scopeId: link.scope_id, id: link.file_id, versionId: version.id, name, token: link.token }
       await saveReport(db, { ...seen, kind: 'file', via: link.kind }, body)
       return reply.code(201).send(received)
@@ -319,7 +319,7 @@ async function fileFor(q: Queryable, scopeId: string, id: string) {
   }>(
     `SELECT e.id, e.kind, e.state, e.created_at, e.modified_at, e.trashed_at, c.media_type, c.byte_length, c.verified_at IS NOT NULL AS checked,
        EXISTS (SELECT 1 FROM placement p WHERE p.scope_id = c.scope_id AND p.content_id = c.id AND p.preferred AND p.status = 'verified') AS stored,
-       (SELECT count(*)::int FROM file_version x WHERE x.scope_id = e.scope_id AND x.file_id = e.id) AS versions,
+       (SELECT count(*)::int FROM file_version x WHERE x.scope_id = e.scope_id AND x.file_id = e.id AND x.removed_at IS NULL) AS versions,
        (SELECT count(DISTINCT g.principal_id)::int FROM access_grant g WHERE g.scope_id = e.scope_id AND g.file_id = e.id AND g.revoked_at IS NULL
           AND (g.expires_at IS NULL OR g.expires_at > now())) AS people,
        (SELECT count(*)::int FROM file_link l WHERE l.scope_id = e.scope_id AND l.file_id = e.id AND l.revoked_at IS NULL

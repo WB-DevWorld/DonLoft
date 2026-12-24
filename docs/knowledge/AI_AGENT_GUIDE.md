@@ -46,6 +46,8 @@ cd api && npm ci && npm run verify                # server, with an embedded dat
 - Every merge to `main` rebuilds staging on a shared server. Merge finished pieces, and look for a hold in the other teams' status first.
 - Reserve migration numbers before you start. Gaps are fine.
 - Conflicts in `api/src/app.ts`, `docs/06-api.yaml` and `tests/e2e/accessibility.mjs` usually mean both sides added lines. Keep both, then run the tests.
+- A new way to share, publish or refer to one version of a file must be added to `inUse` in `api/src/cleanup.ts`, or clean-up can delete a version somebody still uses.
+- Anything that deletes for good without a person must respect the holds in `api/src/holds.ts`.
 - If a shared check breaks, find out who is fixing it before you do.
 - Other teams' repositories are theirs. Read them; do not write to them unless the owner asks for exactly that.
 
@@ -56,6 +58,8 @@ cd api && npm ci && npm run verify                # server, with an embedded dat
 | "Deployed" | The staging check has compared the version |
 | "Works with AccessLobby" | A real signed-in person or app did it. A stand-in is "tested against a stand-in" |
 | "Backed up" | It was restored |
+| "Withdrawn", "saved" or "sent", on a screen | The server has answered ([standard](../quality/EXPERIENCE-STANDARD.md)) |
+| "Accessible" | A person used it with a screen reader. A passing scan is "no known failures" |
 | "All" | You read past the first page of the list |
 | "Nobody needs anything from us" | You searched the other teams' status files |
 | "The owner must do X" | You checked that X is not already done, and copied the exact value from the code |

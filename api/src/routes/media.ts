@@ -174,7 +174,7 @@ export const mediaRoutes =
              WHERE r.scope_id = $1 AND r.locator = $2
                AND EXISTS (SELECT 1 FROM file_version v JOIN entry e ON e.scope_id = v.scope_id AND e.id = v.file_id
                            JOIN content c ON c.scope_id = v.scope_id AND c.id = v.content_id
-                           WHERE v.scope_id = r.scope_id AND v.content_id = r.content_id AND e.state = 'active' AND ${NOT_TAKEN_DOWN})`,
+                           WHERE v.scope_id = r.scope_id AND v.content_id = r.content_id AND v.removed_at IS NULL AND e.state = 'active' AND ${NOT_TAKEN_DOWN})`,
             [ok.scopeId, `renditions${path.slice(2)}`],
           )
           return r.rows[0] ?? null
@@ -204,7 +204,7 @@ export const mediaRoutes =
           `SELECT p.scope_id, p.account_id, p.locator, p.byte_length, p.sha256, p.media_type, p.ext FROM media_public p
            JOIN storage_scope s ON s.id = p.scope_id AND s.state = 'active'
            JOIN rendition r ON r.scope_id = p.scope_id AND r.id = p.rendition_id
-           JOIN file_version v ON v.scope_id = r.scope_id AND v.content_id = r.content_id AND v.file_id = p.file_id
+           JOIN file_version v ON v.scope_id = r.scope_id AND v.content_id = r.content_id AND v.file_id = p.file_id AND v.removed_at IS NULL
            JOIN content c ON c.scope_id = v.scope_id AND c.id = v.content_id
            WHERE p.name = $1 AND p.withdrawn_at IS NULL AND ${NOT_TAKEN_DOWN}
            LIMIT 1`,

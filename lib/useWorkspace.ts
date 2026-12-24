@@ -32,8 +32,8 @@ import {
   type TeamSpace,
   type Op,
 } from './remote'
-import { type Additions, changedModel, changedElsewhere, keepModel } from './store'
-import { ApiProblem, type Entry, type Revision } from './api'
+import { type Additions, changedModel, changedElsewhere, keepModel, undone } from './store'
+import { ApiProblem, noAnswer, type Entry, type Revision } from './api'
 
 const empty: Model = { items: [], events: [] }
 
@@ -135,6 +135,7 @@ export function useWorkspace({ view, online, busy, notify, closed, remember }: P
         limit: u.limitBytes,
         maxUpload: u.maxUploadBytes,
         plan: u.plan,
+        trashDays: u.trashDays,
       })
     entries.current = r.entries
     const val = {
@@ -257,8 +258,31 @@ export function useWorkspace({ view, online, busy, notify, closed, remember }: P
       },
     }
   }
-  /** The latest change: resolves when the server has taken it and the list is loaded again. */
-  const settled = useRef<Promise<unknown>>(Promise.resolve())
+  /**
+   * The latest change: resolves when the server has answered and the list is loaded again, with
+   * what went wrong, or '' when the change was made.
+   */
+  const settled = useRef<Promise<string>>(Promise.resolve(''))
+  // Changes the server has not answered yet. Links made here have no real address until then.
+  const [saving, setSaving] = useState(0)
+  // The list could not be read again after a change, so what is on the screen may be out of date.
+  const [unsure, setUnsure] = useState(false)
+  useEffect(() => {
+    if (!unsure) return
+    let live = true
+    const look = () =>
+      reload().then(
+        () => live && setUnsure(false),
+        () => {},
+      )
+    const timer = setInterval(look, 10000)
+    window.addEventListener('online', look)
+    return () => {
+      live = false
+      clearInterval(timer)
+      window.removeEventListener('online', look)
+    }
+  }, [unsure])
   function save(
     next: Item[],
     msg: string,
@@ -322,13 +346,35 @@ export function useWorkspace({ view, online, busy, notify, closed, remember }: P
     const session = remote.current
     if (connected && session && all.length) {
       // Show the change at once, then settle on what the server holds.
+      setSaving((n) => n + 1)
       settled.current = run(session, entries.current, all)
         .then(
-          () => !quiet && notify(msg),
-          // When the sign-in ended meanwhile, the message about that is the one to read.
-          (e) => remote.current === session && notify((e as Error).message),
+          () => {
+            if (!quiet) notify(msg)
+            return ''
+          },
+          (e) => {
+            const problem = noAnswer(e)
+              ? 'DonLoft did not answer, so this may not have been saved. Check it before you rely on it.'
+              : (e as Error).message
+            // When the sign-in ended meanwhile, the message about that is the one to read.
+            if (remote.current === session) notify(problem, true)
+            return problem
+          },
         )
-        .then(() => reload().catch(() => notify('Could not refresh. Reload the page.')))
+        .then(async (problem) => {
+          try {
+            await reload()
+            setUnsure(false)
+          } catch {
+            if (remote.current !== session) return problem
+            // Nothing says how things stand now. Never leave an unconfirmed change on the screen.
+            if (problem) putModel(undone(state.current, prev, val))
+            setUnsure(true)
+          }
+          return problem
+        })
+        .finally(() => setSaving((n) => n - 1))
       return true
     }
     if (!quiet) notify(msg)
@@ -519,6 +565,8 @@ export function useWorkspace({ view, online, busy, notify, closed, remember }: P
     reload,
     openSpace,
     settled,
+    saving: saving > 0 || unsure,
+    unsure,
     save,
     patch,
     notes,

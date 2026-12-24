@@ -9,7 +9,8 @@ import sharp from 'sharp'
 import { donloft } from '../../docs/examples/donloft-app.mjs'
 import { APP_ROUTES, appSignIn } from '../src/apps.ts'
 import { loadConfig } from '../src/config.ts'
-import { placeHold } from '../src/holds.ts'
+import { removeExpiredFiles } from '../src/routes/lifecycle.ts'
+import { placeHold, releaseHold } from '../src/holds.ts'
 import { built, operations, routeKey } from './contract.ts'
 import { setup } from './helpers.ts'
 
@@ -134,6 +135,75 @@ test('the example client signs in with its key, stores a file, reads that versio
 
   await app.remove(file.fileId)
   await assert.rejects(app.get(file.fileId, file.versionId), { status: 404 })
+})
+
+test('a temporary file goes when its time is over, unless it is kept or shared', async () => {
+  const own = await connect()
+  const app = donloft({
+    url: base,
+    issuer,
+    appId: own.accessLobbyId,
+    privateKey: appKey.privateKey.export({ type: 'pkcs8', format: 'pem' }) as string,
+    // The stand-in signs in one app only, so this one brings its own tokens.
+    fetch: (url: string, init: RequestInit) => {
+      const headers = new Headers(init?.headers)
+      if (headers.has('authorization')) headers.set('authorization', `Bearer ${token(own.accessLobbyId)}`)
+      if (url.endsWith('/token')) return Promise.resolve(Response.json({ access_token: 'x', expires_in: 300 }))
+      return fetch(url, { ...init, headers })
+    },
+  })
+  const temp = await app.put('export.zip', 'zip', { keepHours: 24 })
+  const kept = await app.put('kept.zip', 'kept', { keepHours: 24 })
+  const linked = await app.put('linked.zip', 'linked', { keepHours: 24 })
+  const plain = await app.put('plain.zip', 'plain')
+  const item = async (f: { fileId: string }) => (await asApp(own.accessLobbyId, `/v1/scopes/${own.id}/items/${f.fileId}`)).json()
+  assert.ok(Math.abs(Date.parse((await item(temp)).expiresAt) - Date.now() - 86400_000) < 60_000)
+  assert.equal((await item(plain)).expiresAt, undefined)
+  await app.keep(kept.fileId)
+  assert.equal((await item(kept)).expiresAt, undefined)
+  const link = await t.app.inject({
+    method: 'PUT',
+    url: `/v1/scopes/${own.id}/items/${linked.fileId}/review-link`,
+    payload: { mode: 'latest', days: 7, comments: false },
+    headers: { 'x-dev-person': 'jane' },
+  })
+  assert.equal(link.statusCode, 200, link.body)
+
+  assert.equal(await removeExpiredFiles(t.db, t.store), 0, 'not yet')
+  await t.db.query(`UPDATE entry SET expires_at = now() - interval '1 minute' WHERE scope_id = $1 AND expires_at IS NOT NULL`, [own.id])
+  const { rows } = await t.db.query<{ id: string }>('SELECT principal_id AS id FROM scope_binding WHERE scope_id = $1', [own.id])
+  const actorId = rows[0]!.id
+  const hold = await t.db.tx((q) => placeHold(q, { scopeId: own.id, fileId: temp.fileId, kind: 'legal_hold', reason: 'Court order', actorId }))
+  assert.equal(await removeExpiredFiles(t.db, t.store), 0, 'a hold wins')
+  await t.db.tx((q) => releaseHold(q, own.id, hold.id, actorId, 'Withdrawn'))
+  assert.equal(await removeExpiredFiles(t.db, t.store), 1)
+  assert.equal((await item(temp)).code, 'not_found')
+  for (const f of [kept, linked, plain]) assert.equal((await item(f)).state, 'ready')
+  assert.equal((await jane().get(`/v1/scopes/${own.id}/usage`)).json().usedBytes, 15)
+  assert.equal((await jane().get(`/v1/scopes/${own.id}/cleanup`)).json().temporary.files, 1)
+
+  // Brought back from Trash after its time: someone wants it.
+  await app.remove(linked.fileId)
+  assert.equal(await removeExpiredFiles(t.db, t.store), 0, 'Trash has its own time')
+  const back = await asApp(own.accessLobbyId, `/v1/scopes/${own.id}/items/${linked.fileId}/restore`, { method: 'POST', payload: {}, headers: { 'if-match': '"2"' } })
+  assert.equal(back.statusCode, 200, back.body)
+  assert.equal(await removeExpiredFiles(t.db, t.store), 0)
+})
+
+test('people’s own files are never temporary, and an app cannot make a stored file so', async () => {
+  const s = await jane().scope()
+  const r = await jane().post(`/v1/scopes/${s}/uploads`, { name: 'x', parentId: null, bytes: 1, keepHours: 1 })
+  assert.equal(r.json().code, 'temporary_apps_only')
+  const own = await connect()
+  const f = (await asApp(own.accessLobbyId, `/v1/scopes/${own.id}/folders`, { method: 'POST', payload: { name: 'F', parentId: null } })).json()
+  const soon = await t.app.inject({
+    method: 'PATCH',
+    url: `/v1/scopes/${own.id}/items/${f.id}`,
+    payload: { expiresAt: new Date().toISOString() },
+    headers: { authorization: `Bearer ${token(own.accessLobbyId)}`, 'idempotency-key': randomUUID(), 'if-match': '"1"' },
+  })
+  assert.equal(soon.statusCode, 400)
+  assert.ok(!Object.keys(APP_ROUTES).some((k) => /cleanup|versions\/remove/.test(k)), 'cleaning up is for people')
 })
 
 test('a wrong key gets no token', async () => {
@@ -495,6 +565,16 @@ test('an app keeps its own files as evidence, and cannot end what DonLoft placed
 })
 
 describe('media for apps', () => {
+  /** Apps connected by someone else, so the one-person app limit is not reached. */
+  async function mediaApp() {
+    const accessLobbyId = randomUUID()
+    register[accessLobbyId] = 'write'
+    const r = await t.as('media-dev').post('/v1/apps', { name: 'A media app', accessLobbyId })
+    assert.equal(r.statusCode, 201, r.body)
+    const app = { ...r.json(), accessLobbyId } as { id: string; accessLobbyId: string }
+    assert.equal((await asApp(accessLobbyId, '/v1/scopes')).statusCode, 200)
+    return app
+  }
   /** A file the app keeps in its own workspace. */
   async function appFile(app: { id: string; accessLobbyId: string }, data: Buffer, name: string) {
     const sha256 = createHash('sha256').update(data).digest('hex')
@@ -518,8 +598,8 @@ describe('media for apps', () => {
   }
 
   test('an app declares a profile, registers a size it made, and signs addresses with its own key', async () => {
-    const app = await signedIn('write')
-    const other = await signedIn('write')
+    const app = await mediaApp()
+    const other = await mediaApp()
     const f = await appFile(app, Buffer.from('a product photo, as the app keeps it'), 'p1.txt')
     const profile = `card-${randomUUID().slice(0, 8)}`
     const declared = await asApp(app.accessLobbyId, `/v1/media-profiles/${profile}`, { method: 'PUT', payload: { kind: 'photo', description: 'Shop card' } })

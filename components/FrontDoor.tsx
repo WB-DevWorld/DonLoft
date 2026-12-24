@@ -1,9 +1,9 @@
-import { SIGN_IN_REFUSALS } from '../lib/api'
+import { ApiProblem, noAnswer, SIGN_IN_REFUSALS } from '../lib/api'
 import { faqsFor } from '../lib/help'
 import { connected } from '../lib/remote'
 import type { AnnotationAccess } from '../lib/annotations'
 import { Scenic } from './Scenic'
-import { CodeXml, BookOpen, Inbox, Library, HardDriveDownload } from 'lucide-react'
+import { CloudOff, CodeXml, BookOpen, Inbox, Library, HardDriveDownload } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import {
   Check,
@@ -257,15 +257,82 @@ function Reader({
     </>
   )
 }
+function LinkPassword({ unlock }: { unlock: (password: string) => Promise<void> }) {
+  const [password, setPassword] = useState(''),
+    [busy, setBusy] = useState(false),
+    [error, setError] = useState('')
+  const field = useRef<HTMLInputElement>(null)
+  return (
+    <>
+      <span className="front-symbol">
+        <LockKeyhole />
+      </span>
+      <h1>This link has a password</h1>
+      <p>Enter the password you were given. If you do not have it, ask whoever sent the link.</p>
+      <form
+        className="recipient-password"
+        onSubmit={async (e) => {
+          e.preventDefault()
+          setBusy(true)
+          setError('')
+          try {
+            await unlock(password)
+          } catch (e) {
+            setError(e instanceof ApiProblem ? e.message : 'Could not check it. Try again.')
+            setBusy(false)
+            field.current?.select()
+          }
+        }}
+      >
+        <label>
+          Password
+          <input
+            ref={field}
+            type="password"
+            autoComplete="off"
+            required
+            maxLength={128}
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+          />
+        </label>
+        {error && <p role="alert">{error}</p>}
+        <button className="fbtn" disabled={busy || !password}>
+          Open link
+        </button>
+      </form>
+    </>
+  )
+}
+/** A visitor's link could not be read. Never say that it ended: nobody knows yet. */
+function NoAnswer() {
+  return (
+    <>
+      <span className="front-symbol">
+        <CloudOff />
+      </span>
+      <h1>DonLoft did not answer</h1>
+      <p>This says nothing about the link. Check your connection and try again.</p>
+      <button className="fbtn" onClick={() => location.reload()}>
+        Try again
+      </button>
+    </>
+  )
+}
 export function Recipient({
   annotations,
   item,
+  problem,
+  unlock,
   review,
   go,
   signed,
   token,
 }: {
   item?: Item
+  /** Why the link did not open. */
+  problem?: ApiProblem
+  unlock?: (password: string) => Promise<void>
   /** The link's own code, to report what it shows. */
   token?: string
   annotations?: AnnotationAccess
@@ -287,16 +354,26 @@ export function Recipient({
         </button>
       </header>
       <main className="recipient-pane">
-        {!item || !v ? (
+        {problem?.code === 'password_required' && unlock ? (
+          <LinkPassword unlock={unlock} />
+        ) : problem && (noAnswer(problem) || problem.status >= 500) ? (
+          <NoAnswer />
+        ) : !item || !v ? (
           <>
             <span className="front-symbol">
               <LockKeyhole />
             </span>
-            <h1>Link unavailable</h1>
+            <h1>
+              {problem?.code === 'download_limit' ? 'Download limit reached' : 'Link unavailable'}
+            </h1>
             <p>
-              {connected
-                ? 'This link may have expired or been withdrawn. Ask the person who sent it for a new one.'
-                : 'This link may have expired or been withdrawn. Local links only open in the browser profile where they were made.'}
+              {problem?.code === 'download_limit'
+                ? 'This link could be used a set number of times, and all of them are used. Ask the person who sent it for a new one.'
+                : problem?.status === 429
+                  ? problem.message
+                  : connected
+                    ? 'This link may have expired or been withdrawn. Ask the person who sent it for a new one.'
+                    : 'This link may have expired or been withdrawn. Local links only open in the browser profile where they were made.'}
             </p>
             <button className="fbtn" onClick={() => go('help-center')}>
               Get help
@@ -309,12 +386,12 @@ export function Recipient({
               aria-label={'Preview ' + item.name}
               onClick={() => set(true)}
             >
-              <Thumb x={item} />
+              {item.limited ? <TypeIcon x={item} /> : <Thumb x={item} />}
             </button>
             <span className="kicker">
               {review
-                ? 'Review link · ' + (item.reviewLabel || 'Fixed revision')
-                : 'Published file · Fixed revision'}
+                ? 'Review link · ' + (item.reviewLabel || 'Fixed version')
+                : 'Published file · Fixed version'}
             </span>
             <h1>{item.name}</h1>
             {v.about?.description && <p className="recipient-about">{v.about.description}</p>}
@@ -322,6 +399,9 @@ export function Recipient({
             <p>
               {bytes(v.size)} · {connected ? 'Shared from DonLoft' : 'Local link preview'}
             </p>
+            {item.limited && (
+              <p>This link has a download limit. Viewing the file counts as a download.</p>
+            )}
             {review && annotations && (
               <p>
                 Comments are visible to the owner and anyone using this link
@@ -934,13 +1014,13 @@ export default function FrontDoor({
               </h1>
               <p>
                 {page === 'privacy'
-                  ? 'Start in Private. Manage access shows people, links, publications and app uses separately. Revoke any of them without deleting the original.'
+                  ? 'Start in Private. Manage access shows people, links, publications and app uses separately. End any of them without deleting the original.'
                   : history
-                    ? 'Open a file’s Versions menu. Choose a previous revision and restore it as a new one. The other versions stay available.'
+                    ? 'Open a file’s Versions menu. Choose a previous version and restore it as a new one. The other versions stay available.'
                     : team
                       ? 'Switch between company and personal files. Choose a product photo, review the version and approve a single app use.'
                       : creative
-                        ? 'Send a temporary link for feedback. Publish a fixed revision for your audience and keep working on the next edit in Private.'
+                        ? 'Send a temporary link for feedback. Publish a fixed version for your audience and keep working on the next edit in Private.'
                         : 'Organize family photos, keep travel documents offline, and find them again by name or tag.'}
               </p>
               <button

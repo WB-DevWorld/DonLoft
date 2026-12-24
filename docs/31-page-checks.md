@@ -1,5 +1,7 @@
 # Page checks
 
+> New findings go in the [experience audit](quality/EXPERIENCE-AUDIT.md). This page is the record of the 23 December round.
+
 **23 December 2026.** Every page was opened at 390 and 1280 pixels wide against a real DonLoft server, once with no files and once with files. The checks come from ten that the Matlao team found useful. They have not been tried with first-time users.
 
 | Check | Page | What was wrong | Result |
@@ -27,5 +29,7 @@
 | Small and large screens | Server files | Notes were shown in giant letters on wide screens | Normal text |
 | Small and large screens | Sidebar | Half the list was hidden with no sign of it, and the open page could be out of view | Fades at the edge and brings the open page into view |
 | Small and large screens | Top bar at 320 pixels, offline | Pushed the page sideways | Fits |
+| No dead ends | Storage | A full workspace could only be emptied through Trash; earlier versions could not be deleted (24 December) | A Clean up section shows what could go, and an owner can delete earlier versions or limit them after seeing what that removes |
+| Plain words, and true ones | Trash | Said 30 days for everything | Says the workspace's own number, and each item says how long it has left |
 
 The company details in Terms and Privacy are still missing.
