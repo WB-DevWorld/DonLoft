@@ -33,7 +33,7 @@ On 24 December, 08:33 UTC, the owner asked for everything in ten design document
 | Public pages: settings, embedding, view counts, a daily ceiling | [109](https://github.com/WB-DevWorld/DonLoft/pull/109): Checks passed, now conflicts with `main` |
 | Media addresses for apps. Uses the file check from 108 and the traffic limit from 109 | [103](https://github.com/WB-DevWorld/DonLoft/pull/103): Updated to `main`, checks waiting to start |
 | Shared folders, asking for access, handing over when someone leaves a team | [107](https://github.com/WB-DevWorld/DonLoft/pull/107): Conflicts with `main`; checks not run yet |
-| Several storage providers at once, by rule, with second copies and health checks | [110](https://github.com/WB-DevWorld/DonLoft/pull/110): Checks passed on the current `main`. It conflicts with 108, so it keeps its place |
+| Several storage providers at once, by rule, with second copies and health checks | [110](https://github.com/WB-DevWorld/DonLoft/pull/110): Checks passed on slightly older code. It fits `main` but conflicts with 108, so it keeps its place |
 
 They merge in the order of this table, one at a time. Each one takes in `main` and passes its checks again when its turn comes.
 
