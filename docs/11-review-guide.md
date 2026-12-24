@@ -1,6 +1,6 @@
 # DonLoft v0.2.0 · Compare the two previews
 
-**14 December 2026 · Frontend review for Emmanuel**
+**14 December 2026 · Frontend review for the owner**
 
 Open DonLoft v0.2 and the [preserved v0.1.1 preview](https://donloft-review.elated-stone-6921.chatgpt.site) in separate tabs. The original release is still at commit `31d3e1030065ed10bc5f1940de67c7feae713aa8`. Each version keeps its own browser data. Upload a disposable file to each version if you want to compare the same content.
 

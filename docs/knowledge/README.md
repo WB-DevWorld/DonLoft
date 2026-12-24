@@ -11,11 +11,17 @@
 | [Project retrospective](PROJECT_RETROSPECTIVE.md) | An honest look at twelve areas of the work |
 | [Technical decisions](TECHNICAL_DECISIONS.md) | The choices behind the code, their reasons and what would change them |
 | [Known issues and technical debt](KNOWN_ISSUES_AND_TECHNICAL_DEBT.md) | What is missing, untested or fragile today |
+| [For another team](TRANSFER_GUIDE.md) | What to take, what to avoid, and how to take DonLoft over |
+| [Risks](RISKS.md) | What may go wrong, and who can lower it |
+| [Glossary](GLOSSARY.md) | Words |
+| [Sources](SOURCES.md) | What the whole knowledge base rests on, and references |
 | [Guide for AI agents](AI_AGENT_GUIDE.md) | How to work in this repository without repeating our mistakes |
 
-These files add to the existing documents and do not replace them. Today's state is in the [launch status](../handoff/STATUS.md) and [implementation status](../handoff/IMPLEMENTATION_STATUS.md). Product decisions are in the [decisions log](../handoff/DECISIONS_LOG.md). Where they disagree with this folder, the newer date wins.
+The [knowledge index](../../PROJECT_KNOWLEDGE_INDEX.md) is the way into everything; this folder is one part of it. These files add to the existing documents and do not replace them. Today's state is in the [launch status](../handoff/STATUS.md) and [implementation status](../handoff/IMPLEMENTATION_STATUS.md). Product decisions are in the [decisions log](../handoff/DECISIONS_LOG.md). Where they disagree with this folder, the newer date wins.
 
 ## How to read the claims
+
+Since 24 December every document uses the [five labels](../../DOCUMENTATION_MAINTENANCE.md#labels). In the older texts here, *fact* means VERIFIED, *conclusion* INFERRED and *recommendation* RECOMMENDED.
 
 - **Fact**: seen in a commit, pull request, test or file, which is linked.
 - **Conclusion**: our reading of the facts. It could be wrong.
@@ -42,5 +48,6 @@ The owner asked for a new round every three days. A round reads what is new sinc
 | --- | --- | --- |
 | 23 December 2026 | `main` [`b077e7a`](https://github.com/WB-DevWorld/DonLoft/commit/b077e7a) | First version of all files |
 | 24 December 2026 | `main` [`01b7bc1`](https://github.com/WB-DevWorld/DonLoft/commit/01b7bc1), before the first version was merged. Pull requests only; threads were not read again | PRs [PR 80](https://github.com/WB-DevWorld/DonLoft/pull/80), [PR 82](https://github.com/WB-DevWorld/DonLoft/pull/82), [PR 83](https://github.com/WB-DevWorld/DonLoft/pull/83), [PR 85](https://github.com/WB-DevWorld/DonLoft/pull/85), [PR 86](https://github.com/WB-DevWorld/DonLoft/pull/86) and [PR 87](https://github.com/WB-DevWorld/DonLoft/pull/87) merged. Status, known issues and recommendations corrected |
+| 24 December 2026 | `main` [`2b56bd5`](https://github.com/WB-DevWorld/DonLoft/commit/2b56bd5). Descriptions of pull requests 88 to 106; threads were not read | The [knowledge index](../../PROJECT_KNOWLEDGE_INDEX.md) and [maintenance rules](../../DOCUMENTATION_MAINTENANCE.md). Lessons 26 to 33, and a cause and an outcome for every older one. History 18 to 20, decisions, transfer guide, risks, glossary, sources |
 
-**Rule for every round:** this repository is public. No keys, passwords, server addresses, account numbers, personal names, private plans or business figures. Write "the owner".
+**Rule for every round:** read the [index](../../PROJECT_KNOWLEDGE_INDEX.md) and the [maintenance rules](../../DOCUMENTATION_MAINTENANCE.md) first, and add what they lack. This repository is public. No keys, passwords, server addresses, account numbers, personal names, private plans or business figures. Write "the owner".

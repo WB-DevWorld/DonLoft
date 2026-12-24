@@ -28,7 +28,7 @@
 
 | | |
 | --- | --- |
-| Could be better | [`app/page.tsx`](../../app/page.tsx) has 2,690 lines and holds most of the app's state |
+| Could be better | [`app/page.tsx`](../../app/page.tsx) had 2,690 lines and held most of the app's state. [PR 92](https://github.com/WB-DevWorld/DonLoft/pull/92) moved the state out; about 1,830 lines are left |
 | Why it was weaker | Every web change touches it, so parallel work collides there and small pieces cannot be tested alone. It grew back by about 330 lines within two days of the split |
 | Better way | Move the state to a store with tests, then split by page |
 | Benefit | Smaller changes, fewer conflicts, a faster first load if pages load separately (the last is an expectation, not measured) |
@@ -102,9 +102,9 @@
 | --- | --- |
 | Could be better | Withdrawal said "complete" while copies could remain on devices, the first person to open an invitation got it, and a restore from Trash brought sharing back |
 | Why it was weaker | The success path was built first, and "what if it goes to the wrong person" was asked later |
-| Better way | For each sharing feature, write the misuse tests before the page. Load has not been tested at all, so measure before promising numbers |
+| Better way | For each sharing feature, write the misuse tests before the page. Load was tested only on 24 December ([report](../ops/load.md)) and found real faults, so measure early |
 | Benefit | Access rules that hold when people make mistakes |
-| When | The fixes merged on 24 December ([PR 83](https://github.com/WB-DevWorld/DonLoft/pull/83)). A load test before opening to many people |
+| When | The fixes merged on 24 December ([PR 83](https://github.com/WB-DevWorld/DonLoft/pull/83)). The load test is done, on one computer |
 
 ## 9. Testing and quality
 
