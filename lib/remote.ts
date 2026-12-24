@@ -10,7 +10,9 @@ import {
   readContent,
   type Api,
   type Author,
+  type Blocked,
   type Entry,
+  type ReportBody,
   type Revision,
   type Role,
   type Scope,
@@ -43,7 +45,7 @@ export const connected = Boolean(configuredApi)
 export const DEV_PERSON_KEY = 'donloft.server.person'
 
 /** The workspace of the person's organization ('cetech' in the app's own names for spaces). */
-export type TeamSpace = { scope: string; name: string; role: Role }
+export type TeamSpace = { scope: string; name: string; role: Role; suspended?: Blocked }
 export type RemoteSession = {
   api: Api
   /** The workspace that is open: the person's own, or their team's. */
@@ -52,6 +54,8 @@ export type RemoteSession = {
   /** The person's own workspace, whichever one is open. */
   home: string
   team?: TeamSpace
+  /** Set while staff have suspended the person's own workspace. */
+  suspended?: Blocked
   /** The person, to say "You" for what they added to a team. */
   me: string
   name: string
@@ -83,11 +87,24 @@ export const onSessionEnded = (f?: (api: Api) => void) => {
 
 export function teamIn(scopes: Scope[]): TeamSpace | undefined {
   const t = scopes.find((x) => x.kind === 'organization')
-  return t && { scope: t.id, name: t.label, role: t.role }
+  return (
+    t && {
+      scope: t.id,
+      name: t.label,
+      role: t.role,
+      ...(t.suspended && { suspended: t.suspended }),
+    }
+  )
 }
-/** What the person may do in the workspace that is open. Their own workspace has no limits. */
+/** Why staff suspended the workspace that is open, if they did. */
+export const suspendedIn = (s: RemoteSession | null) =>
+  s?.space === 'cetech' ? s.team?.suspended : s?.suspended
+/**
+ * What the person may do in the workspace that is open. Their own workspace has no limits, and a
+ * suspended one can only be read.
+ */
 export const roleIn = (s: RemoteSession | null): Role =>
-  s?.space === 'cetech' ? (s.team?.role ?? 'viewer') : 'owner'
+  suspendedIn(s) ? 'viewer' : s?.space === 'cetech' ? (s.team?.role ?? 'viewer') : 'owner'
 /** The same sign-in with another workspace open. */
 export function sessionIn(s: RemoteSession, space: Space): RemoteSession {
   const team = space === 'cetech' ? s.team : undefined
@@ -137,6 +154,7 @@ export async function openSession(space: Space = 'personal'): Promise<RemoteSess
       space: 'personal',
       home: scope.id,
       team: teamIn(scopes),
+      suspended: scope.suspended,
       me: me.principalId,
       name: me.name,
       ...access,
@@ -355,6 +373,27 @@ export async function loadDrop(token: string): Promise<Model | null> {
     ],
   }
 }
+/** Report what a link shows. Works without an account. */
+export async function reportLink(path: string, body: ReportBody) {
+  const r = await fetch(`${configuredApi}/v1/links/${path}/report`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+    credentials: 'include',
+  })
+  if (r.ok) return
+  const p = (await r.json().catch(() => ({}))) as { code?: string; message?: string }
+  throw new ApiProblem(
+    r.status,
+    p.code ?? 'error',
+    r.status === 429
+      ? 'You have sent many reports. Try again in an hour.'
+      : (p.message ?? 'The report could not be sent. Try again.'),
+  )
+}
+/** The share behind a file on the Shared page, for reporting it. */
+export const accessOf = (x: Item) => (x.id.startsWith(sharedId) ? x.id.slice(sharedId.length) : '')
+
 /** One key per chosen file, so pressing Send again never delivers a file twice. */
 const dropKeys = new WeakMap<File, string>()
 /** Send files to a file request, one at a time. */
@@ -589,6 +628,7 @@ export function itemOf(e: Entry, history?: Revision[], whose?: Partial<Whose>): 
     star: e.starred || undefined,
     tags: e.tags?.length ? e.tags : undefined,
     trash: e.trashedAt ? Date.parse(e.trashedAt) : undefined,
+    ...(e.takenDown ? { takenDown: e.takenDown } : {}),
     ...(e.kept ? { kept: e.kept.until ? Date.parse(e.kept.until) : ('open' as const) } : {}),
     grants: e.sharedWith?.map((name) => ({ email: name, role: 'Viewer' as const })),
     ...(e.review
@@ -688,6 +728,7 @@ export async function loadWorkspace(
     id: c.id,
     space: s.space,
     updatedAt: Date.parse(c.updatedAt),
+    ...(c.takenDown ? { takenDown: c.takenDown } : {}),
     ...(c.draft ? { draft: c.draft } : {}),
     ...(c.published ? { published: { ...c.published, date: Date.parse(c.published.date) } } : {}),
   }))
@@ -698,6 +739,7 @@ export async function loadWorkspace(
     folderId: r.folderId,
     expires: Date.parse(r.expiresAt),
     received: r.received,
+    ...(r.takenDown ? { takenDown: r.takenDown } : {}),
     ...(r.notify ? { notify: true } : {}),
     ...(r.token ? { token: r.token } : {}),
   }))
@@ -719,6 +761,11 @@ export async function loadWorkspace(
   return { items, entries, collections, requests, threads, events }
 }
 
+const staffNoun: Record<string, string> = {
+  workspace: 'DonLoft suspended this workspace',
+  collection: 'DonLoft blocked collection ',
+  request: 'DonLoft blocked file request ',
+}
 /** One line of the workspace history, in the words the Activity page shows. */
 export function activityOf(a: ServerActivity, space: Space = 'personal'): Activity {
   const name = a.itemName ?? 'an item'
@@ -753,6 +800,15 @@ export function activityOf(a: ServerActivity, space: Space = 'personal'): Activi
       'Received ' + name + (a.detail.title ? ' through “' + a.detail.title + '”' : ''),
     'handoff.created': verb('gave ' + name + ' to ' + (a.detail.app ?? 'an app')),
     'handoff.ended': verb('stopped ' + (a.detail.app ?? 'an app') + ' from downloading ' + name),
+    'staff.blocked':
+      (staffNoun[String(a.detail.kind)] ?? 'DonLoft blocked ' + name) +
+      (a.detail.kind === 'collection' || a.detail.kind === 'request' ? quoted : '') +
+      '. ' +
+      (a.detail.message ?? ''),
+    'staff.unblocked':
+      a.detail.kind === 'workspace'
+        ? 'DonLoft ended the suspension of this workspace'
+        : 'DonLoft unblocked ' + name,
     'comment.added': 'A reviewer commented on ' + name,
     'team.created': verb('opened the ' + name + ' workspace'),
     'team.settings': verb('changed the workspace rules'),

@@ -12,6 +12,7 @@ export type FileRequest = {
   received: number
   /** Connected mode: email the owner when files arrive. */
   notify?: boolean
+  takenDown?: import('./api').Blocked
 }
 export const requestLimit = 25 * 1024 ** 2
 export const acceptFiles = '.jpg,.jpeg,.png,.webp,.mp4,.mp3,.txt,.pdf'

@@ -112,6 +112,9 @@ try {
     'calculator',
     'rates',
     'providers',
+    'reports',
+    'support',
+    'records',
   ]) {
     await open(ama, route, 'Your account is not on the list')
     assert.equal(await ama.locator('.op, .co').count(), 0, route)
@@ -164,9 +167,82 @@ try {
   await ama.waitForSelector('text=/not enough storage/i')
   await shot(ama, 'full')
 
+  // A visitor reports a public page. Staff block the file, its owner is told, and the block is lifted.
+  const call = async (method, path, body) => {
+    const r = await fetch(API + '/v1' + path, {
+      method,
+      headers: {
+        'X-Dev-Person': 'ama',
+        ...(body ? { 'Content-Type': 'application/json' } : {}),
+      },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    })
+    assert.ok(r.ok, `${path} ${r.status}`)
+    return r.json()
+  }
+  const scope = (await call('GET', '/scopes'))[0].id
+  const file = (await call('GET', `/scopes/${scope}/items`)).items.find((x) => x.name === 'big.txt')
+  const { id: token } = await call('PUT', `/scopes/${scope}/items/${file.id}/publication`, {
+    versionId: file.versionId,
+  })
+  const visitor = await (
+    await browser.newContext({ viewport: { width: 1280, height: 800 } })
+  ).newPage()
+  visitor.on('pageerror', (e) => isFault(e) && errors.push(String(e)))
+  await open(visitor, 'public/' + token, 'big.txt')
+  await visitor.click('button:has-text("Report this file")')
+  await visitor.check('dialog[open] label:has-text("A scam") input')
+  await visitor.fill('dialog[open] textarea', 'It asks for a card number')
+  await shot(visitor, 'report')
+  await visitor.click('dialog[open] button:has-text("Send report")')
+  await visitor.waitForSelector('text=Report received')
+
+  await open(jane, 'operations', 'Open the reports')
+  await jane.click('button:has-text("Open the reports")')
+  await jane.click('button[aria-label^="Open report: A scam"]')
+  await jane.waitForSelector('text=It asks for a card number')
+  await shot(jane, 'one-report')
+  await jane.click('button:has-text("Block this file")')
+  await shot(jane, 'block')
+  await jane.click('dialog[open] button:has-text("Block file")')
+  await jane.waitForSelector('text=No report waits for a decision')
+  await jane.waitForSelector('text=Owner told: We blocked this file')
+  await shot(jane, 'reports')
+
+  await visitor.reload()
+  await visitor.waitForSelector('text=/not available|unavailable|withdrawn/i')
+  assert.equal(await visitor.locator('text=big.txt').count(), 0)
+  await ama.goto('about:blank')
+  await open(ama, 'private', 'DonLoft blocked sharing here')
+  await shot(ama, 'blocked')
+
+  await open(jane, 'support', 'Find what a customer asks about')
+  await jane.fill('input[aria-label="Link or ID"]', `${WEB}/#public/${token}`)
+  await jane.click('button:has-text("Find")')
+  await jane.waitForSelector('h2:has-text("Uploads of this file")')
+  assert.equal(await jane.locator('text=big.txt').count(), 0, 'support sees no file name')
+  await shot(jane, 'support')
+  await jane.click('button:has-text("Lift")')
+  await jane.click('dialog[open] button:has-text("Lift block")')
+  await jane.waitForSelector('h2:has-text("Blocked in this workspace")', { state: 'detached' })
+  await visitor.reload()
+  await visitor.waitForSelector('text=big.txt')
+
+  // A suspended workspace can be read and not changed.
+  await jane.click('button:has-text("Suspend workspace")')
+  await jane.click('dialog[open] button:has-text("Suspend workspace")')
+  await jane.waitForSelector('dd:has-text("Suspended")')
+  await ama.goto('about:blank')
+  await open(ama, 'private', 'DonLoft suspended this workspace')
+  await ama.waitForSelector('text=big.txt')
+  await shot(ama, 'suspended')
+  await open(jane, 'records', 'Blocked something')
+  await jane.waitForSelector('text=Looked something up for support')
+  await shot(jane, 'records')
+
   assert.deepEqual(errors, [])
   console.log(
-    'Operator journey passed: refusal, health, plan limit, bill, profit, calculator, plan page.',
+    'Operator journey passed: refusal, health, plan limit, bill, profit, calculator, plan page, report, block, support, suspension, records.',
   )
 } finally {
   await browser?.close()

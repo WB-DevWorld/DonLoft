@@ -60,6 +60,8 @@ export type Item = {
   apps?: string[]
   appUses?: AppUse[]
   note?: string
+  /** What DonLoft's staff say about blocking it from being shared. */
+  takenDown?: import('./api').Blocked
 }
 export type Activity = { space: Space; message: string; date: number; fileId?: string }
 export type Model = {
