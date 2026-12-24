@@ -1,0 +1,76 @@
+# Security and privacy
+
+**Checked against the code on `main` at [`2b56bd5`](https://github.com/WB-DevWorld/DonLoft/commit/2b56bd5), 24 December 2026.** This is our own reading of our own code. No outside security test has been done (VERIFIED: none is recorded). To report a weakness, see [SECURITY](../../SECURITY.md).
+
+## What we protect, and from what
+
+| What | From | Main protection |
+| --- | --- | --- |
+| File contents | Someone who was never let in | Every read asks the database again. Hidden pages never grant anything |
+| File contents | Someone whose access ended | Withdrawal, expiry and Trash count at the next read. Copies already downloaded cannot be recalled |
+| The fact that a file exists | Guessing | Missing and forbidden give the same 404. Links have long random tokens |
+| Accounts | Stolen browser data | An `HttpOnly`, `Secure`, `__Host-` cookie. Tokens never reach the browser |
+| Files | Damage or loss | SHA-256 on every part and file; backups of the **database**. **Files on staging's disk have no backup** |
+| Internal services | Addresses that customers type | Webhooks and storage copies go to public HTTPS addresses only, checked again at each connection |
+| The service | Too many requests | Limits per person, address and sign-in, held in the database |
+| People | Harmful public files | Reports, blocks and suspension ([moderation](../32-moderation.md)) |
+
+## How each part works
+
+| Part | How | Where |
+| --- | --- | --- |
+| Sign-in | AccessLobby with code flow, PKCE, `state` and `nonce`. Identity is never matched by email | `api/src/oidc.ts`, [runbook](../ops/accesslobby.md) |
+| Session | The cookie is stored only as a digest. AccessLobby's receipt and tokens are encrypted (AES-256-GCM) with a key made from the cookie, so the database alone cannot use them | `api/src/receipts.ts` |
+| Changes from a browser | `SameSite=Lax` and an `X-CSRF-Token` | `api/src/oidc.ts` |
+| Permission | `requireRole` for workspaces; a separate check for each way of sharing | `api/src/auth.ts` |
+| Apps | Short-lived tokens from AccessLobby, a closed list of routes, only the app's own storage | `api/src/apps.ts` |
+| Link passwords | Salted scrypt; 10 tries in 10 minutes from one address, 200 an hour for one link | `api/src/linkpass.ts` |
+| Keys customers lend | Encrypted, kept 7 days at most, deleted when the copy ends | `api/src/sealed.ts`, `api/src/moving-out.ts` |
+| Webhooks | Signed; public addresses only | `api/src/webhooks.ts` |
+| What pages may load | A content security policy, the same text in both proxies, tested. Inline scripts are allowed, because the static export needs them | `scripts/csp.mjs` |
+| Downloads | Sent as attachments with `nosniff` | `api/src/routes/versions.ts` |
+| Search engines | API answers carry `noindex` | `api/src/app.ts` |
+| SQL | Parameters only | `api/src` |
+| Staff | See states and sizes, not contents or file names. Each action leaves a record | `api/src/routes/moderation.ts` |
+| Evidence | Held files cannot be deleted; the database refuses too | [Evidence](../32-evidence.md) |
+| Logs | Route patterns, never addresses, tokens, names or emails | [Monitoring](../ops/monitoring.md#what-must-stay-out) |
+| Dependencies | Exact versions, lockfiles, audit in CI, monthly updates | `.github/dependabot.yml` |
+
+## Personal data
+
+| Data | Why | Kept |
+| --- | --- | --- |
+| AccessLobby identity, display name | To know whose files they are | No end (no code removes it) |
+| Verified email in a session | To open invitations sent to it | With the session, 8 hours at most by default |
+| Files, names, versions | The service | Until deleted for good; Trash 30 days |
+| Invitation and notice addresses | To send them | Sent messages 30 days. The address on an invitation has no end |
+| Devices that opened a shared file | To show whether a withdrawal arrived. A random number | No end |
+| Activity and audit records | To show what happened | No end |
+| Events for apps | To deliver them | 30 days after they are handed out |
+| Report details and contact | To decide the report | 180 days after it closes |
+| Addresses in rate limits | To limit requests | About a minute, not in backups |
+| Database backups | Recovery | 14 nights on the server |
+
+AccessLobby holds passwords; DonLoft never sees them. There is no advertising or outside analytics.
+
+## Known gaps
+
+These are open. Their priority is in the [risk register](../knowledge/RISKS.md).
+
+| Gap | State |
+| --- | --- |
+| Nobody can close an account or have all their data deleted from inside DonLoft, though the draft terms promise it | VERIFIED: no code does it |
+| The draft privacy notice gives an end date for security logs and account records; the code has none for audit records, activity and accounts | VERIFIED |
+| The draft says backups last 14 days; the planned copies off the server last 90 | VERIFIED in the [production kit](../ops/production.md) |
+| Files are not scanned for viruses | VERIFIED on `main`; in review as [PR 108](https://github.com/WB-DevWorld/DonLoft/pull/108) |
+| Encryption of files at rest depends on the disk or bucket | UNKNOWN for staging's disk. The production kit asks for an encrypted bucket |
+| No penetration test | RECOMMENDED before opening to the public |
+| No named person for security or privacy | UNKNOWN; the owner decides |
+
+## Adding something new
+
+1. Who may use it? Write the test that refuses everyone else.
+2. Does it open a file? Add it to every place in [sharing, and taking it back](ARCHITECTURE.md#sharing-and-taking-it-back).
+3. Does it connect to an address someone typed? Use the guard in `api/src/webhooks.ts` or `api/src/target.ts`.
+4. Does it store something about a person? Say why and for how long: here, and in the privacy notice.
+5. Could it end up in a log?

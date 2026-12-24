@@ -1,5 +1,7 @@
 # DonLoft release and recovery playbook
 
+> **HISTORICAL: a plan from before staging existed.** What to do today is in [deploy](ops/deploy.md), [production](ops/production.md) and [incidents and recovery](ops/incidents.md).
+
 **14 December 2026 • preview deployment and proposed production plan**
 
 The two environments have different acceptance criteria. A working browser preview is the decision point for the interface. Connecting any real account, provider, customer data or paid infrastructure is a separate project stage.

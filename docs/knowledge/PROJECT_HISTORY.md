@@ -6,6 +6,7 @@
 
 | When | What happened |
 | --- | --- |
+| June to December | Planning conversations and a first storage study. No code (HISTORICAL, from the owner's notes) |
 | 14 to 16 December | Seven versions of a browser-only prototype, made in an AI design tool. No server, no shared Git history |
 | 16 December, 23:23 | The project moved here. The owner first asked for a full review with no changes, then approved the work at 23:54 |
 | 17 December, 00:06 to 00:53 | One real file went from the browser to the server and back. Then trash, sharing and sign-in |
@@ -15,6 +16,7 @@
 | 22 December | Parallel work: storage, webhooks, backups, defects, limits, logs, code split |
 | 23 December | Launch preparation, app access, production rehearsal |
 | 24 December, 00:06 to 01:13 | Safer sharing, usage and costs, team workspaces and the last page checks merged |
+| 24 December, 01:59 to 10:40 | Abuse reports, evidence, link limits, moving out, clean-up rules, app kit, load test, experience standard, and this knowledge base |
 
 **Production has never been deployed** (fact, 24 December). None of the [seven gates](../ops/production.md) is closed.
 
@@ -170,6 +172,28 @@
 - **Approach:** five builds in parallel, with reserved migration numbers and an agreed merge order.
 - **Challenges:** they changed the same three or four files, so every merge sent the others back through the slow checks. Building took about an hour; the last of the five merged two and a half hours after the start. One thread announced a function name to another and had to correct it 19 minutes later.
 - **Next time:** see [lesson 20](LESSONS_LEARNED.md#20-parallel-work-needs-reserved-numbers-and-one-owner-per-shared-file).
+
+## 18. A second pass before launch
+
+- **PRs:** [PR 88](https://github.com/WB-DevWorld/DonLoft/pull/88) production steps, [PR 89](https://github.com/WB-DevWorld/DonLoft/pull/89) named commands for sharing, [PR 90](https://github.com/WB-DevWorld/DonLoft/pull/90) Apps page, [PR 91](https://github.com/WB-DevWorld/DonLoft/pull/91) restores that keep access closed, [PR 92](https://github.com/WB-DevWorld/DonLoft/pull/92) page split, [PR 93](https://github.com/WB-DevWorld/DonLoft/pull/93) and [PR 95](https://github.com/WB-DevWorld/DonLoft/pull/95) load and WebKit, [PR 97](https://github.com/WB-DevWorld/DonLoft/pull/97) search engines and first visit.
+- **What and why:** close gaps on the known-issues list, and look at DonLoft under load and in a second browser engine for the first time.
+- **Found:** a deadlock when files were added together, very slow large workspaces, limits too low for shared addresses, offline copies failing in Safari's private windows. See lessons [26](LESSONS_LEARNED.md#26-a-restore-can-undo-a-decision), [27](LESSONS_LEARNED.md#27-put-load-on-it-before-people-do), [28](LESSONS_LEARNED.md#28-a-second-browser-engine-finds-other-faults) and [31](LESSONS_LEARNED.md#31-record-the-page-before-you-move-the-code).
+- **Unfinished:** real Safari and phones; the numbers come from one computer.
+
+## 19. What a public service needs
+
+- **PRs:** [PR 96](https://github.com/WB-DevWorld/DonLoft/pull/96) media edge, switched off, [PR 98](https://github.com/WB-DevWorld/DonLoft/pull/98) and [PR 105](https://github.com/WB-DevWorld/DonLoft/pull/105) reports, blocks and support, [PR 99](https://github.com/WB-DevWorld/DonLoft/pull/99) evidence, [PR 100](https://github.com/WB-DevWorld/DonLoft/pull/100) link limits, [PR 101](https://github.com/WB-DevWorld/DonLoft/pull/101) copy to own storage, [PR 102](https://github.com/WB-DevWorld/DonLoft/pull/102) app kit, [PR 104](https://github.com/WB-DevWorld/DonLoft/pull/104) clean-up.
+- **What and why:** the owner's requirement files were compared with the code line by line, and the gaps were built in parallel.
+- **Approach:** reserved migration numbers and an agreed merge order, after [lesson 20](LESSONS_LEARNED.md#20-parallel-work-needs-reserved-numbers-and-one-owner-per-shared-file).
+- **Outcome:** merged between 08:42 and 10:40. File scanning, folder sharing, public page settings, media addresses and several storage providers were still open then.
+- **Unfinished:** none of it has been used by a signed-in person on staging, a real app or a real provider.
+
+## 20. Honest screens and one knowledge base
+
+- **PRs:** [PR 106](https://github.com/WB-DevWorld/DonLoft/pull/106) the [experience standard](../quality/EXPERIENCE-STANDARD.md) and its first audit; then this knowledge base.
+- **What and why:** the screen had claimed withdrawals the server had not made. Separately, the owner asked for documents from which another team could take over, kept true from now on.
+- **Found:** 23 findings about the experience. In the documents: designs that read like facts, no page about what exists, and draft legal texts that promise what no code does ([risk R-03](RISKS.md)).
+- **Unfinished:** nobody from outside has followed these documents yet.
 
 ## Designed, not built
 

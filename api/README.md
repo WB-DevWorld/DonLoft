@@ -1,8 +1,8 @@
 # DonLoft API
 
-The server side of DonLoft: a Node.js (Fastify) service over PostgreSQL. It follows the design in
-`../docs/05-architecture.md`, the data design in `../docs/07-data.md` and the contract in
-`../docs/06-api.yaml`. Operations that are designed but not built are in `../docs/06-api-planned.yaml`.
+The server side of DonLoft: a Node.js (Fastify) service over PostgreSQL. How it is built is in
+[the architecture](../docs/guide/ARCHITECTURE.md), the tables are in [the database](../docs/guide/DATABASE.md), the settings in
+[configuration](../docs/guide/CONFIGURATION.md) and the contract in `../docs/06-api.yaml`. Operations that are designed but not built are in `../docs/06-api-planned.yaml`.
 
 ## Run it
 

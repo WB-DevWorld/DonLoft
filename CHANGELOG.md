@@ -1,0 +1,54 @@
+# Changelog
+
+What changed for people, newest first. DonLoft has **no public release**: everything below is on `main` and on staging, and the versions up to 0.3.3 were previews. Later work is grouped by day because no version number was raised for it ([why that should change](docs/quality/STANDARDS.md#what-to-do-in-order)). For how and why, see the [history](docs/knowledge/PROJECT_HISTORY.md). Add your change here in the same pull request if people or other apps will notice it.
+
+## Not released
+
+### 24 December 2026
+
+**Added**
+- An app kit, a file picker, record links and a list of events for other apps ([102](https://github.com/WB-DevWorld/DonLoft/pull/102))
+- Limits on earlier versions, days in Trash for each plan, temporary files for apps ([104](https://github.com/WB-DevWorld/DonLoft/pull/104))
+- Copy a workspace to your own storage ([101](https://github.com/WB-DevWorld/DonLoft/pull/101))
+- Several review links for a file, with passwords, download limits and counts ([100](https://github.com/WB-DevWorld/DonLoft/pull/100))
+- Report harmful content; staff can block, suspend and look things up ([98](https://github.com/WB-DevWorld/DonLoft/pull/98), [105](https://github.com/WB-DevWorld/DonLoft/pull/105))
+- Files that must be kept as evidence ([99](https://github.com/WB-DevWorld/DonLoft/pull/99))
+- Give a file to a connected app ([90](https://github.com/WB-DevWorld/DonLoft/pull/90))
+- Team workspaces ([82](https://github.com/WB-DevWorld/DonLoft/pull/82)); real usage, plans, costs and profit ([80](https://github.com/WB-DevWorld/DonLoft/pull/80)); email, off until a provider is set ([83](https://github.com/WB-DevWorld/DonLoft/pull/83))
+- "Use less data" in Settings ([106](https://github.com/WB-DevWorld/DonLoft/pull/106))
+- This knowledge base
+
+**Changed**
+- A share or a withdrawal is reported only after the server agrees ([106](https://github.com/WB-DevWorld/DonLoft/pull/106))
+- Moving a file to Trash ends its sharing for good; a restored file is private ([83](https://github.com/WB-DevWorld/DonLoft/pull/83))
+- Shared files stay out of search engines ([97](https://github.com/WB-DevWorld/DonLoft/pull/97))
+- Higher request limits for each address ([93](https://github.com/WB-DevWorld/DonLoft/pull/93))
+
+**Fixed**
+- Adding several files at once could fail; very large workspaces opened slowly; offline copies in Safari's private windows ([93](https://github.com/WB-DevWorld/DonLoft/pull/93))
+- "Make private" left an unused invitation open ([89](https://github.com/WB-DevWorld/DonLoft/pull/89))
+- Restoring a backup brought back access that had been withdrawn ([91](https://github.com/WB-DevWorld/DonLoft/pull/91))
+
+### 23 December 2026
+
+- Apps can store their files, signed in with AccessLobby ([81](https://github.com/WB-DevWorld/DonLoft/pull/81))
+- "Made with AI", credit, licence, description and transcript for a version ([72](https://github.com/WB-DevWorld/DonLoft/pull/72))
+- Every shared file is listed, not only 200 ([74](https://github.com/WB-DevWorld/DonLoft/pull/74)); sign-ins end when AccessLobby ends them, and say why one failed ([76](https://github.com/WB-DevWorld/DonLoft/pull/76))
+- Files on disk can be moved to a bucket ([75](https://github.com/WB-DevWorld/DonLoft/pull/75)); backups off the server and a rehearsed production kit ([78](https://github.com/WB-DevWorld/DonLoft/pull/78))
+- Pages say only what is true on a real server ([79](https://github.com/WB-DevWorld/DonLoft/pull/79))
+
+### 21 and 22 December 2026
+
+- Signed webhooks and their settings page ([48](https://github.com/WB-DevWorld/DonLoft/pull/48), [54](https://github.com/WB-DevWorld/DonLoft/pull/54)); uploads straight to storage, off until set ([49](https://github.com/WB-DevWorld/DonLoft/pull/49))
+- Exports hold every version and Trash ([55](https://github.com/WB-DevWorld/DonLoft/pull/55)); a retried upload never counts twice ([60](https://github.com/WB-DevWorld/DonLoft/pull/60)); several copies of the API ([59](https://github.com/WB-DevWorld/DonLoft/pull/59)); logs and metrics ([58](https://github.com/WB-DevWorld/DonLoft/pull/58))
+- **Security:** a failed sign-in could show the previous account's file list on that device; deleted files left versions in storage; a content security policy ([41](https://github.com/WB-DevWorld/DonLoft/pull/41))
+- Offline copies stay true to their file and account ([53](https://github.com/WB-DevWorld/DonLoft/pull/53)); a link never mixes two versions ([51](https://github.com/WB-DevWorld/DonLoft/pull/51)); backups are restored each week ([46](https://github.com/WB-DevWorld/DonLoft/pull/46))
+
+### 17 December 2026: API 0.4.0
+
+- The server: folders, uploads, versions, Trash, sharing, AccessLobby sign-in, review links, public pages, collections, file requests, comments, activity, photo sizes, limits, nightly backups. The web app runs on it ([8](https://github.com/WB-DevWorld/DonLoft/pull/8) to [40](https://github.com/WB-DevWorld/DonLoft/pull/40))
+- Staging
+
+## Previews, 14 to 16 December 2026
+
+0.1.0 to 0.3.3 ran only in the browser. What each added is in [VERSIONS.md](VERSIONS.md).
