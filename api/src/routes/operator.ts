@@ -5,10 +5,12 @@ import type { Actor } from '../auth.ts'
 import type { Config } from '../config.ts'
 import type { Queryable } from '../db.ts'
 import { ApiError, conflict, notFound } from '../errors.ts'
+import { placeHold, releaseHold, type HoldRow } from '../holds.ts'
 import type { Inventory } from '../inventory.ts'
 import type { Meter } from '../meter.ts'
 import { JOBS, QUEUES, scrub } from '../observe.ts'
 import { monthOf, transfersSince, usageIn } from '../usage.ts'
+import { HoldBody, ReleaseBody, toHold } from './holds.ts'
 
 /** The person's own AccessLobby ID, which they keep for life; the test name with test sign-in. */
 function accountId(config: Config, actor: Actor) {
@@ -41,6 +43,8 @@ const CostBody = z
   })
   .strict()
 const Id = z.object({ id: z.uuid() })
+const FileId = z.object({ scopeId: z.uuid(), fileId: z.uuid() })
+const HoldId = z.object({ scopeId: z.uuid(), holdId: z.uuid() })
 const LISTED = 500
 
 interface PlanRow {
@@ -329,6 +333,26 @@ export const operatorRoutes =
           await audit(q, req, 'plan.assign', planId ?? id, id)
           return { scopeId: id, planId, limitBytes: limit, usedBytes: r.rows[0].committed_bytes }
         })
+      })
+
+      // Files DonLoft itself must keep, such as for a legal demand. Never with a file's name.
+      const ownHold = (h: HoldRow) => ({ ...toHold(h, true), scopeId: h.scope_id })
+      own.get('/operator/holds', async () => {
+        const r = await db.query<HoldRow>(
+          `SELECT * FROM file_hold WHERE placed_as = 'operator' ORDER BY released_at IS NOT NULL, placed_at DESC, id LIMIT ${LISTED}`,
+        )
+        return { items: r.rows.map(ownHold) }
+      })
+      own.post<{ Params: { scopeId: string; fileId: string } }>('/operator/workspaces/:scopeId/files/:fileId/holds', async (req, reply) => {
+        const { scopeId, fileId } = parse(FileId, req.params)
+        const body = parse(HoldBody, req.body)
+        const h = await db.tx((q) => placeHold(q, { scopeId, fileId, ...body, actorId: actorOf(req).principalId }))
+        return reply.code(201).send(ownHold(h))
+      })
+      own.post<{ Params: { scopeId: string; holdId: string } }>('/operator/workspaces/:scopeId/holds/:holdId/release', async (req) => {
+        const { scopeId, holdId } = parse(HoldId, req.params)
+        const { reason } = parse(ReleaseBody, req.body)
+        return ownHold(await db.tx((q) => releaseHold(q, scopeId, holdId, actorOf(req).principalId, reason)))
       })
 
       own.get<{ Querystring: { month?: string } }>('/operator/costs', async (req) => {
