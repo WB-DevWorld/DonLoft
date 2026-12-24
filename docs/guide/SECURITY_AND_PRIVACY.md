@@ -29,7 +29,8 @@
 | Webhooks | Signed; public addresses only | `api/src/webhooks.ts` |
 | What pages may load | A content security policy, the same text in both proxies, tested. Inline scripts are allowed, because the static export needs them | `scripts/csp.mjs` |
 | Downloads | Sent as attachments with `nosniff` | `api/src/routes/versions.ts` |
-| Search engines | API answers carry `noindex` | `api/src/app.ts` |
+| Search engines | API answers carry `noindex`, except public pages whose owner lets search engines in | `api/src/app.ts`, `api/src/routes/pages.ts` |
+| Other websites | No page may be framed, except `/embed` pages on the websites the owner allowed | `api/src/pages.ts` |
 | Uploaded files | The real type is read from the bytes; disguised programs and archive bombs are refused; a virus scanner can be switched on | [File safety](../33-file-safety.md) |
 | SQL | Parameters only | `api/src` |
 | Staff | See states and sizes, not contents or file names. Each action leaves a record | `api/src/routes/moderation.ts` |
@@ -41,16 +42,18 @@
 
 | Data | Why | Kept |
 | --- | --- | --- |
-| AccessLobby identity, display name | To know whose files they are | No end (no code removes it) |
+| AccessLobby identity, display name | To know whose files they are | Until the account closes ([how](../closing-an-account.md)) |
 | Verified email in a session | To open invitations sent to it | With the session, 8 hours at most by default |
-| Files, names, versions | The service | Until deleted for good; Trash 30 days |
-| Invitation and notice addresses | To send them | Sent messages 30 days. The address on an invitation has no end |
-| Devices that opened a shared file | To show whether a withdrawal arrived. A random number | No end |
-| Activity and audit records | To show what happened | No end |
+| Files, names, versions | The service | Until deleted for good, or the account closes; Trash 30 days |
+| Invitation and notice addresses | To send them | Sent messages 30 days. The address on an invitation goes when its sender, or the person who used it, closes their account |
+| Requests for access: verified email, message, answer | So whoever may share knows who asks | Until the asker or the workspace's owner closes their account |
+| Devices that opened a shared file | To show whether a withdrawal arrived. A random number | Until the owner closes their account |
+| Activity | To show what happened | Until the account closes. In a team: no end |
+| Audit records | To explain what was done. IDs, no names | No end |
 | Events for apps | To deliver them | 30 days after they are handed out |
 | Report details and contact | To decide the report | 180 days after it closes |
 | Addresses in rate limits | To limit requests | About a minute, not in backups |
-| Database backups | Recovery | 14 nights on the server |
+| Database backups | Recovery | 14 nights on the server; up to 90 days in the copy away from it (planned for production) |
 
 AccessLobby holds passwords; DonLoft never sees them. There is no advertising or outside analytics.
 
@@ -60,9 +63,8 @@ These are open. Their priority is in the [risk register](../knowledge/RISKS.md).
 
 | Gap | State |
 | --- | --- |
-| Nobody can close an account or have all their data deleted from inside DonLoft, though the draft terms promise it | VERIFIED: no code does it |
-| The draft privacy notice gives an end date for security logs and account records; the code has none for audit records, activity and accounts | VERIFIED |
-| The draft says backups last 14 days; the planned copies off the server last 90 | VERIFIED in the [production kit](../ops/production.md) |
+| DonLoft is not told when somebody's AccessLobby account ends, so their files stay until somebody asks | VERIFIED: the contract has no such message ([what staff can do](../closing-an-account.md#accesslobby)) |
+| The draft privacy notice gives an end date for security logs. Nothing in the code sets it: it depends on the server's log settings | VERIFIED |
 | Files are not scanned for viruses until the scanner is switched on | VERIFIED: built and tested, off on staging ([how](../33-file-safety.md#switching-the-scanner-on)) |
 | Encryption of files at rest depends on the disk or bucket | UNKNOWN for staging's disk. The production kit asks for an encrypted bucket |
 | No penetration test | RECOMMENDED before opening to the public |
@@ -73,5 +75,5 @@ These are open. Their priority is in the [risk register](../knowledge/RISKS.md).
 1. Who may use it? Write the test that refuses everyone else.
 2. Does it open a file? Add it to every place in [sharing, and taking it back](ARCHITECTURE.md#sharing-and-taking-it-back).
 3. Does it connect to an address someone typed? Use the guard in `api/src/webhooks.ts` or `api/src/target.ts`.
-4. Does it store something about a person? Say why and for how long: here, and in the privacy notice.
+4. Does it store something about a person? Say why and for how long: here, and in the privacy notice. Clear it when the [account closes](../closing-an-account.md#for-whoever-changes-the-code).
 5. Could it end up in a log?

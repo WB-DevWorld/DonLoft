@@ -32,11 +32,11 @@ flowchart LR
 
 | Part | Where | Job |
 | --- | --- | --- |
-| Web app | `app/`, `components/`, `lib/` | Static Next.js export. No web server renders pages |
+| Web app | `app/`, `components/`, `lib/` | Static Next.js export. Only public pages are made by the server |
 | API | `api/src` | Every rule about who may do what. One process holds requests and timed work |
 | Database | `api/migrations` | Records, limits, locks, queues. See [database](DATABASE.md) |
 | File storage | `api/src/storage.ts`, `api/src/s3.ts` | Disk today, a bucket when it is configured |
-| Proxy | `deploy/staging/Caddyfile`, `deploy/production/Caddyfile` | Serves the site, sends security headers, passes `/v1`, `/auth` and `/health` to the API |
+| Proxy | `deploy/staging/Caddyfile`, `deploy/production/Caddyfile` | Serves the site, sends security headers, passes `/v1`, `/auth`, `/health`, `/p` and `/embed` to the API |
 | App kit | `kit/` | A TypeScript client for other apps, attached to a GitHub release by hand. See [apps](../31-apps.md) |
 | Backups | `deploy/backup` | Nightly database copies and a weekly restore |
 | Storage edge | `deploy/storage-edge` | A Cloudflare Worker that hides the provider's address. Not deployed (INFERRED from its empty settings) |
@@ -81,6 +81,7 @@ Jobs are rows in `scheduled_job`. A copy of the API leases a job, so it runs in 
 | `remove-old-versions` | 10 minutes | Applies a version limit, only where an owner set one |
 | `remove-orphan-renditions` | 1 minute | Deletes photo sizes nothing uses |
 | `prune-*` (9 jobs) | 1 minute | Sessions, sign-ins, logout tokens, receipts, events, file picks, emails, rate limits, exports |
+| `close-accounts` | 1 minute | Closes accounts whose waiting time is over, and deletes what they held ([how](../closing-an-account.md)) |
 | `prune-reports` | 1 minute | Removes what reporters wrote, 180 days after a case closes |
 | `file-checks` | 1 minute | Queues older files for the virus scanner, or lets waiting ones through when there is none |
 | `virus-scanner` | 10 minutes | Checks the scanner itself. Only when one is set |
@@ -127,13 +128,15 @@ The browser goes to AccessLobby and comes back with a code. The API exchanges it
 
 | Way | Table | Who opens it | Ends |
 | --- | --- | --- | --- |
-| Named person | `access_grant` | That person, signed in | By date, by hand, or when the file goes to Trash |
+| Named person | `access_grant` | That person, signed in: to a file, or a folder with everything in it | By date, by hand, or when the file or folder goes to Trash |
 | Invitation | `access_invite` | Whoever signs in with it once; one verified address if named | Same |
 | Review link | `file_link` (`review`) | Anyone with the address, and the password if set | Same, or at its download limit |
 | Public page | `file_link` (`public`) | Anyone | When unpublished or trashed |
 | Collection | `collection` | Anyone with the address | When unpublished |
 | File request | `file_request` | Anyone may add files, not read them | By date or by hand |
 | Given to an app | `file_handoff` | One app, one version | By date, by hand, in Trash, or when the app is switched off |
+
+Folders and roles are explained in [sharing with people](../33-sharing.md). Anyone can ask for access (`access_request`); asking gives nothing until someone who may share says yes.
 
 Moving a file to Trash ends all of them for good (`api/src/ended.ts`). Every way also refuses a file that is waiting for, or was blocked by, the [safety check](../33-file-safety.md).
 
@@ -170,5 +173,6 @@ The API can run as [several copies](../ops/copies.md). Staging runs one.
 
 - One database holds records, queues, locks and rate limits. It is simple, and it is the single point of failure.
 - The API sends every byte itself until a bucket with a public address is set, so large downloads use its network and memory.
-- There are no server-made pages, so link previews and search engines see little. Work on public pages is in review ([PR 109](https://github.com/WB-DevWorld/DonLoft/pull/109)).
+- Only public pages (`/p`, `/embed`, `api/src/pages.ts`) are made by the server. Search engines see nothing else, and those only when the owner lets them.
+- The daily ceiling on what links and public pages send (`api/src/traffic.ts`) reads traffic written every ten seconds, so a rush can pass it by that much.
 - Measured capacity, and what was not measured, is in the [load report](../ops/load.md).

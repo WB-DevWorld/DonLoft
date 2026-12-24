@@ -524,12 +524,13 @@ export default function ServerFiles() {
                     <FileText aria-hidden /> {x.name}
                   </span>
                 </td>
-                <td>{size(x.bytes)}</td>
+                <td>{x.bytes === undefined ? 'Folder' : size(x.bytes)}</td>
                 <td>{x.sharedBy}</td>
                 <td className="rowActions">
                   <button
                     className="btn"
                     title="Download"
+                    disabled={x.kind === 'folder' || x.access.role === 'viewer'}
                     onClick={async () => {
                       try {
                         saveAs(await api!.downloadShared(x.access.id), x.name)
@@ -748,8 +749,8 @@ export default function ServerFiles() {
               {history.access.map((a) => (
                 <li key={a.id}>
                   <span>
-                    {a.name ?? a.principalId} · can download{' '}
-                    {a.versionId === history.versions[0]?.id
+                    {a.name ?? a.principalId} · can {a.role === 'viewer' ? 'view' : 'download'}{' '}
+                    {!a.versionId || a.versionId === history.versions[0]?.id
                       ? 'the current version'
                       : 'an earlier version'}
                   </span>

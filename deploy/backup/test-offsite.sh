@@ -50,6 +50,7 @@ is "with its checksum and fingerprints" "$(s3 lsf t:offsite-test/donloft | wc -l
 sleep 1
 sql -c "insert into note values (2, 'newer')"
 backup.sh once >/dev/null
+echo 00000000-0000-4000-8000-00000000000a >"$BACKUP_DIR/closed-accounts"
 passes "a newer backup is copied" offsite.sh push
 is "the older copy stays when the server drops its own" "$(find "$BACKUP_DIR" -name 'donloft-*.dump' | wc -l) $(copies)" "1 2"
 
@@ -65,6 +66,7 @@ rm -rf "$BACKUP_DIR"
 mkdir "$BACKUP_DIR"
 sql -c "drop table note"
 passes "the newest copy comes back" offsite.sh fetch
+is "with the accounts that people closed" "$(cat "$BACKUP_DIR/closed-accounts")" 00000000-0000-4000-8000-00000000000a
 passes "and restores into an empty database" backup.sh restore "$(find "$BACKUP_DIR" -name 'donloft-*.dump')"
 is "with everything in it" "$(sql -c "select string_agg(body, ',' order by id) from note")" kept,newer
 

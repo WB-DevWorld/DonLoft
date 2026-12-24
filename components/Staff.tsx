@@ -52,10 +52,16 @@ const Facts = ({ rows }: { rows: [string, ReactNode][] }) => (
       ))}
   </dl>
 )
+const stateWords = {
+  active: 'Open',
+  suspended: 'Suspended',
+  closing: 'Closing: its owner asked to close their account',
+  closed: 'Closed',
+}
 const workspaceFacts = (w: SupportWorkspace): [string, ReactNode][] => [
   ['Workspace', workspaceName(w)],
   ['Workspace ID', <code key="id">{w.id}</code>],
-  ['State', w.state === 'suspended' ? 'Suspended' : w.state === 'closed' ? 'Closed' : 'Open'],
+  ['State', stateWords[w.state]],
   ['Stored', bytes(w.usedBytes) + ' of ' + bytes(w.limitBytes)],
   ['Since', when(w.createdAt)],
 ]
@@ -628,7 +634,7 @@ export function Support({ api, notify }: PageProps) {
                     Block this {targetWords[target.kind]}
                   </button>
                 )}
-                {!suspended && w.state === 'active' && (
+                {!suspended && w.state !== 'closed' && (
                   <button
                     className="btn"
                     onClick={() => block({ kind: 'workspace', workspaceId: w.id, targetId: w.id })}

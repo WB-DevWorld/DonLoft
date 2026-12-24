@@ -19,6 +19,7 @@ import {
   FolderPlus,
   FolderUp,
   Globe2,
+  Hand,
   History,
   Info,
   LayoutGrid,
@@ -28,13 +29,14 @@ import {
   Settings,
   Star,
   Trash2,
+  Upload,
+  X,
   UserRound,
   UsersRound,
   ArrowUp,
   ArrowDown,
 } from 'lucide-react'
 import type { Item, Space } from '../lib/types'
-import { accessOf } from '../lib/remote'
 import { label } from '../lib/model'
 import { sorts } from '../lib/useFilters'
 import { Popup } from './Popup'
@@ -80,6 +82,11 @@ export function PageMenu(p: {
   go: (dest: string) => void
   show: (modal: string) => void
   showTransfers: () => void
+  /** Shared with me: give up my access, or add a new version. */
+  leave: () => void
+  update: () => void
+  /** Ask for more than I have. */
+  more: () => void
 }) {
   const { menu, space, connected, who, busy, home, publicView, mayManage, file: cur } = p
   const menuBtn = (icon: ReactNode, txt: string, fn: () => void, red = false) => (
@@ -216,7 +223,11 @@ export function PageMenu(p: {
                 !cur.from &&
                 !publicView &&
                 menuBtn(<PanelRight />, 'Inspect file', () => p.inspect())}
-              {menuBtn(<Download />, 'Download', () => p.download())}
+              {!(cur.share && (cur.folder || cur.share.role === 'viewer')) &&
+                menuBtn(<Download />, 'Download', () => p.download())}
+              {!cur.folder &&
+                cur.share?.role === 'editor' &&
+                menuBtn(<Upload />, 'Upload a new version', () => p.update())}
               {menuBtn(<Star />, cur.star ? 'Remove from Starred' : 'Add to Starred', () =>
                 p.star(),
               )}
@@ -228,15 +239,25 @@ export function PageMenu(p: {
                   cur.offline ? 'Remove from Offline' : 'Make available offline',
                   p.offline,
                 )}
+              {cur.share &&
+                cur.share.role !== 'editor' &&
+                menuBtn(<Hand />, 'Ask for more access', () => p.more())}
               {connected &&
-                accessOf(cur) &&
+                cur.share &&
+                !cur.folder &&
                 menuBtn(<Flag />, 'Report to DonLoft', () => p.report())}
+              {cur.share && menuBtn(<X />, 'Remove from my list', () => p.leave())}
               {!cur.from &&
                 publicView &&
                 menuBtn(<Globe2 />, 'Manage publication', () => p.ask('publish', [cur.id]))}
               {!cur.from && !publicView && (
                 <>
                   <hr />
+                  {cur.folder &&
+                    connected &&
+                    menuBtn(<UsersRound />, p.shared ? 'Manage access' : 'Share', () =>
+                      p.ask('share', [cur.id]),
+                    )}
                   {!cur.folder && (
                     <>
                       {menuBtn(<UsersRound />, p.shared ? 'Manage access' : 'Share', () =>

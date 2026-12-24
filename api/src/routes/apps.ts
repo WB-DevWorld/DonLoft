@@ -1,5 +1,6 @@
 import type { FastifyPluginAsync } from 'fastify'
 import { z } from 'zod'
+import { refuseWhileClosing } from '../account.ts'
 import { actorOf, parse, type Deps } from '../app.ts'
 import { requireRole, type Actor } from '../auth.ts'
 import type { Queryable } from '../db.ts'
@@ -104,6 +105,7 @@ export const appRoutes =
       const made = await db.tx(async (q) => {
         // One at a time per person, so the limit holds.
         await q.query('SELECT 1 FROM principal WHERE id = $1 FOR NO KEY UPDATE', [actor.principalId])
+        await refuseWhileClosing(q, actor.principalId)
         const n = await q.query<{ n: number }>(`SELECT count(*)::int AS n FROM connected_app WHERE created_by = $1`, [actor.principalId])
         if (n.rows[0]!.n >= MAX_APPS) throw conflict('too_many_apps', `One person can connect up to ${MAX_APPS} apps.`)
         await assertFree(q, body.accessLobbyId, null)
