@@ -78,8 +78,11 @@ test('a good signature serves the size, private and not kept on the device', asy
   assert.deepEqual(new Uint8Array(await r.arrayBuffer()), BYTES)
 })
 
-test('an app key ID works the same way', async () => {
-  assert.equal((await get(await signed({ kid: 'app.42.1' }))).status, 200)
+test('an app key works in its own workspace only', async () => {
+  assert.equal((await get(await signed({ kid: `app.${SCOPE}.1` }))).status, 200)
+  const elsewhere = '00000000-0000-4000-8000-000000000000'
+  assert.equal((await get(await signed({ kid: `app.${elsewhere}.1` }))).status, 404)
+  assert.equal((await get(await signed({ kid: 'app.42.1' }))).status, 404)
 })
 
 test('wrong, expired, too-long and malformed signatures are refused with a bare 404', async () => {

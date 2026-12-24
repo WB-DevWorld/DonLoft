@@ -42,6 +42,13 @@ export const APP_ROUTES: Record<string, AppAccess> = {
   'GET /v1/scopes/:scopeId/received': 'read',
   'GET /v1/scopes/:scopeId/received/:handoffId/content': 'read',
   'GET /v1/scopes/:scopeId/items/:itemId/versions/:versionId/renditions/:variant': 'read',
+  'GET /v1/scopes/:scopeId/items/:itemId/versions/:versionId/renditions/:profile/:variant': 'read',
+  'GET /v1/scopes/:scopeId/items/:itemId/versions/:versionId/media-links': 'read',
+  'GET /v1/media-profiles': 'read',
+  'PUT /v1/media-profiles/:name': 'write',
+  'PUT /v1/scopes/:scopeId/items/:itemId/versions/:versionId/renditions/:profile/:variant': 'write',
+  'POST /v1/scopes/:scopeId/media-key': 'write',
+  'DELETE /v1/scopes/:scopeId/media-key/:kid': 'write',
   'GET /v1/scopes/:scopeId/events': 'read',
   // Asking a person for a file changes nothing of the app's: the person does the giving.
   'POST /v1/scopes/:scopeId/picks': 'read',
