@@ -223,6 +223,38 @@ export type Webhook = {
   lastSuccessAt?: string
   createdAt: string
 }
+/** A copy of the workspace to its owner's own storage (docs/32-moving-out.md). */
+export type MoveOut = {
+  id: string
+  state: 'running' | 'paused' | 'done' | 'cancelled'
+  reason?: string
+  /** The other storage did not answer; the server tries again by itself. */
+  waiting?: boolean
+  target: { endpoint: string; region: string; bucket: string; folder: string }
+  createdAt: string
+  finishedAt?: string
+  versions: number
+  files: number
+  folders: number
+  bytes: number
+  copied: number
+  copiedBytes: number
+  failed: number
+  skipped: number
+  problems?: { path: string; state: string; reason: string }[]
+}
+export type MoveOutStart = {
+  endpoint: string
+  region: string
+  bucket: string
+  prefix: string
+  accessKeyId: string
+  secretAccessKey: string
+  versions: 'all' | 'current'
+  trash: boolean
+  folderIds: string[] | null
+  kinds: string[] | null
+}
 export type WebhookDelivery = {
   eventId: string
   type: string
@@ -874,6 +906,18 @@ export function apiClient({ base, person, csrf, onEnded, fetch: f = fetch }: Api
       json<{ id: string }>('PUT', `/scopes/${s}/threads/${thread}`, { body: { resolved } }),
     activity: async (s: string) =>
       (await json<{ items: ServerActivity[] }>('GET', `/scopes/${s}/activity`)).items,
+    moveOuts: async (s: string) =>
+      (await json<{ items: MoveOut[] }>('GET', `/scopes/${s}/exports`)).items,
+    moveOut: (s: string, id: string) => json<MoveOut>('GET', `/scopes/${s}/exports/${id}`),
+    startMoveOut: (s: string, body: MoveOutStart) =>
+      json<MoveOut>('POST', `/scopes/${s}/exports`, { body, headers: cmd() }),
+    resumeMoveOut: (
+      s: string,
+      id: string,
+      body: { accessKeyId: string; secretAccessKey: string },
+    ) => json<MoveOut>('POST', `/scopes/${s}/exports/${id}/resume`, { body }),
+    stopMoveOut: (s: string, id: string) =>
+      json<MoveOut>('POST', `/scopes/${s}/exports/${id}/cancel`),
     webhooks: async (s: string) =>
       (await json<{ items: Webhook[] }>('GET', `/scopes/${s}/webhooks`)).items,
     addWebhook: (s: string, body: { url: string; events: string[] }) =>

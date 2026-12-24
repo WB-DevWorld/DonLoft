@@ -23,6 +23,10 @@ export interface Config {
   clientIpHeader: string
   /** Let webhooks go to http:// and private addresses. For local tests only; refused in production. */
   webhooksAllowLocal: boolean
+  /** The same for storage that customers move their files to. */
+  exportsAllowLocal: boolean
+  /** Seals the storage keys customers lend for moving out (src/sealed.ts). Empty: a new key at each start. */
+  secretsKey: string
   /** Who may connect apps (docs/31-apps.md): their principal IDs, or '*' for everyone who can sign in. */
   appDevelopers: string[] | '*'
   /** Apps that everyone who can sign in may hand files to, by AccessLobby ID. Others only by who connected them. */
@@ -135,6 +139,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   if (authMode !== 'dev' && authMode !== 'oidc') throw new Error('DONLOFT_AUTH_MODE must be dev or oidc')
   if (authMode === 'dev' && env.NODE_ENV === 'production' && env.DONLOFT_ALLOW_DEV_AUTH !== '1')
     throw new Error('Dev sign-in is off in production. Set DONLOFT_ALLOW_DEV_AUTH=1 only on a closed staging host.')
+  const secretsKey = env.DONLOFT_SECRETS_KEY ?? ''
+  if (secretsKey && secretsKey.length < 32) throw new Error('DONLOFT_SECRETS_KEY must have at least 32 characters')
   const email = emailConfig(env)
   const siteUrl = (env.DONLOFT_SITE_URL || (env.DONLOFT_OIDC_REDIRECT_URI ? new URL(env.DONLOFT_OIDC_REDIRECT_URI).origin : '')).replace(/\/+$/, '')
   if (email && !siteUrl) throw new Error('DONLOFT_SITE_URL is required when DONLOFT_SMTP_HOST is set')
@@ -158,6 +164,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     maxOpenUploads: int(env.DONLOFT_MAX_OPEN_UPLOADS, 20),
     clientIpHeader: (env.DONLOFT_CLIENT_IP_HEADER ?? '').trim().toLowerCase(),
     webhooksAllowLocal: env.DONLOFT_WEBHOOKS_ALLOW_LOCAL === '1' && env.NODE_ENV !== 'production',
+    exportsAllowLocal: env.DONLOFT_EXPORTS_ALLOW_LOCAL === '1' && env.NODE_ENV !== 'production',
+    secretsKey,
     appDevelopers: list(env.DONLOFT_APP_DEVELOPERS),
     sharedApps: appIds(env.DONLOFT_SHARED_APPS),
     metrics: env.DONLOFT_METRICS === '1',

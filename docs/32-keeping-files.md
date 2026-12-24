@@ -20,7 +20,8 @@ There is no limit until an owner sets one on the Storage page. A version goes on
 - it was replaced more than *D* days ago.
 
 It stays while something still uses it: a person or invitation with access to it, a link, a gallery, a
-published page, a file given to an app, a comment, an abuse report staff have not closed, or sharing that a restore offers again. When a version
+published page, a file given to an app, a comment, an abuse report staff have not closed, an unfinished
+[copy to the owner's own storage](32-moving-out.md), or sharing that a restore offers again. When a version
 goes, the others keep their numbers, and its storage is given back unless another version of that file
 has the same contents.
 

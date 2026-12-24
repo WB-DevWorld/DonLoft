@@ -19,12 +19,12 @@ import {
 } from 'lucide-react'
 import { bytes, latest, type Item, type Space } from '../lib/types'
 import { capacity as localCapacity, category, label, occupied } from '../lib/model'
-import { connected } from '../lib/remote'
+import { connected, type RemoteSession } from '../lib/remote'
 import { saveAs } from '../lib/blobs'
 import { workspaceExport, exportLimit } from '../lib/export'
 import type { UsageHistory } from '../lib/api'
-import type { RemoteSession } from '../lib/remote'
 import CleanUp from './CleanUp'
+import MoveOut from './MoveOut'
 import UsageMonths from './UsageMonths'
 import './operator.css'
 import { Modal, TypeIcon } from './Visual'
@@ -56,6 +56,9 @@ type Props = {
   loadExport?: () => Promise<Item[]>
   /** Why this person can't export the workspace, if they can't. */
   exportBy?: string
+  /** Connected mode: the open session, for copying the workspace to the owner's own storage. */
+  session?: RemoteSession | null
+  changed?: () => void
 }
 
 const categories = [
@@ -307,6 +310,8 @@ function WorkspaceStorage({
   loadMonths,
   loadExport,
   exportBy,
+  session,
+  changed,
 }: Props) {
   const capacity = quota?.limit ?? localCapacity
   const [filter, pick] = useState('All files')
@@ -398,6 +403,15 @@ function WorkspaceStorage({
           </p>
         )}
       </section>
+      {!billing && session && !exportBy && (
+        <MoveOut
+          key={session.scope}
+          session={session}
+          notify={notify}
+          changed={changed}
+          folders={owned.filter((x) => x.folder && !x.trash && !x.parent)}
+        />
+      )}
       {billing ? (
         <section className="dl-billing">
           <h2>{connected ? (quota?.plan ?? 'Free during early access') : 'Free preview'}</h2>

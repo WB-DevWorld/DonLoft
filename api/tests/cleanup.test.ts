@@ -312,3 +312,22 @@ test('a hold does not stop a copy of an already removed version from being delet
   assert.equal(await emptyExpiredTrash(t.db, t.store, 30), 1)
   assert.equal(await me.used(), 6)
 })
+
+test('versions wait for an unfinished copy to the owner’s own storage', async () => {
+  const me = await client('mover')
+  const f = await withVersions(me, 'a.txt', '1', '22')
+  const old = (await me.versions(f.id))[1]!
+  const job = randomUUID()
+  await t.db.query(
+    `INSERT INTO export_job (scope_id, id, created_by, state, selection, target) SELECT $1, $2, principal_id, 'paused', '{}', '{}' FROM scope_binding WHERE scope_id = $1`,
+    [me.scope, job],
+  )
+  await t.db.query(
+    `INSERT INTO export_item (scope_id, job_id, ref, kind, entry_id, name, path, trashed, is_current, bytes, state)
+     VALUES ($1, $2, $3, 'version', $4, 'a.txt', 'a.txt', false, false, 1, 'pending')`,
+    [me.scope, job, old.id, f.id],
+  )
+  assert.deepEqual([(await me.preview('keepLatest=1')).versions, (await me.preview('keepLatest=1')).keptVersions], [0, 1])
+  await t.db.query(`UPDATE export_job SET state = 'cancelled' WHERE scope_id = $1`, [me.scope])
+  assert.equal((await me.preview('keepLatest=1')).versions, 1)
+})

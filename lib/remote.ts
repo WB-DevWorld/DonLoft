@@ -841,6 +841,8 @@ export function activityOf(a: ServerActivity, space: Space = 'personal'): Activi
       'Received ' + name + (a.detail.title ? ' through “' + a.detail.title + '”' : ''),
     'handoff.created': verb('gave ' + name + ' to ' + (a.detail.app ?? 'an app')),
     'handoff.ended': verb('stopped ' + (a.detail.app ?? 'an app') + ' from downloading ' + name),
+    'export.started': verb('started copying this workspace to another storage'),
+    'export.finished': verb('finished copying this workspace to another storage'),
     'staff.blocked':
       (staffNoun[String(a.detail.kind)] ?? 'DonLoft blocked ' + name) +
       (a.detail.kind === 'collection' || a.detail.kind === 'request' ? quoted : '') +

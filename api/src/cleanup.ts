@@ -38,6 +38,9 @@ export const inUse = (v: string) => `(
   OR EXISTS (SELECT 1 FROM file_handoff h WHERE h.scope_id = ${v}.scope_id AND h.file_id = ${v}.file_id AND h.version_id = ${v}.id
     AND h.ended_at IS NULL AND h.expires_at > now())
   OR EXISTS (SELECT 1 FROM comment_thread t WHERE t.scope_id = ${v}.scope_id AND t.file_id = ${v}.file_id AND t.version_id = ${v}.id)
+  -- A copy to the owner's own storage still has to read it.
+  OR EXISTS (SELECT 1 FROM export_item i JOIN export_job j ON j.scope_id = i.scope_id AND j.id = i.job_id
+    WHERE i.scope_id = ${v}.scope_id AND i.ref = ${v}.id AND i.state = 'pending' AND j.state IN ('running', 'paused'))
   -- Staff still have to look at what was reported.
   OR EXISTS (SELECT 1 FROM abuse_report r WHERE r.scope_id = ${v}.scope_id AND r.target_kind = 'file' AND r.target_id = ${v}.file_id
     AND r.version_id = ${v}.id AND r.state = 'open')
