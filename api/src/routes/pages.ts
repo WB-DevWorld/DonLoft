@@ -8,7 +8,7 @@ import type { Meter } from '../meter.ts'
 import { frameAncestors, goneHtml, pageHtml, pagePolicy, pageSettings, siteOrigin, type PublicPage, type Shown } from '../pages.ts'
 import { PHOTO_PROFILE } from '../renditions.ts'
 import { readObject } from '../storage.ts'
-import { overTraffic, publicTraffic, publicTrafficToday } from '../traffic.ts'
+import { overTraffic, publicDailyLimit, publicTraffic, publicTrafficToday } from '../traffic.ts'
 import { gallery } from './collections.ts'
 import { resolveLink } from './links.ts'
 import type { VersionRow } from './versions.ts'
@@ -71,12 +71,13 @@ export const pageRoutes =
         [token],
       )
       const v = seen.rows[0]!
+      const limit = await publicDailyLimit(q, config)
       return {
         token,
         kind,
         ...s,
         views: { today: v.today, last30Days: v.month, total: v.total, embedded: v.embeds },
-        traffic: { bytesToday: await publicTrafficToday(q, scopeId), ...(config.publicDailyBytes ? { dailyLimit: config.publicDailyBytes } : {}) },
+        traffic: { bytesToday: await publicTrafficToday(q, scopeId), ...(limit ? { dailyLimit: limit } : {}) },
       }
     }
     app.get<{ Params: P }>(PATH, async (req) => {

@@ -44,7 +44,15 @@ Without days in Trash the server's `DONLOFT_TRASH_RETENTION_DAYS` applies (30).
   refused with `quota_exceeded`.
 - Fewer days in Trash apply to what is trashed from then on. More days apply at once. Either way, an
   item never gets less time than it was promised ([keeping files](32-keeping-files.md)).
-- Downloads are measured, not limited.
+- Downloads by members are measured, not limited.
+
+## The daily limit on links and public pages
+
+Links and public pages need no sign-in, so what they send from one workspace in a day (UTC) has a limit.
+Operators change it under Operations, Workspaces and plans, for every workspace at once. It counts from the
+next download, what was sent earlier that day included. At the limit visitors are asked to come back the next
+day; members are not affected. Until an operator has saved one, the server's `DONLOFT_PUBLIC_DAILY_BYTES`
+applies (50 GB); after that the server's setting is not used.
 
 `quota.entitlement_revision` goes up with each change, for the day Shop sends plan changes itself.
 
