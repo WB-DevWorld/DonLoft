@@ -77,6 +77,8 @@ test('a shared folder shows what is in it, now and later, and nothing above or b
   const later = await ama.file(home, 'later.txt', inner.id)
   assert.deepEqual(await kofi.names(access, inner.id), ['later.txt'])
   assert.equal((await kofi.read(access, later.id)).body, 'later.txt')
+  const deep = (await kofi.req('GET', `/v1/shared/${access}/items?parentId=${inner.id}`)).json()
+  assert.deepEqual(deep.path, [{ id: inner.id, name: 'Photos' }])
 
   // Always the latest version, and a caller who expects another one is told.
   const v2 = await ama.put(home, { fileId: plan.id, expectedRevision: plan.revision }, 'two')

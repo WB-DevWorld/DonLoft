@@ -54,6 +54,19 @@ const toSharedEntry = (e: Listed) => ({
   ...withAbout(e.about),
 })
 
+/** The folders from the shared one, left out, down to this one. What is above it is never named. */
+async function pathFrom(q: Queryable, g: Grant, folderId: string) {
+  const r = await q.query<{ id: string; name: string }>(
+    `WITH RECURSIVE up AS (
+       SELECT id, parent_id, display_name, 1 AS n FROM entry WHERE scope_id = $1 AND id = $2 AND id <> $3
+       UNION ALL
+       SELECT p.id, p.parent_id, p.display_name, up.n + 1 FROM entry p JOIN up ON p.scope_id = $1 AND p.id = up.parent_id WHERE p.id <> $3
+     ) SELECT id, display_name AS name FROM up ORDER BY n DESC`,
+    [g.scope_id, folderId, g.file_id],
+  )
+  return r.rows
+}
+
 /** The version of an item this grant shows now. `wanted` is the one the caller expects, if any. */
 async function shownVersion(q: Queryable, g: Grant, itemId: string, wanted?: string) {
   const e = await reached(q, g, itemId)
@@ -87,6 +100,7 @@ export const sharedRoutes =
         const rows = r.rows.slice(0, p.limit)
         const last = rows.at(-1)
         return {
+          path: await pathFrom(q, g, folder),
           items: rows.map(toSharedEntry),
           ...(r.rows.length > p.limit && last
             ? { nextCursor: encodeCursor([last.kind === 'file' ? 1 : 0, last.normalized_name, last.id]) }

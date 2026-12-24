@@ -484,7 +484,7 @@ try {
   await page.goto(link.replace(/^https?:\/\/[^/]+/, WEB))
   await page.fill('input', 'friend')
   await page.click('button:has-text("Continue")')
-  await page.waitForSelector('text=The file shared with you is ready under Shared')
+  await page.waitForSelector('text=What was shared with you is ready under Shared')
   await page.waitForSelector('text=note (1).txt')
   await page.click('text=note (1).txt')
   await page.waitForSelector('text=Hello DonLoft v1')

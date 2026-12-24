@@ -164,7 +164,7 @@ export function Actions({
     </form>
   )
   const accessMode = mode === 'share' || mode === 'publish' || mode === 'peer'
-  if (accessMode && (!x || x.trash || x.from || !v || x.folder)) {
+  if (accessMode && (!x || x.trash || x.from || (x.folder ? mode !== 'share' || !connected : !v))) {
     return (
       <Modal title="File unavailable" close={close}>
         <p>Open an available file you own in Private to manage access.</p>
@@ -205,7 +205,8 @@ export function Actions({
           <div>
             <strong>{x.name}</strong>
             <small>
-              {label(x.space)} · Version {x.versions.length} · {bytes(v!.size)}
+              {label(x.space)} ·{' '}
+              {v ? 'Version ' + x.versions.length + ' · ' + bytes(v.size) : 'Folder'}
             </small>
           </div>
         </div>
@@ -745,7 +746,7 @@ function AccessInspector({
             </section>
           )}
 
-          <section aria-label="Review link">
+          <section aria-label="Review link" hidden={x.folder}>
             <div className="dl-access-row">
               <h3>
                 <Link2 /> Review link
@@ -850,7 +851,7 @@ function AccessInspector({
           </section>
         </>
       )}
-      <section aria-label="Public page">
+      <section aria-label="Public page" hidden={x.folder}>
         <div className="dl-access-row">
           <h3>
             <Globe2 />
@@ -995,7 +996,8 @@ function AccessInspector({
           <strong>Remove all access?</strong>
           <p>{routes.join(' · ')}</p>
           <p>
-            This revokes invitations, links, publications and app access for this file.
+            This revokes invitations, links, publications and app access for this{' '}
+            {x.folder ? 'folder' : 'file'}.
             {publishedUses.length ? ' It also removes it from published collections.' : ''} Your
             versions stay in Private.
           </p>

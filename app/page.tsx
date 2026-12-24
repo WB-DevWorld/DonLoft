@@ -29,6 +29,8 @@ import { publication, linkItem } from '../lib/access'
 import { download } from '../lib/download'
 import { FileList, SelectionBar } from '../components/FileList'
 import { PageMenu, type MenuState } from '../components/PageMenu'
+import SharedFolder from '../components/SharedFolder'
+import { LeaveShared } from '../components/LeaveShared'
 import { PageNote } from '../components/PageNote'
 import { SaveView } from '../components/SaveView'
 import { EmptyPage } from '../components/EmptyPage'
@@ -192,6 +194,8 @@ export default function Home() {
       : section === 'webhooks'
         ? 'Webhooks'
         : nav.find(([n]) => n.toLowerCase() === section)?.[0] || 'Private'
+  // shared/<access>[/<folder inside it>]
+  const [, , inside] = resolved.split('/')
   const { linked, linkNotes, outside } = useLinks(section, slug, notify)
   // An invitation link: once signed in, turn it into access and show it under Shared.
   const claiming = useRef('')
@@ -204,7 +208,7 @@ export default function Home() {
     s.api
       .claimInvite(slug)
       .then(
-        () => notify('The file shared with you is ready under Shared'),
+        () => notify('What was shared with you is ready under Shared'),
         (e) =>
           setInviteTrouble({
             token: slug,
@@ -596,6 +600,7 @@ export default function Home() {
       if (!document.querySelector('dialog[open]')) trigger?.focus({ preventScroll: true })
     }
   }, [side])
+  const [toLeave, leaving] = useState<Item>()
   const [restored, setRestored] = useState<EndedShare[]>()
   function closeAction() {
     finish()
@@ -743,16 +748,46 @@ export default function Home() {
       select([])
       return
     }
+    const looks = chosen.find((x) => x.share && (x.folder || x.share.role === 'viewer'))
+    if (looks) {
+      notify(
+        looks.share!.role === 'viewer'
+          ? looks.name + ' was shared for viewing, not for downloading.'
+          : 'Open ' + looks.name + ' to download from it.',
+      )
+      return
+    }
     download(items.map(display), chosen.map(display))
       .then(() => notify('Download requested'))
       .catch((e) => notify(e.message))
+  }
+  /** A new version of a file shared with me for editing. */
+  function updateShared(x: Item) {
+    const s = remote.current,
+      { access, item, revision } = x.share ?? {}
+    if (!s || !access || !item || !revision) return
+    const input = document.createElement('input')
+    input.type = 'file'
+    input.onchange = () => {
+      const file = input.files?.[0]
+      if (!file) return
+      notify('Uploading a new version of ' + x.name)
+      s.api
+        .uploadShared(access, file, { replace: { id: item, revision } })
+        .then(reload)
+        .then(
+          () => notify('Updated ' + x.name),
+          (e) => notify((e as Error).message),
+        )
+    }
+    input.click()
   }
   function open(x: Item) {
     if (x.trash) {
       chooseTile(x, false)
       return
     }
-    if (x.folder) go('private/' + x.id)
+    if (x.folder) go(x.share ? 'shared/' + x.share.access : 'private/' + x.id)
     else see(x.id)
   }
   function startSearch() {
@@ -985,7 +1020,9 @@ export default function Home() {
     pop({ kind, rect: e.currentTarget.getBoundingClientRect(), opener: e.currentTarget })
   const used = quota ? quota.used : occupied(items),
     limit = quota ? quota.limit : capacity
-  const shared = page === 'Shared' && !searching,
+  const inShared = connected && page === 'Shared' && !!slug && !searching
+  const sharedRoot = inShared ? items.find((x) => x.folder && x.share?.access === slug) : undefined
+  const shared = page === 'Shared' && !searching && !sharedRoot,
     trash = page === 'Trash' && !searching
   const home = page === 'Home' && !searching
   const manage = mayEdit && (page === 'Private' || home) && !searching
@@ -1034,7 +1071,7 @@ export default function Home() {
       key={x.id}
       x={display(x)}
       onAccess={
-        !x.folder && !x.from && !x.trash && (shared || publicView)
+        !(x.folder && !connected) && !x.from && !x.trash && (shared || publicView)
           ? () => ask(publicView ? 'publish' : 'share', [x.id])
           : undefined
       }
@@ -1155,7 +1192,7 @@ export default function Home() {
           openAccount={trigger('account')}
         />
         <main className="main">
-          <div className={home ? 'title-row home-title' : 'title-row'}>
+          <div className={home ? 'title-row home-title' : 'title-row'} hidden={!!sharedRoot}>
             <div className="title">
               {here && !searching && (
                 <button
@@ -1254,6 +1291,13 @@ export default function Home() {
               ))}
             </div>
           )}
+          {inShared && !sharedRoot && ready && !syncing && (
+            <div className="hint">
+              {space === 'cetech'
+                ? 'Folders shared with you open in Personal.'
+                : 'That folder is not shared with you now.'}
+            </div>
+          )}
           {shared && (
             <div className="tabs">
               {(connected && space === 'cetech'
@@ -1273,10 +1317,18 @@ export default function Home() {
               ))}
             </div>
           )}
-          {!searching && (
+          {!searching && !sharedRoot && (
             <PageNote {...{ page, connected, space }} inFolder={!!here} offlineReady={shell} />
           )}
-          {specialty ? (
+          {sharedRoot && remote.current ? (
+            <SharedFolder
+              key={sharedRoot.id}
+              session={remote.current}
+              root={sharedRoot}
+              leave={() => leaving(sharedRoot)}
+              {...{ inside, go, notify }}
+            />
+          ) : specialty ? (
             home ? (
               <Overview
                 hidden={hidden}
@@ -1454,6 +1506,8 @@ export default function Home() {
             show(what)
           }}
           showTransfers={() => transfers.current?.show()}
+          leave={() => leaving(cur)}
+          update={() => cur && updateShared(cur)}
           {...{ space, switchTo, connected, who, busy, notify, go, show }}
           {...{ mayManage, publicView, ask, picker }}
         />
@@ -1477,6 +1531,21 @@ export default function Home() {
           close={() => setInviteTrouble(undefined)}
         />
       )}
+      {toLeave && (
+        <LeaveShared
+          item={toLeave}
+          close={() => leaving(undefined)}
+          leave={async () => {
+            const s = remote.current
+            if (!s) throw Error('Sign in again to change this.')
+            await s.api.leaveShared(toLeave.share!.access)
+            leaving(undefined)
+            go('shared')
+            notify('Removed ' + toLeave.name + ' from your list')
+            await reload()
+          }}
+        />
+      )}
       {restored && (
         <RestoredDialog
           shares={restored}
@@ -1484,7 +1553,10 @@ export default function Home() {
             const s = remote.current,
               e = entries.current.get(x.fileId)
             if (!s || !e) throw Error('Reload the page and try again.')
-            await s.api.grant(s.scope, e, x.principalId!, x.versionId!)
+            await s.api.grant(s.scope, e, x.principalId!, {
+              role: x.role ?? 'downloader',
+              versionId: x.versionId,
+            })
           }}
           open={(x) => {
             setRestored(undefined)

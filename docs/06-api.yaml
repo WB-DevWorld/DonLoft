@@ -1235,6 +1235,7 @@ paths:
                         kind: {enum: [file, folder]}
                         versionId: {type: string, format: uuid, description: 'For a file, the version you get now.'}
                         name: {type: string}
+                        revision: {type: integer, minimum: 1, description: 'Only for an editor, to send with a change.'}
                         bytes: {$ref: '#/components/schemas/Bytes'}
                         mediaType: {type: string}
                         sharedBy: {type: string}
@@ -1351,8 +1352,18 @@ paths:
               schema:
                 type: object
                 additionalProperties: false
-                required: [items]
+                required: [path, items]
                 properties:
+                  path:
+                    type: array
+                    description: The folders from the shared one, which is left out, down to this one.
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [id, name]
+                      properties:
+                        id: {type: string, format: uuid}
+                        name: {$ref: '#/components/schemas/Name'}
                   items:
                     type: array
                     items: {$ref: '#/components/schemas/SharedEntry'}

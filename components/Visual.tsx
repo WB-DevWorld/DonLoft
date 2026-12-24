@@ -261,7 +261,12 @@ export function Tile({
 }) {
   const v = latest(x),
     shared = !!(x.from || sharedByMe(x) || hasActiveUse(x))
-  const text = x.folder ? count + ' item' + (count === 1 ? '' : 's') : bytes(v!.size)
+  const text =
+    x.folder && x.from
+      ? 'Folder'
+      : x.folder
+        ? count + ' item' + (count === 1 ? '' : 's')
+        : bytes(v!.size)
   return (
     <div
       className={

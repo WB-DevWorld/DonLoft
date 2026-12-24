@@ -236,8 +236,8 @@ export const sharingRoutes =
       const cursor = decodeCursor(p.cursor)
       const after = cursor && SharedAfter.safeParse(cursor)
       if (after && !after.success) throw badRequest('invalid_cursor', 'This page link is no longer valid.')
-      const r = await db.query<Grant & { sort_at: string; kind: 'file' | 'folder'; name: string; shown_version: string | null; bytes: number | null; media_type: string | null; owner: string | null; shared_at: Date; about: About | null }>(
-        `SELECT ${GRANT_COLUMNS}, e.kind, e.display_name AS name, v.id AS shown_version, c.byte_length AS bytes, c.media_type, o.display_name AS owner, g.created_at AS shared_at,
+      const r = await db.query<Grant & { sort_at: string; kind: 'file' | 'folder'; revision: number; name: string; shown_version: string | null; bytes: number | null; media_type: string | null; owner: string | null; shared_at: Date; about: About | null }>(
+        `SELECT ${GRANT_COLUMNS}, e.kind, e.revision, e.display_name AS name, v.id AS shown_version, c.byte_length AS bytes, c.media_type, o.display_name AS owner, g.created_at AS shared_at,
            to_char(g.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS sort_at,
            ${ABOUT}
          FROM access_grant g
@@ -268,6 +268,8 @@ export const sharingRoutes =
           access: toAccess(g),
           kind: g.kind,
           name: g.name,
+          // What someone who may edit it sends with a new version.
+          ...(g.role === 'editor' ? { revision: g.revision } : {}),
           ...(g.shown_version ? { versionId: g.shown_version, bytes: g.bytes!, mediaType: g.media_type! } : {}),
           sharedBy: g.owner ?? '',
           sharedAt: iso(g.shared_at),

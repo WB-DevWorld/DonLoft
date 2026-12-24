@@ -25,6 +25,7 @@ export type AppUse = {
   /** From the server: a real app's access, whether or not that version is loaded here. */
   live?: true
 }
+type ShareRole = import('./api').ShareRole
 export type Item = {
   id: string
   space: Space
@@ -50,6 +51,8 @@ export type Item = {
   publishedVersion?: string
   publishedName?: string
   from?: string
+  /** Shared with me: the access, the item it belongs to there, and what I may do with it. */
+  share?: { access: string; item: string; role: ShareRole; revision?: number }
   /** In a team workspace: who added it. The team owns it. */
   addedBy?: string
   tags?: string[]
