@@ -258,7 +258,23 @@ try {
   await until(async () => (await server()).some((x) => x.publication), 'the public page')
   const publication = (await server()).find((x) => x.publication).publication
   const publicUrl = WEB + '/#public/' + publication.id
-  await page.waitForSelector(`dialog[open] a[href$="#public/${publication.id}"]`)
+  await page.waitForSelector(`dialog[open] a[href="${API}/p/${publication.id}"]`)
+  // How the page is found and shown: closed until the owner says otherwise.
+  const pageForm = page.locator('dialog[open] form[aria-label="Public page settings"]')
+  assert.equal(await pageForm.locator('input[type=checkbox]').isChecked(), false)
+  await pageForm.locator('text=Title and description').click()
+  await pageForm.locator('input').first().fill('A note for everyone')
+  await pageForm.locator('input[type=checkbox]').check()
+  await pageForm.locator('select').selectOption('On any website')
+  await pageForm.locator('text=Save page settings').click()
+  await pageForm.locator(`textarea[readonly]`).waitFor()
+  assert.ok(
+    (await pageForm.locator('textarea[readonly]').inputValue()).includes(
+      `src="${API}/embed/${publication.id}"`,
+    ),
+  )
+  if (process.env.E2E_SHOTS)
+    await pageForm.screenshot({ path: join(process.env.E2E_SHOTS, 'page-settings.png') })
   await page.click('dialog[open] >> text=Done')
 
   // Make private ends everything at once, an invitation nobody has accepted yet included.
@@ -456,12 +472,29 @@ try {
   await page.waitForSelector('text=Test name')
 
   // Anyone can open the review link and the public page without signing in.
-  for (const url of [reviewUrl, publicUrl]) {
+  for (const [url, title] of [
+    [reviewUrl, 'note (1).txt'],
+    [publicUrl, 'A note for everyone'],
+  ]) {
     await page.goto(url)
-    await page.waitForSelector('text=note (1).txt')
+    await page.waitForSelector(`h1:has-text("${title}")`)
     await page.click('.front-ctas button.fbtn >> nth=0')
     await page.waitForSelector('text=Hello DonLoft v1')
   }
+  // The same page as plain HTML, and inside another website.
+  await page.goto(`${API}/p/${publication.id}`)
+  await page.waitForSelector('h1:has-text("A note for everyone")')
+  assert.equal(await page.getAttribute('meta[name=robots]', 'content'), 'index, follow')
+  const elsewhere = createServer((_req, res) =>
+    res
+      .setHeader('Content-Type', 'text/html')
+      .end(`<iframe src="${API}/embed/${publication.id}" width="600" height="400"></iframe>`),
+  )
+  await new Promise((done) => elsewhere.listen(0, '127.0.0.1', done))
+  await page.goto(`http://127.0.0.1:${elsewhere.address().port}/`)
+  await page.frameLocator('iframe').locator('h1:has-text("A note for everyone")').waitFor()
+  await page.goto('about:blank')
+  elsewhere.close()
   // The link with a password asks for it, tells a wrong one, and lets one browser download.
   await page.goto(WEB + '/#review/' + locked.token)
   await page.waitForSelector('text=This link has a password')
@@ -578,6 +611,12 @@ try {
   await page.goto('about:blank')
   await page.goto(WEB + '/#public/' + published.id)
   await page.waitForSelector('.recipient-about:has-text("Made with AI")')
+  await page.goto(`${API}/p/${published.id}`)
+  // The picture has loaded, not only its frame.
+  await page.waitForFunction("document.querySelector('figure img')?.naturalWidth > 0")
+  if (process.env.E2E_SHOTS)
+    await page.screenshot({ path: join(process.env.E2E_SHOTS, 'public-page.png') })
+  await page.goto(WEB + '/#public/' + published.id)
   await page.click('text=View file')
   await page.waitForSelector('.ab-note:has-text("Made with AI")')
   if (process.env.E2E_SHOT) await page.screenshot({ path: process.env.E2E_SHOT })

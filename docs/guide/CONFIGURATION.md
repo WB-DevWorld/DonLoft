@@ -75,6 +75,8 @@ How to register and test: [AccessLobby runbook](../ops/accesslobby.md).
 | `DONLOFT_S3_PATH_STYLE` | off | `1` for providers that need the bucket in the path |
 | `DONLOFT_S3_ACCOUNT` | `s3-primary` | The name kept in the database. Do not change it once files exist |
 | `DONLOFT_S3_PUBLIC_ENDPOINT` | | DonLoft's own storage address. Files then skip the API |
+| `DONLOFT_EXTRA_STORES` 🔑 | none | More storages, as a JSON list on one line. It holds their keys. `account` is kept in the database: never change or reuse one ([several storages](../ops/storage.md#several-storages-at-once)) |
+| `DONLOFT_EXTRA_ADDRESSES` | none | Read by the deploy kits, not the API: public addresses of those storages, separated by spaces, for the site's security policy |
 | `DONLOFT_SCANNER` | off | `host:port` of the virus scanner. In the deploy kits `COMPOSE_PROFILES=scanner` starts one and sets this ([file safety](../33-file-safety.md)) |
 | `DONLOFT_SCAN_MAX_BYTES` | 512 MB | Largest file sent to the scanner. Raise the scanner's own limits with it |
 | `DONLOFT_SECRETS_KEY` 🔑 | new at each start | At least 32 characters. Seals keys customers lend while their files are copied out. Without it a copy pauses at each deploy |
