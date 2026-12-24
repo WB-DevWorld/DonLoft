@@ -15,6 +15,7 @@ import {
 } from 'lucide-react'
 import { Item, Model, Space, uid } from '../lib/types'
 import {
+  category,
   label,
   unique,
   relocate,
@@ -44,6 +45,7 @@ import Costs from '../components/Costs'
 import AppsPage, { HandOver } from '../components/AppsPage'
 import RemotePeople from '../components/RemotePeople'
 import ReviewLinks from '../components/ReviewLinks'
+import PageSettings from '../components/PageSettings'
 import { ReportDialog } from '../components/Report'
 import { StaffNotice } from '../components/StaffNotice'
 import Team from '../components/Team'
@@ -1348,6 +1350,7 @@ export default function Home() {
               <Collections
                 key={space}
                 {...{ space, items, collections, notify }}
+                session={remote.current}
                 save={(all, msg) =>
                   model === state.current &&
                   save(model.items, msg, undefined, space, false, { collections: all })
@@ -1551,6 +1554,18 @@ export default function Home() {
                 item={acting[0]}
                 notify={notify}
                 changed={() => void reload().catch(() => {})}
+              />
+            ) : undefined
+          }
+          page={
+            connected && remote.current && acting[0]?.publicId ? (
+              <PageSettings
+                key={acting[0].publicId}
+                session={remote.current}
+                token={acting[0].publicId}
+                name={acting[0].publishedName || acting[0].name}
+                picture={category(acting[0]) === 'Images'}
+                notify={notify}
               />
             ) : undefined
           }

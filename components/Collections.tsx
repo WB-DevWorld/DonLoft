@@ -35,7 +35,8 @@ import {
 } from '../lib/collections'
 import { Logo, Modal, Thumb, TypeIcon } from './Visual'
 import Preview from './Preview'
-import { connected } from '../lib/remote'
+import { connected, publicAddress, type RemoteSession } from '../lib/remote'
+import PageSettings from './PageSettings'
 import './collections.css'
 import { ReportLink } from './Report'
 
@@ -45,6 +46,8 @@ type Props = {
   collections: Collection[]
   save: (all: Collection[], message: string) => boolean
   notify: (message: string) => void
+  /** Connected mode: the workspace on the server. */
+  session?: RemoteSession | null
 }
 type Edit = { id: string; value: Edition; initial?: Collection }
 const count = (n: number) => n + ' file' + (n === 1 ? '' : 's')
@@ -53,7 +56,8 @@ const pinned = (x: Item, versionId = latest(x)!.id): Pin => ({
   versionId,
   name: x.name,
 })
-const link = (token: string) => location.origin + location.pathname + '#gallery/' + token
+const link = (token: string) =>
+  connected ? publicAddress(token) : location.origin + location.pathname + '#gallery/' + token
 const noop = () => {}
 
 function Mosaic({ files }: { files: Item[] }) {
@@ -247,7 +251,7 @@ export function Gallery({
   )
 }
 
-export function Collections({ items, space, collections, save, notify }: Props) {
+export function Collections({ items, space, collections, save, notify, session }: Props) {
   const [editing, edit] = useState<Edit>()
   const [query, search] = useState('')
   const [error, setError] = useState('')
@@ -714,6 +718,14 @@ export function Collections({ items, space, collections, save, notify }: Props) 
                 </button>
               </div>
               {error && <p role="alert">{error}</p>}
+              {session && (
+                <PageSettings
+                  session={session}
+                  token={confirmed.item.published.token}
+                  name={confirmed.item.published.title}
+                  notify={notify}
+                />
+              )}
             </>
           ) : (
             <>

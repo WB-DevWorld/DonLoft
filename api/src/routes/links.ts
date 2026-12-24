@@ -9,9 +9,12 @@ import type { Queryable } from '../db.ts'
 import { liveEntry, lockTree } from '../entries.ts'
 import { ApiError, badRequest, conflict, notFound } from '../errors.ts'
 import { emit } from '../events.ts'
+import type { Meter } from '../meter.ts'
 import { gavePassword, hashPassword, passwordMatches, rememberCounted, rememberPassword, wasCounted } from '../linkpass.ts'
 import { cleanName } from '../names.ts'
 import { RateLimiter, clientIp, enforce } from '../ratelimit.ts'
+import { pageSettings } from '../pages.ts'
+import { publicTraffic } from '../traffic.ts'
 import { outsideVersion, refuseIfTakenDown } from '../takedown.ts'
 import { liveVersion, sendVersion } from './versions.ts'
 
@@ -163,7 +166,7 @@ export async function resolveLink(q: Queryable, req: FastifyRequest, t: string) 
 const token = () => randomBytes(18).toString('base64url')
 
 export const linkRoutes =
-  ({ db, store, config }: Deps): FastifyPluginAsync =>
+  ({ db, store, config }: Deps, meter: Meter): FastifyPluginAsync =>
   async (app) => {
     type P = { scopeId: string; itemId: string }
     async function ownerFile(q: Queryable, req: { params: P }, actor: ReturnType<typeof actorOf>) {
@@ -407,12 +410,17 @@ export const linkRoutes =
       const { link, version, name } = await resolveLink(db, req, req.params.token)
       const limited = link.max_downloads !== null
       if (limited && link.downloads >= link.max_downloads! && !wasCounted(req, link, version.id)) throw usedUp()
+      const page = link.kind === 'public' ? await pageSettings(db, link.token) : null
+      if (page && req.method !== 'HEAD') meter.view({ token: link.token, scopeId: link.scope_id, embed: false })
       return {
         kind: link.kind,
         mode: link.mode,
         name,
         comments: link.comments,
         ...(limited ? { limited } : {}),
+        ...(page?.title ? { title: page.title } : {}),
+        ...(page?.description ? { description: page.description } : {}),
+        ...(page?.alt ? { alt: page.alt } : {}),
         ...(link.expires_at ? { expiresAt: iso(link.expires_at) } : {}),
         version: {
           id: version.id,
@@ -430,6 +438,7 @@ export const linkRoutes =
       const { link, version, name } = await resolveLink(db, req, req.params.token)
       if (req.query.version !== undefined && req.query.version !== version.id)
         throw conflict('version_changed', 'This link now shows a newer version. Open it again.')
+      await publicTraffic(db, config, link.scope_id)
       await countDownload(req, reply, link, version.id)
       return sendVersion(req, reply, store, version, name, { scopeId: link.scope_id, kind: 'links' })
     })
