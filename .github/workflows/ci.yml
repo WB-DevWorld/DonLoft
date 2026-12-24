@@ -126,7 +126,7 @@ jobs:
       - run: node tests/e2e/server-files.mjs && node tests/e2e/workspace-files.mjs
         env:
           E2E_S3_ENDPOINT: http://localhost:7070
-      - run: node tests/e2e/moving-out.mjs
+      - run: node tests/e2e/moving-out.mjs && node tests/e2e/stores.mjs
         env:
           E2E_S3_ENDPOINT: http://localhost:7070
       # WCAG 2.2 A/AA ratchet (axe-core); known problems in tests/e2e/a11y-baseline.json.

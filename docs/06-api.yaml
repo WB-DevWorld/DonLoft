@@ -3005,7 +3005,7 @@ paths:
       operationId: deletePlan
       tags: [Operators]
       summary: Delete a plan no workspace has
-      description: Operator. Answers 409 plan_in_use otherwise.
+      description: Operator. Answers 409 plan_in_use otherwise, and when a storage rule names it.
       responses:
         '204': {description: Done}
         default: {$ref: '#/components/responses/Error'}
@@ -3028,6 +3028,66 @@ paths:
           content:
             application/json:
               schema: {type: object, additionalProperties: false, required: [scopeId, planId, limitBytes, usedBytes], properties: {scopeId: {type: string, format: uuid}, planId: {type: [string, 'null'], format: uuid}, limitBytes: {$ref: '#/components/schemas/Bytes'}, usedBytes: {$ref: '#/components/schemas/Bytes'}}}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/operator/storage:
+    get:
+      operationId: getStorageRules
+      tags: [Operators]
+      summary: Which storage keeps which files
+      description: Operator. The rules in order, what following them would still move or copy, and what could not be.
+      responses:
+        '200':
+          description: Rules and progress
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/StorageRules'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/operator/storage/rules:
+    put:
+      operationId: saveStorageRules
+      tags: [Operators]
+      summary: Replace the storage rules
+      description: >-
+        Operator. The first rule that fits decides; files that fit none belong in the main storage. New
+        files follow the rules at once. Saving switches moving off, so that what the new rules would move
+        can be seen first. Answers 412 stale_revision when someone else changed them meanwhile.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [revision, rules]
+              properties:
+                revision: {type: integer, minimum: 1}
+                rules: {type: array, maxItems: 50, items: {$ref: '#/components/schemas/StorageRule'}}
+      responses:
+        '200':
+          description: Saved
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/StorageRules'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/operator/storage/moving:
+    put:
+      operationId: setStorageMoving
+      tags: [Operators]
+      summary: Start or stop moving stored files
+      description: >-
+        Operator. While on, stored files are moved to the storage their rule names and second copies are
+        made. IDs and links do not change. A file's old copy stays 15 days after its move.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, additionalProperties: false, required: [revision, moving], properties: {revision: {type: integer, minimum: 1}, moving: {type: boolean}}}
+      responses:
+        '200':
+          description: Changed
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/StorageRules'}
         default: {$ref: '#/components/responses/Error'}
   /v1/operator/costs:
     get:
@@ -3489,6 +3549,51 @@ components:
         storageBytes: {$ref: '#/components/schemas/Bytes'}
         maxUploadBytes: {type: [integer, 'null'], minimum: 1}
         workspaces: {type: integer, minimum: 0}
+    StorageRule:
+      type: object
+      description: Every condition that is not null has to be true.
+      additionalProperties: false
+      required: [id, name, storage, secondCopy, what, workspaceId, workspaceKind, planId, media, minBytes, state, publicOnly, minAgeDays]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string, minLength: 1, maxLength: 80}
+        storage: {type: string, description: The storage account these files belong in.}
+        secondCopy: {type: [string, 'null'], description: Another storage account that keeps a copy too.}
+        what: {enum: [files, previews], description: Previews can only be chosen by workspace or plan and have no second copy.}
+        workspaceId: {type: [string, 'null'], format: uuid}
+        workspaceKind: {oneOf: [{type: 'null'}, {enum: [personal, organization, application]}]}
+        planId: {type: [string, 'null'], format: uuid}
+        media: {oneOf: [{type: 'null'}, {enum: [image, video, audio, other]}]}
+        minBytes: {type: [integer, 'null'], minimum: 1}
+        state: {oneOf: [{type: 'null'}, {enum: [current, old, trash]}], description: 'The current version of a file, an earlier version, or in Trash.'}
+        publicOnly: {type: boolean, description: Only versions on a public page or in a published collection.}
+        minAgeDays: {type: [integer, 'null'], minimum: 1, description: 'Days since the upload or, in Trash, since it was put there.'}
+    StorageRules:
+      type: object
+      additionalProperties: false
+      required: [revision, moving, stores, rules, toDo, secondCopies, leftBehind, problems]
+      properties:
+        revision: {type: integer}
+        moving: {type: boolean, description: Whether files already stored follow the rules.}
+        stores:
+          type: array
+          items: {type: object, additionalProperties: false, required: [id, adapter, main], properties: {id: {type: string}, adapter: {type: string}, main: {type: boolean}}}
+        rules: {type: array, items: {$ref: '#/components/schemas/StorageRule'}}
+        toDo:
+          type: object
+          description: What following the rules would still move or copy.
+          additionalProperties: false
+          required: [move, copy, previews]
+          properties:
+            move: {type: object, additionalProperties: false, required: [files, bytes], properties: {files: {type: integer}, bytes: {$ref: '#/components/schemas/Bytes'}}}
+            copy: {type: object, additionalProperties: false, required: [files, bytes], properties: {files: {type: integer}, bytes: {$ref: '#/components/schemas/Bytes'}}}
+            previews: {type: object, additionalProperties: false, required: [files, bytes], properties: {files: {type: integer}, bytes: {$ref: '#/components/schemas/Bytes'}}}
+        secondCopies: {type: object, additionalProperties: false, required: [files, bytes], properties: {files: {type: integer}, bytes: {$ref: '#/components/schemas/Bytes'}}}
+        leftBehind: {type: object, additionalProperties: false, required: [files, bytes], properties: {files: {type: integer}, bytes: {$ref: '#/components/schemas/Bytes'}}}
+        problems:
+          type: array
+          description: Files that could not be moved or copied. They are tried again, later each time.
+          items: {type: object, additionalProperties: false, required: [reason, count], properties: {reason: {type: string}, count: {type: integer}}}
     CostBody:
       type: object
       additionalProperties: false
@@ -3704,7 +3809,19 @@ components:
             properties:
               id: {type: string}
               adapter: {type: string}
-              use: {enum: [new, reading, missing], description: 'New files go there, only read from, or no longer set up.'}
+              use: {enum: [new, rules, reading, missing], description: 'New files go there, only what a storage rule sends there, only read from, or no longer set up.'}
+              health:
+                type: object
+                description: The last check, every five minutes, that wrote, read and deleted a small object. Absent until the first one.
+                additionalProperties: false
+                required: [at, milliseconds, failures]
+                properties:
+                  at: {type: string, format: date-time}
+                  milliseconds: {type: integer}
+                  failures: {type: integer, description: Failed checks in a row. 0 means it works.}
+                  failingSince: {type: string, format: date-time}
+                  lastOkAt: {type: string, format: date-time}
+                  error: {type: string}
               files: {type: integer}
               fileBytes: {$ref: '#/components/schemas/Bytes'}
               previewBytes: {$ref: '#/components/schemas/Bytes'}

@@ -14,6 +14,8 @@ import { emptyExpiredTrash, removeRetired } from './routes/lifecycle.ts'
 import { expireUploads } from './routes/uploads.ts'
 import { processMediaJobs, removeOrphanRenditions } from './renditions.ts'
 import { storeFromEnv } from './s3.ts'
+import { checkStores } from './store-health.ts'
+import { followRules } from './store-moves.ts'
 import { pruneEvents, relayWebhooks } from './webhooks.ts'
 
 const config = loadConfig()
@@ -47,6 +49,9 @@ const jobs = [
   minutely('prune-events', () => pruneEvents(db)),
   minutely('prune-emails', () => pruneEmails(db)),
   minutely('prune-rate-limits', () => pruneRateLimits(db)),
+  // Moves files between stores and keeps second copies, while an operator has that switched on.
+  { name: 'follow-storage-rules', everyMs: 10_000, run: () => followRules(db, store) },
+  { name: 'check-storage', everyMs: 5 * 60_000, run: () => checkStores(db, store) },
   minutely('prune-exports', () => pruneExports(db)),
   minutely('prune-reports', () => pruneReports(db)),
   // Compares storage with the records and only counts (src/inventory.ts).

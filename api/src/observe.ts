@@ -174,6 +174,8 @@ export const JOBS = `
 
 const STORED = `SELECT account_id AS account, extract(epoch FROM now() - at)::float8 AS since, counts FROM storage_report`
 
+const HEALTH = `SELECT account_id AS account, failures, milliseconds, extract(epoch FROM now() - checked_at)::float8 AS since FROM storage_health`
+
 /**
  * GET /metrics in Prometheus text format. It asks for no sign-in, so it exists only when
  * DONLOFT_METRICS=1, and that belongs only where a password or private network stands in front.
@@ -211,17 +213,37 @@ export function metricsRoute(app: FastifyInstance, metrics: Metrics, db: Db) {
     labelNames: ['account'],
     registers,
   })
+  const healthFailures = new Gauge({
+    name: 'donloft_storage_check_failures',
+    help: 'Checks of a storage (write, read, delete) that failed since its last good one',
+    labelNames: ['account'],
+    registers,
+  })
+  const healthSeconds = new Gauge({
+    name: 'donloft_storage_check_seconds',
+    help: 'How long the last check of a storage took',
+    labelNames: ['account'],
+    registers,
+  })
+  const healthSince = new Gauge({
+    name: 'donloft_storage_check_age_seconds',
+    help: 'Time since that check; one runs every five minutes',
+    labelNames: ['account'],
+    registers,
+  })
 
   app.get('/metrics', async (_req, reply) => {
-    for (const g of [waiting, failed, oldest, jobFailures, jobSince, stored, storedSince]) g.reset()
+    for (const g of [waiting, failed, oldest, jobFailures, jobSince, stored, storedSince, healthFailures, healthSeconds, healthSince])
+      g.reset()
     let timer: NodeJS.Timeout | undefined
     try {
       const late = new Promise<never>((_, no) => (timer = setTimeout(() => no(new Error('The database did not answer in time')), 2000)))
-      const [queues, jobs, reports] = await Promise.race([
+      const [queues, jobs, reports, health] = await Promise.race([
         Promise.all([
           db.query<{ queue: string; waiting: number; failed: number; oldest: number | null }>(QUEUES),
           db.query<{ job: string; failures: number; since: number | null }>(JOBS),
           db.query<{ account: string; since: number; counts: Record<string, number> }>(STORED),
+          db.query<{ account: string; failures: number; milliseconds: number; since: number }>(HEALTH),
         ]),
         late,
       ])
@@ -232,6 +254,11 @@ export function metricsRoute(app: FastifyInstance, metrics: Metrics, db: Db) {
       for (const { account, since, counts } of reports.rows) {
         storedSince.set({ account }, since)
         for (const [count, n] of Object.entries(counts)) stored.set({ account, count }, n)
+      }
+      for (const { account, failures, milliseconds, since } of health.rows) {
+        healthFailures.set({ account }, failures)
+        healthSeconds.set({ account }, milliseconds / 1000)
+        healthSince.set({ account }, since)
       }
       for (const { queue, ...q } of queues.rows) {
         waiting.set({ queue }, q.waiting)

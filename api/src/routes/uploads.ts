@@ -16,6 +16,7 @@ import { commit, release, reserve } from '../quota.ts'
 import { queueMedia } from '../renditions.ts'
 import { SIGNED_WRITE_SECONDS } from '../s3.ts'
 import { storeOf, type BlobStore } from '../storage.ts'
+import { chooseStore } from '../store-rules.ts'
 import { checkUploadSize } from '../usage.ts'
 import { assertNameFree } from './items.ts'
 
@@ -79,7 +80,7 @@ const storeFor = (store: BlobStore, u: UploadRow) => (u.account_id ? storeOf(sto
 function toUpload(u: UploadRow, all: PartRow[], store: BlobStore) {
   const parts = all.filter((p) => p.stored)
   // Parts may go straight to storage; ask for an address per part (…/parts/{n}/address).
-  const direct = OPEN.includes(u.stage) && u.object_key && store.account === u.account_id && store.direct
+  const direct = OPEN.includes(u.stage) && u.object_key && storeFor(store, u).direct
   return {
     id: u.id,
     fileId: u.file_id,
@@ -285,19 +286,22 @@ export const uploadRoutes =
           await checkUploadSize(q, config, scopeId, intent.bytes)
           let fileId: string
           let fields: { name: string | null; parent: string | null; expected: number | null }
+          let name: string
           if ('name' in intent) {
-            const name = cleanName(intent.name)
+            const n = cleanName(intent.name)
             await lockTree(q, scopeId)
             const parent = await requireFolder(q, scopeId, intent.parentId)
-            await assertNameFree(q, scopeId, parent, name.normalized)
+            await assertNameFree(q, scopeId, parent, n.normalized)
             fileId = randomUUID()
-            fields = { name: name.display, parent, expected: null }
+            name = n.display
+            fields = { name, parent, expected: null }
           } else {
             const file = await liveEntry(q, scopeId, intent.fileId)
             if (file.kind !== 'file') throw badRequest('not_a_file', 'Only files can get new versions.')
             if (file.revision !== intent.expectedRevision)
               throw new ApiError(412, 'stale_revision', 'This file changed since you opened it.')
             fileId = file.id
+            name = file.display_name
             fields = { name: null, parent: null, expected: intent.expectedRevision }
           }
           const open = await q.query<{ n: number }>(
@@ -308,9 +312,9 @@ export const uploadRoutes =
             throw new ApiError(429, 'too_many_uploads', 'Finish or cancel some uploads before starting more.', { 'Retry-After': '30' })
           const id = randomUUID()
           const partCount = Math.ceil(intent.bytes / config.partSize)
+          const to = await chooseStore(q, store, { what: 'files', scopeId, mediaType: mediaTypeFor(name), bytes: intent.bytes })
           // Parts go straight into the final object when the provider can assemble them.
-          const inPlace =
-            store.multipart && partCount > 0 && (partCount === 1 || config.partSize >= store.multipart.minPartBytes)
+          const inPlace = to.multipart && partCount > 0 && (partCount === 1 || config.partSize >= to.multipart.minPartBytes)
           await reserve(q, scopeId, intent.bytes, id)
           const r = await q.query<UploadRow>(
             `INSERT INTO upload (scope_id, id, actor_id, file_id, is_new_file, expected_revision, display_name, parent_id,
@@ -332,7 +336,7 @@ export const uploadRoutes =
               config.partSize,
               partCount,
               config.uploadTtlSeconds,
-              store.account,
+              to.account,
               inPlace ? `content/${scopeId}/${randomUUID()}` : null,
             ],
           )
@@ -378,7 +382,7 @@ export const uploadRoutes =
         const { u, bytes } = await db.tx(async (q) => {
           await requireRole(q, actor, scopeId, 'editor')
           const u = await loadUpload(q, actor, scopeId, uploadId)
-          if (!u.object_key || u.account_id !== store.account || !store.direct)
+          if (!u.object_key || !storeFor(store, u).direct)
             throw conflict('direct_unavailable', 'Send this part to the server instead.')
           return claimPart(q, actor, scopeId, uploadId, index, sha256)
         })
@@ -387,7 +391,7 @@ export const uploadRoutes =
           req.log.error(e)
           throw unreachable()
         })
-        const a = await store.direct!.signWrite(u.object_key!, providerId ? { uploadId: providerId, index } : null, { bytes, sha256 })
+        const a = await storeFor(store, u).direct!.signWrite(u.object_key!, providerId ? { uploadId: providerId, index } : null, { bytes, sha256 })
         return { url: a.url, headers: a.headers, expiresAt: a.expiresAt.toISOString() }
       },
     )

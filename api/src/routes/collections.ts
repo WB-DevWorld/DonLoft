@@ -15,6 +15,7 @@ import { mediaTypeFor } from '../media.ts'
 import { cleanName } from '../names.ts'
 import { commit, reserve } from '../quota.ts'
 import { RateLimiter, clientIp, enforce } from '../ratelimit.ts'
+import { chooseStore } from '../store-rules.ts'
 import { checkUploadSize } from '../usage.ts'
 import { blockedIn, outsideVersion, refuseIfTakenDown, refuseTarget, targetTakenDown, type Blocked } from '../takedown.ts'
 import { liveVersion, sendVersion } from './versions.ts'
@@ -333,7 +334,13 @@ export const collectionRoutes =
         const contentId = randomUUID()
         const first = await drop(db, req.params.token)
         const locator = `content/${first.scope_id}/${contentId}`
-        await store.put(locator, body)
+        const to = await chooseStore(db, store, {
+          what: 'files',
+          scopeId: first.scope_id,
+          mediaType: mediaTypeFor(name),
+          bytes: body.length,
+        })
+        await to.put(locator, body)
         let saved = false
         try {
           const out = await db.tx(async (q) => {
@@ -359,7 +366,7 @@ export const collectionRoutes =
               const opId = randomUUID()
               await checkUploadSize(q, config, d.scope_id, body.length)
               await reserve(q, d.scope_id, body.length, opId)
-              await q.query(`INSERT INTO provider_account (id, adapter) VALUES ($1, $2) ON CONFLICT (id) DO NOTHING`, [store.account, store.adapter])
+              await q.query(`INSERT INTO provider_account (id, adapter) VALUES ($1, $2) ON CONFLICT (id) DO NOTHING`, [to.account, to.adapter])
               await q.query(
                 `INSERT INTO content (scope_id, id, byte_length, sha256, media_type, verified_at) VALUES ($1, $2, $3, $4, $5, now())`,
                 [d.scope_id, contentId, body.length, sha, mediaTypeFor(final)],
@@ -367,7 +374,7 @@ export const collectionRoutes =
               await q.query(
                 `INSERT INTO placement (scope_id, content_id, account_id, locator, status, preferred, verified_at)
                  VALUES ($1, $2, $3, $4, 'verified', true, now())`,
-                [d.scope_id, contentId, store.account, locator],
+                [d.scope_id, contentId, to.account, locator],
               )
               // The request's owner is recorded as the creator; the sender has no account here.
               const e = await q.query<{ id: string }>(
@@ -396,10 +403,10 @@ export const collectionRoutes =
             const sender = { principalId: d.created_by } as Actor
             return once(q, sender, d.scope_id, `drop:${d.id}`, key, { name, sha256: sha.toString('hex') }, save)
           })
-          if (!saved) await store.remove(locator).catch(() => {})
+          if (!saved) await to.remove(locator).catch(() => {})
           return reply.code(out.status).send(out.body)
         } catch (e) {
-          await store.remove(locator).catch(() => {})
+          await to.remove(locator).catch(() => {})
           throw e
         }
       },

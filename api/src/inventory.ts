@@ -1,5 +1,5 @@
 import type { Db } from './db.ts'
-import type { BlobStore, Listed } from './storage.ts'
+import { allStores, type BlobStore, type Listed } from './storage.ts'
 
 /*
  * Compares what is stored with what DonLoft has a record of (docs/ops/storage.md). It reports and
@@ -38,7 +38,7 @@ export type Finding = (what: 'leftover' | 'hidden' | 'unfinished' | 'missing' | 
 
 export async function takeInventory(db: Db, store: BlobStore, found: Finding = () => {}, now = Date.now()): Promise<Inventory[]> {
   const out: Inventory[] = []
-  for (const s of [store, ...(store.older ?? [])]) out.push(await inventoryOf(db, s, found, now))
+  for (const s of allStores(store)) out.push(await inventoryOf(db, s, found, now))
   return out
 }
 
@@ -55,7 +55,7 @@ async function recorded(db: Db, account: string, keys: string[]) {
      WHERE p.account_id = $1 AND p.locator = ANY($2::text[])`,
     [account, keys],
   )
-  // A size copied to a newer store keeps its name in the older ones, so any store may hold it.
+  // A size moved to another store keeps its name in the one it left, so any store may hold it.
   await add(
     `SELECT locator AS key, CASE WHEN account_id = $1 THEN byte_length END AS bytes FROM rendition WHERE locator = ANY($2::text[])`,
     [account, keys],

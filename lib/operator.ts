@@ -23,6 +23,7 @@ export const operatorViews = [
   'support',
   'records',
   'limits',
+  'placement',
   'costs',
   'profit',
   'calculator',
@@ -152,6 +153,13 @@ export function attention(o: Operations): string[] {
           ' in “' +
           a.id +
           '” cannot be opened: that storage is not set up.',
+      )
+    if ((a.health?.failures ?? 0) > 1)
+      out.push(
+        storageName(a).replace(/^./, (c) => c.toUpperCase()) +
+          ' has not worked since ' +
+          new Date(a.health!.failingSince ?? a.health!.at).toLocaleString() +
+          '.',
       )
     const damaged = (a.check?.missing ?? 0) + (a.check?.wrongSize ?? 0)
     if (damaged)

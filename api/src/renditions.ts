@@ -1,7 +1,8 @@
 import { createHash, randomUUID } from 'node:crypto'
 import sharp, { type Metadata } from 'sharp'
 import type { Db, Queryable } from './db.ts'
-import { accountsOf, storeOf, type BlobStore } from './storage.ts'
+import { accountsOf, allStores, readObject, type BlobStore } from './storage.ts'
+import { chooseStore } from './store-rules.ts'
 
 /**
  * Served sizes ("renditions"), made once per content by the media worker (docs/29-media.md).
@@ -182,16 +183,17 @@ async function renderOne(
   if (c.byte_length > MAX_SOURCE_BYTES)
     throw new Unrenderable('Original is too large to make sizes from')
   const chunks: Buffer[] = []
-  for await (const part of await storeOf(store, c.account_id).read(c.locator)) chunks.push(Buffer.from(part as Uint8Array))
+  for await (const part of await readObject(store, c)) chunks.push(Buffer.from(part as Uint8Array))
   const made = await makePhotoRenditions(Buffer.concat(chunks))
+  const to = await chooseStore(db, store, { what: 'previews', scopeId })
   await db.query(
     `INSERT INTO provider_account (id, adapter) VALUES ($1, $2) ON CONFLICT (id) DO NOTHING`,
-    [store.account, store.adapter],
+    [to.account, to.adapter],
   )
   for (const m of made) {
     // A random name: a served name never reveals the content's fingerprint.
     const locator = `renditions/${scopeId}/${randomUUID()}.webp`
-    await store.put(locator, m.body)
+    await to.put(locator, m.body)
     const ins = await db.query(
       `INSERT INTO rendition (scope_id, content_id, profile, processor, variant, media_type, width, height, byte_length, sha256, account_id, locator)
        VALUES ($1, $2, '${PHOTO_PROFILE}', $3, $4, $5, $6, $7, $8, $9, $10, $11) ON CONFLICT (scope_id, content_id, profile, variant) DO NOTHING`,
@@ -205,11 +207,11 @@ async function renderOne(
         m.height,
         m.body.length,
         createHash('sha256').update(m.body).digest(),
-        store.account,
+        to.account,
         locator,
       ],
     )
-    if (ins.rowCount === 0) await store.remove(locator)
+    if (ins.rowCount === 0) await to.remove(locator)
   }
   return true
 }
@@ -224,8 +226,8 @@ export async function removeOrphanRenditions(db: Db, store: BlobStore) {
     [accountsOf(store)],
   )
   for (const x of r.rows) {
-    // A size copied to a newer store keeps its name, and its old copy, in the older ones.
-    for (const s of [store, ...(store.older ?? [])]) await s.remove(x.locator)
+    // A size moved to another store keeps its name, and for a time its old copy, in the one it left.
+    for (const s of allStores(store)) await s.remove(x.locator)
     // Moved to another store since it was read: the next sweep removes it from there.
     await db.query(`DELETE FROM rendition WHERE scope_id = $1 AND id = $2 AND account_id = $3`, [x.scope_id, x.id, x.account_id])
   }
