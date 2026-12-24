@@ -13,9 +13,11 @@ import { emit } from '../events.ts'
 import { inspect, REFUSED } from '../filetype.ts'
 import { mediaTypeFor } from '../media.ts'
 import { once } from '../idempotency.ts'
+import type { Meter } from '../meter.ts'
 import { cleanName } from '../names.ts'
 import { commit, reserve } from '../quota.ts'
 import { RateLimiter, clientIp, enforce } from '../ratelimit.ts'
+import { publicTraffic } from '../traffic.ts'
 import { chooseStore } from '../store-rules.ts'
 import { saveContent } from '../safety.ts'
 import { checkUploadSize } from '../usage.ts'
@@ -158,7 +160,7 @@ export async function drop(q: Queryable, t: string, lock = false) {
 }
 
 export const collectionRoutes =
-  ({ db, store, config, onContentSaved }: Deps): FastifyPluginAsync =>
+  ({ db, store, config, onContentSaved }: Deps, meter: Meter): FastifyPluginAsync =>
   async (app) => {
     type S = { scopeId: string }
     type C = S & { id: string }
@@ -231,6 +233,7 @@ export const collectionRoutes =
 
     app.get<{ Params: { token: string } }>('/links/gallery/:token', async (req) => {
       const g = await gallery(db, req.params.token)
+      if (req.method !== 'HEAD') meter.view({ token: req.params.token, scopeId: g.scopeId, embed: false })
       return {
         title: g.title,
         description: g.description,
@@ -248,6 +251,7 @@ export const collectionRoutes =
       const g = await gallery(db, req.params.token)
       const f = g.files.find((x) => x.version.id === req.params.versionId)
       if (!f) throw notFound()
+      await publicTraffic(db, config, g.scopeId)
       return sendVersion(req, reply, store, f.version, f.pin.name, { scopeId: g.scopeId, kind: 'links' })
     })
 

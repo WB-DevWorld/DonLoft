@@ -553,9 +553,17 @@ export type LinkInfo = {
   name: string
   comments: boolean
   limited?: boolean
+  /** A public page's own words. */
+  title?: string
+  description?: string
+  alt?: string
   expiresAt?: string
   version: { id: string; bytes: number; mediaType: string; createdAt: string; about?: About }
 }
+/** Where anyone can open a published file or collection: a plain page the server makes. */
+export const publicAddress = (token: string, embed = false) =>
+  `${configuredApi || location.origin}/${embed ? 'embed' : 'p'}/${token}`
+
 /** Give a link's password. The server remembers it in a cookie for that link only. */
 export async function unlockLink(token: string, password: string) {
   const r = await fetch(`${configuredApi}/v1/links/${encodeURIComponent(token)}/unlock`, {
@@ -588,9 +596,12 @@ export async function loadLink(token: string): Promise<Item> {
         size: l.version.bytes,
         date,
         by: '',
-        about: l.version.about,
+        // What the picture shows on this page stands in for the version's own description.
+        about: l.alt ? { ...l.version.about, description: l.alt } : l.version.about,
       },
     ],
+    ...(l.title ? { pageTitle: l.title } : {}),
+    ...(l.description ? { pageDescription: l.description } : {}),
     ...(l.limited ? { limited: true } : {}),
     // A fixed-version review link with comments: the reviewer's panel works on this item.
     ...(l.kind === 'review' && l.mode === 'pinned' && l.comments && l.expiresAt

@@ -23,6 +23,19 @@ export interface ReviewLink {
   downloads: number
   maxDownloads?: number
 }
+/** How one public page is found and shown, and how often it was opened. */
+export interface PublicPageSettings {
+  token: string
+  kind: 'file' | 'gallery'
+  title: string | null
+  description: string | null
+  alt: string | null
+  searchable: boolean
+  embed: 'off' | 'sites' | 'anywhere'
+  sites: string[]
+  views: { today: number; last30Days: number; total: number; embedded: number }
+  traffic: { bytesToday: number; dailyLimit?: number }
+}
 export interface ManagedLink extends ReviewLink {
   createdAt: string
   lastDownloadAt?: string
@@ -970,6 +983,15 @@ export function apiClient({ base, person, csrf, onEnded, fetch: f = fetch }: Api
       json<Entry['publication']>('PUT', `/scopes/${s}/items/${id}/publication`, {
         body: { versionId, ...(name ? { name } : {}) },
       }),
+    publicPage: (s: string, token: string) =>
+      json<PublicPageSettings>('GET', `/scopes/${s}/pages/${token}`),
+    /** Replaces every choice; a title, description or alt text left out is removed. */
+    savePublicPage: (
+      s: string,
+      token: string,
+      body: Partial<Pick<PublicPageSettings, 'title' | 'description' | 'alt'>> &
+        Pick<PublicPageSettings, 'searchable' | 'embed' | 'sites'>,
+    ) => json<PublicPageSettings>('PUT', `/scopes/${s}/pages/${token}`, { body }),
     unpublish: (s: string, id: string) => call('DELETE', `/scopes/${s}/items/${id}/publication`),
     collections: async (s: string) =>
       (await json<{ items: ServerCollection[] }>('GET', `/scopes/${s}/collections`)).items,

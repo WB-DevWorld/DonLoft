@@ -37,7 +37,7 @@ Checked on 24 December 2026 against `main` at [`01b7bc1`](https://github.com/WB-
 | No email says that an account is closing | Someone whose session was misused may notice only when they open DonLoft | Email switched on, then one message at the start and one at the end |
 | A restored backup brings back the state of a workspace staff suspended since | The workspace is open again. The block itself is in the audit records of the copy made before the restore | Close it in the restore, as with links |
 | Email never sent through a real provider ([runbook](../ops/email.md)) | Invitations must be copied by hand until then | A provider and one real message |
-| Downloads are counted, not limited; with direct storage, a handed-out address counts as one full download | Costs can grow without a stop | A decision on limits, then a check against the provider's own numbers |
+| What one workspace's links and public pages send in a day has a ceiling (`DONLOFT_PUBLIC_DAILY_BYTES`, 50 GB); what signed-in people and apps download is counted, not limited. With direct storage, a handed-out address counts as one full download, and each API copy notices the ceiling up to 10 seconds late | Costs can still grow through signed-in use | Real numbers from the first weeks, a limit per plan, then a check against the provider's own numbers |
 | [Load test](../ops/load.md) measured one copy on one computer, without Cloudflare, AccessLobby or the storage provider | An upper bound, not a promise | Watch [the metrics](../ops/monitoring.md) as people arrive; add a second copy before it is needed |
 
 ## Later

@@ -23,6 +23,8 @@ export interface Config {
   rateLimitPerIp: number
   /** Sign-in starts per minute from one address (0 = no limit). */
   signInLimitPerIp: number
+  /** What one workspace's links and public pages may send in a day, in bytes (0 = no limit). */
+  publicDailyBytes: number
   /** Uploads one storage scope may have open at once. */
   maxOpenUploads: number
   /** Header carrying the real client address behind a proxy, e.g. cf-connecting-ip; empty uses the connection. */
@@ -186,6 +188,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     // takes 14 requests, so this is about 400 openings a minute (docs/ops/load.md).
     rateLimitPerIp: int(env.DONLOFT_RATE_LIMIT_PER_IP, 6000),
     signInLimitPerIp: int(env.DONLOFT_SIGN_IN_LIMIT_PER_IP, 120),
+    publicDailyBytes: int(env.DONLOFT_PUBLIC_DAILY_BYTES, 50 * 1024 ** 3),
     maxOpenUploads: int(env.DONLOFT_MAX_OPEN_UPLOADS, 20),
     clientIpHeader: (env.DONLOFT_CLIENT_IP_HEADER ?? '').trim().toLowerCase(),
     webhooksAllowLocal: env.DONLOFT_WEBHOOKS_ALLOW_LOCAL === '1' && env.NODE_ENV !== 'production',

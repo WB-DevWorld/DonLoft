@@ -1754,6 +1754,135 @@ paths:
       responses:
         '204': {description: Withdrawn}
         default: {$ref: '#/components/responses/Error'}
+  /v1/scopes/{scopeId}/pages/{token}:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
+    - $ref: '#/components/parameters/token'
+    get:
+      operationId: readPageSettings
+      tags: [Links]
+      summary: The choices and counts of a public page
+      description: Editor. The token is a publication's id, or a published collection's token.
+      responses:
+        '200':
+          description: The page's choices, how often it was opened, and today's traffic
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PageSettings'}
+        default: {$ref: '#/components/responses/Error'}
+    put:
+      operationId: savePageSettings
+      tags: [Links]
+      summary: Choose how a public page is shown and found
+      description: >-
+        Editor. Replaces every choice. A page is closed to search engines and other websites until its owner opens it,
+        and again after it is withdrawn. A collection's title and description are part of the collection.
+      security: *change
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [searchable, embed]
+              properties:
+                title: {type: [string, 'null'], maxLength: 120, description: The file's name when left out.}
+                description: {type: [string, 'null'], maxLength: 1000, description: What the version says about itself when left out.}
+                alt: {type: [string, 'null'], maxLength: 300, description: 'What the picture shows, for people who cannot see it.'}
+                searchable: {type: boolean, description: Let search engines list the page.}
+                embed: {$ref: '#/components/schemas/EmbedChoice'}
+                sites:
+                  type: array
+                  maxItems: 20
+                  description: 'Websites that may show the page, such as example.com or *.example.com. For embed: sites.'
+                  items: {type: string, maxLength: 300}
+      responses:
+        '200':
+          description: The page now
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PageSettings'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /p/{token}:
+    parameters:
+    - $ref: '#/components/parameters/token'
+    get:
+      operationId: showPage
+      tags: [Links]
+      summary: A published file or collection as a web page
+      description: Runs no script. Search engines are asked to stay away unless the owner let them in.
+      security: []
+      responses:
+        '200':
+          description: The page
+          content:
+            text/html: {}
+        '404':
+          description: Withdrawn, unknown, or not open to other websites
+          content:
+            text/html: {}
+        '409':
+          description: The file is still being checked for viruses
+          content:
+            text/html: {}
+        default: {$ref: '#/components/responses/Error'}
+  /embed/{token}:
+    parameters:
+    - $ref: '#/components/parameters/token'
+    get:
+      operationId: showEmbed
+      tags: [Links]
+      summary: The same page for a frame on another website
+      description: The browser shows it only on the websites the owner named.
+      security: []
+      responses:
+        '200':
+          description: The page
+          content:
+            text/html: {}
+        '404':
+          description: Withdrawn, unknown, or not open to other websites
+          content:
+            text/html: {}
+        '409':
+          description: The file is still being checked for viruses
+          content:
+            text/html: {}
+        default: {$ref: '#/components/responses/Error'}
+  /p/{token}/picture/{versionId}:
+    parameters:
+    - $ref: '#/components/parameters/token'
+    - name: versionId
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    get:
+      operationId: showPagePicture
+      tags: [Links]
+      summary: A picture on a public page, in a size made for pages where there is one
+      security: []
+      responses:
+        '200':
+          description: The picture
+          content:
+            image/*: {}
+        default: {$ref: '#/components/responses/Error'}
+  /p/sitemap.xml:
+    get:
+      operationId: listSearchablePages
+      tags: [Links]
+      summary: The pages whose owners let search engines in
+      description: Not found when DonLoft does not know its own address (DONLOFT_SITE_URL).
+      security: []
+      responses:
+        '200':
+          description: A sitemap, last changed first, up to 50,000 pages
+          content:
+            application/xml: {}
+        default: {$ref: '#/components/responses/Error'}
+
   /v1/links/{token}:
     parameters:
     - $ref: '#/components/parameters/token'
@@ -1782,6 +1911,9 @@ paths:
                   limited:
                     type: boolean
                     description: The link has a download limit, so read the contents only when the visitor asks for them.
+                  title: {type: string, description: A public page's own title.}
+                  description: {type: string}
+                  alt: {type: string, description: What the picture shows.}
                   expiresAt: {type: string, format: date-time}
                   version:
                     type: object
@@ -4899,6 +5031,40 @@ components:
       properties:
         createdAt: {type: string, format: date-time}
         lastDownloadAt: {type: string, format: date-time}
+    EmbedChoice: {enum: ['off', sites, anywhere]}
+    PageSettings:
+      type: object
+      additionalProperties: false
+      required: [token, kind, title, description, alt, searchable, embed, sites, views, traffic]
+      properties:
+        token: {type: string}
+        kind: {enum: [file, gallery]}
+        title: {type: [string, 'null']}
+        description: {type: [string, 'null']}
+        alt: {type: [string, 'null']}
+        searchable: {type: boolean}
+        embed: {$ref: '#/components/schemas/EmbedChoice'}
+        sites: {type: array, items: {type: string}}
+        views:
+          type: object
+          additionalProperties: false
+          description: Openings, reloads included. Days are UTC. Up to ten seconds behind.
+          required: [today, last30Days, total, embedded]
+          properties:
+            today: {type: integer}
+            last30Days: {type: integer}
+            total: {type: integer}
+            embedded: {type: integer, description: Openings inside other websites. Not part of the others.}
+        traffic:
+          type: object
+          additionalProperties: false
+          description: >-
+            What all links and public pages of the workspace sent today. At the limit, contents answer 429
+            public_limit until midnight UTC.
+          required: [bytesToday]
+          properties:
+            bytesToday: {$ref: '#/components/schemas/Bytes'}
+            dailyLimit: {$ref: '#/components/schemas/Bytes'}
     Publication:
       type: object
       additionalProperties: false
