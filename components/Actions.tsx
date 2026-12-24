@@ -293,7 +293,7 @@ export function Actions({
             )}
             <p>
               You can restore these items from Trash. Restored files are private until you share
-              them again. You’ll need to pin them again for offline access.
+              them again. If you kept them offline, make them available offline again.
             </p>
           </div>,
           'Move to Trash',
@@ -875,7 +875,7 @@ function AccessInspector({
           pinned ? (
             <>
               <p>
-                <strong>Pinned to version {pinned}.</strong>{' '}
+                <strong>Shows version {pinned}.</strong>{' '}
                 {renamed && <span>Public name is “{x.publishedName}”.</span>}{' '}
                 {pinned === current
                   ? 'Future edits stay off this page until you publish them.'
@@ -888,7 +888,9 @@ function AccessInspector({
               <LocalLink key={x.publicId} published token={x.publicId} />
             </>
           ) : (
-            <p>The pinned version is missing. The page is unavailable.</p>
+            <p>
+              The published version is missing, so the page does not open. Publish again to fix it.
+            </p>
           )
         ) : (
           <p>
@@ -896,7 +898,7 @@ function AccessInspector({
               ? 'Publish version ' +
                 current +
                 ' to a fixed download page. Future edits stay off the page until you publish them.'
-              : 'Unpublished. Use Publish in the file menu to pin one version.'}
+              : 'Not published. Choose Publish in the file’s menu to put one version on a public page.'}
           </p>
         )}
         {publishOnly && !!x.publicId && (pinned !== current || renamed) && (

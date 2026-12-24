@@ -224,6 +224,18 @@
 }
 @media (max-width: 640px) {
   .op-scroll .op-table {
-    min-width: 520px;
+    min-width: 290px;
+    font-size: 0.82rem;
+  }
+  .op-table th,
+  .op-table td {
+    padding-right: 8px;
+  }
+  .op-table tr > :last-child {
+    padding-right: 0;
+  }
+  .op-table select {
+    width: 104px;
+    padding-inline: 6px;
   }
 }
