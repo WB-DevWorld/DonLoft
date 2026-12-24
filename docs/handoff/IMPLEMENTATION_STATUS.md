@@ -17,6 +17,7 @@
 | Usage, plan limits, costs | `api/src/meter.ts`, `usage.ts`, `routes/operator.ts`, [guide](../31-usage-and-plans.md) | Measured storage and downloads per workspace, plan limits, recorded bills. Operations, Costs and Profit (`components/Operator.tsx`) are for named operators only. No prices, payments or income. |
 | Webhooks | `api/src/webhooks.ts`, `api/src/routes/webhooks.ts`, [contract](../30-webhooks.md) | Signed change messages with retries, set by the owner under Settings, Webhooks (`components/Webhooks.tsx`). No app connected yet. |
 | Connected apps | `api/src/apps.ts`, `api/src/routes/apps.ts`, `components/Developers.tsx`, [guide](../31-apps.md) | Apps sign in with AccessLobby and get storage of their own, managed on the Developers page. Tested against a stand-in for AccessLobby; no real app has connected yet. |
+| Files given to apps | `api/src/routes/handoffs.ts`, `components/AppsPage.tsx`, [guide](../31-apps.md#files-people-give-to-the-app) | A person lets a connected app download one version until a date, sees whether it did, and can stop it. Tested against a stand-in for AccessLobby; no real app has used it. |
 | Photo sizes | `api/src/renditions.ts` | WebP sizes made in the API process; private, never cached. |
 | Offline copies | `lib/remote.ts`, `lib/blobs.ts` | A person's own pinned files (never files shared with them) and a read-only file list on the device; wiped on sign-out. |
 | Storage | `api/src/s3.ts`, `deploy/storage-edge`, [runbook](../ops/storage.md) | Disk on staging. With a bucket, parts go into the final object without read-back; with a storage address too, files skip the API. Tested on a local S3 server, waiting for the B2 keys and the address. |
@@ -25,7 +26,7 @@
 
 ## Still demo simulations
 
-On the real server: app handoffs (the Apps page says that it is practice) and preview-only sharing. The demo build, without an API, still simulates everything, including the CETECH team and the Operations, Costs and Profit pages. The simulations run on browser data in `app/page.tsx` and `components/`.
+On the real server: preview-only sharing. The demo build, without an API, still simulates everything, including the CETECH team and the Operations, Costs and Profit pages. The simulations run on browser data in `app/page.tsx` and `components/`.
 
 ## Not built yet
 

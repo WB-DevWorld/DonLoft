@@ -4,7 +4,7 @@
 
 ## For DonLoft, in this order
 
-1. **Stop adding features until the list below is done.** All planned pages now run on the real server, except payments and the practice page for app handoffs.
+1. **Stop adding features until the list below is done.** All planned pages now run on the real server, except payments.
 2. **Do one signed-in walk on staging:** sign in, choose an organization, open a team workspace, share with a second person, withdraw, move to Trash, restore, sign out. No automatic check covers this with the real AccessLobby.
 3. **Get storage real.** A bucket for files and a second one for backups, the storage check, then the copy command. *The owner decides and creates the accounts.*
 4. **Give the owner one short list** with exact values: address, server, storage keys, company details, legal texts.

@@ -4,6 +4,7 @@ import 'fake-indexeddb/auto'
 import {
   clearAccessIntent,
   copyIntent,
+  endHandoffIntent,
   endReviewIntent,
   lifecycleIntent,
   moveIntent,
@@ -18,10 +19,11 @@ import {
 } from '../lib/intents'
 import { lifecycle, relocate } from '../lib/model'
 import { createReview, endReview } from '../lib/access'
-import { clearAccess } from '../lib/usage'
 import { comparisonChange } from '../lib/compare'
-import { plan } from '../lib/remote'
+import { itemOf, plan, run, type RemoteSession } from '../lib/remote'
+import type { Entry } from '../lib/api'
 import type { Item } from '../lib/types'
+import { audience, clearAccess, handoffPatch, revokeHandoff } from '../lib/usage'
 
 const v = (id: string) => ({ id, src: `api:${id}/v`, size: 1, date: 1 }) as Item['versions'][0]
 const folder = (id: string, name: string, parent: string | null = null): Item =>
@@ -137,6 +139,38 @@ test('restore a version: names the version whose bytes come back', () => {
   assert.deepEqual(plan([f], [next]), restoreVersionIntent(f, old))
 })
 
+test('a file given to an app is not private, and only ending that is planned here', () => {
+  const x = itemOf({
+    id: 'f',
+    parentId: null,
+    name: 'receipt.pdf',
+    kind: 'file',
+    revision: 1,
+    state: 'ready',
+    updatedAt: '2026-12-24T00:00:00Z',
+    versionId: 'v2',
+    // An earlier version, which this browser has not loaded.
+    handoffs: [
+      {
+        id: 'h1',
+        appName: 'Tool Tracker',
+        versionId: 'v1',
+        versionNumber: 1,
+        expiresAt: new Date(Date.now() + 86400000).toISOString(),
+      },
+    ],
+  } as Entry)
+  assert.deepEqual(audience(x), ['1 app use'])
+  const end = [{ kind: 'endHandoff', id: 'f', handoff: 'h1' }]
+  assert.deepEqual(endHandoffIntent(x, 'h1'), end)
+  assert.deepEqual(plan([x], [{ ...x, ...revokeHandoff(x, 'h1') }]), end)
+  assert.deepEqual(plan([x], [{ ...x, ...clearAccess() }]), end)
+  // Trash ends it on the server by itself.
+  assert.deepEqual(plan([x], [{ ...x, ...clearAccess(), trash: 1 }]), [{ kind: 'trash', id: 'f' }])
+  // The preview's pretend handoffs never pass as real ones.
+  assert.equal(typeof plan([x], [{ ...x, ...handoffPatch(x, 'Matlao') }]), 'string')
+})
+
 const published = (x: Item): Item => ({
   ...x,
   publicId: 'page',
@@ -215,4 +249,17 @@ test('compare page: restore, share and publish name the chosen version', () => {
     assert.deepEqual(change.intents, plan([f], [{ ...f, ...change.patch }]))
     assert.equal((change.intents[0] as { versionId?: string }).versionId, 'one')
   }
+})
+
+test('make private stops every app, one given the file in another window included', async () => {
+  const ended: string[] = []
+  const api = {
+    access: async () => [],
+    invites: async () => [],
+    item: async () => ({ id: 'f', handoffs: [{ id: 'h1' }, { id: 'h2' }] }),
+    endHandoff: async (_scope: string, id: string) => ended.push(id),
+  }
+  const s = { api, scope: 's' } as unknown as RemoteSession
+  await run(s, new Map(), clearAccessIntent(file('f', 'plan.pdf')))
+  assert.deepEqual(ended, ['h1', 'h2'])
 })

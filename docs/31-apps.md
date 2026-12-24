@@ -1,10 +1,10 @@
 # Apps that keep files in DonLoft
 
-An app can store and fetch its files in DonLoft from its own server. It gets storage of its own and
-never sees anyone's personal files. It signs in through AccessLobby, so there is no DonLoft password
+An app can store and fetch its files in DonLoft from its own server. It gets storage of its own. Of
+other people's files it sees only the ones they give it. It signs in through AccessLobby, so there is no DonLoft password
 or key. This page is for the app's owner and its developer, and records what the code does.
 
-**State on 23 December 2026:** built and tested against a stand-in for AccessLobby. No real app has
+**State on 24 December 2026:** built and tested against a stand-in for AccessLobby. No real app has
 connected yet. AccessLobby's production site has no sign-in for apps yet, so this works on staging first.
 
 ## Connect an app
@@ -62,6 +62,34 @@ await files.remove(saved.fileId)
 `put` holds the whole file in memory. For very large files, send the parts yourself with `files.call`
 and the [upload operations](06-api.yaml).
 
+## Files people give to the app
+
+On the Apps page, or with *Give to an app* in a file's menu, a person lets one app download one version of
+a file for 1, 7, 30 or 90 days. The app looks for new files itself. Once a minute is enough.
+
+```js
+for (const file of await files.received()) {
+  if (file.fetched) continue
+  const response = await files.receive(file.id)
+  // file.name, file.note, file.from (the person's name), file.sha256 and file.expiresAt describe it.
+}
+```
+
+- **Only what was given.** That version, not later ones, and nothing else of the person's.
+- **It ends** on its date, when someone stops it, when the file goes to Trash, when the person leaves the
+  team it belongs to, or when the app is switched off. The app then gets 404, or 403 `app_off`. Restoring a
+  file from Trash does not give it to the app again.
+- **The person sees** when the app first downloaded it. DonLoft cannot take back a copy the app made.
+- **Read only access is enough** in AccessLobby.
+- **The person who connected the app** does not see these files in DonLoft.
+- **Only apps that have signed in** can be given files. Others are shown as not connected.
+
+An app is offered to the person who connected it. To offer it to everyone who can sign in, the operator adds
+its AccessLobby ID to `DONLOFT_SHARED_APPS`. Taking it off the list stops the files others gave it. An app
+that is registered again gets a new ID, which has to be added again.
+
+In a team, giving a file to an app counts as sharing outside the team, so the team's rule for that applies.
+
 ## Without the example
 
 Ask AccessLobby for a token: `POST <sign-in address>/protocol/openid-connect/token` with
@@ -71,7 +99,7 @@ lasts a minute at most. Send the token to DonLoft as `Authorization: Bearer`. It
 
 The operations an app may call list `appToken` in [the API document](06-api.yaml). They cover storage
 use, listing, folders, uploads, versions, downloads, photo sizes, renaming, copying, Trash and
-restoring. Sharing, links, galleries, comments, webhooks and deleting for good are for people.
+restoring, and the files people gave the app. Sharing, links, galleries, comments, webhooks and deleting for good are for people.
 
 ## When DonLoft refuses
 

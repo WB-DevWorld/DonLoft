@@ -25,6 +25,8 @@ export interface Config {
   webhooksAllowLocal: boolean
   /** Who may connect apps (docs/31-apps.md): their principal IDs, or '*' for everyone who can sign in. */
   appDevelopers: string[] | '*'
+  /** Apps that everyone who can sign in may hand files to, by AccessLobby ID. Others only by who connected them. */
+  sharedApps: string[]
   /** Answer GET /metrics, which asks for no sign-in. Only where a password or private network stands in front. */
   metrics: boolean
   /** Who may see DonLoft's own figures and set plans: AccessLobby person IDs (GET /v1/operator/access). */
@@ -98,6 +100,14 @@ function list(v = ''): string[] | '*' {
   return ids.includes('*') ? '*' : ids
 }
 
+/** AccessLobby IDs, as they are written on the app's page there. */
+function appIds(v = ''): string[] {
+  const ids = v.split(',').map((x) => x.trim().toLowerCase().replace(/^machine-/, '')).filter(Boolean)
+  const bad = ids.find((x) => !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(x))
+  if (bad) throw new Error('DONLOFT_SHARED_APPS must hold AccessLobby app IDs separated by commas')
+  return ids
+}
+
 function need(env: NodeJS.ProcessEnv, name: string, because = 'DONLOFT_OIDC_ISSUER') {
   const v = env[name]
   if (!v) throw new Error(`${name} is required when ${because} is set`)
@@ -149,6 +159,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     clientIpHeader: (env.DONLOFT_CLIENT_IP_HEADER ?? '').trim().toLowerCase(),
     webhooksAllowLocal: env.DONLOFT_WEBHOOKS_ALLOW_LOCAL === '1' && env.NODE_ENV !== 'production',
     appDevelopers: list(env.DONLOFT_APP_DEVELOPERS),
+    sharedApps: appIds(env.DONLOFT_SHARED_APPS),
     metrics: env.DONLOFT_METRICS === '1',
     operators: (env.DONLOFT_OPERATORS ?? '')
       .split(',')

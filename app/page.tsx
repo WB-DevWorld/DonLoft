@@ -41,6 +41,7 @@ import { Actions, Action } from '../components/Actions'
 import Transfers, { TransferRef } from '../components/Transfers'
 import { canCompare, comparisonChange } from '../lib/compare'
 import Costs from '../components/Costs'
+import AppsPage, { HandOver } from '../components/AppsPage'
 import RemotePeople from '../components/RemotePeople'
 import Team from '../components/Team'
 import { RestoredDialog } from '../components/EndedSharing'
@@ -596,6 +597,11 @@ export default function Home() {
     }
   }, [side])
   const [restored, setRestored] = useState<EndedShare[]>()
+  function closeAction() {
+    finish()
+    select([])
+    if (page === 'Apps' && slug) go('apps')
+  }
   const ask = (a: Action, ids = selected) => {
     pop(undefined)
     if (!mayEdit && a !== 'details') {
@@ -1332,6 +1338,18 @@ export default function Home() {
                   save(model.items, msg, undefined, space, false, { collections: all })
                 }
               />
+            ) : page === 'Apps' && connected ? (
+              <AppsPage
+                session={remote.current}
+                mayEdit={mayEdit}
+                preferred={mode ? undefined : slug}
+                {...{ items, go, open, notify }}
+                choose={(x, app) => {
+                  prefer(app)
+                  ask('peer', [x.id])
+                }}
+                changed={() => void reload().catch(() => {})}
+              />
             ) : page === 'Apps' ? (
               <AppsHub
                 key={space}
@@ -1480,7 +1498,24 @@ export default function Home() {
           }}
         />
       )}
-      {mode && (mode === 'new' || acting.length > 0) && (
+      {connected && mode === 'peer' && acting[0] && remote.current && (
+        <HandOver
+          session={remote.current}
+          item={acting[0]}
+          preferred={preferredApp}
+          close={closeAction}
+          done={(message) => {
+            closeAction()
+            notify(message)
+            void reload().catch(() => {})
+          }}
+          go={(dest) => {
+            closeAction()
+            go(dest)
+          }}
+        />
+      )}
+      {mode && !(connected && mode === 'peer') && (mode === 'new' || acting.length > 0) && (
         <Actions
           people={
             connected &&
@@ -1501,11 +1536,7 @@ export default function Home() {
           preferredApp={preferredApp}
           all={items}
           chosen={acting}
-          close={() => {
-            finish()
-            select([])
-            if (page === 'Apps' && slug) go('apps')
-          }}
+          close={closeAction}
           apply={apply}
           patch={(p, msg, intents) => patch(acting[0], p, msg, intents)}
         />
