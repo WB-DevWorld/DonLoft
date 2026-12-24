@@ -86,7 +86,7 @@ export function handoffPatch(
     throw Error('Choose a destination and an expiry.')
   if (hasHandoff(x, app, label, now))
     throw Error('This destination already has access to this version.')
-  const revision = x.versions.length
+  const revision = versionNumber(x)
   const entry = app + ' v' + revision + ' · ' + purposes[app] + ' · ' + label
   const record: AppUse = {
     id: uid(),

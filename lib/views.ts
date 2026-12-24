@@ -1,4 +1,4 @@
-import { Item, Space, latest } from './types'
+import { Item, Space, latest, versionNumber } from './types'
 import { liveReview, reviewedVersion } from './access'
 import { appUses } from './usage'
 export type SavedView = {
@@ -72,7 +72,7 @@ export function matchesExtra(
 export function attention(items: Item[], now = Date.now()) {
   return items.flatMap((x) => {
     if (x.trash || x.from || x.folder) return []
-    const n = x.versions.length
+    const n = versionNumber(x)
     const pending: string[] = []
     if (matchesExtra(x, 'Expiring soon', 'Any size', now, 0))
       pending.push('Access expires within 7 days')

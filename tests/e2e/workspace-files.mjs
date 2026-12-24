@@ -220,13 +220,37 @@ try {
   assert.match(link, /#invite\/[A-Za-z0-9_-]{30,}$/)
   await page.waitForSelector('dialog[open] >> text=anyone with the link, once')
   // A review link for this version with comments, readable without signing in.
-  await page.check('dialog[open] section[aria-label="Review link"] input[type=checkbox]')
-  await page.click('dialog[open] section[aria-label="Review link"] >> text=Create link')
+  await page.check('dialog[open] section[aria-label="Review links"] input[type=checkbox]')
+  await page.click('dialog[open] section[aria-label="Review links"] >> text=Create link')
   await until(async () => (await server()).some((x) => x.review), 'the review link')
   const review = (await server()).find((x) => x.review).review
   const reviewUrl = WEB + '/#review/' + review.token
   // The panel shows the server's link once it settles.
   await page.waitForSelector(`dialog[open] a[href$="#review/${review.token}"]`)
+  // A second link on the same file, with a note, a password and one download.
+  await page.click('dialog[open] >> text=Note, password and download limit')
+  await page.fill('dialog[open] input[placeholder^="Who this link is for"]', 'Printer')
+  await page.fill('dialog[open] input[placeholder^="At least 6"]', 'blue door')
+  await page.fill('dialog[open] input[placeholder="No limit"]', '1')
+  await page.click('dialog[open] >> text=Create another link')
+  await page.waitForSelector(
+    'dialog[open] article[aria-label=Printer] >> text=0 of 1 download used',
+  )
+  const manage = async () =>
+    (
+      await (
+        await fetch(
+          `${API}/v1/scopes/${scope}/items/${(await server()).find((x) => x.review).id}/review-links`,
+          { headers: H },
+        )
+      ).json()
+    ).items
+  const locked = (await manage()).find((l) => l.label === 'Printer')
+  assert.equal((await manage()).length, 2)
+  if (process.env.E2E_SHOTS)
+    await page
+      .locator('dialog[open] section[aria-label="Review links"]')
+      .screenshot({ path: join(process.env.E2E_SHOTS, 'review-links.png') })
   await page.click('dialog[open] >> text=Done')
   // Publish the file's public page.
   await menu('note (1).txt', 'Publish')
@@ -438,6 +462,32 @@ try {
     await page.click('.front-ctas button.fbtn >> nth=0')
     await page.waitForSelector('text=Hello DonLoft v1')
   }
+  // The link with a password asks for it, tells a wrong one, and lets one browser download.
+  await page.goto(WEB + '/#review/' + locked.token)
+  await page.waitForSelector('text=This link has a password')
+  assert.equal(await page.locator('text=note (1).txt').count(), 0)
+  await page.fill('.recipient-password input', 'red door')
+  await page.click('text=Open link')
+  await page.waitForSelector('text=That password is not right.')
+  if (process.env.E2E_SHOTS)
+    await page.screenshot({ path: join(process.env.E2E_SHOTS, 'link-password.png') })
+  await page.fill('.recipient-password input', 'blue door')
+  await page.click('text=Open link')
+  await page.waitForSelector('text=Viewing the file counts as a download')
+  assert.equal((await manage()).find((l) => l.id === locked.id).downloads, 0)
+  await page.click('.front-ctas button.fbtn >> nth=0')
+  await page.waitForSelector('text=Hello DonLoft v1')
+  await page.reload()
+  await page.click('.front-ctas button.fbtn >> nth=0')
+  await page.waitForSelector('text=Hello DonLoft v1')
+  assert.equal((await manage()).find((l) => l.id === locked.id).downloads, 1)
+  const other = await browser.newContext()
+  const late = await other.newPage()
+  await late.goto(WEB + '/#review/' + locked.token)
+  await late.fill('.recipient-password input', 'blue door')
+  await late.click('text=Open link')
+  await late.waitForSelector('text=Download limit reached')
+  await other.close()
   // The reviewer comments through the link and never sees the owner's private note.
   await page.goto(reviewUrl)
   await page.click('button:has-text("View and comment")')

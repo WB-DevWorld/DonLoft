@@ -61,6 +61,7 @@ const sections: Section[] = [
     heading: 'Cookies and storage in your browser',
     body: [
       'DonLoft uses one essential cookie to keep you signed in, plus a matching anti-forgery check. They are needed for the service to work, so they do not require consent. The sign-in cookie ends when you sign out or after a few hours without use.',
+      'When you open a file through a link, DonLoft may keep one or two small cookies for that link only: that you gave its password (12 hours) and that your download was counted (1 hour). They do not say who you are.',
       'The DonLoft app also keeps a local copy of the app itself in your browser so it opens quickly and offline. The local preview stores sample files in your browser only; clearing your browser data removes them.',
     ],
   },

@@ -1547,15 +1547,64 @@ paths:
         '416': {$ref: '#/components/responses/BadRange'}
         default: {$ref: '#/components/responses/Error'}
 
-  /v1/scopes/{scopeId}/items/{itemId}/review-link:
+  /v1/scopes/{scopeId}/items/{itemId}/review-links:
     parameters:
     - $ref: '#/components/parameters/scopeId'
     - $ref: '#/components/parameters/itemId'
-    put:
-      operationId: setReviewLink
+    get:
+      operationId: listReviewLinks
       tags: [Links]
-      summary: Make the file's review link, replacing the one it had
-      description: Editor. Anyone with the token can open it. A file has one review link at a time.
+      summary: The file's live review links, newest first
+      description: Editor.
+      responses:
+        '200':
+          description: Review links
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: {$ref: '#/components/schemas/ManagedReviewLink'}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: addReviewLink
+      tags: [Links]
+      summary: Add a review link next to the others
+      description: >-
+        Editor. Anyone with the token can open it, with the password if it has one. A file can have 50 at once;
+        past that it answers 409 too_many_links.
+      security: *change
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/NewReviewLink'}
+      responses:
+        '201':
+          description: The new link
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ManagedReviewLink'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/scopes/{scopeId}/items/{itemId}/review-links/{linkId}:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
+    - $ref: '#/components/parameters/itemId'
+    - name: linkId
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    patch:
+      operationId: changeReviewLink
+      tags: [Links]
+      summary: Change the note, password or download limit of a live link
+      description: >-
+        Editor. What is left out stays. Changing or removing the password asks everyone who had opened the link
+        again. Downloads already counted stay counted.
       security: *change
       requestBody:
         required: true
@@ -1564,18 +1613,41 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [mode, days]
               properties:
-                mode: {$ref: '#/components/schemas/ReviewMode'}
-                days: {enum: [1, 7, 30]}
-                versionId:
-                  type: string
-                  format: uuid
-                  description: For pinned. The current version when left out.
-                comments:
-                  type: boolean
-                  default: false
-                  description: Let reviewers comment. Only for pinned.
+                label: {type: string, maxLength: 80, description: Empty removes the note.}
+                password: {type: [string, 'null'], minLength: 6, maxLength: 128, description: Null removes it.}
+                maxDownloads: {type: [integer, 'null'], minimum: 1, maximum: 100000, description: Null removes it.}
+      responses:
+        '200':
+          description: The link now
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ManagedReviewLink'}
+        default: {$ref: '#/components/responses/Error'}
+    delete:
+      operationId: endOneReviewLink
+      tags: [Links]
+      summary: End one review link
+      description: Editor. The file's other links stay. Ending a link that has ended already changes nothing.
+      security: *change
+      responses:
+        '204': {description: Ended}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/scopes/{scopeId}/items/{itemId}/review-link:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
+    - $ref: '#/components/parameters/itemId'
+    put:
+      operationId: setReviewLink
+      tags: [Links]
+      summary: Make one review link in place of all the file's review links
+      description: Editor. The older form of addReviewLink. Every other review link of the file ends.
+      security: *change
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/NewReviewLink'}
       responses:
         '200':
           description: The review link
@@ -1638,6 +1710,9 @@ paths:
       operationId: readLink
       tags: [Links]
       summary: What a review link or public page shows
+      description: >-
+        Answers 403 password_required until the password was given (unlockLink), and 403 download_limit once the
+        link's downloads are used up.
       security: []
       responses:
         '200':
@@ -1653,6 +1728,9 @@ paths:
                   mode: {$ref: '#/components/schemas/ReviewMode'}
                   name: {type: string}
                   comments: {type: boolean}
+                  limited:
+                    type: boolean
+                    description: The link has a download limit, so read the contents only when the visitor asks for them.
                   expiresAt: {type: string, format: date-time}
                   version:
                     type: object
@@ -1664,6 +1742,30 @@ paths:
                       mediaType: {type: string}
                       createdAt: {type: string, format: date-time}
                       about: {$ref: '#/components/schemas/About'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/links/{token}/unlock:
+    parameters:
+    - $ref: '#/components/parameters/token'
+    post:
+      operationId: unlockLink
+      tags: [Links]
+      summary: Give a link's password
+      description: >-
+        The right password sets a cookie for this link only, which lasts 12 hours. A wrong one answers 403
+        password_wrong. After 10 tries in 10 minutes from one address, or 200 in an hour for one link, it answers 429.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [password]
+              properties:
+                password: {type: string, minLength: 1, maxLength: 128}
+      responses:
+        '204': {description: The link can be opened now}
         default: {$ref: '#/components/responses/Error'}
   /v1/links/{token}/report:
     parameters:
@@ -1693,6 +1795,10 @@ paths:
       operationId: readLinkContent
       tags: [Links]
       summary: Download the version a link shows
+      description: >-
+        Counts as one download of a review link. Reading the same version again within an hour, or in parts, is not
+        counted again for a browser that kept the cookie from the first answer; without it, every request counts.
+        Answers 403 download_limit when the link's downloads are used up.
       security: []
       parameters:
       - name: version
@@ -3733,7 +3839,19 @@ components:
           type: array
           description: The names of people with access now.
           items: {type: string}
-        review: {$ref: '#/components/schemas/ReviewLink'}
+        review:
+          $ref: '#/components/schemas/ReviewLink'
+          description: One of the file's live review links. The newest that allows comments, or else the newest.
+        reviewRooms:
+          type: array
+          description: The live review links that allow comments.
+          items:
+            type: object
+            additionalProperties: false
+            required: [token, versionId]
+            properties:
+              token: {type: string}
+              versionId: {type: string, format: uuid}
         publication: {$ref: '#/components/schemas/Publication'}
         handoffs:
           type: array
@@ -4093,17 +4211,52 @@ components:
       required: [reason]
       properties:
         reason: {type: string, minLength: 1, maxLength: 500}
-    ReviewLink:
+    NewReviewLink:
       type: object
       additionalProperties: false
-      required: [token, mode, name, comments, expiresAt]
+      required: [mode, days]
       properties:
+        mode: {$ref: '#/components/schemas/ReviewMode'}
+        days: {enum: [1, 7, 30]}
+        versionId:
+          type: string
+          format: uuid
+          description: For pinned. The current version when left out.
+        comments:
+          type: boolean
+          default: false
+          description: Let reviewers comment. Only for pinned.
+        label:
+          type: string
+          maxLength: 80
+          description: Your own note, such as who the link is for. Visitors never see it.
+        password: {type: string, minLength: 6, maxLength: 128}
+        maxDownloads: {type: integer, minimum: 1, maximum: 100000}
+    ReviewLinkFields:
+      type: object
+      required: [id, token, mode, name, comments, expiresAt, hasPassword, downloads]
+      properties:
+        id: {type: string, format: uuid}
         token: {type: string}
         mode: {$ref: '#/components/schemas/ReviewMode'}
         name: {type: string}
         comments: {type: boolean}
         expiresAt: {type: string, format: date-time}
         versionId: {type: string, format: uuid, description: For pinned.}
+        label: {type: string}
+        hasPassword: {type: boolean}
+        downloads: {type: integer, minimum: 0, description: Counted since the link was made.}
+        maxDownloads: {type: integer, minimum: 1}
+    ReviewLink:
+      $ref: '#/components/schemas/ReviewLinkFields'
+      unevaluatedProperties: false
+    ManagedReviewLink:
+      $ref: '#/components/schemas/ReviewLinkFields'
+      unevaluatedProperties: false
+      required: [createdAt]
+      properties:
+        createdAt: {type: string, format: date-time}
+        lastDownloadAt: {type: string, format: date-time}
     Publication:
       type: object
       additionalProperties: false
