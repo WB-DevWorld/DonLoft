@@ -2,7 +2,7 @@
 
 **24 December 2026.** For the teams that build the shops, the product data and the marketplaces, and for whoever maintains DonLoft. The owner asked for a Product Detail Page Data Requirements Matrix for every kind of product. That matrix exists already and is not repeated here. This page fills its gap: **files**, which are the pictures, documents, videos and private papers behind a product.
 
-**This is a proposal under discussion, not a decision.** The state of each point is in [What we propose](#what-we-propose). The discussion is linked there.
+**This is a proposal under discussion, not a decision.** The state of each point is in [Where the talks stand](#where-the-talks-stand). The discussion is in [issue 122](https://github.com/WB-DevWorld/DonLoft/issues/122).
 
 ## Where the matrix is
 
@@ -32,7 +32,7 @@ DonLoft adds no field, no code and no second dictionary to these. Price, stock, 
 | Safety data sheet | Is it dangerous? | PIM | Picture store, as PDF | Yes | 9 kinds ask for it, such as paint and solvents |
 | Certificate meant for customers | Is it genuine or tested? | PIM | Picture store, as PDF | Yes | 7 kinds ask for it, such as ladders and safety gear |
 | Video | How does it work? | YouTube | YouTube | Yes | Good to have |
-| **Proof**: brand permission, supplier's invoice, test report, registration, vehicle papers, scan of an ID | May we sell it? | PIM, as evidence. DonLoft where people outside the PIM must send or see it | Never | **No** | Brands and goods that need permission, used vehicles |
+| **Proof** about the thing: brand permission, supplier's invoice, test report, registration, vehicle papers. Never a scan of an ID: [checks of people go to ZeroTrust Verify](https://github.com/WB-DevWorld/AccessLobby/blob/main/docs/adr/024-moderation-boundary.md) once it runs | May we sell it? | PIM, as evidence. DonLoft where people outside the PIM must send or see it | Never | **No** | Brands and goods that need permission, used vehicles |
 | **Master files**: raw photos, video before editing, print artwork | Can we make a new picture later? | DonLoft | Never | **No** | A photographer or agency delivers them |
 
 ## By kind of product
@@ -77,30 +77,57 @@ UNKNOWN: the picture rules of Jumia Ghana and Jumia Nigeria for local sellers. W
 ## What we found
 
 1. **VERIFIED: files were the gap.** On their main branches, no repository of the PIM, Bridge, Medusa, ERPNext or storefront teams names a part for DonLoft, except lessons in the storefront's. DonLoft was in none of the discussions.
-2. **VERIFIED: two systems can publish pictures.** The Bridge's picture store and [DonLoft's media](29-media.md) both make web sizes and public addresses. Neither serves a real shop yet.
+2. **VERIFIED: three systems can publish pictures.** The Bridge's picture store and [DonLoft's media](29-media.md) both make web sizes and public addresses. Neither serves a real shop yet. The third is an upload in Medusa Admin, which gets a public address at once ([tested by the Medusa team](https://github.com/WB-DevWorld/DonLoft/issues/122#issuecomment-8043108697)).
 3. **VERIFIED: for shops, the picture store fits and DonLoft does not.** In DonLoft an app cannot publish a file (`APP_ROUTES` in `api/src/apps.ts` has no such route), there is no JPEG size, no public address for a PDF as a file, each republishing changes the address, devices keep a picture for one day only, and a daily limit for all public traffic (50 GB unless set otherwise) would stop a busy shop's pictures. DonLoft also has no production yet. The picture store has addresses that never change, JPEG, PDFs and a clean-up.
-4. **VERIFIED by a test: both systems remove the "made with AI" mark.** A JPEG with `DigitalSourceType` set to `trainedAlgorithmicMedia` lost it in DonLoft's 1600 pixel size and in the picture store's JPEG and WebP. We found nothing in either system that makes pictures with AI today; pictures from suppliers may carry the mark.
+4. **VERIFIED by a test: both systems remove the "made with AI" mark.** A JPEG with `DigitalSourceType` set to `trainedAlgorithmicMedia` lost it in DonLoft's 1600 pixel size and in the picture store's JPEG and WebP. We found nothing in either system that makes pictures with AI today; pictures from suppliers may carry the mark. The storefront's and Matlao's own smaller copies [lost](https://github.com/WB-DevWorld/DonLoft/issues/122#issuecomment-8043011826) [it too](https://github.com/WB-DevWorld/DonLoft/issues/122#issuecomment-8043128212). DonLoft's repair is in pull request 119, not merged yet. It misses a mark in single quotes or in the `rdf:resource` form (tested on its pattern), and a mark that stands only in a C2PA block.
 5. **VERIFIED: 2048 is just above one Jumia limit.** The picture store's JPEG is up to 2048 pixels, that page allows 2000. No picture has been stored yet, so a change costs nothing now. Later every picture is made again and gets a new address.
 6. **VERIFIED: a size guide has no place.** Ten kinds differ by a size on the label, four of them ask staff to photograph the size chart, and none of the PIM's 14 media roles is a size guide. A shop cannot tell it from any other picture.
 7. **VERIFIED: any PDF placed on a product goes public** once the listing is approved and the store is on. Evidence in the PIM stays private, but is marked "Use in Write-ups" from the start, and such rows go to the AI provider when a write-up is made and the AI is switched on. A supplier's invoice should do neither.
 8. **INFERRED: some dangerous goods lack a safety sheet.** The kinds file marks perfume, home fragrance and fireworks as flammable, and asks for no safety data sheet. Nor does it for car batteries, which hold acid.
+9. **VERIFIED: a file published by mistake can't come down at once.** The picture store's **Delete now** refuses while a product, a prepared listing, an Item or a shop uses the file. Cloudflare's copy is cleared by hand, and a browser may keep the file for a year.
+10. **Past orders can lose their picture.** Unused files go after 30 days, and the clean-up doesn't look at orders (VERIFIED in the Bridge's code). An order keeps the picture's address ([read and tried by the Medusa team](https://github.com/WB-DevWorld/DonLoft/issues/122#issuecomment-8043108697), not by us).
+11. **VERIFIED: PDFs go public with their hidden details**, such as the author's name. They are copied as they are, while pictures are cleaned.
 
 ## What we propose
 
-| # | Proposal | Best argument against it | Would change our mind | State |
-| --- | --- | --- | --- | --- |
-| PF1 | **No second matrix.** DonLoft adds no product field | None that we know | – | Proposed |
-| PF2 | **The picture store alone publishes product pictures and PDFs for shops.** DonLoft does not, and no shop page depends on it | DonLoft was meant to serve media for all apps; two systems now do similar work, and both cost upkeep | DonLoft in production, with lasting addresses, JPEG and PDF, and measured no slower. Or a need the picture store lacks: private or paid files, or stopping an address at once | Proposed |
-| PF3 | **Two sorts of papers: shown and proof.** Proof is never placed as a product document, and evidence of that sort starts outside the AI write-ups | One more choice for staff | Staff in the trial never having such papers | Proposed |
-| PF4 | **A media role "size guide"** in the PIM, and the shop shows it beside the size choice | CETECH sells few clothes | – | Proposed |
-| PF5 | **Used goods show the piece itself.** Approval asks a person to confirm that at least one picture is of this piece | Grade A stock of fifty phones: nobody photographs each one | Grade stock may say "example of this grade" | Proposed |
-| PF6 | **The picture store's JPEG is at most 2000 pixels**, not 2048, before the first real picture | Jumia is not chosen, and another of its pages allows 3000 | A channel that needs more than 2000 | Proposed |
-| PF7 | **Keep the "made with AI" mark** in every size, in both systems, and nothing else of the camera data | Few pictures carry it | Google dropping the rule | Proposed |
-| PF8 | **Safety data sheet** added as good to have for perfume, home fragrance, fireworks and car batteries | Suppliers here may have none | The PIM team knowing better | Proposed |
-| PF9 | **Video stays on YouTube.** DonLoft hosts none for shops | YouTube shows other sellers' videos beside ours | A channel or shop that refuses YouTube | Proposed |
-| PF10 | **DonLoft collects files from people outside**: suppliers and photographers send them through a file request, without an account, and staff put the chosen ones in the PIM. Tried with the twenty products of issue 157, by hand, with no code | A mail or chat message does it today | Staff finding it slower than mail | Proposed |
+PF1 to PF10 as first written on 24 December. What changed since is in [Where the talks stand](#where-the-talks-stand).
+
+| # | Proposal | Best argument against it | Would change our mind |
+| --- | --- | --- | --- |
+| PF1 | **No second matrix.** DonLoft adds no product field | None that we know | – |
+| PF2 | **The picture store alone publishes product pictures and PDFs for shops.** DonLoft does not, and no shop page depends on it | DonLoft was meant to serve media for all apps; two systems now do similar work, and both cost upkeep | DonLoft in production, with lasting addresses, JPEG and PDF, and measured no slower. Or a need the picture store lacks: private or paid files, or stopping an address at once |
+| PF3 | **Two sorts of papers: shown and proof.** Proof is never placed as a product document, and evidence of that sort starts outside the AI write-ups | One more choice for staff | Staff in the trial never having such papers |
+| PF4 | **A media role "size guide"** in the PIM, and the shop shows it beside the size choice | CETECH sells few clothes | – |
+| PF5 | **Used goods show the piece itself.** Approval asks a person to confirm that at least one picture is of this piece | Grade A stock of fifty phones: nobody photographs each one | Grade stock may say "example of this grade" |
+| PF6 | **The picture store's JPEG is at most 2000 pixels**, not 2048, before the first real picture | Jumia is not chosen, and another of its pages allows 3000 | A channel that needs more than 2000 |
+| PF7 | **Keep the "made with AI" mark** in every size, in both systems, and nothing else of the camera data | Few pictures carry it | Google dropping the rule |
+| PF8 | **Safety data sheet** added as good to have for perfume, home fragrance, fireworks and car batteries | Suppliers here may have none | The PIM team knowing better |
+| PF9 | **Video stays on YouTube.** DonLoft hosts none for shops | YouTube shows other sellers' videos beside ours | A channel or shop that refuses YouTube |
+| PF10 | **DonLoft collects files from people outside**: suppliers and photographers send them through a file request, without an account, and staff put the chosen ones in the PIM. Tried with the twenty products of issue 157, by hand, with no code | A mail or chat message does it today | Staff finding it slower than mail |
 
 **Order.** Nothing here is for the opening. PF6 is worth doing before the picture store is switched on. PF7 in DonLoft is ours and small. The rest follows the twenty products.
+
+## Where the talks stand
+
+**24 December 2026, 19:00 UTC. Not closed.** Seven answers came in writing: [DonLoft media](https://github.com/WB-DevWorld/DonLoft/issues/122#issuecomment-8042770441), [storefront](https://github.com/WB-DevWorld/DonLoft/issues/122#issuecomment-8043011826), [AccessLobby](https://github.com/WB-DevWorld/DonLoft/issues/122#issuecomment-8043107909), [Medusa](https://github.com/WB-DevWorld/DonLoft/issues/122#issuecomment-8043108697), [Tool Tracker](https://github.com/WB-DevWorld/DonLoft/issues/122#issuecomment-8043121039), [Matlao](https://github.com/WB-DevWorld/DonLoft/issues/122#issuecomment-8043128212) and [POII](https://github.com/WB-DevWorld/DonLoft/issues/122#issuecomment-8043206100). **No answer yet from the Commerce Bridge, PIM and ERPNext teams**, who would do most of the work. Silence is not agreement. First answers are asked for by Friday 25 December, 18:00 Ghana time.
+
+No team that answered objects to a proposal as a whole. What they changed:
+
+| # | As it stands now | Who changed it, and why | Still needs |
+| --- | --- | --- | --- |
+| PF1 | Unchanged | – | Bridge, PIM, ERPNext |
+| PF2 | The picture store alone publishes for shops. **Added:** product pictures and PDFs are never uploaded in Medusa Admin | Medusa showed the third way to publish. DonLoft media listed what DonLoft lacks: a way for apps to publish, JPEG, one lasting address, the media edge switched on, longer device copies (the owner's choice) and limits for each plan | Bridge |
+| PF3 | Proof is **a kind of evidence of its own**. That kind never goes to the AI, whatever is ticked, is never a media role, and nothing about it goes to Medusa. **No scans of IDs** | We had proposed only a different start for the tick. Tool Tracker, Medusa and POII showed that one click, or one missed filter, would undo that. AccessLobby objected to ID scans, and we gave way | PIM, Bridge |
+| PF4 | The numbers are **a table** in the PIM. The media role is for the drawing of where to measure, or the maker's chart until the table is typed | Storefront, backed by Matlao: a table can be enlarged, read aloud and switched to inches | PIM |
+| PF5 | "Example of this grade" is **a mark in the data**, never drawn into the picture. It travels in `cetech_pictures` | Storefront, for other languages. Medusa tested that the mark arrives there | PIM, Bridge |
+| PF6 | Unchanged | – | Bridge |
+| PF7 | The IPTC word stays in every size, also when the original says so only in C2PA. **Added:** staff can tick "made with AI" in the PIM for a file that lost its mark | POII checked pull request 119 | Bridge, PIM; DonLoft's repair |
+| PF8 | Unchanged | – | PIM |
+| PF9 | Unchanged. A player, if one ever comes, loads after a tap | Storefront, for visitors' privacy | – |
+| PF10 | **Added:** the virus scanner is on before people without an account send files, and a typed sender's name is never shown as a checked supplier | Tool Tracker, POII and AccessLobby | PIM; the scanner on staging |
+| PF11 (new) | **"Take down now"**: a manager can remove a published file at once, Cloudflare's copy included, whatever still uses it | POII. Against it: a wrong press leaves a gap on a page. A tested written procedure that takes minutes would do too | Bridge |
+| PF12 (new) | **Pictures named by an order are kept** for as long as orders need them. Until the Bridge can tell, unused pictures stay 12 months, not 30 days. PF11 goes before this | Medusa. 12 months is a guess, and storage costs money | Bridge |
+| PF13 (new) | Staff read, when they add a PDF, that it goes public with its hidden details | POII | PIM |
 
 ## What in the owner's brief needs a correction
 
