@@ -31,6 +31,7 @@ import { uploadRoutes } from './routes/uploads.ts'
 import { webhookRoutes } from './routes/webhooks.ts'
 import { versionRoutes } from './routes/versions.ts'
 import { exportRoutes } from './routes/export.ts'
+import { movingOutRoutes } from './routes/moving-out.ts'
 import type { BlobStore } from './storage.ts'
 import { teamChecker, teamGate } from './teams.ts'
 
@@ -186,6 +187,7 @@ export function buildApp(deps: Deps, opts: AppOptions = {}): FastifyInstance {
       await v1.register(uploadRoutes(deps))
       await v1.register(versionRoutes(deps))
       await v1.register(exportRoutes(deps))
+      await v1.register(movingOutRoutes(deps))
       await v1.register(lifecycleRoutes(deps))
       await v1.register(sharingRoutes(deps))
       await v1.register(inviteRoutes(deps))

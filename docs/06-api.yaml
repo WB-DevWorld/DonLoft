@@ -2197,6 +2197,148 @@ paths:
         '416': {$ref: '#/components/responses/BadRange'}
         default: {$ref: '#/components/responses/Error'}
 
+  /v1/scopes/{scopeId}/exports:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
+    get:
+      operationId: listExports
+      tags: [Export]
+      summary: The last 10 copies to the owner's own storage, newest first (see 32-moving-out.md)
+      description: Owner.
+      responses:
+        '200':
+          description: Copies
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [items]
+                properties: {items: {type: array, items: {$ref: '#/components/schemas/Export'}}}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: startExport
+      tags: [Export]
+      summary: Copy the workspace into S3-compatible storage the owner controls
+      description: |
+        Owner. DonLoft first writes and reads back one small file there. If that fails nothing is started, and the
+        answer is 422 with target_refused, target_bucket, target_blocked, target_unreachable or target_mismatch.
+        The address must be public HTTPS on port 443. The keys are kept encrypted while the copy runs and deleted when
+        it ends, pauses or is stopped. One copy runs at a time in a workspace; another answers 409 export_active.
+      security: *change
+      parameters:
+      - $ref: '#/components/parameters/Key'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [endpoint, bucket, accessKeyId, secretAccessKey]
+              properties:
+                endpoint: {type: string, minLength: 1, maxLength: 300, description: 'The storage address, without a bucket or path.'}
+                region: {type: string, maxLength: 64, default: '', description: Empty means us-east-1.}
+                bucket: {type: string, minLength: 3, maxLength: 63}
+                prefix: {type: string, maxLength: 200, default: '', description: Folder in the bucket. DonLoft always makes a new folder inside it.}
+                accessKeyId: {type: string, minLength: 1, maxLength: 256}
+                secretAccessKey: {type: string, minLength: 1, maxLength: 512, writeOnly: true}
+                folderIds:
+                  type: [array, 'null']
+                  default: null
+                  description: Only these folders and what is in them. null means everything.
+                  minItems: 1
+                  maxItems: 500
+                  items: {type: string, format: uuid}
+                kinds:
+                  type: [array, 'null']
+                  default: null
+                  minItems: 1
+                  items: {enum: [images, video, audio, other]}
+                versions: {enum: [all, current], default: all}
+                trash: {type: boolean, default: false}
+      responses:
+        '201':
+          description: Started
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Export'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/scopes/{scopeId}/exports/{exportId}:
+    parameters: &export
+    - $ref: '#/components/parameters/scopeId'
+    - $ref: '#/components/parameters/exportId'
+    get:
+      operationId: readExport
+      tags: [Export]
+      summary: Progress and result of one copy, with up to 100 files that did not arrive
+      description: Owner. The full list is in manifests/report.json in the copy itself.
+      responses:
+        '200':
+          description: The copy
+          content:
+            application/json:
+              schema:
+                type: object
+                unevaluatedProperties: false
+                allOf: [{$ref: '#/components/schemas/ExportFields'}]
+                required: [problems]
+                properties:
+                  problems:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [path, state, reason]
+                      properties:
+                        path: {type: string}
+                        state: {enum: [failed, skipped]}
+                        reason:
+                          enum: [damaged, unreadable, mismatch, deleted]
+                          description: 'damaged: DonLoft''s own copy no longer matches its record. unreadable: it is missing. mismatch: the other storage returned something else. deleted: deleted for good meanwhile.'
+        default: {$ref: '#/components/responses/Error'}
+  /v1/scopes/{scopeId}/exports/{exportId}/resume:
+    parameters: *export
+    post:
+      operationId: resumeExport
+      tags: [Export]
+      summary: Go on with a paused copy, or try its failed files again
+      description: Owner. The keys were deleted, so they are needed again. Answers like startExport when they do not work, and 409 when nothing is left to do.
+      security: *change
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [accessKeyId, secretAccessKey]
+              properties:
+                accessKeyId: {type: string, minLength: 1, maxLength: 256}
+                secretAccessKey: {type: string, minLength: 1, maxLength: 512, writeOnly: true}
+      responses:
+        '200':
+          description: Running again
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Export'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/scopes/{scopeId}/exports/{exportId}/cancel:
+    parameters: *export
+    post:
+      operationId: cancelExport
+      tags: [Export]
+      summary: Stop a copy and delete its keys
+      description: Owner. What was already copied stays in the other storage. Safe to repeat.
+      security: *change
+      responses:
+        '200':
+          description: Stopped, or as it was when it had already ended
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Export'}
+        default: {$ref: '#/components/responses/Error'}
+
   /v1/scopes/{scopeId}/webhooks:
     parameters:
     - $ref: '#/components/parameters/scopeId'
@@ -2984,6 +3126,11 @@ components:
       schema: {type: string, format: uuid}
     threadId:
       name: threadId
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    exportId:
+      name: exportId
       in: path
       required: true
       schema: {type: string, format: uuid}
@@ -4224,6 +4371,44 @@ components:
     Webhook:
       $ref: '#/components/schemas/WebhookFields'
       unevaluatedProperties: false
+    Export:
+      type: object
+      unevaluatedProperties: false
+      allOf: [{$ref: '#/components/schemas/ExportFields'}]
+    ExportFields:
+      type: object
+      required: [id, state, target, selection, createdAt, versions, files, folders, bytes, copied, copiedBytes, failed, skipped]
+      properties:
+        id: {type: string, format: uuid}
+        state: {enum: [running, paused, done, cancelled], description: 'paused: it needs new keys (resumeExport). done: ended, perhaps with failed files.'}
+        reason:
+          enum: [refused, bucket, blocked, unreachable, keys_gone, asked, no_access]
+          description: 'Why it is paused or was cancelled. keys_gone: they were kept for 7 days or lost in a restart. no_access: whoever started it no longer owns the workspace.'
+        waiting: {type: boolean, description: The other storage did not answer. DonLoft tries again by itself for about a day.}
+        target:
+          type: object
+          additionalProperties: false
+          required: [endpoint, region, bucket, folder]
+          properties: {endpoint: {type: string}, region: {type: string}, bucket: {type: string}, folder: {type: string}}
+        selection:
+          type: object
+          additionalProperties: false
+          required: [folderIds, kinds, versions, trash]
+          properties:
+            folderIds: {type: [array, 'null'], items: {type: string, format: uuid}}
+            kinds: {type: [array, 'null'], items: {type: string}}
+            versions: {enum: [all, current]}
+            trash: {type: boolean}
+        createdAt: {type: string, format: date-time, description: Files added or changed after this are not in the copy.}
+        finishedAt: {type: string, format: date-time}
+        versions: {type: integer, description: File versions chosen.}
+        files: {type: integer}
+        folders: {type: integer}
+        bytes: {$ref: '#/components/schemas/Bytes'}
+        copied: {type: integer, description: Versions copied and read back with the right SHA-256.}
+        copiedBytes: {$ref: '#/components/schemas/Bytes'}
+        failed: {type: integer}
+        skipped: {type: integer}
     WebhookWithSecret:
       $ref: '#/components/schemas/WebhookFields'
       required: [secret]

@@ -96,7 +96,10 @@ export const demoGuides = [
 // Connected DonLoft: sentences that are only true of the local preview, and what to say instead.
 export const serverWords: [string, string][] = [
   [' Use disposable files in this local preview.', ''],
-  [' There is no live transfer in this preview.', ''],
+  [
+    ' There is no live transfer in this preview.',
+    ' For a large workspace, choose Copy to your own storage on the same page. DonLoft then sends everything to a bucket you control and checks each file.',
+  ],
   [
     'Preview files remain in this browser profile after sign-out. Use only disposable files. Resetting the local demo in Settings removes the local workspace data for both sample workspaces.',
     'Signing out removes the offline copies on that device. Your files stay in your account.',

@@ -15,7 +15,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-sed -E \
+sed -E -e "s#^DONLOFT_SECRETS_KEY=\$#DONLOFT_SECRETS_KEY=$(openssl rand -hex 32)#" \
   -e 's#^SITE_HOST=$#SITE_HOST=app.example.com#' -e "s#^POSTGRES_PASSWORD=\$#POSTGRES_PASSWORD=$(openssl rand -hex 16)#" \
   -e 's#^DONLOFT_S3_BUCKET=$#DONLOFT_S3_BUCKET=files#' -e 's#^BACKUP_S3_BUCKET=$#BACKUP_S3_BUCKET=backups#' \
   -e 's#^(DONLOFT|BACKUP)_S3_ENDPOINT=$#\1_S3_ENDPOINT=http://storage:7070#' -e 's#^(DONLOFT|BACKUP)_S3_REGION=$#\1_S3_REGION=us-east-1#' \
@@ -24,7 +24,7 @@ sed -E \
 cp "$env" .env # the api reads it too, as Dokploy writes it
 
 # Every required value left empty must stop the deploy.
-for name in SITE_HOST POSTGRES_PASSWORD DONLOFT_OIDC_ISSUER DONLOFT_ACCESSLOBBY_API DONLOFT_OIDC_CLIENT_ID \
+for name in SITE_HOST POSTGRES_PASSWORD DONLOFT_OIDC_ISSUER DONLOFT_ACCESSLOBBY_API DONLOFT_OIDC_CLIENT_ID DONLOFT_SECRETS_KEY \
   {DONLOFT,BACKUP}_S3_{BUCKET,ENDPOINT,REGION,ACCESS_KEY_ID,SECRET_ACCESS_KEY}; do
   sed "s#^$name=.*#$name=#" "$env" >"$here/missing"
   if docker compose --env-file "$here/missing" -f docker-compose.yml config --quiet 2>/dev/null; then
