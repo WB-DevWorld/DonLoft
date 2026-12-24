@@ -221,8 +221,8 @@ The five that would help another team most: [1](#1-build-one-real-journey-before
 - **From:** backups ([PR 91](https://github.com/WB-DevWorld/DonLoft/pull/91)).
 - **What happened:** restoring the database brought back shares and links that people had withdrawn after the backup was made. The first version only listed them in the log.
 - **Cause (VERIFIED):** a backup is a true picture of its moment, and withdrawals after it are missing from that picture.
-- **Outcome:** the restore compares with the live database and closes those again in the same transaction. On a new server there is nothing to compare with, so everyone is signed out and a person reviews the list.
-- **Do this:** list what your data may only do in one direction: withdraw, delete, block, pay back. Decide for each what a restore does. Rehearse it.
+- **Outcome:** the restore compares with the live database and closes those again in the same transaction. That did not help when the database itself was lost, the very case backups are for: everything withdrawn came back, with a line in the log. Now what is open and closed is written next to the backups every five minutes, and a restore that finds no such record stops and asks.
+- **Do this:** list what your data may only do in one direction: withdraw, delete, block, pay back. Decide for each what a restore does. Keep the record of it outside the database that can be lost. Rehearse the loss, not only the restore.
 
 ### 27. Put load on it before people do
 

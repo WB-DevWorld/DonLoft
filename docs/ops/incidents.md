@@ -90,9 +90,9 @@ On the shared server this hits everyone. Find out what grew before deleting. Nev
 
 **After restoring the database:**
 
-- Read the log. It says which withdrawn access was closed again and what needs a person to look at.
+- Read the log. It says which withdrawn access was closed again, from when the record of it is, and what needs a person to look at. If the restore stopped, it changed nothing and says what to choose.
 - Files added since the backup have no record any more. The storage report lists them as "without a record", and they are the only copy. **Do not delete them.**
-- Tell people what period is missing.
+- Tell people what period is missing. After the loss of the database, what they withdrew in its last minutes may be open again.
 
 The targets are not decided: how much may be lost (today a day), and how long a recovery may take (UNKNOWN, never timed). The owner decides.
 

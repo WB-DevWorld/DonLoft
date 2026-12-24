@@ -109,7 +109,7 @@
 - **Files:** [`deploy/backup`](../../deploy/backup), [`.github/workflows/staging-smoke.yml`](../../.github/workflows/staging-smoke.yml).
 - **Found:** a failed backup was saved as an empty file and reported as a success. An older backup could not be restored over a newer database. A count that had not been made was shown as zero.
 - **Outcome:** each week the newest and the oldest backup are restored into a throwaway database and compared.
-- **Unfinished:** people's files on staging are not backed up. Restoring an old backup can reopen access that was withdrawn after it.
+- **Unfinished:** people's files on staging are not backed up. Restoring an old backup could reopen access that was withdrawn after it; that was closed on 24 December, also for a lost database.
 
 ## 11. Offline, export, links and keyboard
 

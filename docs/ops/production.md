@@ -65,9 +65,10 @@ Each gate needs evidence, not a promise.
 ## If the server is lost
 
 On a new server: deploy as above with the same environment, stop `api`, then in the `backup` container
-run `offsite.sh fetch` and `backup.sh restore /backups/<the file it names>`. A new server
-has no record of what was withdrawn after that copy was made: everyone is signed out, and the log lists
-the access that is open. Review it, then start `api`. People's files are in object storage and are not on the server. CI
+run `offsite.sh fetch` and `backup.sh restore /backups/<the file it names>`. The
+fetch also brings the last record of who may open what, so withdrawn access stays closed; the log says from
+when the record is. If the restore stops because there is no usable record, choose as described under
+[Database backups](../../deploy/staging/README.md#database-backups). Everyone is signed out. Read the log, then start `api`. People's files are in object storage and are not on the server. CI
 tests this order with an empty server.
 
 ## Rollback

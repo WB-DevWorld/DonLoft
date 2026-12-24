@@ -2,6 +2,7 @@
 # Copies of the database backups on storage outside this server (S3-compatible, e.g. Backblaze B2).
 #
 #   offsite.sh push         copy every backup kept here that is not there yet
+#   offsite.sh record       copy the record of who may open what, when it changed (backup.sh, access-ID)
 #   offsite.sh check        fetch the newest copy and restore it into the throwaway server (backup.sh verify)
 #   offsite.sh list         the copies kept there
 #   offsite.sh fetch [NAME] bring one copy (default: newest) back into /backups, ready for backup.sh restore
@@ -37,7 +38,23 @@ newest() {
   echo "$all" | tail -n 1
 }
 
+# Compressed, under a name with its time: a copy is never replaced.
+push_record() {
+  for f in $(find "$DIR" -maxdepth 1 -name 'access-*' | sort); do
+    # Told apart by contents, without the time in the first line.
+    sum=$(tail -n +2 "$f" | sha256sum | cut -c1-64)
+    sent="$DIR/.sent-$(basename "$f")"
+    [ "${1:-}" = always ] || [ "$(cat "$sent" 2>/dev/null)" != "$sum" ] || continue
+    gz=$(mktemp)
+    gzip -nc "$f" >"$gz"
+    rc copyto --immutable "$gz" "$REMOTE/$(basename "$f")-$(sed -n 1p "$f" | cut -f2 | tr -d ':-').gz"
+    rm -f "$gz"
+    echo "$sum" >"$sent"
+  done
+}
+
 case "${1:-}" in
+  record) push_record ;;
   push)
     # The checksum goes last, so a copy that has one is complete. --immutable refuses to replace a copy.
     rc copy --immutable --include 'donloft-*.dump' --include 'donloft-*.dump.tables' "$DIR" "$REMOTE"
@@ -46,6 +63,8 @@ case "${1:-}" in
     if [ -s "$DIR/closed-accounts" ]; then
       rc copyto --immutable "$DIR/closed-accounts" "$REMOTE/closed-accounts-$(sha256sum "$DIR/closed-accounts" | cut -c1-16)"
     fi
+    # Newer than every backup above, or a restore could not use it.
+    push_record always
     date -u +%Y-%m-%dT%H:%M:%SZ >"$DIR/LAST_OFFSITE"
     log "copies are up to date"
     ;;
@@ -70,6 +89,14 @@ case "${1:-}" in
     rc copy --include 'closed-accounts-*' "$REMOTE" "$tmp"
     find "$tmp" "$DIR/closed-accounts" -type f -exec cat {} + 2>/dev/null | sort -u >"$DIR/closed-accounts.new"
     mv "$DIR/closed-accounts.new" "$DIR/closed-accounts"
+    # The newest record of access of each database, unless the one here is newer.
+    rc lsf --files-only --include 'access-*.gz' "$REMOTE" | sort | awk '{ id = $0; sub(/-[^-]*$/, "", id); last[id] = $0 } END { for (i in last) print i, last[i] }' |
+      while read -r id copy; do
+        rc cat "$REMOTE/$copy" | gunzip >"$tmp/access"
+        if [ ! -f "$DIR/$id" ] || [ "$(printf '%s\n' "$(sed -n 1p "$tmp/access" | cut -f2)" "$(sed -n 1p "$DIR/$id" | cut -f2)" | sort | tail -n 1)" != "$(sed -n 1p "$DIR/$id" | cut -f2)" ]; then
+          mv "$tmp/access" "$DIR/$id"
+        fi
+      done
     log "fetched $DIR/$name"
     ;;
   *) echo "usage: offsite.sh push | check | list | fetch [NAME]" >&2; exit 2 ;;

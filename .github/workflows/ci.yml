@@ -86,6 +86,10 @@ jobs:
       - run: >-
           docker run --rm -v "$PWD/deploy/backup/test.sh:/test.sh:ro" -v "$PWD/api/migrations:/migrations:ro"
           --entrypoint sh donloft-backup /test.sh
+      # The database itself is lost: what was withdrawn after the backup stays closed
+      - run: >-
+          docker run --rm -v "$PWD/deploy/backup/test-lost.sh:/test.sh:ro" -v "$PWD/api/migrations:/migrations:ro"
+          --entrypoint sh donloft-backup /test.sh
       # Copies off the server, against an S3-compatible storage server
       - run: scripts/test-s3.sh
       - run: >-

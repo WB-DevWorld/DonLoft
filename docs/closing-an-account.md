@@ -46,7 +46,7 @@ The person is not told that a report or a hold exists: that could warn somebody 
 
 ## A restored backup does not bring an account back
 
-The backup service keeps `closed-accounts`, a list of random IDs, next to the backups and in the copy away from the server. It is brought up to date every hour and before each backup and restore. A restore disables those people in the same step, and the API deletes what came back of them within a minute of its start. This also holds with `--keep-access` and on a new server.
+The backup service keeps `closed-accounts`, a list of random IDs, next to the backups and in the copy away from the server. It is brought up to date every five minutes and before each backup and restore. A restore disables those people in the same step, and the API deletes what came back of them within a minute of its start. This also holds with `--keep-access` and on a new server.
 
 Accounts that were *closing* follow the live database: a request made after the backup stays, and so does a change of mind. On a new server, which knows of neither, the wait is at least 7 more days.
 

@@ -6,12 +6,17 @@
 #   backup.sh check         the weekly check: every checksum, then restore the newest and the oldest
 #                           backup into a throwaway database server and compare the contents
 #   backup.sh verify [FILE] the same restore for one backup (default: newest)
-#   backup.sh restore FILE [--keep-access]
+#   backup.sh restore FILE [--keep-access | --close-access]
 #                           replace the live database with FILE (stop the api first). Access that was
-#                           withdrawn after FILE was made is closed again, unless --keep-access.
-#                           Accounts that people closed stay closed in every case
-#   backup.sh fresh         exit 0 when the newest backup is recent and the last restore check did
-#                           not fail (health check)
+#                           withdrawn after FILE was made is closed again, also when the database
+#                           itself was lost (see access-ID below). When nothing says what was
+#                           withdrawn, the restore stops and asks for one of the two:
+#                           --keep-access opens everything that FILE has open; --close-access closes
+#                           whatever is not known to be still allowed, and leaves owners their files.
+#                           Accounts people closed and what staff blocked stay closed in every case
+#   backup.sh record        write down now who may open what (the loop does it every five minutes)
+#   backup.sh fresh         exit 0 when the newest backup and the record of access are recent and the
+#                           last restore check did not fail (health check)
 #
 # The throwaway server is a second PostgreSQL inside this container, reachable only through a
 # socket in its own temporary folder. A check only ever reads from the live database.
@@ -19,12 +24,16 @@
 # Next to each donloft-TIME.dump: .tables (rows and a content fingerprint per table, read from the
 # very snapshot that was dumped) and .sha256 (covers both files).
 #
-# closed-accounts: the IDs of accounts that people closed, refreshed at least every hour. A backup may
+# closed-accounts: the IDs of accounts that people closed, refreshed every five minutes. A backup may
 # still hold such an account, and the live database that knew better may be lost.
+#
+# access-ID: for the same reason, what lets somebody in and what no longer does, as of the last few
+# minutes. ID is the moment the database was first set up, so a new, empty database never writes over
+# the record of the one that was lost. It is as private as the backups: some rows are link addresses.
 #
 # Connection: PGHOST, PGDATABASE, PGUSER, PGPASSWORD. Settings: BACKUP_INTERVAL_SECONDS
 # (default 86400), BACKUP_KEEP (newest dumps kept, default 14), BACKUP_DIR (default /backups),
-# RESTORE_CHECK_INTERVAL_SECONDS (default 604800), STATUS_DIR (default /status; when the folder
+# RESTORE_CHECK_INTERVAL_SECONDS (default 604800), RECORD_INTERVAL_SECONDS (default 300), STATUS_DIR (default /status; when the folder
 # exists, backups.json there tells the web server how things stand).
 # With BACKUP_S3_BUCKET set, the loop also copies every backup off the server (offsite.sh).
 set -eu
@@ -32,6 +41,7 @@ set -eu
 DIR=${BACKUP_DIR:-/backups}
 INTERVAL=${BACKUP_INTERVAL_SECONDS:-86400}
 CHECK_INTERVAL=${RESTORE_CHECK_INTERVAL_SECONDS:-604800}
+RECORD_INTERVAL=${RECORD_INTERVAL_SECONDS:-300}
 KEEP=${BACKUP_KEEP:-14}
 STATUS=${STATUS_DIR:-/status}
 CLOSED="$DIR/closed-accounts"
@@ -99,6 +109,7 @@ take() {
   out="$DIR/donloft-$(date -u +%Y%m%dT%H%M%SZ).dump"
   dump_to "$out"
   now >"$DIR/LAST_SUCCESS"
+  record # after the dump, so that there is always a record that is newer than the newest backup
   log "wrote $out ($(wc -c <"$out") bytes)"
   # Keep the newest $KEEP dumps.
   dumps | sort -r | tail -n +"$((KEEP + 1))" | while read -r old; do
@@ -117,13 +128,16 @@ checksum() {
 #   kind ~ table ~ row ~ detail ~ open ~ rows ~ how to close it
 # A shared-item is one that people reach through a shared folder above it (share_reach is a view).
 # `row` names the thing and `detail` how far it goes, so a lower role or a picture taken out of a
-# gallery counts too (every open gallery has a detail '/' besides its pictures). `rows` says what a missing row means: `kept` tables never lose one through the
+# gallery counts too (every open gallery has a detail '/' besides its pictures). Columns that older
+# backups lack are read through to_jsonb, which answers null. `rows` says what a missing row means: `kept` tables never lose one through the
 # app, so a row the live database lacks is damage, not a withdrawal; `deleted` ones do.
 KINDS=$(cat <<'KINDS'
 share~access_grant~id~''~revoked_at is null and (expires_at is null or expires_at > now())~kept~update public.access_grant set revoked_at = now() where id::text in (CLOSING)
 shared-item~share_reach~grant_id || '/' || entry_id~''~true~deleted~insert into public.share_cut (scope_id, grant_id, entry_id) select scope_id, grant_id, entry_id from public.share_reach where grant_id || '/' || entry_id in (CLOSING) on conflict do nothing
 invitation~access_invite~id~''~revoked_at is null and claimed_at is null and expires_at > now()~kept~update public.access_invite set revoked_at = now() where id::text in (CLOSING)
-link~file_link~id~coalesce(version_id::text, 'latest')~revoked_at is null and (expires_at is null or expires_at > now())~kept~update public.file_link set revoked_at = now() where id::text in (CLOSING)
+link~file_link~id~coalesce(version_id::text, 'latest') || coalesce(' ' || md5(to_jsonb(file_link) ->> 'password_hash'), '')~revoked_at is null and (expires_at is null or expires_at > now()) and coalesce((to_jsonb(file_link) ->> 'downloads')::int < (to_jsonb(file_link) ->> 'max_downloads')::int, true)~kept~update public.file_link set revoked_at = now() where id::text in (CLOSING)
+page-in-search~public_page~token~''~searchable~deleted~update public.public_page set searchable = false where token in (CLOSING)
+page-on-other-sites~public_page~token~embed || ' ' || sites::text~embed <> 'off'~deleted~update public.public_page set embed = 'off', sites = '{}' where token in (CLOSING)
 gallery~collection~token~concat(jsonb_array_elements(coalesce(published -> 'pins', '[]') || '[{}]') ->> 'itemId', '/', jsonb_array_elements(coalesce(published -> 'pins', '[]') || '[{}]') ->> 'versionId')~token is not null~deleted~update public.collection c set draft = coalesce(draft, published), published = jsonb_set(published, '{pins}', coalesce((select jsonb_agg(p order by n) from jsonb_array_elements(published -> 'pins') with ordinality x (p, n) where not exists (select 1 from pg_temp.closing k where k.kind = 'gallery' and k.row = c.token and k.detail = (p ->> 'itemId') || '/' || (p ->> 'versionId'))), '[]')) where token in (CLOSING); update public.collection set published = null, token = null, published_at = null where published -> 'pins' = '[]'
 file-request~file_request~token~''~token is not null and expires_at > now()~deleted~update public.file_request set token = null where token in (CLOSING)
 member~scope_binding~scope_id || '/' || principal_id~unnest((array['viewer', 'editor', 'owner'])[:array_position(array['viewer', 'editor', 'owner'], role)])~status = 'active'~kept~update public.scope_binding m set role = b.role, status = b.status from pg_temp.member_before b where m.scope_id || '/' || m.principal_id = b.row and b.row in (CLOSING)
@@ -149,34 +163,75 @@ each_kind() {
   done
 }
 
+# copy_if TABLE COLUMN QUERY: the rows of QUERY, when this schema has that column.
+copy_if() {
+  put "select exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = '$1' and column_name = '$2') as there \\gset"
+  put '\if :there'
+  put "copy ($3) to stdout;"
+  put '\endif'
+}
+
 # access FILE: what lets somebody in right now, and what no longer does. Read-only.
 access() {
   {
+    # One moment for all of it.
+    put 'begin isolation level repeatable read read only;'
     # Backups of one database share the moment its first migration ran; another database differs.
-    put "select to_regclass('public.schema_migration') is not null as there \\gset"
-    put '\if :there'
-    put "copy (select 'database', extract(epoch from applied_at)::text, '', true, 'kept' from public.schema_migration where name = '0001_core.sql') to stdout;"
-    put '\endif'
+    copy_if schema_migration applied_at "select 'database', extract(epoch from applied_at)::text, '', true, 'kept' from public.schema_migration where name = '0001_core.sql'"
     each_kind 'copy (' ') to stdout'
-    put "select to_regclass('public.scope_binding') is not null as there \\gset"
-    put '\if :there'
-    put "copy (select 'was-member', scope_id || '/' || principal_id, role || ' ' || status, false, 'kept' from public.scope_binding) to stdout;"
-    put '\endif'
+    copy_if scope_binding status "select 'was-member', scope_id || '/' || principal_id, role || ' ' || status, false, 'kept' from public.scope_binding"
+    # What staff blocked and what failed the virus check: closed for everyone, whatever else is open.
+    copy_if takedown lifted_at "select 'blocked', id, row_to_json(t)::text, false, 'now' from public.takedown t where lifted_at is null"
+    copy_if content safety "select 'unsafe', scope_id || '/' || id, coalesce(safety_reason, ''), false, 'now' from public.content where safety = 'blocked'"
+    # Accounts in their waiting time.
+    copy_if account_closing closed_at "select 'account-closing', principal_id, json_build_array(requested_at, closes_at)::text, false, 'now' from public.account_closing where closed_at is null"
+    put 'commit;'
   } >"$1.sql"
   PGOPTIONS="$PGOPTIONS -c default_transaction_read_only=on" psql -X -q -At -v ON_ERROR_STOP=1 -f "$1.sql" >"$1"
-  # Accounts in their waiting time.
-  psql -X -q -At -v ON_ERROR_STOP=1 >"$1.closing" <<'SQL'
-select to_regclass('public.account_closing') is not null as there \gset
-\if :there
-copy (select principal_id, requested_at, closes_at from public.account_closing where closed_at is null) to stdout;
-\endif
+}
+
+# Which database an `access` file is about; nothing for one without DonLoft's tables.
+origin_of() { awk -F '\t' '$1 == "database" { print $2 }' "$1"; }
+# The same for a backup.
+origin_in() {
+  first=$(pg_restore --data-only --schema=public --table=schema_migration --file=- "$1" | awk -F '\t' '$1 == "0001_core.sql" { print $2 }')
+  [ -z "$first" ] || psql -X -q -At -v ON_ERROR_STOP=1 -v first="$first" <<'SQL'
+select extract(epoch from :'first'::timestamptz);
 SQL
+}
+# When an access record was written, and when a backup was made (from inside the file; its name may change).
+recorded_at() { awk -F '\t' '$1 == "recorded" { print $2 }' "$1"; }
+made_at() { TZ=UTC pg_restore --list "$1" | sed -n 's/^; *Archive created at \([0-9-]*\) \([0-9:]*\).*/\1T\2Z/p'; }
+
+# known_closed RECORD ACCESS: rows of RECORD that were closed and are missing from ACCESS, although the
+# app never deletes them: the live database is damaged, and the record still knows.
+known_closed() {
+  [ ! -f "$1" ] || awk -F '\t' 'FNR == NR { seen[$1 FS $2] = 1; next } $4 == "f" && $5 == "kept" && !(($1 FS $2) in seen)' "$2" "$1"
+}
+
+# Writes access-ID. Without sign-ins: a restore into another database ends all of them anyway.
+record() {
+  note_closed
+  new="$DIR/.access"
+  at=$(now)
+  access "$new.live"
+  id=$(origin_of "$new.live")
+  if [ -n "$id" ]; then
+    {
+      printf 'recorded\t%s\t\tf\tnow\n' "$at"
+      { grep -v '^session' "$new.live"; known_closed "$DIR/access-$id" "$new.live"; } | LC_ALL=C sort
+    } >"$new"
+    mv "$new" "$DIR/access-$id"
+  fi
+  rm -f "$new.live" "$new.live.sql"
+  now >"$DIR/LAST_RECORD"
 }
 
 # close_withdrawn BEFORE REPORT KEEP BACK: SQL that runs on a freshly restored database and closes what
 # the live database (its `access` file BEFORE) no longer allowed. REPORT gets three lines: what was
 # closed, what is open although the live database did not have it, and whether it was the same database.
-#   KEEP=t  close nothing, only report.
+#   KEEP=t      close nothing, only report. KEEP=close  close all that the live database does not have,
+#               except accounts and owners.
 #   BACK=t  going back to the copy made before a restore. That copy is newer than the live database, so
 #           a row the live database lacks was made in between, not deleted.
 close_withdrawn() {
@@ -197,9 +252,10 @@ update pg_temp.origin set same = exists (select 1 from pg_temp.access_before b j
 \\endif
 create temp table opened as
   select a.*, case
-      when '$3' = 't' then false
       -- Ending a session costs one sign-in; without a record of who signed out, end them all.
-      when a.kind = 'session' and ('$4' = 't' or not o.same) then true
+      when a.kind = 'session' and not o.same then true
+      when '$3' = 't' then false
+      when a.kind = 'session' and '$4' = 't' then true
       when not o.same then false
       when '$4' = 't' then b.row is not null and not b.open
       else b.row is not null or a.rows = 'deleted'
@@ -207,6 +263,13 @@ create temp table opened as
   from pg_temp.access_after a cross join pg_temp.origin o
   left join (select kind, row, bool_or(open) as open from pg_temp.access_before group by kind, row) b on b.kind = a.kind and b.row = a.row
   where not exists (select 1 from pg_temp.access_before x where x.kind = a.kind and x.row = a.row and x.detail = a.detail and x.open);
+update pg_temp.opened o set closing = true where '$3' = 'close' and kind <> 'account'
+  -- DonLoft's own media key opens nothing by itself; without it no picture would show.
+  and not (kind = 'media-key' and o.row like 'donloft.%')
+  and not (kind = 'member' and exists (select 1 from pg_temp.access_after x where x.kind = 'member' and x.row = o.row and x.detail = 'owner'));
+insert into pg_temp.member_before
+  select o.row, case when bool_or(detail = 'editor') then 'editor' else 'viewer' end, 'removed' from pg_temp.opened o
+  where kind = 'member' and closing and o.row not in (select b.row from pg_temp.member_before b) group by o.row;
 create temp table closing as select * from pg_temp.opened where closing;
 SQL
   put "$KINDS" | while IFS='~' read -r kind table _ _ _ _ close; do
@@ -224,7 +287,64 @@ select same from pg_temp.origin;
 SQL
 }
 
-# close_accounts BEFORE REPORT KEEP BACK: SQL that follows close_withdrawn in the same session. Accounts that
+# ask_first: SQL that stops the restore, with nothing changed, when nobody can say what was withdrawn.
+ask_first() {
+  cat <<'SQL'
+do $$ declare what text; begin
+  select string_agg(n || ' ' || kind, ', ' order by kind) into what from (select kind, count(distinct row) as n from pg_temp.opened where not closing group by kind) t;
+  if what is not null and not (select same from pg_temp.origin) then
+    raise exception 'nothing here says what was withdrawn after this backup was made. It would open: %', what;
+  end if;
+end $$;
+SQL
+}
+
+# close_blocked REPORT: SQL that follows close_withdrawn in the same session. What staff blocked since, and
+# files that failed the virus check since, are blocked again, with their media addresses.
+close_blocked() {
+  cat <<SQL
+create temp table blocked_again (kind text, scope_id uuid, content_id uuid);
+select to_regclass('public.takedown') is not null as there \\gset
+\\if :there
+with again as (
+  insert into public.takedown (id, scope_id, target_kind, target_id, digests, reason, message, created_by, created_at)
+  -- Staff who joined after the backup are not in it; the block matters more than the name on it.
+  select t.id, t.scope_id, t.target_kind, t.target_id, t.digests, t.reason, t.message,
+    (select p.id from public.principal p order by p.id = t.created_by desc, p.created_at, p.id limit 1), t.created_at
+  from pg_temp.access_before b cross join lateral json_populate_record(null::public.takedown, case when b.kind = 'blocked' then b.detail::json end) t
+  where b.kind = 'blocked' and exists (select 1 from public.storage_scope s where s.id = t.scope_id)
+  on conflict do nothing returning id, scope_id, target_kind)
+insert into pg_temp.blocked_again select case target_kind when 'workspace' then 'workspace' else 'item' end, scope_id from again;
+update public.storage_scope set state = 'suspended' where state = 'active' and id in (select scope_id from pg_temp.blocked_again where kind = 'workspace');
+\\endif
+select exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'content' and column_name = 'safety') as there \\gset
+\\if :there
+with again as (
+  update public.content c set safety = 'blocked', safety_reason = nullif(b.detail, '')
+  from pg_temp.access_before b where b.kind = 'unsafe' and b.row = c.scope_id || '/' || c.id and c.safety <> 'blocked' returning c.scope_id, c.id)
+insert into pg_temp.blocked_again select 'unsafe-file', scope_id, id from again;
+delete from public.scan_job j using pg_temp.blocked_again b where b.kind = 'unsafe-file' and j.scope_id = b.scope_id and j.content_id = b.content_id;
+\\endif
+select to_regclass('public.media_withdrawal') is not null and to_regclass('public.takedown') is not null as there \\gset
+\\if :there
+insert into public.media_withdrawal (key)
+  select 'w:' || scope_id from pg_temp.blocked_again where kind = 'workspace'
+  union
+  select 'w:' || r.scope_id || '/' || substring(r.locator from '^renditions/[0-9a-f-]{36}/([0-9a-f-]{36})[.]')
+  from public.rendition r join public.content c on c.scope_id = r.scope_id and c.id = r.content_id
+  where r.locator ~ '^renditions/[0-9a-f-]{36}/[0-9a-f-]{36}[.]' and (
+    exists (select 1 from pg_temp.blocked_again b where b.scope_id = c.scope_id and b.content_id = c.id)
+    or exists (select 1 from public.takedown t where t.scope_id = c.scope_id and t.target_kind = 'file' and t.lifted_at is null
+      and c.byte_length > 0 and c.sha256 = any (t.digests)))
+  on conflict do nothing;
+\\endif
+\\o $1
+select coalesce(string_agg(n || ' ' || kind, ', ' order by kind), '') from (select kind, count(*) as n from pg_temp.blocked_again group by kind) t;
+\\o
+SQL
+}
+
+# close_accounts REPORT KEEP BACK: SQL that follows close_withdrawn in the same session. Accounts that
 # people closed are shut at once; the API deletes what came back of them within a minute of its start
 # (closeDueAccounts in api/src/account.ts). Requests to close, and changes of mind, follow the live
 # database; on another database, which knows of neither, the wait is at least 7 more days.
@@ -232,14 +352,14 @@ close_accounts() {
   put "create temp table closed_account (id uuid);"
   [ ! -s "$CLOSED" ] || put "\\copy pg_temp.closed_account from '$CLOSED'"
   cat <<SQL
-create temp table closing_before (principal_id uuid, requested_at timestamptz, closes_at timestamptz);
-\\copy pg_temp.closing_before from '$1.closing'
+create temp table closing_before as select b.row::uuid as principal_id, (b.detail::json ->> 0)::timestamptz as requested_at,
+  (b.detail::json ->> 1)::timestamptz as closes_at from pg_temp.access_before b where b.kind = 'account-closing';
 select to_regclass('public.principal') is not null as there \\gset
 \\if :there
 update public.principal set status = 'disabled' where kind = 'person' and id in (select id from pg_temp.closed_account);
 update public.storage_scope s set state = 'closed' from public.scope_binding b
   where b.scope_id = s.id and b.role = 'owner' and s.kind in ('personal', 'application') and b.principal_id in (select id from pg_temp.closed_account);
-\\o $2
+\\o $1
 select count(*) from public.principal where id in (select id from pg_temp.closed_account);
 \\o
 \\endif
@@ -247,7 +367,7 @@ select to_regclass('public.account_closing') is not null as there \\gset
 \\if :there
 update public.account_closing set closes_at = greatest(closes_at, now() + interval '7 days')
   where closed_at is null and not (select same from pg_temp.origin);
-create temp table follow as select same and '$3' <> 't' and '$4' <> 't' as live from pg_temp.origin;
+create temp table follow as select same and '$2' <> 't' and '$3' <> 't' as live from pg_temp.origin;
 delete from public.account_closing where closed_at is null and (select live from pg_temp.follow)
   and principal_id not in (select principal_id from pg_temp.closing_before);
 insert into public.account_closing (principal_id, requested_at, closes_at)
@@ -303,9 +423,12 @@ SQL
   # The closing step of a restore, rehearsed on the throwaway server.
   access "$WORK/live"
   close_withdrawn "$WORK/live" "$WORK/report" f f >"$WORK/close.sql"
-  close_accounts "$WORK/live" "$WORK/accounts" f f >>"$WORK/close.sql"
+  close_blocked "$WORK/blocked" >>"$WORK/close.sql"
+  close_accounts "$WORK/accounts" f f >>"$WORK/close.sql"
   throwaway psql -X -q -At -v ON_ERROR_STOP=1 --single-transaction -f "$WORK/close.sql" || die "$file: access withdrawn since could not be closed"
   closed=$(sed -n 1p "$WORK/report")
+  blocked=$(cat "$WORK/blocked")
+  [ -z "$blocked" ] || log "restoring $file would block again: $blocked"
   [ -z "$closed" ] || log "restoring $file would close again what was withdrawn since: $closed"
   unsure=$(sed -n 2p "$WORK/report")
   [ -z "$unsure" ] || log "WARNING restoring $file would open what the live database has no record of: $unsure"
@@ -337,6 +460,7 @@ restore() {
   case "${2:-}" in
     '') ;;
     --keep-access) keep=t ;;
+    --close-access) keep=close ;;
     *) die "unknown option: $2" ;;
   esac
   case "$(basename "$file")" in before-restore-*) back=t ;; *) back=f ;; esac
@@ -349,6 +473,21 @@ restore() {
   trap 'rm -rf "$tmp"' EXIT
   note_closed
   access "$tmp/before"
+  # The live database knows best. When it is another one, or lost some rows, the record does.
+  id=$(origin_in "$file")
+  known="$DIR/access-$id"
+  recorded=
+  if [ -n "$id" ] && [ -f "$known" ]; then
+    if [ "$(origin_of "$tmp/before")" = "$id" ]; then
+      known_closed "$known" "$tmp/before" >"$tmp/lost"
+      cat "$tmp/lost" >>"$tmp/before"
+    elif [ "$(printf '%s\n' "$(made_at "$file")" "$(recorded_at "$known")" | sort | head -n 1)" = "$(made_at "$file")" ]; then
+      cp "$known" "$tmp/before"
+      recorded=$(recorded_at "$known")
+    else
+      log "the record of access is from $(recorded_at "$known"), older than this backup, so it does not help"
+    fi
+  fi
   # Start from an empty schema: tables added by later migrations would otherwise survive and stop
   # the API's next start. One transaction, so a failure leaves the live database as it was, and
   # nobody ever sees withdrawn access open again.
@@ -358,11 +497,22 @@ restore() {
   } >"$tmp/restore.sql"
   pg_restore --no-owner --exit-on-error --file=- "$file" >>"$tmp/restore.sql"
   close_withdrawn "$tmp/before" "$tmp/report" "$keep" "$back" >>"$tmp/restore.sql"
-  close_accounts "$tmp/before" "$tmp/accounts" "$keep" "$back" >>"$tmp/restore.sql"
-  psql -X -q -At -o /dev/null -v ON_ERROR_STOP=1 --single-transaction -f "$tmp/restore.sql"
+  [ "$keep" != f ] || ask_first >>"$tmp/restore.sql"
+  close_blocked "$tmp/blocked" >>"$tmp/restore.sql"
+  close_accounts "$tmp/accounts" "$keep" "$back" >>"$tmp/restore.sql"
+  psql -X -q -At -o /dev/null -v ON_ERROR_STOP=1 --single-transaction -f "$tmp/restore.sql" 2>"$tmp/errors" || {
+    cat "$tmp/errors" >&2
+    ! grep -q 'nothing here says what was withdrawn' "$tmp/errors" ||
+      log "NOT restored. Look for a newer record of access first (offsite.sh fetch). Without one, choose: --close-access closes all sharing, which people must then share again; --keep-access opens all of it, withdrawn or not"
+    die "nothing was changed"
+  }
+  cat "$tmp/errors" >&2
   log "restored $file into $DB"
+  [ -z "$recorded" ] || log "used the record of access from $recorded. Whatever was withdrawn in the minutes after it is not known"
   closed=$(sed -n 1p "$tmp/report")
   [ -z "$closed" ] || log "closed again, because it was withdrawn since this backup: $closed"
+  blocked=$(cat "$tmp/blocked")
+  [ -z "$blocked" ] || log "blocked again, because staff or the virus check blocked it since this backup: $blocked"
   accounts=$(cat "$tmp/accounts" 2>/dev/null || echo 0)
   [ "$accounts" = 0 ] || log "accounts that people closed, which stay closed: $accounts. Start the api to delete what came back of them"
   open=$(sed -n 2p "$tmp/report")
@@ -375,7 +525,7 @@ restore() {
   fi
 }
 
-fresh() { ! older "$DIR/LAST_SUCCESS" "$((INTERVAL * 2))" && [ ! -f "$DIR/RESTORE_CHECK_FAILED" ]; }
+fresh() { ! older "$DIR/LAST_SUCCESS" "$((INTERVAL * 2))" && ! older "$DIR/LAST_RECORD" "$((RECORD_INTERVAL + 3600))" && [ ! -f "$DIR/RESTORE_CHECK_FAILED" ]; }
 
 # off, ok, or failing when a copy is late or the last restore from a copy failed.
 offsite() {
@@ -423,30 +573,39 @@ offsite_check_due() {
 
 mkdir -p "$DIR"
 case "${1:-loop}" in
-  once | check | verify | restore | note-closed)
+  once | check | verify | restore | record)
     exec 9>"$DIR/.lock"
     flock 9
     ;;
 esac
 case "${1:-loop}" in
   once) take ;;
-  note-closed) note_closed ;;
+  record) record ;;
   check) check; publish ;;
   verify) verify "${2:-$(newest)}" ;;
-  restore) restore "${2:?usage: backup.sh restore FILE [--keep-access]}" "${3:-}" ;;
+  restore) restore "${2:?usage: backup.sh restore FILE [--keep-access | --close-access]}" "${3:-}" ;;
   fresh) fresh ;;
   loop)
     tick=$((INTERVAL < 3600 ? INTERVAL : 3600))
     sleep "${BACKUP_FIRST_DELAY_SECONDS:-120}"
     while :; do
       # Separate processes: inside `take || ...` the shell would ignore every error in take.
-      "$0" note-closed || log "FAILED: the list of closed accounts"
+      "$0" record || log "FAILED: the record of who may open what"
       if backup_due; then "$0" once || log "FAILED: backup"; fi
       if check_due; then "$0" check || log "FAILED: restore check"; fi
       if offsite_due; then offsite.sh push || log "FAILED: copy off the server"; fi
       if offsite_check_due; then offsite.sh check || log "FAILED: restore from the copy off the server"; fi
+      if [ -n "${BACKUP_S3_BUCKET:-}" ]; then offsite.sh record || log "FAILED: copy of the record of access off the server"; fi
       publish
-      sleep "$tick"
+      # The rest is due once an hour at most; the record goes on in between.
+      left=$tick
+      while [ "$left" -gt "$RECORD_INTERVAL" ]; do
+        sleep "$RECORD_INTERVAL"
+        left=$((left - RECORD_INTERVAL))
+        "$0" record || log "FAILED: the record of who may open what"
+        if [ -n "${BACKUP_S3_BUCKET:-}" ]; then offsite.sh record || log "FAILED: copy of the record of access off the server"; fi
+      done
+      sleep "$left"
     done
     ;;
   *) echo "unknown command: $1" >&2; exit 2 ;;
