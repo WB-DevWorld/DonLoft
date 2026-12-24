@@ -4,7 +4,7 @@ How to work here without repeating our mistakes. The binding rules are in [AGENT
 
 ## Read first, in this order
 
-1. [AGENTS.md](../../AGENTS.md)
+1. [AGENTS.md](../../AGENTS.md), then the [knowledge index](../../PROJECT_KNOWLEDGE_INDEX.md) for anything else
 2. [Launch status](../handoff/STATUS.md): what runs, what is open. One maintainer owns that file; do not edit it in other work
 3. [Implementation status](../handoff/IMPLEMENTATION_STATUS.md): real, simulated, not built
 4. [Known issues](KNOWN_ISSUES_AND_TECHNICAL_DEBT.md)
@@ -20,7 +20,7 @@ Documents 01 to 28 are mostly designs, research and reviews of the prototype. Re
 | The database | A new file in `api/migrations/`. Only add. Never edit a merged one |
 | Timed work | The list in [`api/src/main.ts`](../../api/src/main.ts); never a plain timer |
 | An event for other apps | `emit()` in [`api/src/events.ts`](../../api/src/events.ts), inside the same transaction |
-| A new kind of sharing | It must end in Trash, on withdrawal and on expiry: [`api/src/ended.ts`](../../api/src/ended.ts) |
+| A new kind of sharing | It must end in Trash, on withdrawal and on expiry: [`api/src/ended.ts`](../../api/src/ended.ts). It also belongs in clean-up, takedown and the backup's closing list ([all places](../guide/ARCHITECTURE.md#sharing-and-taking-it-back)) |
 | A new way to send file contents | Count it: [`api/src/meter.ts`](../../api/src/meter.ts) |
 | What an action sends | [`lib/intents.ts`](../../lib/intents.ts), then [`lib/remote.ts`](../../lib/remote.ts) |
 | The open workspace: loading, saving, uploads | [`lib/useWorkspace.ts`](../../lib/useWorkspace.ts). Change files only through `save` or `patch`, with a named command |

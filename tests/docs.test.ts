@@ -77,9 +77,7 @@ test('documents hold no key, token or server address', () => {
 })
 
 // Reported and not refused until the pull requests open on 24 December 2026 have landed.
-const landing = { todo: 'strict after the open pull requests of 24 December have landed' }
-
-test('every document can be reached from the index', landing, () => {
+test('every document can be reached from the index', () => {
   const listed = new Set(links(INDEX).map((l) => l.path))
   const skip = [INDEX, '.github/pull_request_template.md']
   assert.deepEqual(
@@ -89,23 +87,24 @@ test('every document can be reached from the index', landing, () => {
   )
 })
 
-test('every setting the API reads is described', landing, () => {
+test('every setting the API reads is described', () => {
   const guide = readFileSync('docs/guide/CONFIGURATION.md', 'utf8')
   const read = new Set<string>()
+  const constants = new Set<string>()
   for (const f of readdirSync('api/src', { recursive: true, encoding: 'utf8' }))
-    if (f.endsWith('.ts'))
-      for (const [name] of readFileSync(join('api/src', f), 'utf8').matchAll(
-        /\bDONLOFT_[A-Z0-9_]+\b/g,
-      ))
-        read.add(name)
+    if (f.endsWith('.ts')) {
+      const code = readFileSync(join('api/src', f), 'utf8')
+      for (const [name] of code.matchAll(/\bDONLOFT_[A-Z0-9_]+\b/g)) read.add(name)
+      for (const [, name] of code.matchAll(/\bconst (DONLOFT_[A-Z0-9_]+)\b/g)) constants.add(name!)
+    }
   assert.deepEqual(
-    [...read].filter((name) => !guide.includes('`' + name + '`')),
+    [...read].filter((name) => !constants.has(name) && !guide.includes('`' + name + '`')),
     [],
     'Add these to docs/guide/CONFIGURATION.md',
   )
 })
 
-test('every table is described', landing, () => {
+test('every table is described', () => {
   const guide = readFileSync('docs/guide/DATABASE.md', 'utf8')
   const tables = readdirSync('api/migrations').flatMap((f) =>
     [

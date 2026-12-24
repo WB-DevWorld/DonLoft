@@ -1,10 +1,19 @@
+# The site's image. Everything it does not need stays out, so a change to the API, the tests or the
+# documents does not build the site again.
 .git
+.github
+.openai
 node_modules
 .next
 out
-api/node_modules
-api/dist
-api/.data
-deploy/staging/.env
 docs
-AGENTS.md
+tests
+kit
+*.md
+deploy
+!deploy/staging/Caddyfile
+!deploy/production/Caddyfile
+api
+!api/build-id.sh
+eslint.config.mjs
+wrangler.jsonc

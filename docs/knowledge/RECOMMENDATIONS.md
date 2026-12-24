@@ -11,7 +11,7 @@
 5. **Rehearse losing the server** once with the real buckets.
 6. **Connect one app on staging** before inviting more.
 7. **Open to a small invited group first.** Add an outside check of `/health`.
-8. **Then pay back the debt:** state store, named commands for sharing, a report of leftover objects.
+8. **Then pay back the debt:** the rest of `app/page.tsx`, one list in code of every way to share ([lesson 34](LESSONS_LEARNED.md#34-a-warning-in-a-document-does-not-stop-anyone)), and a decision about leftover objects.
 
 ## For any new project
 
