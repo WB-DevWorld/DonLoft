@@ -3,6 +3,9 @@
 import { useState } from 'react'
 import type { SavedView } from './views'
 
+/** What a list can be ordered by. */
+export const sorts = ['Modified', 'Name', 'Size', 'Type']
+
 export function useFilters() {
   const [search, query] = useState(''),
     [filter, filterBy] = useState('All types'),

@@ -1,48 +1,19 @@
 'use client'
-import { useState, useRef, useEffect, ReactNode, useCallback } from 'react'
+import './release.css'
+import { useState, useRef, useEffect, useCallback } from 'react'
 import {
   Library,
   Bookmark,
-  PanelRight,
   Settings2,
-  Columns2,
-  WalletCards,
-  ArrowDownUp,
   ArrowLeft,
-  Building2,
-  Check,
-  CheckSquare,
   ChevronDown,
   ChevronRight,
-  CircleHelp,
-  CloudCheck,
   CloudUpload,
-  Copy,
-  Download,
-  FilePlus2,
-  FolderInput,
   FolderPlus,
-  FolderUp,
-  Globe2,
-  Grid2X2,
-  History,
-  Info,
-  LayoutGrid,
-  List,
-  LogOut,
-  PenLine,
-  RotateCcw,
-  Settings,
-  Star,
-  Trash2,
   Upload,
-  UserRound,
-  UsersRound,
   X,
-  ArrowUp,
-  ArrowDown,
 } from 'lucide-react'
-import { Item, Model, Space, latest, uid } from '../lib/types'
+import { Item, Model, Space, uid } from '../lib/types'
 import {
   label,
   unique,
@@ -53,11 +24,14 @@ import {
   capacity,
   clean,
 } from '../lib/model'
-import { removeBlob, getBlob, isRemoteSrc } from '../lib/blobs'
+import { removeBlob, isRemoteSrc } from '../lib/blobs'
 import { publication, linkItem } from '../lib/access'
 import { download } from '../lib/download'
+import { FileList, SelectionBar } from '../components/FileList'
+import { PageMenu, type MenuState } from '../components/PageMenu'
+import { PageNote } from '../components/PageNote'
+import { SaveView } from '../components/SaveView'
 import { EmptyPage } from '../components/EmptyPage'
-import { Popup } from '../components/Popup'
 import { Topbar } from '../components/Topbar'
 import { SignOutDialog } from '../components/SignOut'
 import { SearchFilters } from '../components/SearchFilters'
@@ -96,16 +70,14 @@ import { Requests, Drop } from '../components/Requests'
 import type { FileRequest } from '../lib/requests'
 import { startPage, type SavedView } from '../lib/views'
 import { HomeTools, ViewLibrary } from '../components/Tools3'
-import './release.css'
 import { useWorkspace } from '../lib/useWorkspace'
 import { useLinks } from '../lib/useLinks'
-import { useFilters } from '../lib/useFilters'
+import { sorts, useFilters } from '../lib/useFilters'
 import { audience, pinnedNumber } from '../lib/usage'
 import {
   connected,
   exportItems,
   clearAllCopies,
-  pinOffline,
   lastWorkspace,
   mayOpenSnapshot,
   forgetWorkspace,
@@ -140,8 +112,6 @@ const pageTitles: Record<string, string> = {
   product: 'Version history',
   tour: 'How it works',
 }
-const sorts = ['Modified', 'Name', 'Size', 'Type']
-type MenuState = { kind: string; rect: DOMRect; opener: HTMLButtonElement; id?: string }
 const empty: Model = { items: [], events: [] }
 export default function Home() {
   const [route, setRoute] = useState(''),
@@ -203,8 +173,8 @@ export default function Home() {
       history,
     } = workspace,
     { who, setWho, syncing, setSyncing, stranded, strand, authMode, setAuthMode } = workspace,
-    { quota, team, setTeam, attach, knowTeam, showKept, reload, openSpace } = workspace,
-    { settled, save, patch, notes, describeVersion, sendFile, commit } = workspace,
+    { quota, team, setTeam, attach, knowTeam, reload, openSpace } = workspace,
+    { settled, save, patch, notes, describeVersion, toggleOffline, sendFile, commit } = workspace,
     { mayEdit, mayManage, viewOnly } = workspace
   const items = model.items.filter((x) => x.space === space),
     events = model.events.filter((e) => e.space === space)
@@ -1082,19 +1052,6 @@ export default function Home() {
     }
     transfers.current?.pick(kind, replace)
   }
-  const menuBtn = (icon: ReactNode, txt: string, fn: () => void, red = false) => (
-    <button
-      key={txt}
-      className={'menu-row' + (red ? ' red' : '')}
-      onClick={() => {
-        pop(undefined)
-        fn()
-      }}
-    >
-      {icon}
-      {txt}
-    </button>
-  )
   const previewList = (
     page === 'Media' && !searching
       ? mediaOrder.current.map(file).filter((x): x is Item => !!x)
@@ -1107,63 +1064,6 @@ export default function Home() {
     remember('dl33-read', String(now))
     go('activity')
   }
-  const menuWidth = 248
-  const menuPos = menu && {
-    left: Math.max(
-      8,
-      Math.min(
-        window.innerWidth - menuWidth - 10,
-        menu.kind === 'space' ? menu.rect.left : menu.rect.right - menuWidth,
-      ),
-    ),
-    // Popup moves itself up when it would run off the screen.
-    top: menu.rect.bottom + 7,
-  }
-  const bar = (
-    <div className="tools">
-      <button className="sort" aria-label={'Sort by ' + sort} onClick={trigger('sort')}>
-        <ArrowDownUp size={17} />
-        <span>{sort}</span>
-        <ChevronDown size={16} />
-      </button>
-      <div className="toggle">
-        <button
-          onClick={() => {
-            layout(false)
-            setCompact(false)
-            remember('dl33-list', 'no')
-          }}
-          aria-label="Grid view"
-          aria-pressed={!list}
-        >
-          <Grid2X2 />
-        </button>
-        <button
-          onClick={() => {
-            layout(true)
-            setCompact(false)
-            remember('dl33-list', 'yes')
-          }}
-          aria-label="List view"
-          aria-pressed={list && !compact}
-        >
-          <List />
-        </button>
-        <button
-          aria-label="Compact list"
-          title="Compact list"
-          aria-pressed={list && compact}
-          onClick={() => {
-            layout(true)
-            setCompact(true)
-            remember('dl33-list', 'compact')
-          }}
-        >
-          <Columns2 style={{ transform: 'rotate(90deg)' }} />
-        </button>
-      </div>
-    </div>
-  )
   return (
     <div
       className={'shell' + (side ? ' opened' : '') + (mobileSearch ? ' searching' : '')}
@@ -1367,40 +1267,8 @@ export default function Home() {
               ))}
             </div>
           )}
-          {!searching && !here && page === 'Private' && connected && space === 'cetech' && (
-            <div className="banner">
-              <Info />
-              Everyone in the {label(space)} workspace can open these files. Your own files are in
-              Personal.
-            </div>
-          )}
-          {!searching && ['Shared', 'Public', 'Trash', 'Offline'].includes(page) && (
-            <div className="banner">
-              <Info />
-              {shared
-                ? connected
-                  ? space === 'cetech'
-                    ? 'Files this team shared outside its workspace. Files shared with you are in Personal.'
-                    : 'Files people shared with you, and files you shared. Remove access from a file’s Share panel.'
-                  : 'Sharing is simulated in this browser. No invitations are sent.'
-                : trash
-                  ? connected
-                    ? 'Items here are deleted for good after 30 days. Restoring brings them back for ' +
-                      (space === 'cetech' ? 'the workspace only.' : 'you only.')
-                    : 'Restore items without old permissions, or delete them permanently.'
-                  : page === 'Public'
-                    ? connected
-                      ? 'Anyone with the address can open a published version. Withdraw it at any time.'
-                      : 'Published versions are local previews. No file is public on the internet.'
-                    : connected
-                      ? space === 'cetech'
-                        ? 'Team files are not kept on this device. You can keep files from Personal offline.'
-                        : 'Your own files, kept on this device to open without a connection. Files others share with you cannot be kept. Signing out removes them.'
-                      : 'Offline files are stored in this browser. ' +
-                        (shell
-                          ? 'They are ready to open without a connection.'
-                          : 'This device is still getting ready to open them offline.')}
-            </div>
+          {!searching && (
+            <PageNote {...{ page, connected, space }} inFolder={!!here} offlineReady={shell} />
           )}
           {specialty ? (
             home ? (
@@ -1507,119 +1375,29 @@ export default function Home() {
           ) : (
             <>
               {selected.length > 0 && (
-                <div className="selection">
-                  <button className="icon" aria-label="Cancel selection" onClick={() => select([])}>
-                    <X />
-                  </button>
-                  <b>{selected.length} selected</b>
-                  <button className="textbtn" onClick={() => select(ordered.map((x) => x.id))}>
-                    Select all
-                  </button>
-                  <div className="grow" />
-                  {trash ? (
-                    <>
-                      <button
-                        className="icon"
-                        aria-label="Restore selected"
-                        title="Restore"
-                        onClick={() => restore(selected)}
-                      >
-                        <RotateCcw />
-                      </button>
-                      {mayManage && (
-                        <button
-                          className="icon red"
-                          aria-label="Delete selected forever"
-                          onClick={() => ask('purge')}
-                        >
-                          <Trash2 />
-                        </button>
-                      )}
-                    </>
-                  ) : (
-                    <>
-                      <button
-                        className="icon"
-                        aria-label="Download selected"
-                        title="Download"
-                        onClick={() => dl(picked)}
-                      >
-                        <Download />
-                      </button>
-                      {mayEdit && !publicView && picked.every((x) => !x.from) && (
-                        <>
-                          <button
-                            className="icon"
-                            aria-label="Copy selected"
-                            title="Copy"
-                            onClick={() => ask('copy')}
-                          >
-                            <Copy />
-                          </button>
-                          <button
-                            className="icon"
-                            aria-label="Move selected"
-                            title="Move"
-                            onClick={() => ask('move')}
-                          >
-                            <FolderInput />
-                          </button>
-                          <button
-                            className="icon red"
-                            aria-label="Trash selected"
-                            title="Move to Trash"
-                            onClick={() => ask('trash')}
-                          >
-                            <Trash2 />
-                          </button>
-                        </>
-                      )}
-                    </>
-                  )}
-                </div>
+                <SelectionBar
+                  count={selected.length}
+                  cancel={() => select([])}
+                  all={() => select(ordered.map((x) => x.id))}
+                  restore={() => restore(selected)}
+                  download={() => dl(picked)}
+                  own={!publicView && picked.every((x) => !x.from)}
+                  {...{ trash, mayEdit, mayManage, ask }}
+                />
               )}
               {results.length > 0 ? (
-                <div className={list ? (compact ? 'rows compact3' : 'rows') : 'tiles'}>
-                  {folders.length > 0 && !list && (
-                    <section className="folder-section">
-                      <div className="section-head">
-                        <button
-                          className="collapse"
-                          aria-expanded={!collapsed}
-                          onClick={() => fold(!collapsed)}
-                        >
-                          <h2>Folders</h2>
-                          <ChevronDown size={17} />
-                        </button>
-                        {!files.length && bar}
-                      </div>
-                      {!collapsed && <div className="folder-grid">{folders.map(one)}</div>}
-                    </section>
-                  )}
-                  {(!!files.length || list) && (
-                    <section>
-                      <div className="section-head">
-                        <h2>
-                          {list
-                            ? 'All items'
-                            : searching
-                              ? 'Files (' + files.length + ')'
-                              : 'Files'}
-                        </h2>
-                        {bar}
-                      </div>
-                      {list && (
-                        <div className="list-head">
-                          <span>Name</span>
-                          <span>Access</span>
-                          <span>Modified</span>
-                          <span>Size</span>
-                        </div>
-                      )}
-                      <div className="file-grid">{(list ? ordered : files).map(one)}</div>
-                    </section>
-                  )}
-                </div>
+                <FileList
+                  {...{ folders, files, ordered, list, compact, searching, sort }}
+                  tile={one}
+                  collapsed={collapsed}
+                  collapse={() => fold(!collapsed)}
+                  openSort={trigger('sort')}
+                  setLayout={(l) => {
+                    layout(l !== 'no')
+                    setCompact(l === 'compact')
+                    remember('dl33-list', l)
+                  }}
+                />
               ) : (
                 <EmptyPage
                   {...{ page, tab, searching, manage, clear }}
@@ -1636,206 +1414,31 @@ export default function Home() {
 
       <BottomDock page={page} searching={searching} inert={side} go={go} add={trigger('add')} />
       {menu && (
-        <Popup style={menuPos} close={() => pop(undefined)}>
-          {menu.kind === 'add' && (
-            <>
-              <small>
-                {label(space)} · {folder?.name || 'Private'}
-              </small>
-              {menuBtn(<FolderPlus />, 'New folder', () => ask('new', []))}
-              {menuBtn(<FilePlus2 />, 'Upload files', () => picker('files'))}
-              {menuBtn(<FolderUp />, 'Upload folder', () => picker('folder'))}
-              {menuBtn(<CloudUpload />, 'Transfers', () => transfers.current?.show())}
-            </>
-          )}
-          {menu.kind === 'upload' && (
-            <>
-              {menuBtn(<FilePlus2 />, 'Upload files', () => picker('files'))}
-              {menuBtn(<FolderUp />, 'Upload folder', () => picker('folder'))}
-              {menuBtn(<CloudUpload />, 'Transfers', () => transfers.current?.show())}
-              <hr />
-              {!connected && <small>Local preview · 200 MB per file</small>}
-            </>
-          )}
-          {menu.kind === 'space' && (
-            <>
-              <small>Switch workspace</small>
-              {(connected && !team
-                ? ['personal' as const]
-                : ['personal' as const, 'cetech' as const]
-              ).map((s) =>
-                menuBtn(
-                  s === space ? <Check /> : s === 'personal' ? <UserRound /> : <Building2 />,
-                  label(s),
-                  () => switchTo(s),
-                ),
-              )}
-              {connected && (
-                <>
-                  <hr />
-                  {menuBtn(<UsersRound />, team ? 'Team members' : 'Use DonLoft with a team', () =>
-                    go('team'),
-                  )}
-                </>
-              )}
-            </>
-          )}
-          {menu.kind === 'account' && (
-            <>
-              <div className="profile">
-                {connected ? (
-                  <span className="avatar initials" aria-hidden="true">
-                    {(who || '?').slice(0, 1).toUpperCase()}
-                  </span>
-                ) : (
-                  <img className="avatar" src="/media/emmanuel.jpg" alt="" />
-                )}
-                <div>
-                  <b>{connected ? who : 'Emmanuel'}</b>
-                  <small>
-                    {label(space)} · {connected ? 'AccessLobby account' : 'Local preview'}
-                  </small>
-                </div>
-              </div>
-              <hr />
-              {menuBtn(<WalletCards />, 'Plan & billing', () => go('billing'))}
-              {menuBtn(<Globe2 />, 'DonLoft website', () =>
-                busy ? notify('Finish or cancel active transfers first.') : go('welcome'),
-              )}
-              {menuBtn(<Settings />, 'Settings', () => show('settings'))}
-              {menuBtn(<CloudUpload />, 'Transfers', () => transfers.current?.show())}
-              {menuBtn(<CircleHelp />, 'Help', () => show('help'))}
-              {menuBtn(<LogOut />, 'Sign out', () => show('exit'))}
-            </>
-          )}
-          {menu.kind === 'sort' && (
-            <>
-              <small>Sort by</small>
-              {sorts.map((s) =>
-                menuBtn(s === sort ? <Check /> : <span />, s, () => {
-                  sortBy(s)
-                  direction(s === 'Name' || s === 'Type')
-                }),
-              )}
-              <hr />
-              {menuBtn(
-                asc ? <ArrowDown /> : <ArrowUp />,
-                asc ? 'Sort descending' : 'Sort ascending',
-                () => direction(!asc),
-              )}
-            </>
-          )}
-          {cur && (
-            <>
-              <small className="menu-name">{cur.name}</small>
-              {!home &&
-                menuBtn(<CheckSquare />, selected.includes(cur.id) ? 'Deselect' : 'Select', () =>
-                  chooseTile(cur, false),
-                )}
-              {cur.trash ? (
-                <>
-                  {menuBtn(<RotateCcw />, 'Restore', () => restore([cur.id]))}
-                  {mayManage &&
-                    menuBtn(<Trash2 />, 'Delete forever', () => ask('purge', [cur.id]), true)}
-                </>
-              ) : (
-                <>
-                  {!cur.folder &&
-                    !cur.from &&
-                    !publicView &&
-                    menuBtn(<PanelRight />, 'Inspect file', () => inspecting(cur.id))}
-                  {menuBtn(<Download />, 'Download', () => dl([cur]))}
-                  {menuBtn(<Star />, cur.star ? 'Remove from Starred' : 'Add to Starred', () =>
-                    star(cur),
-                  )}
-                  {!cur.folder &&
-                    !(connected && space === 'cetech') &&
-                    (cur.from === undefined || cur.offline) &&
-                    menuBtn(
-                      <CloudCheck />,
-                      cur.offline ? 'Remove from Offline' : 'Make available offline',
-                      async () => {
-                        if (connected) {
-                          const on = !cur.offline
-                          try {
-                            await pinOffline(cur, on)
-                            showKept()
-                            // The file may have changed while its copy was downloading.
-                            const old =
-                              on && !state.current.items.find((y) => y.id === cur.id)?.offline
-                            if (old) reload().catch(() => {})
-                            notify(
-                              old
-                                ? 'This file just changed. Keeping its new version instead.'
-                                : on
-                                  ? 'Kept on this device'
-                                  : 'Removed from this device',
-                            )
-                          } catch {
-                            notify(
-                              on
-                                ? 'Could not keep a copy. Check your connection and storage.'
-                                : 'Could not remove the copy.',
-                            )
-                          }
-                          return
-                        }
-                        try {
-                          if (!cur.offline) await getBlob(latest(display(cur))!.src)
-                          patch(
-                            cur,
-                            { offline: !cur.offline },
-                            cur.offline ? 'Removed from Offline' : 'Kept on this device',
-                          )
-                        } catch {
-                          notify('Could not open the local copy.')
-                        }
-                      },
-                    )}
-                  {!cur.from &&
-                    publicView &&
-                    menuBtn(<Globe2 />, 'Manage publication', () => ask('publish', [cur.id]))}
-                  {!cur.from && !publicView && (
-                    <>
-                      <hr />
-                      {!cur.folder && (
-                        <>
-                          {menuBtn(
-                            <UsersRound />,
-                            describe(cur).length ? 'Manage access' : 'Share',
-                            () => ask('share', [cur.id]),
-                          )}
-                          {menuBtn(
-                            <Globe2 />,
-                            cur.publicId ? 'Manage publication' : 'Publish',
-                            () => ask('publish', [cur.id]),
-                          )}
-                          {canCompare(cur) &&
-                            menuBtn(<Columns2 />, 'Compare versions', () => {
-                              see(cur.id)
-                              show('compare')
-                            })}
-                          {menuBtn(<LayoutGrid />, 'Use in app', () => ask('peer', [cur.id]))}
-                          {!publicView &&
-                            menuBtn(<History />, 'Versions', () => {
-                              see(cur.id)
-                              show('versions')
-                            })}
-                          <hr />
-                        </>
-                      )}
-                      {menuBtn(<PenLine />, 'Rename', () => ask('rename', [cur.id]))}
-                      {menuBtn(<FolderInput />, 'Move', () => ask('move', [cur.id]))}
-                      {menuBtn(<Copy />, 'Copy', () => ask('copy', [cur.id]))}
-                      {menuBtn(<Info />, 'Details & tags', () => ask('details', [cur.id]))}
-                      {menuBtn(<Trash2 />, 'Move to Trash', () => ask('trash', [cur.id]), true)}
-                    </>
-                  )}
-                </>
-              )}
-            </>
-          )}
-        </Popup>
+        <PageMenu
+          menu={menu}
+          close={() => pop(undefined)}
+          folderName={folder?.name}
+          teamOpen={!!team}
+          home={home}
+          isSelected={!!cur && selected.includes(cur.id)}
+          shared={!!cur && describe(cur).length > 0}
+          sort={{ by: sort, asc, set: sortBy, setAsc: direction }}
+          file={cur}
+          select={() => cur && chooseTile(cur, false)}
+          restore={() => cur && restore([cur.id])}
+          download={() => cur && dl([cur])}
+          star={() => cur && star(cur)}
+          offline={() => cur && toggleOffline(cur, display(cur))}
+          inspect={() => cur && inspecting(cur.id)}
+          view={(what) => {
+            if (!cur) return
+            see(cur.id)
+            show(what)
+          }}
+          showTransfers={() => transfers.current?.show()}
+          {...{ space, switchTo, connected, who, busy, notify, go, show }}
+          {...{ mayManage, publicView, ask, picker }}
+        />
       )}
       {inviteTrouble && (
         <InviteProblem
@@ -1999,60 +1602,25 @@ export default function Home() {
         />
       )}
       {modal === 'saveview' && (
-        <Modal title="Save view" close={() => show('')}>
-          <form
-            className="save3"
-            onSubmit={(e) => {
-              e.preventDefault()
-              const name = viewName.trim()
-              if (!name) return
-              const v = {
-                name,
-                id: uid(),
-                search,
-                filter,
-                scope,
-                time,
-                sort,
-                asc,
-                list,
-                compact,
-                extra,
-                minSize,
-                space,
-              }
-              if (
-                save(model.items, 'View saved in ' + label(space), undefined, space, false, {
-                  views: [v, ...saved],
-                })
-              ) {
-                nameView('')
-                show('')
-              }
-            }}
-          >
-            <p>
-              Reopen these search terms, filters, layout and sort order from Saved views in{' '}
-              {label(space)}. Matching files update automatically.
-            </p>
-            <input
-              aria-label="View name"
-              placeholder="Name"
-              value={viewName}
-              maxLength={56}
-              onChange={(e) => nameView(e.target.value)}
-              required
-            />
-            <footer>
-              <button type="button" className="btn" onClick={() => show('')}>
-                Cancel
-              </button>
-              <button disabled={!viewName.trim()} className="btn primary">
-                Save view
-              </button>
-            </footer>
-          </form>
-        </Modal>
+        <SaveView
+          name={{ value: viewName, set: nameView }}
+          space={space}
+          close={() => show('')}
+          save={(name) => {
+            const v = {
+              ...{ name, id: uid(), search, filter, scope, time, sort, asc },
+              ...{ list, compact, extra, minSize, space },
+            }
+            if (
+              save(model.items, 'View saved in ' + label(space), undefined, space, false, {
+                views: [v, ...saved],
+              })
+            ) {
+              nameView('')
+              show('')
+            }
+          }}
+        />
       )}
       {modal === 'custom' && (
         <HomeTools

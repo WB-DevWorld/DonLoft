@@ -23,6 +23,9 @@ Documents 01 to 28 are mostly designs, research and reviews of the prototype. Re
 | A new kind of sharing | It must end in Trash, on withdrawal and on expiry: [`api/src/ended.ts`](../../api/src/ended.ts) |
 | A new way to send file contents | Count it: [`api/src/meter.ts`](../../api/src/meter.ts) |
 | What an action sends | [`lib/intents.ts`](../../lib/intents.ts), then [`lib/remote.ts`](../../lib/remote.ts) |
+| The open workspace: loading, saving, uploads | [`lib/useWorkspace.ts`](../../lib/useWorkspace.ts). Change files only through `save` or `patch`, with a named command |
+| Links visitors open, search and saved views | [`lib/useLinks.ts`](../../lib/useLinks.ts), [`lib/useFilters.ts`](../../lib/useFilters.ts) |
+| Menus and the file list | [`components/PageMenu.tsx`](../../components/PageMenu.tsx), [`components/FileList.tsx`](../../components/FileList.tsx) |
 | What the browser keeps | [`lib/store.ts`](../../lib/store.ts). Never a real file list in local storage |
 | Text on pages | Both builds, demo and connected ([`lib/help.ts`](../../lib/help.ts), [`lib/guides.ts`](../../lib/guides.ts)) |
 

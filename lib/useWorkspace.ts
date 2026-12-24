@@ -2,8 +2,9 @@
 // change them. The demo keeps the same model in this browser and has no session. Pages read
 // `model` and change it through `save` or `patch`. Moved out of app/page.tsx unchanged.
 import { useEffect, useRef, useState } from 'react'
-import { Item, Model, Space, Version } from './types'
+import { Item, Model, Space, Version, latest } from './types'
 import type { About } from './about'
+import { getBlob } from './blobs'
 import { label, nameTeam, unique, upload, clean } from './model'
 import { annotationScope, applyAnnotation, type AnnotationAccess } from './annotations'
 import type { Quota } from '../components/StoragePlan'
@@ -13,6 +14,7 @@ import {
   itemOf,
   clearEndedCopies,
   markKept,
+  pinOffline,
   rememberWorkspace,
   loadWorkspace,
   onSessionEnded,
@@ -435,6 +437,39 @@ export function useWorkspace({ view, online, busy, notify, closed, remember }: P
       true,
     )
   }
+  /** Keep a file on this device, or stop keeping it. `shownAs` is the file as this page shows it. */
+  async function toggleOffline(x: Item, shownAs: Item) {
+    if (connected) {
+      const on = !x.offline
+      try {
+        await pinOffline(x, on)
+        showKept()
+        // The file may have changed while its copy was downloading.
+        const old = on && !state.current.items.find((y) => y.id === x.id)?.offline
+        if (old) reload().catch(() => {})
+        notify(
+          old
+            ? 'This file just changed. Keeping its new version instead.'
+            : on
+              ? 'Kept on this device'
+              : 'Removed from this device',
+        )
+      } catch {
+        notify(
+          on
+            ? 'Could not keep a copy. Check your connection and storage.'
+            : 'Could not remove the copy.',
+        )
+      }
+      return
+    }
+    try {
+      if (!x.offline) await getBlob(latest(shownAs)!.src)
+      patch(x, { offline: !x.offline }, x.offline ? 'Removed from Offline' : 'Kept on this device')
+    } catch {
+      notify('Could not open the local copy.')
+    }
+  }
   const role = connected && space === 'cetech' ? (team?.role ?? 'viewer') : 'owner'
   const mayEdit = role !== 'viewer'
   const mayManage = role === 'owner'
@@ -481,6 +516,7 @@ export function useWorkspace({ view, online, busy, notify, closed, remember }: P
     patch,
     notes,
     describeVersion,
+    toggleOffline,
     sendFile,
     commit,
     mayEdit,
