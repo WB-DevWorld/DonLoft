@@ -276,7 +276,7 @@ try {
   await stranger.waitForSelector('dialog[open] >> text=stranger@example.com')
   await stranger.close()
   const reader = await follow('friend')
-  await reader.waitForSelector('text=The file shared with you is ready under Shared')
+  await reader.waitForSelector('text=What was shared with you is ready under Shared')
   await reader.click('.tile-main[title="plan.txt"]')
   await reader.waitForSelector('text=plan version two')
   await reader.keyboard.press('Escape')
@@ -298,7 +298,12 @@ try {
   await page.click('dialog[open] >> text=Done')
 
   // Trash ends sharing for good; restoring offers it again and shares nothing by itself.
-  const { token: open } = await api.invite(scope, plan.id, plan.versionId, { anyone: true })
+  const { token: open } = await api.invite(
+    scope,
+    plan.id,
+    { versionId: plan.versionId },
+    { anyone: true },
+  )
   await friend.claimInvite(open)
   const active = async () =>
     (await api.access(scope, plan.id)).filter((x) => x.state === 'active').length

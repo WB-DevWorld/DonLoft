@@ -68,6 +68,9 @@ How to register and test: [AccessLobby runbook](../ops/accesslobby.md).
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
+| `DONLOFT_MEDIA_SIGNING_SECRET` | none: one is made and kept in `media_secret` | Secret for media addresses, at least 32 characters. The media edge must hold the same ([29-media](../29-media.md)) |
+| `DONLOFT_MEDIA_BASE` | `/v1/media` on the API | Where media addresses point once the media edge is on, such as a media web address |
+| `DONLOFT_MEDIA_MAKERS` | on when ffmpeg and pdftoppm are installed | `off`: make no clips, audio or page previews |
 | `DONLOFT_STORAGE_DIR` | `./.data/objects` | Files on disk. Still read after a bucket is set |
 | `DONLOFT_S3_BUCKET` | | Setting it sends new files to a bucket |
 | `DONLOFT_S3_ENDPOINT`, `DONLOFT_S3_REGION` | , `auto` | The provider's address and region |

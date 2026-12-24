@@ -31,6 +31,7 @@ export type AppUse = {
   /** The app's own records that use the file. */
   records?: import('./api').UsedFor[]
 }
+type ShareRole = import('./api').ShareRole
 export type Item = {
   id: string
   space: Space
@@ -67,8 +68,12 @@ export type Item = {
   publishedVersion?: string
   publishedName?: string
   from?: string
+  /** Shared with me: the access, the item it belongs to there, and what I may do with it. */
+  share?: { access: string; item: string; role: ShareRole; revision?: number }
   /** In a team workspace: who added it. The team owns it. */
   addedBy?: string
+  /** Who looks after it since it was handed over. */
+  keeper?: string
   tags?: string[]
   apps?: string[]
   appUses?: AppUse[]

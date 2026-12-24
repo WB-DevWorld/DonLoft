@@ -167,7 +167,10 @@ try {
   // 4. Two people get the file. One opens it in two browsers, and access is withdrawn from them only.
   const e = await file()
   for (const person of Object.values(people))
-    await api.grant(scope, e, (await person.me()).principalId, e.versionId)
+    await api.grant(scope, e, (await person.me()).principalId, {
+      role: 'downloader',
+      versionId: e.versionId,
+    })
   const read = async (page) => {
     await show(page, 'shared')
     await page.click('.tile-main[title="offer.txt"]')

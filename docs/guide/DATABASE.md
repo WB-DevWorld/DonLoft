@@ -46,7 +46,7 @@ A **scope** is a workspace. An **entry** is a file or folder. A **version** poin
 | `team_settings` | 0020 | A team's own rules |
 | `connected_app` | 0017 | An app and the storage that is its own |
 | **Files** | | |
-| `entry` | 0001 | A file or folder: name, parent, state (`active`, `trashed`, `purged`), revision |
+| `entry` | 0001, 0056 | A file or folder: name, parent, state (`active`, `trashed`, `purged`), revision, and in a team who looks after it when that is not who added it |
 | `file_version` | 0001, 0063 | One saved state of a file. `removed_at` when an earlier version was cleaned up; the row stays |
 | `content` | 0001, 0012, 0034 | The bytes' length and SHA-256, how the digest was checked, and whether the file is safe to open |
 | `file_content_ref` | 0001 | Counts the same contents once for each file when charging space |
@@ -63,11 +63,19 @@ A **scope** is a workspace. An **entry** is a file or folder. A **version** poin
 | **Uploads and sizes** | | |
 | `upload`, `upload_part` | 0001, 0012 | An upload under way and its parts |
 | `scan_job` | 0034 | Files waiting for the virus scanner |
-| `rendition` | 0008 | Smaller pictures made from a file |
+| `rendition` | 0008, 0044, 0045 | Sizes made from a file: photos, clip and poster, voice, page previews, and sizes an app registered (`made_by`) |
+| `media_profile` | 0044, 0045 | Size recipes: DonLoft's own and those an app declared (`owner_scope`) |
+| `media_secret` | 0044 | The one secret media addresses are signed with, unless set as a setting. Keep it |
+| `media_key` | 0044 | Signing keys: DonLoft's and each app's (`app_scope`), and when one was ended |
+| `media_public` | 0044 | Public copies of a published version's sizes, and when each was withdrawn and removed |
+| `media_withdrawal` | 0044 | Addresses the media edge must refuse; `synced_at` once the edge has them |
 | `processing_job` | 0008 | Photos waiting for their sizes |
 | **Sharing** | | |
-| `access_grant` | 0002 | One person may download one version |
-| `access_invite` | 0006 | An invitation not yet opened |
+| `access_grant` | 0002, 0054 | One person may view, download or edit a file or folder: one version, or always the latest when `version_id` is empty |
+| `access_invite` | 0006, 0054 | An invitation not yet opened |
+| `share_cut` | 0054 | Something inside a shared folder that a share no longer reaches, because it was restored from Trash |
+| `share_reach` | 0054 | A view: everything inside folders that people can reach now. The backup's closing step reads it |
+| `access_request` | 0055 | Someone asked for access, with their verified email and message, and who decided |
 | `file_link` | 0007, 0052 | Review links and public pages, with password, limit and count |
 | `public_page` | 0053 | What an owner chose for a public page: title, description, picture text, search engines, other websites |
 | `page_view` | 0057 | How often a public page was opened, by day. Never who |
@@ -83,7 +91,8 @@ A **scope** is a workspace. An **entry** is a file or folder. A **version** poin
 | **Space and money** | | |
 | `quota` | 0001, 0026 | A workspace's limit, what is used, what is reserved |
 | `usage_entry` | 0001 | Each change in used space |
-| `usage_transfer` | 0026 | What was downloaded, by workspace, day and kind |
+| `usage_transfer` | 0026, 0046 | What was downloaded, by workspace, day and kind (`media` for media addresses) |
+| `usage_processing` | 0046 | What the media makers made, by workspace, month and profile: count, seconds, bytes |
 | `plan` | 0026, 0063 | Limits an operator can give, and days in Trash |
 | `running_cost` | 0026 | Bills the operators typed in |
 | **Trust and safety** | | |

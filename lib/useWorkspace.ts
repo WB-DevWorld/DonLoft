@@ -23,6 +23,7 @@ import {
   plan,
   planExtras,
   run,
+  savedId,
   roleIn,
   suspendedIn,
   sessionIn,
@@ -467,6 +468,12 @@ export function useWorkspace({ view, online, busy, notify, closed, remember }: P
       const parts = target.path.split('/').map(clean),
         leaf = parts.pop()!
       let parent = target.parent
+      // A folder made just now: wait until the server has it, and use its ID there.
+      if (parent && !entries.current.has(parent)) {
+        const problem = await settled.current
+        if (problem) throw Error(problem)
+        parent = savedId(parent)
+      }
       for (const part of parts) {
         const found = state.current.items.find(
           (x) =>
