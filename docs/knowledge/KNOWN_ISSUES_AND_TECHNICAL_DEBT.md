@@ -23,7 +23,7 @@ Checked on 24 December 2026 against `main` at [`01b7bc1`](https://github.com/WB-
 | Issue | Effect | What would close it |
 | --- | --- | --- |
 | No real app uses app access or webhooks | The contracts are unproven | One team, one real call |
-| [`app/page.tsx`](../../app/page.tsx) has 2,690 lines | Slow and risky changes | A state store, then a split |
+| [`app/page.tsx`](../../app/page.tsx) still has about 1,700 lines (2,690 before). It holds sign-in, page choice and dialogs | Changes there need care | Move sign-in and starting up, then the pages for visitors, after launch |
 | No sweep for stored objects without a record | Space may be used by leftovers | A report first, deletion later |
 | Copies named "(1)" from resent file requests before [PR 60](https://github.com/WB-DevWorld/DonLoft/pull/60) may remain on staging | Confusing, counted against the limit | A person looks and deletes |
 | Nothing outside our own accounts watches the site | GitHub can start scheduled checks late | An outside check of `/health` |
@@ -45,6 +45,7 @@ Checked on 24 December 2026 against `main` at [`01b7bc1`](https://github.com/WB-
 
 ## Traps
 
+- Code for the web app goes in `app`, `components` or `lib`. The staging image and its version check know only those folders; a new one would be left out.
 - Port 443 could not be opened on GitHub's runners from 21 December. The cause is unknown; the tests use high ports ([PR 46](https://github.com/WB-DevWorld/DonLoft/pull/46), [PR 52](https://github.com/WB-DevWorld/DonLoft/pull/52)).
 - A count that could not be made must be shown as unknown, never as zero.
 - Every merge to `main` rebuilds staging on a server other teams share.
