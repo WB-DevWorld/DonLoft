@@ -1503,9 +1503,28 @@ export type AuthSession =
 
 /** How this server signs people in, and the current browser session if any. */
 export async function authSession(base: string, f: typeof fetch = fetch): Promise<AuthSession> {
-  const r = await f(base + '/auth/session', { credentials: 'include' })
-  if (!r.ok) throw new ApiProblem(r.status, 'unavailable', 'The server is not reachable.')
-  return r.json()
+  const r = await f(base + '/auth/session', {
+    credentials: 'include',
+    signal: AbortSignal.timeout(ANSWER_MS),
+  }).catch(() => {
+    throw unanswered()
+  })
+  // The API itself never refuses this: a 401 comes from a password in front of the whole site.
+  if (r.status === 401)
+    throw new ApiProblem(
+      401,
+      'site_password',
+      'This site has its own password. Continue, and your browser will ask for it before AccessLobby opens.',
+    )
+  if (!r.ok)
+    throw new ApiProblem(
+      r.status,
+      'unavailable',
+      'DonLoft is not working properly right now. Try again in a few minutes.',
+    )
+  return r.json().catch(() => {
+    throw unanswered()
+  })
 }
 export const signInUrl = (base: string, returnTo = '/server/', join = false) =>
   `${base}/auth/login?returnTo=${encodeURIComponent(returnTo)}${join ? '&intent=join' : ''}`

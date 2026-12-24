@@ -2,7 +2,7 @@
 
 **Live copy: [on the working branch](https://github.com/WB-DevWorld/DonLoft/blob/claude/project-thread-95hy5z/docs/handoff/STATUS.md)**, updated every 15 minutes while work is under way. `main` gets a copy with each merge.
 
-**Updated: 24 December 2026, 15:35 UTC** · main `d4bb535`
+**Updated: 24 December 2026, 16:25 UTC** · main `d4bb535`
 
 **Not ready for real users.** Staging works and is healthy. A production launch waits for the owner's items below. Items marked *not checked* have no evidence yet.
 
@@ -14,7 +14,7 @@ The file workspace (private files, versions, sharing, links, galleries, file req
 
 | Environment | Running | Evidence |
 | --- | --- | --- |
-| Staging (`staging.donloft.com`, password gate, AccessLobby sign-in) | `main`, deployed by Dokploy on each merge | [Smoke test 24 December 14:41 UTC](https://github.com/WB-DevWorld/DonLoft/actions/runs/51604976151): the API and the site run the code of `d4bb535`; health, gate, security policy, sign-in and backups pass |
+| Staging (`staging.donloft.com`, password gate, AccessLobby sign-in) | `main`, deployed by Dokploy on each merge | [Smoke test 24 December 16:19 UTC](https://github.com/WB-DevWorld/DonLoft/actions/runs/51623284741): the API and the site run the code of `d4bb535`; health, gate, security policy, sign-in and backups pass |
 | Production | Nothing deployed | [Production kit](../ops/production.md) is prepared; none of its seven gates is closed |
 
 ## Completed
@@ -30,7 +30,7 @@ On 24 December, 08:33 UTC, the owner asked for everything in ten design document
 | Work | State |
 | --- | --- |
 | Operators can change the daily limit for links and public pages | [115](https://github.com/WB-DevWorld/DonLoft/pull/115): All checks passed; ready, on hold for disk space |
-| Builds that leave less behind on the staging server | [120](https://github.com/WB-DevWorld/DonLoft/pull/120): Holds 115; the checks that ran passed. Its full checks passed before it took 115 in, and run again before the merge |
+| **Launch fix:** the sign-in button always works and says what is wrong. Also builds that leave less behind on the staging server | [120](https://github.com/WB-DevWorld/DonLoft/pull/120): Holds 115; the checks that ran passed. The sign-in fix is new in it, and its full checks are running |
 | The knowledge base covers the new pieces, and a missing document stops a merge | [116](https://github.com/WB-DevWorld/DonLoft/pull/116): Holds 115 and 120; all checks that ran passed |
 | Video clips, audio and PDF previews for apps | [119](https://github.com/WB-DevWorld/DonLoft/pull/119): Holds the other three; full checks running |
 
@@ -38,7 +38,7 @@ GitHub starts only a few of our checks at a time, so they queue. They merge in t
 
 ### Signed-in check of staging
 
-The owner began connecting and checking AccessLobby sign-in on staging at 12:01 UTC on 24 December. No result has been reported yet.
+The owner began connecting and checking AccessLobby sign-in on staging at 12:01 UTC on 24 December. At 16:17 UTC the owner was stuck at the first step: "Continue with AccessLobby" was grey, without a message. The page asked the server once how to sign in, and stayed that way when the answer was refused or did not come. We could repeat it with a page opened from the browser's own copy when the staging password is missing; that this is what happened to the owner is likely, not confirmed. The fix is in [120](https://github.com/WB-DevWorld/DonLoft/pull/120) and not on staging yet. The rest of the walk has no result yet.
 
 | Checked before it | Result |
 | --- | --- |
@@ -156,6 +156,7 @@ Main branches read on 24 December, 15:35 UTC, with the Medusa, ERPNext and Tool 
 
 ## Update log
 
+- 24 December, 16:25 UTC: the owner found the sign-in button dead on staging. Repeated, fixed and tested in a browser; the fix is in PR 120 and waits for its checks and for room on the staging server. Staging itself passed its check at 16:19.
 - 24 December, 15:35 UTC: CI on `main` passed for `d4bb535`. DonLoft works with AccessLobby's next version in the same 25 steps. The four open pull requests are stacked and wait for the clean-up at 23:50 UTC. Other teams read again; no new request.
 - 24 December, 14:53 UTC: staging passed with `d4bb535` (PRs 114 and 117). Merges stay on hold until after the clean-up at 23:50 UTC. PR 120 is open. The teams are agreeing one storage plan in AccessLobby issue 367.
 - 24 December, 14:31 UTC: PRs 117 and 114 merged; their staging check is running. All other merges are on hold: 9.5 GB free on the shared staging server. Other teams read again; no new request.
@@ -165,7 +166,6 @@ Main branches read on 24 December, 15:35 UTC, with the Medusa, ERPNext and Tool 
 - 24 December, 13:22 UTC: PR 103 merged at 13:14; its staging check is running. Four pull requests are open. Other teams read again; no new request.
 - 24 December, 13:06 UTC: the staging server has 17.7 GB free again, so merging goes on, one pull request at a time.
 - 24 December, 12:55 UTC: CI and staging passed with `4f8f1bb`. PR 103 is green and waits for disk space. AccessLobby answered our requests, and we replied. Other teams read again.
-- 24 December, 12:37 UTC: staging disk measured: 5.2 GB free. Merging stays paused until the owner answers about clearing the build cache.
 
 ## How this file is updated
 

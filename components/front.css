@@ -1103,6 +1103,9 @@
 .test-name small {
   font-weight: 420;
 }
+.entry-copy [role='alert'] {
+  margin: 0 0 18px;
+}
 .entry-copy > form {
   width: 100%;
   max-width: 434px;
