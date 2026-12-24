@@ -161,6 +161,8 @@ jobs:
         run: node --import tsx tests/e2e/stability.mjs
       - if: ${{ !cancelled() }}
         run: node tests/e2e/operator.mjs
+      - if: ${{ !cancelled() }}
+        run: node tests/e2e/apps.mjs
       # 2 GB only: this engine keeps a download in memory (docs/knowledge/KNOWN_ISSUES_AND_TECHNICAL_DEBT.md)
       - if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
         run: node tests/e2e/large-export.mjs
