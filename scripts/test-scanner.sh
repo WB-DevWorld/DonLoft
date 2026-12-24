@@ -7,6 +7,8 @@ compose() { docker compose -p donloft-scanner-test -f deploy/scanner.yml "$@"; }
 trap 'compose logs --no-log-prefix | grep -v retrying | grep -iE "fresh|database|daily|error|warn|died" | tail -60; compose down -v >/dev/null 2>&1' EXIT
 compose up -d --wait --wait-timeout 600
 id=$(compose ps -q scanner)
+# What the settings became inside the container, for whoever reads this log.
+docker exec "$id" grep -hE "^(TestDatabases|SelfCheck|ConcurrentDatabaseReload)" /etc/clamav/clamd.conf /etc/clamav/freshclam.conf
 address() { docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$id"; }
 echo "Memory at rest: $(docker stats --no-stream --format '{{.MemUsage}}' "$id")"
 (cd api && TEST_SCANNER="$(address):3310" node --import tsx --test tests/scanner-live.ts)

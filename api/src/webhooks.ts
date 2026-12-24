@@ -109,13 +109,13 @@ export function checkWebhookUrl(value: string, allowLocal = false): string {
   return u.href
 }
 
-class BlockedAddress extends Error {}
+export class BlockedAddress extends Error {}
 
 /**
  * Resolve a name and refuse it if any answer is private. The connection uses these same answers,
  * so a name cannot pass the check and then point somewhere else.
  */
-const publicLookup: LookupFunction = (hostname, options, callback) => {
+export const publicLookup: LookupFunction = (hostname, options, callback) => {
   dnsLookup(hostname, { ...options, all: true }, (err, found) => {
     const list = (found ?? []) as LookupAddress[]
     if (err) return callback(err, '', 0)

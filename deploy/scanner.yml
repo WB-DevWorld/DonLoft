@@ -21,6 +21,9 @@ services:
       CLAMD_CONF_ConcurrentDatabaseReload: 'no'
       FRESHCLAM_CONF_TestDatabases: 'no'
       FRESHCLAM_CHECKS: '4'
+      # On a first start the newest list arrives while the scanner still loads the one in the image, and
+      # nobody tells it. It looks for itself this often (seconds).
+      CLAMD_CONF_SelfCheck: '120'
     volumes:
       # The virus list only, about 300 MB.
       - signatures:/var/lib/clamav
