@@ -2,7 +2,7 @@
 
 **Live copy: [on the working branch](https://github.com/WB-DevWorld/DonLoft/blob/claude/project-thread-95hy5z/docs/handoff/STATUS.md)**, updated every 15 minutes while work is under way. `main` gets a copy with each merge.
 
-**Updated: 23 December 2026, 23:32 UTC** · main `b077e7a`
+**Updated: 24 December 2026, 00:01 UTC** · main `b077e7a`
 
 **Not ready for real users.** Staging works and is healthy. A production launch waits for the owner's items below. Items marked *not checked* have no evidence yet.
 
@@ -14,7 +14,7 @@ The file workspace (private files, versions, sharing, links, galleries, file req
 
 | Environment | Running | Evidence |
 | --- | --- | --- |
-| Staging (`staging.donloft.com`, password gate, AccessLobby sign-in) | `main`, deployed by Dokploy on each merge | [Smoke test 23 December 23:14 UTC](https://github.com/WB-DevWorld/DonLoft/actions/runs/51460035529): the API and the site run the code of `b4eb9c8`; health, gate, security policy, sign-in and backups pass |
+| Staging (`staging.donloft.com`, password gate, AccessLobby sign-in) | `main`, deployed by Dokploy on each merge | [Smoke test 23 December 23:48 UTC](https://github.com/WB-DevWorld/DonLoft/actions/runs/51464078739): the API and the site run the code of `b077e7a`; health, gate, security policy, sign-in and backups pass |
 | Production | Nothing deployed | [Production kit](../ops/production.md) is prepared; none of its seven gates is closed |
 
 ## Completed
@@ -43,8 +43,8 @@ The owner approved the open recommendations on 23 December, 22:30 UTC, and asked
 | [76](https://github.com/WB-DevWorld/DonLoft/pull/76) | Sign-in says the true reason when it is refused, cancelled or expired. Sessions end soon after AccessLobby ends or suspends the person, and after 2 hours without use | All pull request checks passed, browser tests included. Not yet tried by a signed-in person on staging |
 | [77](https://github.com/WB-DevWorld/DonLoft/pull/77) | The smoke test checks which version staging runs, so a deploy that failed is reported | Checks passed; the first run on staging confirmed the new code |
 | [78](https://github.com/WB-DevWorld/DonLoft/pull/78) | Production set-up: database backups copied off the server, a full rehearsal, an hourly production check (off until the web address is set), and the AccessLobby request ([production](../ops/production.md), [AccessLobby](../ops/accesslobby.md)) | All five of our CI jobs passed, the rehearsal included. GitGuardian reported a password in an old commit; it is a variable name, no secret. CI on `main` and the staging smoke test passed for `b4eb9c8`. Not tried on real Backblaze B2 or a real server |
-| [79](https://github.com/WB-DevWorld/DonLoft/pull/79) | Website and workspace pages improved; on a real server they say only what is true | All pull request checks passed. The staging check runs with the newer `b077e7a`, which is queued |
-| [81](https://github.com/WB-DevWorld/DonLoft/pull/81) | Other apps can keep files in DonLoft, signed in with AccessLobby ([guide](../31-apps.md)) | All pull request checks passed. Staging check for `b077e7a` is queued. Not yet used by a real app |
+| [79](https://github.com/WB-DevWorld/DonLoft/pull/79) | Website and workspace pages improved; on a real server they say only what is true | All pull request checks passed. The staging smoke test passed for `b077e7a` |
+| [81](https://github.com/WB-DevWorld/DonLoft/pull/81) | Other apps can keep files in DonLoft, signed in with AccessLobby ([guide](../31-apps.md)) | All pull request checks passed. The staging smoke test passed for `b077e7a`. CI on `main` is queued. No real app has connected; the tests use a stand-in for AccessLobby |
 
 ## Outstanding
 
@@ -64,7 +64,7 @@ The owner approved the open recommendations on 23 December, 22:30 UTC, and asked
 
 ## Other teams
 
-Main branches read on 23 December, 23:32 UTC, with the Medusa, ERPNext and Tool Tracker live status files searched for DonLoft.
+Main branches read on 24 December, 00:01 UTC, with the Medusa, ERPNext and Tool Tracker live status files searched for DonLoft.
 
 | Team | Read at | What it means for DonLoft |
 | --- | --- | --- |
@@ -75,12 +75,13 @@ Main branches read on 23 December, 23:32 UTC, with the Medusa, ERPNext and Tool 
 | [Tool Tracker](https://github.com/WB-DevWorld/Tool-Tracker/blob/claude/project-thread-7tqevz/docs/handoff/LAUNCH-STATUS.md) | `1caae6b` | Needs a way for another app to store and read files for a person. Without it, its file attachments do not launch on 26 December. |
 | POII, Monitoring-Stack | `c6d5c75`, `ba51b2a` | No dependency found. Monitoring does not watch DonLoft. |
 
-**DonLoft needs from others:** from AccessLobby, a production client for DonLoft. The owner approved it on 23 December. The [request](../ops/accesslobby.md#register-donloft-on-accesslobby-production) is written and waits only for the production web address. Team workspaces in production also need AccessLobby to update its production release, because they read the chosen organization through memberships v0.3, which its 14 December release does not have. Until then the Team page there says team workspaces are not ready; personal workspaces are not affected.
+**DonLoft needs from others:** from AccessLobby, a production client for DonLoft. The owner approved it on 23 December. The [request](../ops/accesslobby.md#register-donloft-on-accesslobby-production) is written and waits only for the production web address. Team workspaces in production also need AccessLobby to update its production release, because they read the chosen organization through memberships v0.3, which its 14 December release does not have. Until then the Team page there says team workspaces are not ready; personal workspaces are not affected. Apps need the same update, because that release has no sign-in for apps.
 
-**Others need from DonLoft:** Tool Tracker needs access for other apps, for its attachments. App access is merged (PR 81); Tool Tracker can start from the [guide](../31-apps.md) once the staging check passes. AccessLobby's code now lets an approved service sign in with its own key (MID-002), which DonLoft could use; whether it runs on staging is *not checked*. No other request was found.
+**Others need from DonLoft:** Tool Tracker needs access for other apps, for its attachments. App access is merged (PR 81); Tool Tracker can start on staging from the [guide](../31-apps.md): it registers the app in AccessLobby staging, a reviewer approves it, and its owner connects it on the Developers page. No other request was found.
 
 ## Update log
 
+- 24 December, 00:01 UTC: staging passed at 23:48 UTC on 23 December with pages and app access (`b077e7a`). Teams, sharing and usage still wait in GitHub's test queue.
 - 23 December, 23:32 UTC: PR 81 (app access) merged as `b077e7a`. CI on `main` and staging passed for `b4eb9c8`. Other teams read again; no new request.
 - 23 December, 23:24 UTC: PR 79 (pages) merged as `e660e19`. GitHub's test queue is long, so staging is not yet confirmed on the new code.
 - 23 December, 23:13 UTC: team workspaces (PR 82) wait for their checks. In production they need a newer AccessLobby release; added to what DonLoft needs from others.
@@ -90,7 +91,6 @@ Main branches read on 23 December, 23:32 UTC, with the Medusa, ERPNext and Tool 
 - 23 December, 21:32 UTC: other teams read again. The shop launch may move past 26 December for new servers; DonLoft does not depend on it. No new request for DonLoft.
 - 23 December, 20:32 UTC: other teams read again; no new request for DonLoft. Last staging check: 19:00 UTC, passed.
 - 23 December, 19:32 UTC: staging check passed at 19:00 UTC. Other teams read again; no new request for DonLoft.
-- 23 December, 18:32 UTC: staging check passed at 17:33 UTC. Other teams read again; no new request for DonLoft.
 
 ## How this file is updated
 
