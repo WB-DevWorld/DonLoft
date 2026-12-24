@@ -48,6 +48,11 @@ build step. So a step removes what later steps do not need (the npm cache, `.nex
 tests or the API then reuses the last site build. A new folder the site needs is let in by itself; a
 new one it does not need should be added to `.dockerignore`.
 
+## Releases built in GitHub
+
+Prepared, not switched on: [releases](releases.md) describes how staging gets finished images, a backup
+before each update and a way back.
+
 ## Smoke test
 
 `.github/workflows/staging-smoke.yml` checks staging from outside after every merge to `main` (it
