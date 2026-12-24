@@ -210,6 +210,49 @@ export const versionRoutes =
     app.get<{ Params: SizeParams }>('/scopes/:scopeId/items/:itemId/versions/:versionId/renditions/:profile/:variant', readSize)
   }
 
+/** `?width=` on an address that gives a photo: a ready-made size about that wide, not the original. */
+export const WIDTH = z.coerce.number().int().min(1).max(4096).optional()
+
+/**
+ * The smallest served size at least `width` pixels wide, else the largest. The caller has checked
+ * that this person may see this version. Never falls back to the original, which can be very large.
+ */
+export async function smallPicture(q: Queryable, scopeId: string, versionId: string, width: number) {
+  const r = await q.query<{ media_type: string; byte_length: number; account_id: string; locator: string | null; job: string | null }>(
+    `SELECT r.media_type, r.byte_length, r.account_id, r.locator, j.state AS job
+     FROM file_version v
+     LEFT JOIN processing_job j ON j.scope_id = v.scope_id AND j.content_id = v.content_id
+     LEFT JOIN rendition r ON r.scope_id = v.scope_id AND r.content_id = v.content_id AND r.profile = $3
+     WHERE v.scope_id = $1 AND v.id = $2
+     ORDER BY (r.width >= $4) DESC NULLS LAST, CASE WHEN r.width >= $4 THEN r.width ELSE -r.width END LIMIT 1`,
+    [scopeId, versionId, PHOTO_PROFILE, width],
+  )
+  const size = r.rows[0]
+  if (size?.job === 'pending' || size?.job === 'running') throw previewPending()
+  if (!size?.locator) throw noSize()
+  return { ...size, locator: size.locator }
+}
+export const previewPending = () =>
+  new ApiError(503, 'preview_pending', 'The preview is being made. Try again in a moment.', { 'Retry-After': '5' })
+export const noSize = () => new ApiError(404, 'no_size', 'This file has no small picture.')
+
+/** Send a served size to look at in a page. */
+export async function sendPicture(
+  req: FastifyRequest,
+  reply: FastifyReply,
+  store: BlobStore,
+  size: { media_type: string; byte_length: number; account_id: string; locator: string },
+  usage: { scopeId: string; kind: TransferKind },
+) {
+  reply.header('Content-Type', size.media_type)
+  reply.header('Content-Disposition', 'inline')
+  reply.header('Content-Security-Policy', "default-src 'none'; sandbox")
+  reply.header('Cross-Origin-Resource-Policy', 'same-site')
+  reply.header('Content-Length', String(size.byte_length))
+  req.transfer = { ...usage, bytes: Number(size.byte_length) }
+  return reply.send(await readObject(store, size))
+}
+
 /** How long a download address works: long enough to start, short enough for withdrawal. */
 export const READ_ADDRESS_SECONDS = 120
 export const ADDRESS_TYPE = 'application/vnd.donloft.address+json'

@@ -2087,9 +2087,10 @@ paths:
       description: >-
         For every role. A photo comes in its largest served size; documents, text, sound and video come as they are,
         because the browser needs them to show them. Other kinds answer 409 preview_unavailable, and a photo whose
-        sizes are still being made 503 preview_pending.
+        sizes are still being made 503 preview_pending. With `width`, a small size for a list instead.
       parameters:
       - $ref: '#/components/parameters/SharedVersion'
+      - $ref: '#/components/parameters/Width'
       - $ref: '#/components/parameters/Device'
       - $ref: '#/components/parameters/Range'
       responses:
@@ -2834,13 +2835,15 @@ paths:
       description: >-
         Counts as one download of a review link. Reading the same version again within an hour, or in parts, is not
         counted again for a browser that kept the cookie from the first answer; without it, every request counts.
-        Answers 403 download_limit when the link's downloads are used up.
+        Answers 403 download_limit when the link's downloads are used up. A small picture (`width`) is not counted,
+        so a link with a download limit gives none.
       security: []
       parameters:
       - name: version
         in: query
         description: The version ID the link was read with. Answers 409 version_changed when it shows another one now.
         schema: {type: string}
+      - $ref: '#/components/parameters/Width'
       - $ref: '#/components/parameters/Range'
       - $ref: '#/components/parameters/Address'
       responses:
@@ -2987,6 +2990,7 @@ paths:
       summary: Download one file of a published collection
       security: []
       parameters:
+      - $ref: '#/components/parameters/Width'
       - $ref: '#/components/parameters/Range'
       - $ref: '#/components/parameters/Address'
       responses:
@@ -4630,6 +4634,13 @@ components:
       in: query
       description: The version you expect. Answers 409 version_changed when you would get another one.
       schema: {type: string, format: uuid}
+    Width:
+      name: width
+      in: query
+      description: >-
+        Give a ready-made WebP size of a photo instead of the file: the smallest one at least this many pixels wide,
+        else the largest there is. Answers 404 no_size when there is none, and 503 preview_pending while it is being made.
+      schema: {type: integer, minimum: 1, maximum: 4096}
     Device:
       name: X-Device-ID
       in: header

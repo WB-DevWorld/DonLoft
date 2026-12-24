@@ -45,7 +45,7 @@ Proof is a test or document in this repository. Unless a line says otherwise, te
 | P11 | Craftsmanship | Verified | Page by page at two sizes ([page checks](../31-page-checks.md)), then the audit's pages. Our own reading |
 | P12 | Delight | Unknown | Not measured (DL-018) |
 | P13 | Performance | Unknown | The [server's load](../ops/load.md) was measured on one computer. Real phones were not (DL-020) |
-| P14 | Resource efficiency | Verified | Size limits, and pictures fetched when seen: `tests/export.mjs`, `tests/e2e/stability.mjs`. DL-022 remains |
+| P14 | Resource efficiency | Verified | Size limits, and pictures fetched when seen: `tests/export.mjs`, `tests/e2e/stability.mjs` |
 | P15 | Resilience | Failed | The app recovers from lost answers, but stored files have no backup ([known issues](../knowledge/KNOWN_ISSUES_AND_TECHNICAL_DEBT.md)) |
 | P16 | Trustworthiness | Verified | The worked case below. DL-021 remains |
 | P17 | Sustainability | Unknown | Less is downloaded and stored once, but energy was not estimated |
@@ -79,7 +79,7 @@ Labels are short names in our own words. *(should)* marks those that are advice 
 | CA-07 | Whose workspace this is, always visible | Verified | `tests/e2e/team-workspace.mjs` |
 | CA-08 | Tasks that cross into another app (should) | Unknown | `tests/e2e/apps.mjs` uses a stand-in. No real app is connected |
 | CE-01 | Limits for speed | Unknown | Size limits are enforced: `tests/export.mjs`. Time was never measured on real devices (DL-020) |
-| CE-02 | Send no more than needed (should) | Verified | `tests/export.mjs`, `tests/e2e/stability.mjs`. DL-022 remains |
+| CE-02 | Send no more than needed (should) | Verified | `tests/export.mjs`, `tests/e2e/stability.mjs` |
 | CE-03 | Small answers, time limits, safe retries (should) | Verified | `tests/no-answer.test.ts`, `api/tests/retry.test.ts` |
 | CE-04 | Correct data, separate customers, measured queries | Verified | `api/tests/files.test.ts`, `api/tests/foundation.test.ts`, `api/tests/scale.test.ts` |
 | CE-05 | What may be cached, and where | Verified | Private answers are not stored by shared caches; old offline versions are named as old: `tests/e2e/stability.mjs`. The media edge is built and switched off |
@@ -115,4 +115,4 @@ Labels are short names in our own words. *(should)* marks those that are advice 
 1. **The owner:** a storage account, so that files can be backed up and production can exist.
 2. **People:** the worked case with a screen reader, on two real phones, and with five people who have not seen DonLoft.
 3. **AccessLobby:** a message when someone leaves an organization.
-4. **DonLoft:** time limits after the first real measurements, and small pictures from the sizes the server makes.
+4. **DonLoft:** time limits after the first real measurements.

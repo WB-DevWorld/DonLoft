@@ -17,6 +17,7 @@ import {
   type Author,
   type Blocked,
   type Entry,
+  type Media,
   type ReportBody,
   type Revision,
   type Role,
@@ -40,6 +41,7 @@ import {
   setRemoteBlobs,
   verifyKept,
 } from './blobs'
+import { isNoSize, ownPicture, TINY_BYTES, whenMade } from './pictures'
 import type { About } from './about'
 import { latest, type Activity, type Item, type Model, type Space, type Version } from './types'
 import type { Collection } from './collections'
@@ -186,9 +188,13 @@ export async function openSession(space: Space = 'personal'): Promise<RemoteSess
 const cache = new Map<string, Promise<Blob>>()
 let cached = 0
 const CACHE_BYTES = 200 * 1024 * 1024
-/** Thumbnails are drawn from originals only up to this size until renditions exist. */
+/** A photo without a small picture is drawn from its original only up to this size. */
 export const THUMB_MAX_BYTES = 8 * 1024 * 1024
 const sizes = new Map<string, number>()
+/** What the last list said about the small pictures of each version. */
+const media = new Map<string, Media>()
+/** Versions that have no small picture and will not get one. */
+const plain = new Set<string>()
 
 export const fileSrc = (fileId: string, versionId: string) => `api:${fileId}/${versionId}`
 /** A file shared with me. Someone who may only view it reads what the page shows, not the file. */
@@ -238,6 +244,14 @@ const anonBlob = (path: string, versionId?: string) =>
     if (!r.ok) throw await linkProblem(r)
     return r
   })
+/** A small picture at a public address, or a refusal when there is none. */
+async function anonPicture(path: string, width: number) {
+  const r = await fetch(`${configuredApi}${path}${path.includes('?') ? '&' : '?'}width=${width}`, {
+    credentials: 'include',
+  })
+  if (!r.ok) throw await linkProblem(r)
+  return r.blob()
+}
 
 // Files shared with me stay in this page's memory only. The server remembers which browsers opened
 // them, by a random ID that says nothing about the person, so that after a withdrawal the owner
@@ -480,51 +494,97 @@ async function browserAddress(src: string): Promise<string | undefined> {
   if (kind === 'shared' && !isLook(src))
     return contentAddress(configuredApi, `/shared/${a}/items/${b}/content`)
 }
+/** Hold what is being read in this page's memory, up to its budget. */
+function keep(key: string, p: Promise<Blob>) {
+  cache.set(key, p)
+  p.then(
+    (b) => {
+      if (cache.get(key) !== p) return
+      sizes.set(key, b.size)
+      cached += b.size
+      // Drop the oldest entries once the cache is over budget.
+      for (const k of cache.keys()) {
+        if (cached <= CACHE_BYTES) break
+        if (k === key) continue
+        cache.delete(k)
+        cached -= sizes.get(k) ?? 0
+      }
+    },
+    () => {
+      if (cache.get(key) === p) cache.delete(key)
+    },
+  )
+  return p
+}
+async function readWhole(session: RemoteSession | null, src: string): Promise<Blob> {
+  if (src.startsWith('link:')) {
+    const [token, versionId] = src.slice(5).split('/')
+    return linkContent(token!, versionId!)
+  }
+  if (src.startsWith('gallery:')) return anonBlob(`/v1/links/gallery/${src.slice(8)}`)
+  if (!session) throw Error('Sign in to open this file')
+  if (src.startsWith('api:')) {
+    const [fileId, versionId] = src.slice(4).split('/')
+    return session.api.download(session.scope, fileId!, versionId!)
+  }
+  if (src.startsWith('shared:')) {
+    const [access, itemId] = src.slice(7).split('/')
+    const read = isLook(src) ? session.api.sharedPreview : session.api.sharedContent
+    return read(access!, itemId!, deviceId(true))
+  }
+  throw Error('Unknown content')
+}
+/** A size the server made, about `width` pixels wide. Every read is checked like the file itself. */
+async function readPicture(
+  session: RemoteSession | null,
+  src: string,
+  width: number,
+): Promise<Blob> {
+  if (src.startsWith('link:')) {
+    const [token, versionId] = src.slice(5).split('/')
+    const path = `/v1/links/${encodeURIComponent(token!)}/content?version=${encodeURIComponent(versionId!)}`
+    return whenMade(() => anonPicture(path, width)).catch((e) => {
+      if (linkChanged(e)) linkMoved?.(token!)
+      throw e
+    })
+  }
+  if (src.startsWith('gallery:'))
+    return whenMade(() => anonPicture(`/v1/links/gallery/${src.slice(8)}`, width))
+  if (!session) throw Error('Sign in to open this file')
+  if (src.startsWith('api:')) {
+    const [fileId, versionId] = src.slice(4).split('/')
+    const at = { scope: session.scope, fileId: fileId!, versionId: versionId! }
+    return ownPicture(session.api, at, width, media.get(src), async (ms) => {
+      await new Promise((r) => setTimeout(r, ms))
+      if (current?.api !== session.api) throw Error('Signed out while the picture was being made')
+    })
+  }
+  const [access, itemId] = src.slice(7).split('/')
+  return whenMade(() => session.api.sharedPreview(access!, itemId!, deviceId(true), width))
+}
 if (connected)
-  setRemoteBlobs(async (src, thumb) => {
+  setRemoteBlobs(async (src, width) => {
     const session = current
     if (src.startsWith('export:')) {
       if (!session) throw Error('Sign in to export your files')
       // Read once into the ZIP, so not worth a place in the page's cache.
       return patiently(() => session.api.exportContent(session.scope, src.slice(7)))
     }
-    const most = lessData() ? LESS_DATA_MAX_BYTES : THUMB_MAX_BYTES
-    if (thumb && !cache.has(src) && (sizes.get(src) ?? 0) > most)
-      throw Error('Too large for a thumbnail')
-    let p = cache.get(src)
-    if (!p) {
-      if (src.startsWith('link:')) {
-        const [token, versionId] = src.slice(5).split('/')
-        p = linkContent(token!, versionId!)
-      } else if (src.startsWith('gallery:')) {
-        p = anonBlob(`/v1/links/gallery/${src.slice(8)}`)
-      } else if (!session) {
-        throw Error('Sign in to open this file')
-      } else if (src.startsWith('api:')) {
-        const [fileId, versionId] = src.slice(4).split('/')
-        p = session.api.download(session.scope, fileId!, versionId!)
-      } else if (src.startsWith('shared:')) {
-        const [access, itemId] = src.slice(7).split('/')
-        const read = isLook(src) ? session.api.sharedPreview : session.api.sharedContent
-        p = read(access!, itemId!, deviceId(true))
-      } else throw Error('Unknown content')
-      cache.set(src, p)
-      p.then(
-        (b) => {
-          if (cache.get(src) !== p) return
-          cached += b.size
-          // Drop the oldest entries once the cache is over budget.
-          for (const k of cache.keys()) {
-            if (cached <= CACHE_BYTES) break
-            if (k === src) continue
-            cache.delete(k)
-            cached -= sizes.get(k) ?? 0
-          }
-        },
-        () => cache.delete(src),
-      )
+    if (width && !cache.has(src)) {
+      if (!plain.has(src) && (sizes.get(src) ?? Infinity) > TINY_BYTES) {
+        // Starts with the file's own name, so it leaves this page together with the file.
+        const key = `${src}#${width}`
+        try {
+          return await (cache.get(key) ?? keep(key, readPicture(session, src, width)))
+        } catch (e) {
+          if (!isNoSize(e)) throw e
+          plain.add(src)
+        }
+      }
+      if ((sizes.get(src) ?? 0) > (lessData() ? LESS_DATA_MAX_BYTES : THUMB_MAX_BYTES))
+        throw Error('Too large for a thumbnail')
     }
-    return p
+    return cache.get(src) ?? keep(src, readWhole(session, src))
   }, browserAddress)
 
 /** An export reads many files in a row: when the server asks to slow down, wait and go on. */
@@ -646,6 +706,7 @@ export function versionOf(e: Entry, whose?: Partial<Whose>): Version | undefined
   if (e.kind !== 'file' || !e.versionId) return
   const src = fileSrc(e.id, e.versionId)
   sizes.set(src, e.bytes ?? 0)
+  if (e.media) media.set(src, e.media)
   return {
     id: e.versionId,
     src,
@@ -1133,6 +1194,8 @@ export async function lastWorkspace(): Promise<Snapshot | undefined> {
 export async function forgetWorkspace() {
   current = null
   cache.clear()
+  media.clear()
+  plain.clear()
   cached = 0
   try {
     localStorage.removeItem(PINS_KEY)

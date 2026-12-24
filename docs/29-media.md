@@ -24,9 +24,20 @@
 | `media` block on items | `mediaFor`, api/src/routes/items.ts |
 | `GET /v1/scopes/{scope}/items/{item}/versions/{version}/renditions/{variant}` | api/src/routes/versions.ts |
 | Sizes removed when their file is purged | `removeOrphanRenditions`, run by the sweep |
+| Small pictures in every list of the app, chosen by the width of their place | lib/pictures.ts, `readPicture` in lib/remote.ts, `Photo` in components/Visual.tsx |
+| `?width=` on shared files, links and collections: a size instead of the file | `smallPicture`, api/src/routes/versions.ts |
 | Server page: thumbnails in the list, photo preview from the 1600 px size | app/server/Thumb.tsx, app/server/page.tsx |
 
 `media.state` is `ready`, `pending` (being made), `none` (this kind has no sizes, or the file could not be read) or `failed`.
+
+### Small pictures in lists
+
+- The page asks for 360, 720 or 1080 px, whichever fits the place on that screen. "Use less data" always takes 360. Files up to 32 KB are read whole, because a size would not be smaller.
+- `?width=` runs the same check as the file on that address (grant, password, published, taken down, virus check) and never falls back to the original: `404 no_size` when there is none, `503 preview_pending` while it is being made. The page then looks again for about a minute and a half.
+- A photo without sizes (SVG, HEIC, unreadable) is drawn from its original up to 8 MB, or 256 KB with "Use less data".
+- A small picture does not count as a download of a review link. A link with a download limit therefore gives none.
+- They stay in the page's memory only, under the file's own name, so a withdrawal and a sign-out remove them with the file.
+- Opening a file still reads the original.
 
 ## Addresses (step 2, contract v1)
 

@@ -231,6 +231,23 @@ test('view only: a look in the page, and no download by any route', async () => 
   const seen = await kofi.read(access, jpg.id, 'preview')
   assert.deepEqual([seen.statusCode, seen.headers['content-type'], seen.headers['content-disposition']], [200, 'image/webp', 'inline'])
   assert.notEqual(sha(seen.rawPayload), sha(photo), 'not the original')
+
+  // A small size for a list. A file without one never sends its original instead.
+  const small = (who: typeof kofi, id: string, width: number | string, grant = access) => who.req('GET', `/v1/shared/${grant}/items/${id}/preview?width=${width}`)
+  for (const [asked, given] of [[200, 360], [360, 360], [361, 720], [4000, 1600]] as const)
+    assert.equal((await sharp((await small(kofi, jpg.id, asked)).rawPayload).metadata()).width, given)
+  assert.equal((await small(kofi, txt.id, 360)).json().code, 'no_size')
+  assert.equal((await small(kofi, jpg.id, 'x')).statusCode, 400)
+  const esi = as('v-esi')
+  await esi.home()
+  assert.equal((await small(esi, jpg.id, 360)).statusCode, 404, 'only for the person it was shared with')
+  const other = await ama.file(home, 'private.jpg', null, photo)
+  await processMediaJobs(t.db, t.store)
+  assert.equal((await small(kofi, other.id, 360)).statusCode, 404, 'and only what was shared')
+  const brief = (await ama.share(home, jpg, await esi.id(), 'viewer')).json().id
+  assert.equal((await small(esi, jpg.id, 360, brief)).statusCode, 200)
+  await ama.req('DELETE', `${home}/items/${jpg.id}/access/${brief}`)
+  assert.equal((await small(esi, jpg.id, 360, brief)).statusCode, 404, 'gone with the access')
   const words = await kofi.req('GET', `/v1/shared/${access}/items/${txt.id}/preview`)
   assert.deepEqual([words.body, words.headers['content-disposition']], ['words', 'inline'])
   assert.match(String(words.headers['content-security-policy']), /sandbox/)
