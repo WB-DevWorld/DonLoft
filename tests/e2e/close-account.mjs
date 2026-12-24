@@ -10,7 +10,7 @@ import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { extname, join, resolve } from 'node:path'
 import assert from 'node:assert/strict'
-import { browserType, isFault } from './browser.mjs'
+import { browserType, isFault, ownAnswers } from './browser.mjs'
 import { cspWithApi } from '../../scripts/csp.mjs'
 
 // Where to put screenshots, when asked for.
@@ -86,6 +86,7 @@ try {
   browser = await browserType.launch()
   const errors = []
   const context = await browser.newContext({
+    ...ownAnswers,
     viewport: { width: 1280, height: 860 },
     deviceScaleFactor: SHOTS ? 2 : 1,
   })
