@@ -14,7 +14,15 @@ import {
   revokeHandoff,
 } from '../lib/usage'
 import type { Peer } from '../lib/usage'
-import { connected } from '../lib/remote'
+import { connected, type Op } from '../lib/remote'
+import {
+  clearAccessIntent,
+  endHandoffIntent,
+  endReviewIntent,
+  publishIntent,
+  reviewIntent,
+  unpublishIntent,
+} from '../lib/intents'
 import './access-v2.css'
 import { useEffect, useRef, useState } from 'react'
 import {
@@ -47,7 +55,8 @@ type Props = {
   chosen: Item[]
   close: () => void
   apply: (value: string, extra?: string) => void
-  patch: (props: Partial<Item>, msg: string) => boolean | void
+  /** Save a change to the file. `intents` names the server commands it means. */
+  patch: (props: Partial<Item>, msg: string, intents?: Op[]) => boolean | void
   preferredApp?: string
   collections?: Collection[]
   /** Connected mode: the server's people panel, in place of the local one. */
@@ -615,10 +624,10 @@ function AccessInspector({
   useEffect(() => {
     if (openCheck) cancel.current?.focus()
   }, [openCheck])
-  function update(next: Partial<Item>, message: string) {
+  function update(next: Partial<Item>, message: string, intents?: Op[]) {
     setConfirm('')
     fail('')
-    if (patch(next, message) === false) {
+    if (patch(next, message, intents) === false) {
       say('Unable to save. Reopen the file and try again.')
       return false
     }
@@ -744,7 +753,7 @@ function AccessInspector({
               {!!x.link && (
                 <button
                   className="dl-revoke"
-                  onClick={() => update(endReview(), 'Revoked review link')}
+                  onClick={() => update(endReview(), 'Revoked review link', endReviewIntent(x))}
                 >
                   {review ? 'Revoke link' : 'Clear link'}
                 </button>
@@ -824,10 +833,9 @@ function AccessInspector({
                     disabled={selectedMode === 'approved' && !pinned}
                     onClick={() => {
                       try {
-                        update(
-                          createReview(x, parseInt(expiry), selectedMode, Date.now(), comments),
-                          'Created review link · ' + policy,
-                        )
+                        const days = parseInt(expiry)
+                        const next = createReview(x, days, selectedMode, Date.now(), comments)
+                        update(next, 'Created review link · ' + policy, reviewIntent(x, next, days))
                       } catch (err) {
                         say((err as Error).message)
                       }
@@ -862,6 +870,7 @@ function AccessInspector({
                   'Unpublished ' +
                     x.name +
                     (x.reviewMode === 'approved' ? ' and ended the linked review' : ''),
+                  unpublishIntent(x),
                 )
               }
             >
@@ -964,6 +973,7 @@ function AccessInspector({
                         use.revision +
                         ' · ' +
                         use.target,
+                      endHandoffIntent(x, use.id),
                     )
                   }
                 >
@@ -1002,7 +1012,9 @@ function AccessInspector({
             </button>
             <button
               className="btn danger"
-              onClick={() => update(clearAccess(), 'Removed all access to ' + x.name)}
+              onClick={() =>
+                update(clearAccess(), 'Removed all access to ' + x.name, clearAccessIntent(x))
+              }
             >
               Remove all
             </button>
@@ -1032,6 +1044,7 @@ function AccessInspector({
                   pinned === current
                     ? 'Updated public name to ' + x.name
                     : 'Published version ' + current + ' of ' + x.name,
+                  publishIntent(x, latest(x)!.id),
                 )
               }
             >

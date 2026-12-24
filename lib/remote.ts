@@ -1326,6 +1326,9 @@ export async function run(s: RemoteSession, entries: Map<string, Entry>, ops: Op
           if (a.state === 'active') await s.api.revoke(s.scope, fileId, a.id)
         for (const i of await s.api.invites(s.scope, fileId))
           if (i.state === 'pending') await s.api.withdrawInvite(s.scope, fileId, i.id)
+        // Asked for again: this browser's list may miss an app that got the file elsewhere.
+        for (const h of (await s.api.item(s.scope, fileId)).handoffs ?? [])
+          await s.api.endHandoff(s.scope, h.id)
         break
       }
       case 'endHandoff':

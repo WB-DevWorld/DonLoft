@@ -24,7 +24,6 @@ Checked on 24 December 2026 against `main` at [`01b7bc1`](https://github.com/WB-
 | --- | --- | --- |
 | No real app uses app access or webhooks | The contracts are unproven | One team, one real call |
 | [`app/page.tsx`](../../app/page.tsx) has 2,690 lines | Slow and risky changes | A state store, then a split |
-| Sharing, review links and publishing still compare lists to find commands | The kind of guess that failed before | Named commands with tests for their order |
 | No sweep for stored objects without a record | Space may be used by leftovers | A report first, deletion later |
 | Copies named "(1)" from resent file requests before [PR 60](https://github.com/WB-DevWorld/DonLoft/pull/60) may remain on staging | Confusing, counted against the limit | A person looks and deletes |
 | Nothing outside our own accounts watches the site | GitHub can start scheduled checks late | An outside check of `/health` |

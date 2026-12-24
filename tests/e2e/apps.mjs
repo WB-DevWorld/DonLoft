@@ -224,12 +224,27 @@ try {
   await page.click('button[aria-label="Stop Tool Tracker from downloading receipt.txt"]')
   await page.waitForSelector('text=Tool Tracker can’t download receipt.txt any more')
   assert.deepEqual(await app.received(), [])
+
+  // Make private stops the app as well.
+  await menuFor('Give to an app')
+  await page.click('dialog[open] button:has-text("Give to Tool Tracker")')
+  await page.waitForSelector('text=Tool Tracker can now download receipt.txt')
+  assert.equal((await app.received()).length, 1)
+  await menuFor('Manage access')
+  await page.click('dialog[open] button:has-text("Make private")')
+  await page.click('dialog[open] button:has-text("Remove all")')
+  await page.waitForSelector('text=Removed all access to receipt.txt')
+  for (let i = 0; (await app.received()).length; i++) {
+    assert.ok(i < 40, 'the app can still download the file')
+    await new Promise((r) => setTimeout(r, 100))
+  }
+  await page.click('dialog[open] button:has-text("Done")')
   await go('activity')
   await page.waitForSelector('text=Gave receipt.txt to Tool Tracker')
 
   assert.deepEqual(errors, [])
   console.log(
-    'Apps journey passed: none connected, waiting, give a file, the app downloads it, stopped from Manage access and from Apps, history.',
+    'Apps journey passed: none connected, waiting, give a file, the app downloads it, stopped from Manage access, from Apps and by Make private, history.',
   )
 } finally {
   await browser?.close()

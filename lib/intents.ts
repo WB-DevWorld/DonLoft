@@ -102,3 +102,48 @@ export function restoreVersionIntent(before: Item, v: Version): Op[] {
   const source = before.versions.find((y) => y.src === v.src) ?? v
   return [{ kind: 'version', id: before.id, versionId: source.id }]
 }
+
+/** Create the review link that createReview() made for this file, replacing any earlier one. */
+export function reviewIntent(before: Item, made: Partial<Item>, days: number): Op[] {
+  const mode = made.reviewMode ?? 'pinned'
+  return [
+    {
+      kind: 'review',
+      id: before.id,
+      mode,
+      days: days as 1 | 7 | 30,
+      versionId: mode === 'pinned' ? made.reviewVersion : undefined,
+      comments: !!made.reviewRoom,
+    },
+  ]
+}
+
+/** End a file's review link. */
+export const endReviewIntent = (before: Item): Op[] => [{ kind: 'endReview', id: before.id }]
+
+/** Show one version on the file's public page, under the file's name now. */
+export const publishIntent = (before: Item, versionId: string): Op[] => [
+  { kind: 'publish', id: before.id, versionId, name: before.name },
+]
+
+/** Take the public page down. A review link that follows it ends first, so it never outlives it. */
+export const unpublishIntent = (before: Item): Op[] => [
+  ...(before.link && before.reviewMode === 'approved' ? endReviewIntent(before) : []),
+  { kind: 'unpublish', id: before.id },
+]
+
+/** Stop one app from downloading a file it was given. */
+export const endHandoffIntent = (before: Item, handoff: string): Op[] => [
+  { kind: 'endHandoff', id: before.id, handoff },
+]
+
+/**
+ * Make a file private: links first, then the public page, then people and apps (revokeAll). Those
+ * are always asked for: an invitation nobody has accepted yet is not in the file list, but it must
+ * end as well.
+ */
+export const clearAccessIntent = (before: Item): Op[] => [
+  ...(before.link ? endReviewIntent(before) : []),
+  ...(before.publicId ? [{ kind: 'unpublish', id: before.id } as const] : []),
+  { kind: 'revokeAll', id: before.id },
+]
