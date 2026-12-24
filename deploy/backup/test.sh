@@ -230,6 +230,10 @@ passes "restore into an empty database" backup.sh restore "$full"
 says "WARNING this was another database"
 says "Everyone was signed out. Open now: 3 account, 1 gallery, 1 link, 4 member, 1 share, 1 team-rule, 1 webhook"
 is "leaves the access of the backup, without sessions" "$(open_now)" "1 1 0 1 0 0 1 4 3"
+# A backup from before the first migration
+sql -c "drop schema public cascade" -c "create schema public" -c "create table t (id int)"
+passes "a database without DonLoft's tables is backed up" backup.sh once
+passes "and restores" backup.sh restore "$(newest)"
 export PGDATABASE=donloft
 dropdb empty
 

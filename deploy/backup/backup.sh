@@ -161,8 +161,12 @@ SQL
   cat <<SQL
 create temp table member_before as select row, split_part(detail, ' ', 1) as role, split_part(detail, ' ', 2) as status
   from pg_temp.access_before where kind = 'was-member';
-create temp table origin as select exists (select 1 from pg_temp.access_before b join public.schema_migration m
-  on b.kind = 'database' and m.name = '0001_core.sql' and b.row = extract(epoch from m.applied_at)::text) as same;
+create temp table origin as select false as same;
+select to_regclass('public.schema_migration') is not null as there \\gset
+\\if :there
+update pg_temp.origin set same = exists (select 1 from pg_temp.access_before b join public.schema_migration m
+  on b.kind = 'database' and m.name = '0001_core.sql' and b.row = extract(epoch from m.applied_at)::text);
+\\endif
 create temp table opened as
   select a.*, case
       when '$3' = 't' then false

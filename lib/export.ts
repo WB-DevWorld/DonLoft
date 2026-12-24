@@ -5,6 +5,7 @@ import type { Item, Space } from './types'
 import samples from './sizes.json'
 import { appUses, isPeer, purposes } from './usage'
 import { linkItem } from './access'
+import { sha256Stream } from './sha256'
 
 export const exportLimit = 200 * 1024 ** 2
 type Part = { bytes: number; versions: number }
@@ -230,22 +231,33 @@ export function workspaceExport(
         if (task.part !== part) continue
         signal?.throwIfAborted()
         const blob = await getBlob(task.src).catch(() => {
-          throw Error('A saved version is missing or unreadable at “' + task.path + '”.')
+          throw Error(
+            // The browser keeps the file on disk while it is packed, or in memory in a private window.
+            task.size > exportLimit
+              ? 'The large file at “' +
+                  task.path +
+                  '” could not be read. Check your connection and free disk space, and use a normal window, not a private one.'
+              : 'A saved version is missing or unreadable at “' + task.path + '”.',
+          )
         })
         if (blob.size !== task.size)
           throw Error('The saved version at “' + task.path + '” has an unexpected size.')
         if (task.size > exportLimit) {
           const file = new ZipPassThrough(task.path)
           zip.add(file)
+          const hash = sha256Stream()
           const reader = blob.stream().getReader()
           for (;;) {
             const { done, value } = await reader.read()
             signal?.throwIfAborted()
             if (done) break
+            hash.update(value)
             file.push(value)
           }
           file.push(new Uint8Array(), true)
-          checksums[task.path] = task.sha256!
+          if (hash.hex() !== task.sha256)
+            throw Error('The saved version at “' + task.path + '” arrived damaged.')
+          checksums[task.path] = task.sha256
         } else {
           const data = await blob.arrayBuffer()
           const digest = await crypto.subtle.digest('SHA-256', data)
