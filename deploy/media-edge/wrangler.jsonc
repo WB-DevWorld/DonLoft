@@ -1,0 +1,14 @@
+{
+  // The media address. SWITCHED OFF: nothing here deploys until the lines below are filled in
+  // and uncommented. See README.md in this folder.
+  "name": "donloft-media-edge",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  // "routes": [{ "pattern": "media-staging.donloft.com", "custom_domain": true }],
+  // Production: [{ "pattern": "media.donloft.com", "custom_domain": true }]
+  // "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "donloft-media-staging" }],
+  // "kv_namespaces": [{ "binding": "WITHDRAWN", "id": "<kv namespace id>" }],
+  // Secret, never in this file: npx wrangler secret put MEDIA_SIGNING_SECRET
+}

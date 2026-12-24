@@ -3,6 +3,7 @@ node_modules
 out
 *.tsbuildinfo
 *.log
+*.whl
 .env*
 !.env.example
 .sites-runtime
