@@ -133,7 +133,7 @@ export function pageHtml(p: PublicPage, siteUrl: string, embed: boolean) {
     head,
     `<header><a class="brand" href="${esc(siteUrl)}/">DonLoft</a><a href="${esc(app)}">Open in DonLoft</a></header>` +
       `<main>${p.gallery ? words + contents : contents + words}${after}${transcript}</main>` +
-      `<footer class="quiet"><span>Shared with DonLoft. The owner can withdraw this page at any time.</span><a href="${esc(app)}" rel="nofollow">Report this page</a></footer>`,
+      `<footer class="quiet"><span>Shared with DonLoft. The owner can unpublish this page at any time.</span><a href="${esc(app)}" rel="nofollow">Report this page</a></footer>`,
   )
 }
 

@@ -173,7 +173,7 @@ export const publicPageRoutes =
         return html(reply, 200, ancestors, pageHtml(p, config.siteUrl, embed))
       } catch (e) {
         if (!(e instanceof ApiError) || e.status !== 404) throw e
-        return html(reply, 404, "'none'", goneHtml('It may have been withdrawn, or the address is mistyped.'))
+        return html(reply, 404, "'none'", goneHtml('It may have been unpublished, or the address is mistyped.'))
       }
     }
     app.get<{ Params: { token: string } }>('/p/:token', (req, reply) => show(req, reply, false))
