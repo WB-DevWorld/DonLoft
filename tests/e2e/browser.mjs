@@ -12,3 +12,9 @@ export const browserType = playwright[name]
  * a page that has a service worker, so there it goes without one; the other journeys keep theirs.
  */
 export const ownAnswers = name === 'webkit' ? { serviceWorkers: 'block' } : {}
+
+/**
+ * Whether a page error is a fault of the page. WebKit also reports requests that were cut off because
+ * the page was left, as "due to access control checks". Real cross-origin faults stop the journeys.
+ */
+export const isFault = (e) => name !== 'webkit' || !/due to access control checks/.test(e)
