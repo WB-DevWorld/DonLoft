@@ -8,7 +8,7 @@
 - **Sizes are made once, at upload**, by the media worker, never on the fly. Each size records its recipe (`profile`) and the tool and settings that made it (`processor`), so a change can be rebuilt (docs/07 `rendition`, `processing_job`).
 - **Duplicates are merged only inside one scope.** Sizes are stored under random names, never the content fingerprint, so nobody can test whether a known file exists in DonLoft.
 - **Untrusted input.** Images over 100 megapixels or 64 MB are not decoded; decoding stops at the first error; work is capped at 30 seconds an image and runs one image at a time. SVG and HEIC get no sizes.
-- **Privacy.** Served sizes carry no EXIF, GPS or camera data and are turned upright. Originals are unchanged.
+- **Privacy.** Served sizes carry no EXIF, GPS or camera data and are turned upright. The one thing kept is the IPTC digital source type from the original's XMP (for example "made with AI"), which search engines require. Originals are unchanged.
 - **Private sizes never stay on the device**: `Cache-Control: private, no-store`, never in the service worker, every read rechecked. Public sizes may stay on a device for one day (Matlao M-059); longer needs an owner decision.
 - **No address before scanning.** `mediaAllowed` in api/src/media-addresses.ts refuses signed and public addresses while a file is being checked or is blocked.
 - **One request per page, not per photo.** List and item answers carry a `media` block with every size, its dimensions and a ready `srcset`.

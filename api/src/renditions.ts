@@ -31,7 +31,7 @@ export const MAX_SOURCE_BYTES = 64 * 1024 * 1024
 const MAX_PIXELS = 100_000_000
 const MAX_ATTEMPTS = 3
 /** Recorded with each size, so a change of tool or settings can be found and rebuilt. */
-export const PHOTO_PROCESSOR = `sharp ${sharp.versions.sharp ?? 'unknown'}; webp q78 e4; v1`
+export const PHOTO_PROCESSOR = `sharp ${sharp.versions.sharp ?? 'unknown'}; webp q78 e4; source type kept; v2`
 /** The one size profile so far; video, audio and documents will add their own. */
 export const PHOTO_PROFILE = 'photo'
 
@@ -66,6 +66,9 @@ export async function makePhotoRenditions(input: Buffer): Promise<MadeRendition[
     throw new Unrenderable(`Not a readable image: ${(e as Error).message}`)
   }
   if (!meta.width || !meta.height) throw new Unrenderable('Image has no size')
+  // Sizes carry no metadata of the original (place, camera, names), except whether a person or an
+  // AI made the picture: search engines require that mark to stay (IPTC DigitalSourceType).
+  const source = digitalSourceType(meta.xmp)
   // autoOrient swaps the axes of photos taken sideways.
   const turned = (meta.orientation ?? 1) >= 5
   const fullWidth = turned ? meta.height : meta.width
@@ -74,8 +77,8 @@ export async function makePhotoRenditions(input: Buffer): Promise<MadeRendition[
     const smaller = PHOTO_WIDTHS.filter((x) => x < w)
     // Skip a size when a smaller one already holds the whole photo.
     if (smaller.length && fullWidth <= smaller.at(-1)!) break
-    const { data, info } = await open()
-      .resize({ width: w, withoutEnlargement: true })
+    const sized = open().resize({ width: w, withoutEnlargement: true })
+    const { data, info } = await (source ? sized.withXmp(sourceXmp(source)) : sized)
       .webp({ quality: 78, effort: 4 })
       .timeout({ seconds: 30 })
       .toBuffer({ resolveWithObject: true })
@@ -89,6 +92,19 @@ export async function makePhotoRenditions(input: Buffer): Promise<MadeRendition[
   }
   return out
 }
+
+const SOURCE_TYPE = /DigitalSourceType(?:="|>)\s*(https?:\/\/cv\.iptc\.org\/newscodes\/digitalsourcetype\/[a-zA-Z]{1,60})\s*(?:"|<)/
+
+/** The IPTC digital source type in a picture's XMP, such as trainedAlgorithmicMedia, if any. */
+export function digitalSourceType(xmp: Buffer | undefined): string | null {
+  return xmp ? (SOURCE_TYPE.exec(xmp.toString('utf8'))?.[1] ?? null) : null
+}
+
+/** XMP that says only how the picture was made. */
+export const sourceXmp = (type: string) =>
+  `<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">` +
+  `<rdf:Description rdf:about="" xmlns:Iptc4xmpExt="http://iptc.org/std/Iptc4xmpExt/2008-02-29/" Iptc4xmpExt:DigitalSourceType="${type}"/>` +
+  `</rdf:RDF></x:xmpmeta>`
 
 /** Queue sizes for new content, inside the commit's transaction. */
 export async function queueMedia(q: Queryable, scopeId: string, contentId: string) {
