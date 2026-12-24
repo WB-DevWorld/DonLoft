@@ -1,4 +1,4 @@
--- Closing a DonLoft account (src/account.ts, docs/34-closing-an-account.md). The AccessLobby account is not
+-- Closing a DonLoft account (src/account.ts, docs/closing-an-account.md). The AccessLobby account is not
 -- DonLoft's and stays.
 
 -- closing: its owner asked to close their account. They can read and download, change nothing, and

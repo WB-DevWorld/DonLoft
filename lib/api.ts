@@ -509,7 +509,7 @@ export type Scope = {
   /** The person's account closes then. Until then they can read and download, and change nothing. */
   closesAt?: string
 }
-/** What closing the account would end, and whether it is under way (docs/34-closing-an-account.md). */
+/** What closing the account would end, and whether it is under way (docs/closing-an-account.md). */
 export type Account = {
   waitDays: number
   files: number

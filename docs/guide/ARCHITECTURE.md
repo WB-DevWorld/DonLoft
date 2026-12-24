@@ -81,6 +81,7 @@ Jobs are rows in `scheduled_job`. A copy of the API leases a job, so it runs in 
 | `remove-old-versions` | 10 minutes | Applies a version limit, only where an owner set one |
 | `remove-orphan-renditions` | 1 minute | Deletes photo sizes nothing uses |
 | `prune-*` (9 jobs) | 1 minute | Sessions, sign-ins, logout tokens, receipts, events, file picks, emails, rate limits, exports |
+| `close-accounts` | 1 minute | Closes accounts whose waiting time is over, and deletes what they held ([how](../closing-an-account.md)) |
 | `prune-reports` | 1 minute | Removes what reporters wrote, 180 days after a case closes |
 | `file-checks` | 1 minute | Queues older files for the virus scanner, or lets waiting ones through when there is none |
 | `virus-scanner` | 10 minutes | Checks the scanner itself. Only when one is set |

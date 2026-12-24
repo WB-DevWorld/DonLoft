@@ -2,7 +2,7 @@ import type { FastifyPluginAsync, FastifyRequest } from 'fastify'
 import { describeAccount, keepAccount, startClosing } from '../account.ts'
 import { actorOf, type Deps } from '../app.ts'
 
-/** Closing one's own DonLoft account (docs/34-closing-an-account.md). For people only. */
+/** Closing one's own DonLoft account (docs/closing-an-account.md). For people only. */
 export const accountRoutes =
   ({ db, config }: Deps): FastifyPluginAsync =>
   async (app) => {

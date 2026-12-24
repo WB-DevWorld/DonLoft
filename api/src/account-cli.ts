@@ -1,4 +1,4 @@
-// Closing an account for somebody who cannot sign in (docs/34-closing-an-account.md), for DonLoft's staff.
+// Closing an account for somebody who cannot sign in (docs/closing-an-account.md), for DonLoft's staff.
 // Make sure first that the request really comes from that person.
 //   node dist/account-cli.js show <person>    what the account holds, and whether it is closing
 //   node dist/account-cli.js close <person>   start the waiting time, as the person's own button does

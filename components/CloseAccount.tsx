@@ -1,5 +1,5 @@
 'use client'
-// Closing one's own DonLoft account (docs/34-closing-an-account.md), in connected mode only. Asking
+// Closing one's own DonLoft account (docs/closing-an-account.md), in connected mode only. Asking
 // starts a waiting time; the server decides the date and does the deleting.
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import type { Account, Api } from '../lib/api'
@@ -160,17 +160,17 @@ function Ask({
       <ul>
         <li>
           {a.files
-            ? `Your ${count(a.files, 'file')} (${bytes(a.bytes)}) are deleted for good, with their earlier versions and Trash.`
+            ? `Everything in your own workspace is deleted for good: ${count(a.files, 'file')} (${bytes(a.bytes)}), earlier versions and Trash.`
             : 'Your own workspace is deleted. It holds no files.'}
         </li>
         {apps.length > 0 && (
           <li>
-            So are{' '}
+            So is what {namesOf(apps.map((x) => x.name))} stored for you:{' '}
             {count(
               apps.reduce((n, x) => n + x.files, 0),
               'file',
-            )}{' '}
-            that {namesOf(apps.map((x) => x.name))} stored for you.
+            )}
+            .
           </li>
         )}
         <li>You can no longer open files that others shared with you.</li>

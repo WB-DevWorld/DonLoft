@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict'
 import { createHash, randomUUID } from 'node:crypto'
+import { readFile } from 'node:fs/promises'
 import { after, before, test } from 'node:test'
+import { CLOSING_DAYS } from '../../app/legal/details.ts'
 import { closeDueAccounts } from '../src/account.ts'
+import { ACCOUNT_CLOSING_DAYS } from '../src/config.ts'
 import { placeHold, releaseHold } from '../src/holds.ts'
 import { expireUploads } from '../src/routes/uploads.ts'
 import { setup, type MemoryStore } from './helpers.ts'
@@ -121,6 +124,9 @@ test('when the time is over the files, the names and the access are gone, and te
   const id = await idOf('tola')
   const digest = createHash('sha256').update('private-diary').digest('hex')
   const bytesBefore = (s.store as MemoryStore).keys().length
+  const tracesIn = (all: string[]) =>
+    all.filter((l) => /private-diary|Tola Unique|dev:tola|tola-subject|nana@|Secret-plans|half-sent/.test(l) || l.includes(digest))
+  assert.ok(tracesIn(await everything()).length > 8, 'there is something to delete')
 
   const c = await close('tola')
   assert.deepEqual(c.teams, [{ name: 'Harbour' }])
@@ -131,9 +137,7 @@ test('when the time is over the files, the names and the access are gone, and te
   assert.equal(await closeDueAccounts(s.db, s.store), 1)
   assert.equal(await closeDueAccounts(s.db, s.store), 0, 'and it is done once')
 
-  const all = await everything()
-  const traces = all.filter((l) => /private-diary|Tola Unique|dev:tola|tola-subject|nana@|Secret-plans|half-sent/.test(l) || l.includes(digest))
-  assert.deepEqual(traces, [])
+  assert.deepEqual(tracesIn(await everything()), [])
   assert.equal((s.store as MemoryStore).keys().length, bytesBefore - 1)
   assert.equal(await sharedWith('kofi'), 1, 'only what ama shared is left')
 
@@ -238,4 +242,35 @@ test('an app must be off first; then its storage goes with the account', async (
   } finally {
     await dev.close()
   }
+})
+
+/** Tables that closing an account leaves alone, and why. */
+const STAYS: Record<string, string> = {
+  comment_message: 'gone with the thread; on team files it belongs to the team, and the name is gone',
+  event_feed: 'a number',
+  file_hold: 'why a file was kept has to stay explainable',
+  outbox: 'IDs only, deleted after 30 days',
+  processing_job: 'IDs only',
+  rendition: 'deleted with its file by the job remove-orphan-renditions',
+  running_cost: 'bills of the operators',
+  scan_job: 'IDs only',
+  storage_problem: 'IDs only',
+  storage_rule: 'written by the operators',
+  usage_transfer: 'amounts, for the bills',
+  webhook_delivery: 'gone with the webhook',
+  withdrawal: 'IDs only',
+}
+
+test('the draft terms name the same number of days as the server', () => {
+  assert.equal(CLOSING_DAYS, ACCOUNT_CLOSING_DAYS)
+})
+
+test('every table that belongs to a person or a workspace is known to closing an account', async () => {
+  const r = await s.db.query<{ t: string }>(
+    `SELECT DISTINCT table_name AS t FROM information_schema.columns WHERE table_schema = current_schema()
+       AND (column_name ~ '(scope_id|principal_id|actor_id|created_by|added_by|owner_id|_by)$') ORDER BY 1`,
+  )
+  const code = (await Promise.all(['account', 'teams', 'routes/lifecycle', 'routes/uploads', 'cleanup'].map((f) => readFile(new URL(`../src/${f}.ts`, import.meta.url), 'utf8')))).join('\n')
+  const unknown = r.rows.map((x) => x.t).filter((t) => !new RegExp(`\\b${t}\\b`).test(code) && !(t in STAYS))
+  assert.deepEqual(unknown, [], 'clear it in src/account.ts, or say here why it can stay')
 })

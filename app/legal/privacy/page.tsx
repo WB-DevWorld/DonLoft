@@ -1,5 +1,5 @@
 import type { Metadata } from 'next'
-import { LEGAL, type Section } from '../details'
+import { BACKUP_DAYS, CLOSING_DAYS, LEGAL, type Section } from '../details'
 import { LegalPage } from '../LegalPage'
 
 export const metadata: Metadata = {
@@ -95,11 +95,13 @@ const sections: Section[] = [
         'Files and their versions: until you delete them. The owner of a workspace can also set a limit on how long earlier versions stay.',
         'Items in Trash: deleted for good 30 days after you trash them, unless the Storage page shows another time, or sooner if you empty Trash.',
         'Temporary files an app stores in its own space: until the time the app set.',
-        'Database backups: up to 14 days, then they are overwritten.',
+        `Database backups: 14 days on our server, and up to ${BACKUP_DAYS} days in a protected copy elsewhere. They hold records, such as names of files and who could open them, not the files. If we ever restore one, accounts that were closed stay closed.`,
         'Sign-in sessions: until you sign out or they expire.',
         'Reports of harmful content: the details, contact address and link until 180 days after we decide. We keep the reason and the decision.',
         'Security logs: up to [90] days, longer only while we investigate an incident.',
-        'Account records: while your account is open, then up to [90] days so you can export your files, unless the law requires us to keep something longer.',
+        `Your account: until you close it. It ends ${CLOSING_DAYS} days after you ask; until then you can change your mind. Then we delete your name, your sign-in link to AccessLobby and the files in your own workspace. Files you added to a team stay with the organization, without your name.`,
+        'Files we must keep by law or as evidence: until that ends, closed to everyone, also when your account has closed.',
+        'The record of important actions, such as sharing a file or closing an account: it has no end date. It holds no names of people or files. After your account closes it shows a random number that no longer leads to you.',
       ],
     ],
   },
@@ -118,12 +120,12 @@ const sections: Section[] = [
       [
         'get a copy of your personal data, and export your files;',
         'correct data that is wrong;',
-        'ask us to delete your data;',
+        'have your data deleted: close your account in Settings, or ask us;',
         'object to, or ask us to limit, some uses;',
         'receive data you gave us in a portable format;',
         'withdraw consent you gave, without affecting earlier use.',
       ],
-      `Write to ${LEGAL.privacyEmail}. We may need to confirm your identity first. You can also complain to ${LEGAL.regulator} or the data protection authority where you live.`,
+      `Write to ${LEGAL.privacyEmail}, also if you can no longer sign in. We may need to confirm your identity first. You can also complain to ${LEGAL.regulator} or the data protection authority where you live.`,
     ],
   },
   {

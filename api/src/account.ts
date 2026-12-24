@@ -8,7 +8,7 @@ import type { BlobStore } from './storage.ts'
 import { endMembership } from './teams.ts'
 
 /*
- * Closing a DonLoft account (docs/34-closing-an-account.md). Asking starts a waiting time in which the
+ * Closing a DonLoft account (docs/closing-an-account.md). Asking starts a waiting time in which the
  * person's own storage can be read and copied out, nobody else can open it, and they can change their
  * mind. After it the account closes in one step, and what it held is deleted, except files that must be
  * kept. Team files belong to the organization and stay. The AccessLobby account is not DonLoft's.
@@ -214,6 +214,7 @@ async function erase(q: Queryable, scopeId: string): Promise<boolean> {
   await q.query('DELETE FROM export_job WHERE scope_id = $1', [scopeId])
 
   await q.query('UPDATE access_grant SET revoked_at = now() WHERE scope_id = $1 AND revoked_at IS NULL', [scopeId])
+  await q.query('DELETE FROM shared_copy WHERE scope_id = $1', [scopeId])
   await q.query(`UPDATE access_invite SET revoked_at = coalesce(revoked_at, now()), label = 'Deleted', email = NULL WHERE scope_id = $1`, [scopeId])
   await q.query(
     `UPDATE file_link SET revoked_at = coalesce(revoked_at, now()), name = 'Deleted', label = NULL, password_hash = NULL WHERE scope_id = $1`,
