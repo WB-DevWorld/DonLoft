@@ -109,7 +109,13 @@ function Apps({ session, notify }: { session: RemoteSession; notify: Notify }) {
           <p>
             {list.mayConnect
               ? 'Register the app in AccessLobby under Services and AI agents, then connect it here.'
-              : 'Connecting apps is open to chosen people for now. Ask the person who manages DonLoft to add you.'}
+              : 'Connecting apps is open to chosen people for now. To be added, send this DonLoft account ID to whoever manages the DonLoft server:'}
+            {!list.mayConnect && (
+              <>
+                {' '}
+                <code>{session.me}</code>
+              </>
+            )}
           </p>
         </div>
       )}

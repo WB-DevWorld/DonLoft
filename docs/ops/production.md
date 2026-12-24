@@ -29,7 +29,8 @@ Each gate needs evidence, not a promise.
 2. **AccessLobby production client** registered like staging (request, DNS proof, review,
    activation) with the production callback, sign-out and back-channel URLs.
    Evidence: sign-in, Join, refusal without a grant, both sign-outs, back-channel logout pass on
-   staging first.
+   staging first. Team workspaces and connected apps also need a newer AccessLobby release than the
+   14 December one its production runs; everything else works without it.
 3. **Object storage**: a private, encrypted bucket and a key limited to that bucket.
    Evidence: the S3 adapter tests pass against it, and an upload/download round trip on staging.
 4. **Backups off the server**: built (`deploy/backup/offsite.sh`), needs its bucket. Make a second
@@ -54,7 +55,11 @@ Each gate needs evidence, not a promise.
    test upload and download return the same bytes, `node dist/storage-cli.js check https://SITE_HOST`
    passes in the `api` container, and `scripts/staging-smoke.sh https://SITE_HOST production` passes
    once the first backup has been copied and restored (a few minutes).
-5. Leave autodeploy **off** for production at first; deploy deliberately after staging is green.
+5. Name the people who run DonLoft. Each signs in and opens `/#operations`, which shows their ID: put it in
+   `DONLOFT_OPERATORS`. For people who may connect apps, the Developers page shows a
+   different ID, which goes in `DONLOFT_APP_DEVELOPERS`.
+   Until then nobody can open those pages, not even the owner. Deploy again.
+6. Leave autodeploy **off** for production at first; deploy deliberately after staging is green.
 
 ## If the server is lost
 
@@ -65,8 +70,8 @@ tests this order with an empty server.
 
 ## Rollback
 
-- App: redeploy the previous commit in Dokploy. Migrations so far only add tables and columns, so the previous API runs on
-  the newer schema.
+- App: redeploy the previous commit in Dokploy. Migrations so far add tables and columns and loosen one rule, so the previous API runs on
+  the newer schema. Migration 0023 also ends sharing on files already in Trash, and going back does not bring that sharing back.
 - Data: stop `api`, `backup.sh restore /backups/<file>`, review the access it reports as open again
   (see [Database backups](../../deploy/staging/README.md#database-backups)), start `api`. Files in object storage are
   not touched by a database restore; purged files are gone unless the bucket keeps versions.
