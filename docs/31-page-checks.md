@@ -19,9 +19,13 @@
 | One name per thing | Offline, Trash, Publish, file details | "Pinned", "offline shell" and "unpublished" for things the menus call something else | The words in the menus |
 | No dead ends | Storage, Plan & billing | A full workspace showed a full bar and nothing else | Says that uploads are refused and how to make room |
 | Small and large screens | Plan & billing, Operations | On a phone the last columns of a table were off the screen: the plan chooser and what each workspace costs | They fit at 390 pixels |
+| Plain words, and true ones | Private, Shared and Offline in a team's workspace | Said "Only you can see them" about files the whole team can open | Say who can open them, and where your own files are |
+| Nothing covers the work | Upload panel | After "Clear finished" an empty panel stayed over the page | Closes |
+| One main button | Team | The button that removes someone looked different from every other one, and came before Cancel | Red, after Cancel |
+| Small and large screens | File details | Three tabs took two lines on a phone | One line |
 | Small and large screens | Developers | "Connection details" and "Webhooks" were hard to tap | Taller |
 | Small and large screens | Server files | Notes were shown in giant letters on wide screens | Normal text |
 | Small and large screens | Sidebar | Half the list was hidden with no sign of it, and the open page could be out of view | Fades at the edge and brings the open page into view |
 | Small and large screens | Top bar at 320 pixels, offline | Pushed the page sideways | Fits |
 
-Not covered here, because other work was changing them at the same time: Team. The company details in Terms and Privacy are still missing.
+The company details in Terms and Privacy are still missing.

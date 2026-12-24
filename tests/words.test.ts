@@ -33,4 +33,6 @@ test('each empty page says what belongs there', () => {
   assert.equal(new Set(titles).size, pages.length)
   const tabs = ['All', 'With me', 'By me', 'With apps'].map((t) => emptyWords('Shared', t).title)
   assert.equal(new Set(tabs).size, tabs.length)
+  for (const p of pages)
+    assert.doesNotMatch(String(emptyWords(p, 'All', false, true).text), /only you|your own files/i)
 })

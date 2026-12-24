@@ -17,7 +17,7 @@ import type { Page } from '../lib/types'
 type Words = { icon: ReactNode; title: string; text: string }
 
 /** Words for a page of files that is empty. `tab` is the open tab on Shared. */
-export function emptyWords(page: Page, tab = 'All', inFolder = false): Words {
+export function emptyWords(page: Page, tab = 'All', inFolder = false, team = false): Words {
   switch (page) {
     case 'Shared':
       return {
@@ -39,9 +39,11 @@ export function emptyWords(page: Page, tab = 'All', inFolder = false): Words {
                 }
               : {
                   title: 'Nothing shared yet',
-                  text: connected
-                    ? 'Files people share with you appear here. A file you share appears once someone opens your invitation, or while it has a review link.'
-                    : 'Files you share, and files people share with you, appear here.',
+                  text: team
+                    ? 'A file appears here once someone outside the workspace opens your invitation, or while it has a review link.'
+                    : connected
+                      ? 'Files people share with you appear here. A file you share appears once someone opens your invitation, or while it has a review link.'
+                      : 'Files you share, and files people share with you, appear here.',
                 }),
       }
     case 'Public':
@@ -66,7 +68,9 @@ export function emptyWords(page: Page, tab = 'All', inFolder = false): Words {
       return {
         icon: <CloudCheck />,
         title: 'No files kept offline',
-        text: 'Open the menu of one of your own files and choose Make available offline before you lose connection.',
+        text: team
+          ? 'Files you keep offline are in your Personal workspace.'
+          : 'Open the menu of one of your own files and choose Make available offline before you lose connection.',
       }
     case 'Trash':
       return {
@@ -78,7 +82,9 @@ export function emptyWords(page: Page, tab = 'All', inFolder = false): Words {
       return {
         icon: <FolderOpen />,
         title: inFolder ? 'This folder is empty' : 'Private is empty',
-        text: 'Upload files from this device. Only you can see them until you share them.',
+        text: team
+          ? 'Files added here belong to the team, and everyone in the workspace can open them.'
+          : 'Upload files from this device. Only you can see them until you share them.',
       }
   }
 }
@@ -88,6 +94,8 @@ export function EmptyPage(p: {
   tab: string
   searching: boolean
   inFolder: boolean
+  /** A team's workspace, not the person's own. */
+  team: boolean
   /** The page takes uploads. */
   manage: boolean
   clear: () => void
@@ -100,7 +108,7 @@ export function EmptyPage(p: {
         title: 'No matching files',
         text: 'Try another name or tag, or clear your filters.',
       }
-    : emptyWords(p.page, p.tab, p.inFolder)
+    : emptyWords(p.page, p.tab, p.inFolder, p.team)
   return (
     <div className="empty">
       <div>{words.icon}</div>
@@ -116,9 +124,11 @@ export function EmptyPage(p: {
           Upload files
         </button>
       ) : (
-        <button className="btn" onClick={p.openPrivate}>
-          Go to Private
-        </button>
+        (p.page !== 'Private' || p.inFolder) && (
+          <button className="btn" onClick={p.openPrivate}>
+            Go to Private
+          </button>
+        )
       )}
     </div>
   )
