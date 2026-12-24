@@ -148,47 +148,56 @@ export const versionRoutes =
     )
 
     // A served size of one version. Private files never stay on the device and every read is
-    // rechecked (docs/29: private, no-store). Public sizes get long caching on the edge instead.
-    app.get<{ Params: { scopeId: string; itemId: string; versionId: string; variant: string } }>(
-      '/scopes/:scopeId/items/:itemId/versions/:versionId/renditions/:variant',
-      async (req, reply) => {
-        const actor = actorOf(req)
-        const r = await db.tx(async (q) => {
-          await requireRole(q, actor, req.params.scopeId, 'viewer')
-          const { version } = await liveVersion(
-            q,
-            req.params.scopeId,
-            req.params.itemId,
-            req.params.versionId,
-          )
-          if (!/^[a-z0-9]{1,16}$/.test(req.params.variant)) throw notFound()
-          const found = await q.query<{
-            media_type: string
-            byte_length: number
-            sha256: Uint8Array
-            account_id: string
-            locator: string
-          }>(
-            `SELECT r.media_type, r.byte_length, r.sha256, r.account_id, r.locator FROM rendition r
-             JOIN file_version v ON v.scope_id = r.scope_id AND v.content_id = r.content_id
-             WHERE v.scope_id = $1 AND v.id = $2 AND r.profile = $3 AND r.variant = $4`,
-            [req.params.scopeId, version.id, PHOTO_PROFILE, req.params.variant],
-          )
-          if (!found.rows[0]) throw notFound()
-          return found.rows[0]
+    // rechecked (docs/29: private, no-store). Public sizes have their own addresses (routes/media.ts).
+    type SizeParams = { scopeId: string; itemId: string; versionId: string; variant: string; profile?: string }
+    const readSize = async (req: FastifyRequest<{ Params: SizeParams }>, reply: FastifyReply) => {
+      const actor = actorOf(req)
+      const profile = req.params.profile ?? PHOTO_PROFILE
+      const r = await db.tx(async (q) => {
+        await requireRole(q, actor, req.params.scopeId, 'viewer')
+        const { version } = await liveVersion(q, req.params.scopeId, req.params.itemId, req.params.versionId)
+        if (!/^[a-z0-9]{1,16}$/.test(req.params.variant) || !/^[a-z0-9-]{1,32}$/.test(profile)) throw notFound()
+        const found = await q.query<{
+          media_type: string
+          byte_length: number
+          sha256: Uint8Array
+          account_id: string
+          locator: string
+        }>(
+          `SELECT r.media_type, r.byte_length, r.sha256, r.account_id, r.locator FROM rendition r
+           JOIN file_version v ON v.scope_id = r.scope_id AND v.content_id = r.content_id
+           WHERE v.scope_id = $1 AND v.id = $2 AND r.profile = $3 AND r.variant = $4`,
+          [req.params.scopeId, version.id, profile, req.params.variant],
+        )
+        if (!found.rows[0]) throw notFound()
+        return found.rows[0]
+      })
+      const size = Number(r.byte_length)
+      const etag = `"${Buffer.from(r.sha256).toString('hex')}"`
+      reply.header('Cache-Control', 'private, no-store')
+      reply.header('ETag', etag)
+      reply.header('Content-Type', r.media_type)
+      reply.header('Accept-Ranges', 'bytes')
+      reply.header('Content-Security-Policy', "default-src 'none'; sandbox")
+      reply.header('Cross-Origin-Resource-Policy', 'same-site')
+      if (req.headers['if-none-match'] === etag) return reply.code(304).send()
+      // Clips and audio are played in parts.
+      const range = parseRange(req.headers.range, size)
+      if (range === 'unsatisfiable')
+        throw new ApiError(416, 'range_not_satisfiable', 'That part of the file does not exist.', {
+          'Content-Range': `bytes */${size}`,
         })
-        const etag = `"${Buffer.from(r.sha256).toString('hex')}"`
-        reply.header('Cache-Control', 'private, no-store')
-        reply.header('ETag', etag)
-        reply.header('Content-Type', r.media_type)
-        reply.header('Content-Security-Policy', "default-src 'none'; sandbox")
-        reply.header('Cross-Origin-Resource-Policy', 'same-site')
-        if (req.headers['if-none-match'] === etag) return reply.code(304).send()
-        reply.header('Content-Length', String(r.byte_length))
-        req.transfer = { scopeId: req.params.scopeId, kind: 'previews', bytes: r.byte_length }
-        return reply.send(await storeOf(store, r.account_id).read(r.locator))
-      },
-    )
+      if (range) {
+        reply.code(206)
+        reply.header('Content-Range', `bytes ${range.start}-${range.end}/${size}`)
+      }
+      const sent = range ? range.end - range.start + 1 : size
+      reply.header('Content-Length', String(sent))
+      req.transfer = { scopeId: req.params.scopeId, kind: 'previews', bytes: sent }
+      return reply.send(await storeOf(store, r.account_id).read(r.locator, range ?? undefined))
+    }
+    app.get<{ Params: SizeParams }>('/scopes/:scopeId/items/:itemId/versions/:versionId/renditions/:variant', readSize)
+    app.get<{ Params: SizeParams }>('/scopes/:scopeId/items/:itemId/versions/:versionId/renditions/:profile/:variant', readSize)
   }
 
 /** How long a download address works: long enough to start, short enough for withdrawal. */

@@ -1,9 +1,10 @@
 // Apps signed in by AccessLobby (docs/31-apps.md), against a small stand-in for it.
 import assert from 'node:assert/strict'
-import { createHash, createPublicKey, generateKeyPairSync, randomUUID, sign, verify } from 'node:crypto'
+import { createHash, createHmac, createPublicKey, generateKeyPairSync, randomUUID, sign, verify } from 'node:crypto'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { after, before, beforeEach, test } from 'node:test'
+import { after, before, beforeEach, describe, test } from 'node:test'
+import sharp from 'sharp'
 // @ts-expect-error Plain JavaScript, for apps to copy.
 import { donloft } from '../../docs/examples/donloft-app.mjs'
 import { APP_ROUTES, appSignIn } from '../src/apps.ts'
@@ -243,7 +244,7 @@ test('every other route is closed to apps, and the document lists the open ones'
     .map((o) => o.key)
   assert.deepEqual([...open].sort(), listed.sort())
   // Called straight on the server: the bodies here are not meant to fit the document.
-  const closed = operations(built).filter((o) => / \/v1\//.test(o.key) && !/ \/v1\/links\//.test(o.key) && !open.has(o.key))
+  const closed = operations(built).filter((o) => / \/v1\//.test(o.key) && !/ \/v1\/(links|media)\//.test(o.key) && !open.has(o.key))
   assert.ok(closed.length > 30)
   const one = token(accessLobbyId)
   for (const o of closed) {
@@ -444,4 +445,82 @@ test('both lists come in pages', async () => {
   } finally {
     t.config.sharedApps = []
   }
+})
+
+describe('media for apps', () => {
+  /** A file the app keeps in its own workspace. */
+  async function appFile(app: { id: string; accessLobbyId: string }, data: Buffer, name: string) {
+    const sha256 = createHash('sha256').update(data).digest('hex')
+    const u = await asApp(app.accessLobbyId, `/v1/scopes/${app.id}/uploads`, { method: 'POST', payload: { name, parentId: null, bytes: data.length, sha256 } })
+    assert.equal(u.statusCode, 201, u.body)
+    const parts = []
+    for (let i = 1; i <= u.json().partCount; i++) {
+      const part = data.subarray((i - 1) * u.json().partSize, i * u.json().partSize)
+      const h = createHash('sha256').update(part).digest('hex')
+      const r = await asApp(app.accessLobbyId, `/v1/scopes/${app.id}/uploads/${u.json().id}/parts/${i}`, {
+        method: 'PUT',
+        payload: part as unknown as object,
+        headers: { 'x-part-sha256': h, 'content-type': 'application/octet-stream' },
+      })
+      assert.ok(r.statusCode < 300, r.body)
+      parts.push({ index: i, bytes: part.length, sha256: h })
+    }
+    const done = await asApp(app.accessLobbyId, `/v1/scopes/${app.id}/uploads/${u.json().id}/complete`, { method: 'POST', payload: { parts } })
+    assert.equal(done.statusCode, 202, done.body)
+    return { fileId: done.json().fileId as string, versionId: done.json().versionId as string }
+  }
+
+  test('an app declares a profile, registers a size it made, and signs addresses with its own key', async () => {
+    const app = await signedIn('write')
+    const other = await signedIn('write')
+    const f = await appFile(app, Buffer.from('a product photo, as the app keeps it'), 'p1.txt')
+    const profile = `card-${randomUUID().slice(0, 8)}`
+    const declared = await asApp(app.accessLobbyId, `/v1/media-profiles/${profile}`, { method: 'PUT', payload: { kind: 'photo', description: 'Shop card' } })
+    assert.equal(declared.statusCode, 201, declared.body)
+    const taken = await asApp(other.accessLobbyId, `/v1/media-profiles/${profile}`, { method: 'PUT', payload: { kind: 'photo' } })
+    assert.equal(taken.json().code, 'name_taken')
+
+    const webp = await sharp({ create: { width: 64, height: 48, channels: 3, background: '#c33' } }).webp().toBuffer()
+    const put = (body: Buffer, query: string, type = 'image/webp', who = app) =>
+      t.app.inject({
+        method: 'PUT',
+        url: `/v1/scopes/${who.id}/items/${f.fileId}/versions/${f.versionId}/renditions/${profile}/card${query}`,
+        payload: body,
+        headers: { authorization: `Bearer ${token(who.accessLobbyId)}`, 'content-type': type },
+      })
+    assert.equal((await put(webp, '?width=64&height=40')).json().code, 'wrong_size')
+    assert.equal((await put(Buffer.from('nope'), '?width=64&height=48')).json().code, 'unreadable')
+    assert.equal((await put(webp, '?width=64&height=48', 'video/mp4')).json().code, 'wrong_type')
+    assert.equal((await put(webp, '?width=64&height=48', 'image/webp', other)).statusCode, 403)
+    const saved = await put(webp, '?width=64&height=48')
+    assert.equal(saved.statusCode, 201, saved.body)
+    assert.equal((await put(webp, '?width=64&height=48')).statusCode, 200, 'a second time replaces it')
+
+    const item = (await asApp(app.accessLobbyId, `/v1/scopes/${app.id}/items/${f.fileId}`)).json()
+    assert.equal(item.media.others[0].profile, profile)
+    const own = await asApp(app.accessLobbyId, item.media.others[0].url)
+    assert.equal(own.statusCode, 200)
+    assert.equal(own.headers['content-type'], 'image/webp')
+
+    // The app's own key signs addresses in its own workspace only.
+    const k = (await asApp(app.accessLobbyId, `/v1/scopes/${app.id}/media-key`, { method: 'POST' })).json()
+    assert.match(k.kid, new RegExp(`^app\\.${app.id}\\.1$`))
+    assert.equal((await asApp(other.accessLobbyId, `/v1/scopes/${app.id}/media-key`, { method: 'POST' })).statusCode, 403)
+    const r = await t.db.query<{ locator: string }>(`SELECT locator FROM rendition WHERE scope_id = $1 AND profile = $2`, [app.id, profile])
+    const path = `/s/${r.rows[0]!.locator.slice('renditions/'.length)}`
+    const e = Math.floor(Date.now() / 1000) + 600
+    const sig = (p: string) => createHmac('sha256', Buffer.from(k.key, 'base64url')).update(`${p}\n${e}`).digest('base64url')
+    const at = (p: string) => t.app.inject({ method: 'GET', url: `/v1/media${p}?e=${e}&k=${k.kid}&s=${sig(p)}` })
+    assert.equal((await at(path)).statusCode, 200)
+    const elsewhere = path.replace(app.id, other.id)
+    assert.equal((await at(elsewhere)).statusCode, 404)
+
+    const end = await asApp(app.accessLobbyId, `/v1/scopes/${app.id}/media-key/${k.kid}`, { method: 'DELETE' })
+    assert.equal(end.statusCode, 204)
+    assert.equal((await at(path)).statusCode, 404, 'an ended key stops at once')
+    const next = (await asApp(app.accessLobbyId, `/v1/scopes/${app.id}/media-key`, { method: 'POST' })).json()
+    assert.notEqual(next.kid, k.kid)
+    const profiles = (await asApp(app.accessLobbyId, '/v1/media-profiles')).json().items
+    assert.ok(profiles.some((p: { name: string; owner: string }) => p.name === 'photo' && p.owner === 'donloft'))
+  })
 })

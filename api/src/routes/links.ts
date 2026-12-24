@@ -10,6 +10,7 @@ import { liveEntry, lockTree } from '../entries.ts'
 import { ApiError, badRequest, conflict, notFound } from '../errors.ts'
 import { emit } from '../events.ts'
 import { cleanName } from '../names.ts'
+import { mediaBase, publicSizes, publishMedia, withdrawMedia } from '../media-addresses.ts'
 import { liveVersion, sendVersion } from './versions.ts'
 
 /**
@@ -183,9 +184,12 @@ export const linkRoutes =
              VALUES ($1, $2, 'public', $3, 'pinned', $4, $5, $6)`,
             [scopeId, file.id, token(), body.versionId, name, actor.principalId],
           )
+        // Published photos get public sizes with fresh addresses; the old ones are withdrawn.
+        await publishMedia(q, store, scopeId, file.id, body.versionId)
         await noteActivity(q, scopeId, actor.principalId, 'page.published', file.id)
         await emit(q, scopeId, 'page.published', file.id, { versionId: body.versionId })
-        return (await linksFor(q, scopeId, [file.id])).get(file.id)!.publication
+        const sizes = (await publicSizes(q, mediaBase(), scopeId, [file.id])).get(file.id)
+        return { ...(await linksFor(q, scopeId, [file.id])).get(file.id)!.publication, ...(sizes ? { sizes } : {}) }
       })
     })
 
@@ -195,6 +199,7 @@ export const linkRoutes =
         const file = await ownerFile(q, req, actor)
         const was = await end(q, req.params.scopeId, file.id, 'public')
         if (was.rowCount) await emit(q, req.params.scopeId, 'page.withdrawn', file.id)
+        await withdrawMedia(q, req.params.scopeId, [file.id])
         await noteActivity(q, req.params.scopeId, actor.principalId, 'page.withdrawn', file.id)
         // A review link that follows the publication ends with it.
         const review = await q.query(
@@ -208,8 +213,14 @@ export const linkRoutes =
 
     app.get<{ Params: { token: string } }>('/links/:token', async (req) => {
       const { link, version, name } = await resolveLink(db, req.params.token)
+      // A public page shows its photo from the public sizes, never from the original.
+      const sizes =
+        link.kind === 'public' && link.version_id === version.id
+          ? (await publicSizes(db, mediaBase(), link.scope_id, [link.file_id])).get(link.file_id)
+          : undefined
       return {
         kind: link.kind,
+        ...(sizes ? { sizes } : {}),
         mode: link.mode,
         name,
         comments: link.comments,

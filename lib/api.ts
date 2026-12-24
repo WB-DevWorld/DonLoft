@@ -60,6 +60,8 @@ export type Media = {
   height?: number
   variants?: MediaVariant[]
   srcset?: string
+  /** Sizes of other profiles: clips, audio, page previews, sizes an app registered. */
+  others?: (MediaVariant & { profile: string; durationMs?: number })[]
 }
 
 /** The smallest size at least `width` pixels wide, else the largest there is. */

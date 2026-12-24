@@ -1,4 +1,5 @@
 import type { Queryable } from './db.ts'
+import { withdrawMedia } from './media-addresses.ts'
 
 /**
  * Moving something to Trash withdraws it from everyone, for good: people, invitations, review
@@ -61,6 +62,7 @@ export async function endSharing(q: Queryable, scopeId: string, ids: string[]) {
   await q.query(`UPDATE access_grant SET revoked_at = now() ${live}`, args)
   await q.query(`UPDATE access_invite SET revoked_at = now() ${live} AND claimed_at IS NULL`, args)
   await q.query(`UPDATE file_link SET revoked_at = now() ${live}`, args)
+  await withdrawMedia(q, scopeId, ids)
   // Not in ended_share: the Apps page lists what was handed to apps, ended ones included.
   await q.query(`UPDATE file_handoff SET ended_at = now() WHERE scope_id = $1 AND file_id = ANY($2::uuid[]) AND ended_at IS NULL`, args)
   await q.query(`UPDATE file_request SET token = NULL WHERE scope_id = $1 AND folder_id = ANY($2::uuid[])`, args)

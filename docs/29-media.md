@@ -1,6 +1,6 @@
 # Media: sizes, addresses and delivery
 
-**17 December 2026 · Design summary.** The full reasoning, provider costs and the options compared are in the design document [DonLoft media delivery for every app](https://claude.ai/artifact/BfSS9MqpQrFHQZKLuHSbK3). This page records what the code does and the rules it follows.
+**17 December 2026, updated 24 December 2026 · Design summary.** The owner chose media as a capability (option C): DonLoft owns sizes, addresses, access and usage; other apps make sizes of their own and register them here. The full reasoning, provider costs and the options compared are in the design document [DonLoft media delivery for every app](https://claude.ai/artifact/BfSS9MqpQrFHQZKLuHSbK3). This page records what the code does and the rules it follows.
 
 ## Rules
 
@@ -9,7 +9,8 @@
 - **Duplicates are merged only inside one scope.** Sizes are stored under random names, never the content fingerprint, so nobody can test whether a known file exists in DonLoft.
 - **Untrusted input.** Images over 100 megapixels or 64 MB are not decoded; decoding stops at the first error; work is capped at 30 seconds an image and runs one image at a time. SVG and HEIC get no sizes.
 - **Privacy.** Served sizes carry no EXIF, GPS or camera data and are turned upright. Originals are unchanged.
-- **Private sizes never stay on the device**: `Cache-Control: private, no-store`, never in the service worker, every read rechecked. Public sizes (publications, a later step) get long edge caching instead.
+- **Private sizes never stay on the device**: `Cache-Control: private, no-store`, never in the service worker, every read rechecked. Public sizes may stay on a device for one day (Matlao M-059); longer needs an owner decision.
+- **No address before scanning.** `mediaAllowed` in api/src/media-addresses.ts refuses signed and public addresses while a file is being checked or is blocked.
 - **One request per page, not per photo.** List and item answers carry a `media` block with every size, its dimensions and a ready `srcset`.
 
 ## What is built (step 1)
@@ -17,6 +18,7 @@
 | Piece | Where |
 | --- | --- |
 | Tables `rendition`, `processing_job` | api/migrations/0008_renditions.sql |
+| Profiles, keys, public copies, withdrawals | api/migrations/0044_media_addresses.sql |
 | Photo ladder: WebP at 360, 720, 1080, 1600 px, never enlarged | api/src/renditions.ts `makePhotoRenditions` |
 | Job queue at commit, leased with SKIP LOCKED, 3 attempts | `queueMedia`, `processMediaJobs` |
 | `media` block on items | `mediaFor`, api/src/routes/items.ts |
@@ -26,6 +28,25 @@
 
 `media.state` is `ready`, `pending` (being made), `none` (this kind has no sizes, or the file could not be read) or `failed`.
 
+## Addresses (step 2, contract v1)
+
+| Kind | Address | Kept on a device | Served by |
+| --- | --- | --- | --- |
+| Signed | `{base}/s/{scope}/{name}.{ext}?e={unix}&k={kid}&s={sig}` | never | API `/v1/media/s/...` until the edge is on, then deploy/media-edge |
+| Public | `{base}/p/{name}.{ext}` | one day | API `/v1/media/p/...`, later the edge or an R2 custom domain |
+
+- `key(kid) = HMAC-SHA256(master, "donloft-media-key\n" + kid)`, `sig = base64url(HMAC-SHA256(key, path + "\n" + e))`. Reference code: deploy/media-edge/sign.mjs; the API's copy is api/src/media-addresses.ts and a test checks they agree.
+- `master` is `DONLOFT_MEDIA_SIGNING_SECRET`, or one the API makes and keeps in `media_secret`. `{base}` is `DONLOFT_MEDIA_BASE` (for example https://media.donloft.com) or the API's own `/v1/media`.
+- DonLoft signs with `donloft.1` for 5 minutes (`GET .../versions/{v}/media-links`). A connected app asks once for its own key (`POST /v1/scopes/{own}/media-key`), signs addresses itself for up to an hour, and that key works only in its own workspace. Ending the key (`DELETE`) stops every address it signed.
+- Publishing a photo copies its sizes to `public/{name}.webp` with fresh names; the publication and public page answers carry them as `sizes`. Unpublishing, republishing and Trash withdraw them; a sweep deletes the copies.
+- Withdrawals go to `media_withdrawal` (`w:{scope}/{name}`, `w:{scope}`, `w:p/{name}`, `kr:{kid}`), which the API checks and the edge's KV list will mirror. Purged sizes are added there, because the edge may still hold them in its cache.
+
+## Profiles and sizes apps make (step 5, first part)
+
+- `media_profile` names each recipe. DonLoft owns `photo`. A connected app declares its own (`PUT /v1/media-profiles/{name}`, kind photo, clip, audio, document or poster) and registers sizes it made elsewhere for files in its own workspace (`PUT .../versions/{v}/renditions/{profile}/{variant}?width=&height=`). Images are read to check type and size; clips and audio must be MP4/M4A.
+- Every size of another profile appears in the media block's `others`, with its own private address (`.../renditions/{profile}/{variant}`).
+- No Image, Video or Audio Engine exists on GitHub yet (checked 24 December 2026). When one does, it registers its sizes the same way as any app, and DonLoft's own makers can be switched off profile by profile.
+
 ## Next steps
 
-Signed edge links and publications, the edge on `media.donloft.com` with R2, clips and audio, apps as clients (registration, app keys, app-registered sizes, webhooks), usage and budgets, then device caching by app policy. The ownership choice for peer apps is open with Jane; see the design document.
+Clips, audio and page previews made by a small replaceable maker; usage per app and budgets; the edge's withdrawal list kept in step once Cloudflare access exists; the app kit's signing helper.

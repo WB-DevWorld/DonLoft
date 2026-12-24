@@ -10,6 +10,7 @@ import { pruneRateLimits } from './ratelimit.ts'
 import { emptyExpiredTrash, removeRetired } from './routes/lifecycle.ts'
 import { expireUploads } from './routes/uploads.ts'
 import { processMediaJobs, removeOrphanRenditions } from './renditions.ts'
+import { pruneWithdrawals, removeWithdrawnPublic } from './media-addresses.ts'
 import { storeFromEnv } from './s3.ts'
 import { pruneEvents, relayWebhooks } from './webhooks.ts'
 
@@ -37,6 +38,8 @@ const jobs = [
   minutely('remove-retired-files', () => removeRetired(db, store)),
   minutely('empty-expired-trash', () => emptyExpiredTrash(db, store, config.trashRetentionDays)),
   minutely('remove-orphan-renditions', () => removeOrphanRenditions(db, store)),
+  minutely('remove-withdrawn-public-sizes', () => removeWithdrawnPublic(db, store)),
+  minutely('prune-media-withdrawals', () => pruneWithdrawals(db)),
   minutely('prune-sessions', () => db.query(`DELETE FROM browser_session WHERE expires_at < now() - interval '1 day'`)),
   minutely('prune-sign-ins', () => db.query(`DELETE FROM auth_attempt WHERE expires_at < now()`)),
   minutely('prune-logout-tokens', () => db.query(`DELETE FROM logout_token_seen WHERE expires_at < now()`)),

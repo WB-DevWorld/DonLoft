@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import sharp, { type Metadata } from 'sharp'
 import type { Db, Queryable } from './db.ts'
+import { withdraw, withdrawalKeysFor } from './media-addresses.ts'
 import { accountsOf, storeOf, type BlobStore } from './storage.ts'
 
 /**
@@ -226,6 +227,8 @@ export async function removeOrphanRenditions(db: Db, store: BlobStore) {
   for (const x of r.rows) {
     // A size copied to a newer store keeps its name, and its old copy, in the older ones.
     for (const s of [store, ...(store.older ?? [])]) await s.remove(x.locator)
+    // The edge may hold it in its cache: tell it to refuse the address from now on.
+    await withdraw(db, withdrawalKeysFor([x.locator]))
     // Moved to another store since it was read: the next sweep removes it from there.
     await db.query(`DELETE FROM rendition WHERE scope_id = $1 AND id = $2 AND account_id = $3`, [x.scope_id, x.id, x.account_id])
   }
@@ -248,6 +251,8 @@ export interface MediaBlock {
   variants?: MediaVariant[]
   /** Ready for an img srcset attribute; URLs are relative to the API origin. */
   srcset?: string
+  /** Sizes of other profiles: clips, audio, page previews, and sizes apps registered. */
+  others?: (MediaVariant & { profile: string; durationMs?: number })[]
 }
 
 /**
@@ -272,15 +277,17 @@ export async function mediaFor(
   const [rends, jobs] = await Promise.all([
     q.query<{
       content_id: string
+      profile: string
+      duration_ms: number | null
       variant: string
       media_type: string
       width: number
       height: number
       byte_length: number
     }>(
-      `SELECT content_id, variant, media_type, width, height, byte_length FROM rendition
-       WHERE scope_id = $1 AND content_id = ANY($2::uuid[]) AND profile = $3 ORDER BY width`,
-      [scopeId, ids, PHOTO_PROFILE],
+      `SELECT content_id, profile, duration_ms, variant, media_type, width, height, byte_length FROM rendition
+       WHERE scope_id = $1 AND content_id = ANY($2::uuid[]) ORDER BY profile, width`,
+      [scopeId, ids],
     ),
     q.query<{ content_id: string; state: string }>(
       `SELECT content_id, state FROM processing_job WHERE scope_id = $1 AND content_id = ANY($2::uuid[])`,
@@ -289,8 +296,22 @@ export async function mediaFor(
   ])
   for (const f of files) {
     const base = `/v1/scopes/${scopeId}/items/${f.id}/versions/${f.current_version_id}/renditions`
-    const variants = rends.rows
-      .filter((r) => r.content_id === f.content_id)
+    const mine = rends.rows.filter((r) => r.content_id === f.content_id)
+    const others = mine
+      .filter((r) => r.profile !== PHOTO_PROFILE)
+      .map((r) => ({
+        profile: r.profile,
+        name: r.variant,
+        mediaType: r.media_type,
+        width: r.width,
+        height: r.height,
+        bytes: Number(r.byte_length),
+        ...(r.duration_ms != null ? { durationMs: r.duration_ms } : {}),
+        url: `${base}/${r.profile}/${r.variant}`,
+      }))
+    const extra = others.length ? { others } : {}
+    const variants = mine
+      .filter((r) => r.profile === PHOTO_PROFILE)
       .map((r) => ({
         name: r.variant,
         mediaType: r.media_type,
@@ -310,12 +331,13 @@ export async function mediaFor(
         height: largest.height,
         variants,
         srcset: variants.map((v) => `${v.url} ${v.width}w`).join(', '),
+        ...extra,
       })
       continue
     }
     const state = busy
       ? 'pending' : job === 'failed' ? 'failed' : 'none'
-    out.set(f.id, { state })
+    out.set(f.id, { state, ...extra })
   }
   return out
 }

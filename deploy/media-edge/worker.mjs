@@ -136,6 +136,9 @@ export default {
         if (!/^\d{1,12}$/.test(e) || !KID.test(kid) || !env.MEDIA_SIGNING_SECRET) return notFound()
         const exp = Number(e)
         if (now > exp || exp - now > MAX_LIFE) return notFound()
+        // An app's key (app.{scope}.{n}) signs only inside the app's own workspace.
+        if (kid.startsWith('app.') && kid !== `app.${scope}.${kid.split('.')[2]}`) return notFound()
+        if (kid.startsWith('app.') && !/^app\.[0-9a-f-]{36}\.\d+$/.test(kid)) return notFound()
         const want = await sign(env.MEDIA_SIGNING_SECRET, kid, url.pathname, e)
         if (!same(url.searchParams.get('s'), want)) return notFound()
         if (await withdrawn(env, [`w:${scope}/${name}`, `w:${scope}`, `kr:${kid}`]))

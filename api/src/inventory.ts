@@ -60,6 +60,12 @@ async function recorded(db: Db, account: string, keys: string[]) {
     `SELECT locator AS key, CASE WHEN account_id = $1 THEN byte_length END AS bytes FROM rendition WHERE locator = ANY($2::text[])`,
     [account, keys],
   )
+  // Public copies of published sizes; a withdrawn one may still wait for the sweep.
+  await add(
+    `SELECT locator AS key, CASE WHEN withdrawn_at IS NULL THEN byte_length END AS bytes FROM media_public
+     WHERE account_id = $1 AND locator = ANY($2::text[]) AND removed_at IS NULL`,
+    [account, keys],
+  )
   const rest = keys.filter((k) => !known.has(k))
   if (rest.length) {
     await add(
@@ -144,7 +150,9 @@ async function inventoryOf(db: Db, store: BlobStore, found: Finding, now: number
 const EXPECTED = `(
   SELECT p.scope_id, p.id, p.locator FROM placement p WHERE p.account_id = $1 AND p.status = 'verified'
   UNION ALL
-  SELECT s.scope_id, s.id, s.locator FROM rendition s WHERE s.account_id = $1) x`
+  SELECT s.scope_id, s.id, s.locator FROM rendition s WHERE s.account_id = $1
+  UNION ALL
+  SELECT m.scope_id, m.name, m.locator FROM media_public m WHERE m.account_id = $1 AND m.withdrawn_at IS NULL) x`
 
 /** Asks the storage about single records only when the list held fewer of them than there are. */
 async function findMissing(db: Db, store: BlobStore, r: Inventory, found: Finding, present: number) {
