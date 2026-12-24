@@ -37,6 +37,8 @@ export type Item = {
   star?: boolean
   offline?: boolean
   trash?: number
+  /** The file must be kept until this time, or until further notice. It cannot be deleted for good. */
+  kept?: number | 'open'
   grants?: Grant[]
   link?: string
   reviewRoom?: string

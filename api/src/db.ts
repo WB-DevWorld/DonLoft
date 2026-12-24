@@ -109,13 +109,20 @@ export async function migrate(db: Db): Promise<string[]> {
   return applied
 }
 
-/** Split a migration on top-level semicolons. Migrations avoid dollar-quoted bodies. */
+/** Split a migration on the semicolons that end a statement: not those inside a $$ function body. */
 export function splitSql(sql: string): string[] {
-  return sql
+  const text = sql
     .split('\n')
     .filter((l) => !l.trim().startsWith('--'))
     .join('\n')
-    .split(/;\s*(?:\n|$)/)
-    .map((s) => s.trim())
-    .filter(Boolean)
+  const out = ['']
+  text.split('$$').forEach((piece, i) => {
+    const last = out.pop() ?? ''
+    if (i % 2) out.push(`${last}$$${piece}$$`)
+    else {
+      const [first = '', ...rest] = piece.split(/;\s*(?:\n|$)/)
+      out.push(last + first, ...rest)
+    }
+  })
+  return out.map((s) => s.trim()).filter(Boolean)
 }

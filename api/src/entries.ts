@@ -21,6 +21,8 @@ export interface EntryRow {
   added_by?: { id: string; name: string } | null
   /** Who added its current version. */
   version_by?: { id: string; name: string } | null
+  /** Set while it may not be deleted for good (src/holds.ts). */
+  kept?: { until: string | null } | null
 }
 
 /** One person's marks on an entry (migration 0005). */
@@ -39,13 +41,19 @@ export interface Mark {
   handoffs?: object[]
 }
 
+/** Until when the file is kept (src/holds.ts): null when no end is known, no row when it is free. */
+const KEPT_COLUMN = `(SELECT json_build_object('until', CASE WHEN bool_and(h.retain_until IS NOT NULL) THEN max(h.retain_until) END)
+   FROM file_hold h WHERE h.scope_id = e.scope_id AND h.file_id = e.id AND h.released_at IS NULL
+     AND (h.retain_until IS NULL OR h.retain_until > now()) HAVING count(*) > 0) AS kept`
+
 /** Columns for an entry plus its current content's size and type. */
 export const ENTRY_COLUMNS = `e.scope_id, e.id, e.kind, e.parent_id, e.display_name, e.normalized_name, e.state,
   e.revision, e.current_version_id, e.modified_at, e.trashed_at, c.byte_length, c.media_type,
   c.id AS content_id,
   (SELECT json_build_object('id', a.id, 'name', coalesce(a.display_name, '')) FROM principal a WHERE a.id = e.created_by) AS added_by,
   (SELECT json_build_object('id', a.id, 'name', coalesce(a.display_name, '')) FROM file_version w JOIN principal a ON a.id = w.created_by
-   WHERE w.scope_id = e.scope_id AND w.id = e.current_version_id) AS version_by`
+   WHERE w.scope_id = e.scope_id AND w.id = e.current_version_id) AS version_by,
+  ${KEPT_COLUMN}`
 export const ENTRY_FROM = `entry e
   LEFT JOIN file_version v ON v.scope_id = e.scope_id AND v.id = e.current_version_id
   LEFT JOIN content c ON c.scope_id = v.scope_id AND c.id = v.content_id`
@@ -78,6 +86,7 @@ export function toEntry(
     ...(e.added_by ? { addedBy: e.added_by } : {}),
     ...(e.version_by ? { versionBy: e.version_by } : {}),
     ...(e.trashed_at ? { trashedAt: iso(e.trashed_at) } : {}),
+    ...(e.kept ? { kept: e.kept.until ? { until: iso(e.kept.until) } : {} } : {}),
     ...(mark?.color ? { color: mark.color } : {}),
     ...(mark?.sharedWith?.length ? { sharedWith: mark.sharedWith } : {}),
     ...(mark?.review ? { review: mark.review } : {}),

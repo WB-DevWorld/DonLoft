@@ -186,6 +186,7 @@ export function Actions({
           chosen.map((item) => item.id),
         )
       : []
+  const kept = affected.filter((item) => item.kept)
   const affectedVersions = affected.reduce((sum, item) => sum + item.versions.length, 0)
   const affectedAccess = affected.filter(
     (item) => audience(item).length > 0 || collectionUses(collections, item.id).length > 0,
@@ -326,9 +327,23 @@ export function Actions({
               selected folders. You cannot undo this.
             </p>
             <p>Separate copies and previous downloads remain.</p>
+            {kept.length > 0 && (
+              <p>
+                <strong>
+                  {kept.length === 1
+                    ? '“' + kept[0].name + '” must be kept'
+                    : kept.length + ' of these files must be kept'}
+                  {kept.length === 1 && typeof kept[0].kept === 'number'
+                    ? ' until ' + dateTime(kept[0].kept)
+                    : ''}
+                  .
+                </strong>{' '}
+                Until then it can stay in Trash, but it can’t be deleted forever.
+              </p>
+            )}
           </div>,
           'Delete forever',
-          false,
+          kept.length > 0,
           true,
         )}
       {(mode === 'share' || mode === 'publish') && (
@@ -454,6 +469,14 @@ export function Actions({
                 ['Modified', stamp(x.date)],
                 ['Size', v ? bytes(v.size) : descendants(all, [x.id]).length - 1 + ' items'],
                 ['Owner', x.space === 'personal' && !x.from ? 'You' : ownerOf(x)],
+                ...(x.kept
+                  ? [
+                      [
+                        'Must be kept',
+                        x.kept === 'open' ? 'Until further notice' : 'Until ' + dateTime(x.kept),
+                      ],
+                    ]
+                  : []),
                 ...(!x.folder && !x.from
                   ? [
                       [
