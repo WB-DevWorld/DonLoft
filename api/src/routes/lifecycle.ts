@@ -7,6 +7,7 @@ import { actorOf, parse, type Deps } from '../app.ts'
 import { requireRole, type Actor, type Role } from '../auth.ts'
 import type { Db, Queryable } from '../db.ts'
 import { ENTRY_COLUMNS, ENTRY_FROM, liveEntry, lockTree, requireFolder, toEntry, type EntryRow } from '../entries.ts'
+import { endedSharing, endSharing, forgetEnded } from '../ended.ts'
 import { ApiError, badRequest, conflict, notFound } from '../errors.ts'
 import { affected, emit } from '../events.ts'
 import { once, type Outcome } from '../idempotency.ts'
@@ -14,7 +15,6 @@ import { cleanName } from '../names.ts'
 import { commit } from '../quota.ts'
 import { accountsOf, storeOf, type BlobStore } from '../storage.ts'
 import { assertNameFree } from './items.ts'
-import { revokeLinks } from './links.ts'
 import { toRevision, VERSION_SELECT, type VersionRow } from './versions.ts'
 
 const Change = z
@@ -162,10 +162,10 @@ export const lifecycleRoutes =
         const { scopeId, itemId } = req.params
         const item = await liveEntry(q, scopeId, itemId)
         checkRevision(item, expected)
-        // Marking the root hides the whole subtree at once. Its public pages and review links end:
-        // restoring brings the files back without them.
+        // Marking the root hides the whole subtree at once. All sharing ends: restoring brings the
+        // files back to this workspace only.
         const below = await activeBelow(q, scopeId, item.id)
-        await revokeLinks(q, scopeId, below)
+        await endSharing(q, scopeId, below)
         await q.query(
           `UPDATE entry SET state = 'trashed', trashed_at = now(), revision = revision + 1, modified_at = now()
            WHERE scope_id = $1 AND id = $2`,
@@ -208,6 +208,27 @@ export const lifecycleRoutes =
         return { status: 200, body: toEntry(e, 'editor') }
       }),
     )
+
+    // What an item was shared as before it went to Trash, to offer sharing it again.
+    app.get<{ Params: ItemParams }>('/scopes/:scopeId/items/:itemId/ended-sharing', async (req) => {
+      const actor = actorOf(req)
+      const { scopeId, itemId } = req.params
+      return db.tx(async (q) => {
+        await requireRole(q, actor, scopeId, 'editor')
+        await liveEntry(q, scopeId, itemId)
+        return { items: await endedSharing(q, scopeId, itemId) }
+      })
+    })
+    app.delete<{ Params: ItemParams }>('/scopes/:scopeId/items/:itemId/ended-sharing', async (req, reply) => {
+      const actor = actorOf(req)
+      const { scopeId, itemId } = req.params
+      await db.tx(async (q) => {
+        await requireRole(q, actor, scopeId, 'editor')
+        await liveEntry(q, scopeId, itemId)
+        await forgetEnded(q, scopeId, itemId)
+      })
+      return reply.code(204).send()
+    })
 
     app.delete<{ Params: ItemParams }>('/scopes/:scopeId/items/:itemId', async (req, reply) => {
       const actor = actorOf(req)
@@ -317,6 +338,7 @@ async function purgeTree(q: Queryable, scopeId: string, rootId: string, reason: 
          AND r.ref_count > 0 AND NOT (r.file_id = ANY($2::uuid[])))`,
     [scopeId, subtree],
   )
+  await q.query(`DELETE FROM ended_share WHERE scope_id = $1 AND file_id = ANY($2::uuid[])`, [scopeId, subtree])
   // What was said about its versions, and the comments on them, go with the file.
   await q.query(
     `DELETE FROM version_about a USING file_version v

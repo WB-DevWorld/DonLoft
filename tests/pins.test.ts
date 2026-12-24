@@ -2,8 +2,17 @@ import { test, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
 import 'fake-indexeddb/auto'
 import { apiClient, ApiProblem, type Api, type Entry, type SharedItem } from '../lib/api'
-import { deviceStay, getBlob, readSnapshot, setPinned, setRemoteBlobs } from '../lib/blobs'
 import {
+  deviceStay,
+  getBlob,
+  readSnapshot,
+  saveBlob,
+  setPinned,
+  setRemoteBlobs,
+} from '../lib/blobs'
+import {
+  clearAllCopies,
+  clearEndedCopies,
   forgetWorkspace,
   lastWorkspace,
   loadWorkspace,
@@ -74,23 +83,31 @@ beforeEach(async () => {
   setRemoteBlobs((src) => content(src))
 })
 
-test('a shared list that cannot be read keeps its files and their copies', async () => {
+test('only my own files can be kept, and copies earlier releases kept are removed', async () => {
   const s = session()
-  await pinOffline(
-    (await load(s)).find((x) => x.from)!,
-    true,
+  const item = (await load(s)).find((x) => x.from)!
+  await assert.rejects(pinOffline(item, true), /own files/)
+  // As an earlier release left it: a pinned shared file next to one of my own.
+  saved.set('donloft.offline', JSON.stringify({ a: 'api:a/v1', 'shared-g1': 'shared:g1' }))
+  await saveBlob('offline:shared:g1', new Blob(['old copy']))
+  await saveBlob('offline:api:a/v1', new Blob(['mine']))
+  setPinned(['api:a/v1', 'shared:g1'])
+  // Even without a connection it does not open any more.
+  const last = (await lastWorkspace())!.items
+  assert.deepEqual(
+    last.map((x) => [x.name, !!x.offline]),
+    [
+      ['a.txt', true],
+      ['from-ama.txt', false],
+    ],
   )
-  sharedList = async () => Promise.reject(down)
-  const item = (await load(s)).find((x) => x.from)
-  assert.equal(item?.offline, true)
-  assert.deepEqual(pins(), ['shared-g1'])
-  // A list that was read and no longer has the file does remove the copy.
-  sharedList = async () => []
-  assert.equal((await load(s)).filter((x) => x.from).length, 0)
-  assert.deepEqual(pins(), [])
+  assert.deepEqual(pins(), ['a'])
+  content = async () => Promise.reject(down)
+  await assert.rejects(getBlob('shared:g1'))
+  assert.equal(await (await getBlob('api:a/v1')).text(), 'mine')
 })
 
-test('a shared list that was only partly read counts as not read', async () => {
+test('a shared list that was not read to its end keeps showing its files', async () => {
   // The real client over a server that has two pages, and refuses or fails the second.
   const page = (items: SharedItem[], nextCursor?: string) =>
     new Response(JSON.stringify({ items, nextCursor }))
@@ -102,24 +119,37 @@ test('a shared list that was only partly read counts as not read', async () => {
   })
   sharedList = list
   const s = session()
-  const items = await load(s)
-  assert.deepEqual(
-    items.filter((x) => x.from).map((x) => x.name),
-    ['newer.txt', 'from-ama.txt'],
-  )
-  await pinOffline(
-    items.find((x) => x.id === 'shared-g1')!,
-    true,
-  )
+  const names = async () => (await load(s)).filter((x) => x.from).map((x) => x.name)
+  assert.deepEqual(await names(), ['newer.txt', 'from-ama.txt'])
   for (const status of [503, 429, 400, 401, 404]) {
     second = () => new Response('{}', { status })
-    const now = await load(s)
-    assert.equal(now.find((x) => x.id === 'shared-g1')?.offline, true, `kept after ${status}`)
-    assert.deepEqual(pins(), ['shared-g1'])
+    assert.deepEqual(await names(), ['newer.txt', 'from-ama.txt'], `shown after ${status}`)
   }
   second = () => page([])
-  await load(s)
-  assert.deepEqual(pins(), [], 'read to the end without it')
+  assert.deepEqual(await names(), ['newer.txt'], 'read to the end without it')
+  sharedList = async () => Promise.reject(down)
+  assert.deepEqual(await names(), ['newer.txt'])
+})
+
+test('a browser lets go of a file before it tells the server so', async () => {
+  const s = session()
+  const said: string[] = []
+  let ended = ['g1']
+  Object.assign(s.api, {
+    endedCopies: async (id: string) => (said.push('asked ' + (id === device())), ended),
+    cleared: async (_: string, ids?: string[]) => void said.push(`cleared ${ids ?? 'all'}`),
+  })
+  const device = () => saved.get('donloft.deviceId')
+  // Nothing shared was opened here: nothing to ask, and no ID is made.
+  await clearEndedCopies(s)
+  assert.deepEqual([said, device()], [[], undefined])
+  saved.set('donloft.deviceId', '11111111-1111-4111-8111-111111111111')
+  // clearEndedCopies acts for the session on screen only.
+  await clearEndedCopies(s)
+  assert.deepEqual(said, ['asked true'])
+  ended = []
+  await clearAllCopies(s)
+  assert.deepEqual([said.at(-1), device()], ['cleared all', undefined])
 })
 
 test('a new version counts as offline only once its own contents are kept', async () => {

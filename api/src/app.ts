@@ -89,7 +89,7 @@ export function buildApp(deps: Deps, opts: AppOptions = {}): FastifyInstance {
       reply.header('Access-Control-Allow-Methods', 'GET, HEAD, POST, PUT, PATCH, DELETE')
       reply.header(
         'Access-Control-Allow-Headers',
-        'Content-Type, Idempotency-Key, If-Match, Range, Request-ID, X-Part-SHA256, X-CSRF-Token, X-Dev-Person, X-Dev-Name, X-File-Name',
+        'Content-Type, Idempotency-Key, If-Match, Range, Request-ID, X-Part-SHA256, X-CSRF-Token, X-Dev-Person, X-Dev-Name, X-File-Name, X-Device-ID',
       )
       reply.header('Access-Control-Max-Age', '600')
       return reply.code(204).send()

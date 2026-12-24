@@ -454,8 +454,9 @@ paths:
       tags: [Files]
       summary: Bring an item back from Trash
       description: >-
-        Editor. When its name has been taken since, it answers 409 name_taken and the message suggests a free
-        name to send.
+        Editor. It comes back to its workspace only: moving it to Trash ended everything it was shared as, which
+        listEndedSharing shows. When its name has been taken since, it answers 409 name_taken and the message
+        suggests a free name to send.
       security: [{session: [], csrf: []}, {testPerson: []}, {appToken: []}]
       parameters:
       - $ref: '#/components/parameters/Key'
@@ -470,6 +471,38 @@ paths:
                 name: {$ref: '#/components/schemas/Name'}
       responses:
         '200': {$ref: '#/components/responses/Entry'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/scopes/{scopeId}/items/{itemId}/ended-sharing:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
+    - $ref: '#/components/parameters/itemId'
+    get:
+      operationId: listEndedSharing
+      tags: [Sharing]
+      summary: What Trash ended on an item and everything in it (at most 500)
+      description: Editor. For an item that was restored. What has been shared again since is left out.
+      responses:
+        '200':
+          description: The people, invitations, links, galleries and file requests that ended
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: {$ref: '#/components/schemas/EndedShare'}
+        default: {$ref: '#/components/responses/Error'}
+    delete:
+      operationId: forgetEndedSharing
+      tags: [Sharing]
+      summary: Forget that list
+      description: Editor.
+      security: *change
+      responses:
+        '204': {description: Forgotten}
         default: {$ref: '#/components/responses/Error'}
   /v1/scopes/{scopeId}/items/{itemId}/copy:
     parameters:
@@ -872,13 +905,15 @@ paths:
       operationId: revokeAccess
       tags: [Sharing]
       summary: Stop sharing with a person
-      description: Editor. The next read is refused at once. Copies already downloaded cannot be recalled.
+      description: >-
+        Editor. The next read is refused at once. The withdrawal stays pending until every browser that opened the
+        file in DonLoft has removed its copy. Files saved outside DonLoft cannot be recalled.
       security: *change
       parameters:
       - $ref: '#/components/parameters/Key'
       responses:
         '202':
-          description: The withdrawal, already complete
+          description: The withdrawal, and the browsers it still waits for
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Withdrawal'}
@@ -944,7 +979,10 @@ paths:
       operationId: createInvite
       tags: [Sharing]
       summary: Make an invitation to one version for one person
-      description: Editor. Whoever signs in with the token first gets the access.
+      description: >-
+        Editor. With `email`, only someone whose AccessLobby sign-in has that address verified can use it. With
+        `anyone`, the first person to sign in with the token gets the access. When the server sends email, a named
+        invitation is also emailed.
       security: *change
       parameters:
       - $ref: '#/components/parameters/Key'
@@ -955,14 +993,19 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [versionId, label]
+              required: [versionId]
+              oneOf:
+              - required: [email]
+              - required: [anyone]
               properties:
                 versionId: {type: string, format: uuid}
+                email: {type: string, minLength: 3, maxLength: 320}
+                anyone: {const: true}
                 label:
                   type: string
                   minLength: 1
                   maxLength: 254
-                  description: Who it is for, as a note to yourself. It is not checked.
+                  description: With `anyone`, a note to yourself about who it is for. It is not checked.
                 role:
                   $ref: '#/components/schemas/ShareRole'
                   default: downloader
@@ -996,6 +1039,9 @@ paths:
       operationId: claimInvite
       tags: [Sharing]
       summary: Use an invitation, which shares the file with you
+      description: >-
+        An invitation for an email address answers 403 email_not_verified when your sign-in has no verified address,
+        and 403 wrong_recipient when it is another one. Neither uses the invitation up.
       security: *change
       requestBody:
         required: true
@@ -1059,6 +1105,53 @@ paths:
                         about: {$ref: '#/components/schemas/About'}
                   nextCursor: {$ref: '#/components/schemas/NextCursor'}
         default: {$ref: '#/components/responses/Error'}
+  /v1/shared/ended:
+    get:
+      operationId: listEndedCopies
+      tags: [Sharing]
+      summary: Files this browser opened whose access has ended since
+      description: The browser removes its copies and then calls confirmCleared.
+      parameters:
+      - name: deviceId
+        in: query
+        required: true
+        schema: {type: string, format: uuid}
+      responses:
+        '200':
+          description: Access IDs
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [items]
+                properties:
+                  items: {type: array, items: {type: string, format: uuid}}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/shared/cleared:
+    post:
+      operationId: confirmCleared
+      tags: [Sharing]
+      summary: Say that this browser removed its copies of shared files
+      security: *change
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [deviceId]
+              properties:
+                deviceId: {type: string, format: uuid}
+                accessIds:
+                  type: array
+                  maxItems: 1000
+                  items: {type: string, format: uuid}
+                  description: Without it, every shared file this browser opened.
+      responses:
+        '204': {description: Noted}
+        default: {$ref: '#/components/responses/Error'}
   /v1/shared/{accessId}/content:
     parameters:
     - name: accessId
@@ -1070,6 +1163,12 @@ paths:
       tags: [Sharing]
       summary: Download a file shared with you
       parameters:
+      - name: X-Device-ID
+        in: header
+        description: >-
+          A random ID the browser made for itself. With it, a later withdrawal waits until this browser says that it
+          removed its copy (confirmCleared).
+        schema: {type: string, format: uuid}
       - $ref: '#/components/parameters/Range'
       - $ref: '#/components/parameters/Address'
       responses:
@@ -1393,6 +1492,9 @@ paths:
                   format: date-time
                   description: In the future and within 31 days, while open.
                 open: {type: boolean, default: true}
+                notify:
+                  type: boolean
+                  description: Email you when files arrive, at your verified address. Needs a server that sends email.
       responses:
         '200':
           description: The file request
@@ -2186,6 +2288,9 @@ components:
       properties:
         principalId: {type: string, format: uuid}
         name: {type: string}
+        email: {type: string, description: 'In readMe: the address AccessLobby had verified when you signed in. It never identifies an account.'}
+        sendsEmail: {type: boolean, description: 'In readMe: whether this server sends email.'}
+        verifyEmailUrl: {type: string, description: 'In readMe: where AccessLobby verifies an email address.'}
     Scope:
       type: object
       additionalProperties: false
@@ -2425,6 +2530,10 @@ components:
         role: {$ref: '#/components/schemas/ShareRole'}
         expiresAt: {type: string, format: date-time}
         name: {type: string, description: 'The person''s name, in listAccess.'}
+        waitingDevices:
+          type: integer
+          minimum: 0
+          description: In listAccess, once ended. Browsers that opened the file and have not yet said they removed it.
     Withdrawal:
       type: object
       additionalProperties: false
@@ -2434,11 +2543,30 @@ components:
         targetId: {type: string, format: uuid, description: The access that ended.}
         revision: {type: integer, minimum: 1}
         blockedAt: {type: string, format: date-time}
-        state: {const: complete}
+        state: {enum: [pending, complete], description: complete once nothing is outstanding.}
         outstanding:
           type: array
-          maxItems: 0
-          description: Always empty today.
+          description: Browsers that opened the file in DonLoft and have not yet said they removed their copy.
+          items:
+            type: object
+            additionalProperties: false
+            required: [kind, openedAt]
+            properties:
+              kind: {const: device}
+              openedAt: {type: string, format: date-time}
+    EndedShare:
+      type: object
+      additionalProperties: false
+      required: [id, fileId, fileName, kind, label, endedAt]
+      properties:
+        id: {type: string, format: uuid}
+        fileId: {type: string, format: uuid, description: 'The file, or for a request the folder.'}
+        fileName: {type: string}
+        kind: {enum: [person, invite, review, public, collection, request]}
+        label: {type: string, description: 'Who or what it was: a person''s name, an invited address, a title.'}
+        principalId: {type: string, format: uuid, description: For a person. Share again with createGrant.}
+        versionId: {type: string, format: uuid}
+        endedAt: {type: string, format: date-time}
     Invite:
       type: object
       additionalProperties: false
@@ -2449,6 +2577,8 @@ components:
         fileId: {type: string, format: uuid}
         versionId: {type: string, format: uuid}
         label: {type: string}
+        email: {type: string, description: 'The only address that can use it. Without it, anyone with the token can, once.'}
+        emailed: {enum: [waiting, sent, failed], description: When the server emails it.}
         role: {$ref: '#/components/schemas/ShareRole'}
         state: {enum: [pending, claimed, expired, revoked]}
         createdAt: {type: string, format: date-time}
@@ -2526,6 +2656,7 @@ components:
         folderId: {type: string, format: uuid}
         expiresAt: {type: string, format: date-time}
         received: {type: integer, minimum: 0, description: How many files arrived.}
+        notify: {type: boolean, description: Whether its owner is emailed when files arrive.}
         token: {type: string, description: The secret in the request's address. Not there once closed.}
     CommentText:
       type: string

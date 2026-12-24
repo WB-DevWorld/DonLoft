@@ -142,6 +142,14 @@ try {
   await page.click('text=Back to files')
   await page.waitForSelector('td >> text=Brochure final.txt')
 
+  // Restoring brought it back for its owner only; the owner shares it again.
+  const again = await fetch(API + '/v1/shared', { headers: { 'X-Dev-Person': 'friend' } })
+  assert.deepEqual((await again.json()).items, [])
+  await page.click('button[title="Versions and sharing"]')
+  await page.click('text=Share with a person')
+  await page.waitForSelector('text=can download the current version')
+  await page.click('[aria-label=Close]')
+
   // The friend sees it under Shared with me and can download it.
   await page.click('text=Sign out e2e')
   await page.fill('input', 'friend')

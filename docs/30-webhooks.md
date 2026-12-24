@@ -36,7 +36,7 @@ webhook-signature: v1,K5oZ…=   one or more signatures, separated by spaces
 
 - A new file sends `version.created` with `newFile: true`, not `entry.created`.
 - Trashing, restoring or purging a folder is **one** event. `itemIds` lists everything it covers, up to 1,000; when `complete` is false, list the scope again.
-- Trashing also ends the review links and public pages of everything it covers, without separate events. Treat `entry.trashed` as a withdrawal.
+- Trashing also ends all sharing of everything it covers (people, invitations, review links, public pages, galleries and file requests), without separate events. Restoring does not bring any of it back. Treat `entry.trashed` as a withdrawal.
 - A link or access that reaches its own expiry date sends nothing. Gallery (collection) changes are not reported yet.
 - New types and fields can be added. Ignore what you do not know.
 

@@ -6,6 +6,7 @@ import { checkEntry, resolvePerson, SignInRefused, type Refusal } from './access
 import type { Actor } from './auth.ts'
 import type { Config, OidcConfig } from './config.ts'
 import type { Db } from './db.ts'
+import { normalizeEmail } from './email.ts'
 import { ApiError, unauthenticated } from './errors.ts'
 import { RECEIPT_COLUMNS, sealReceipt, type ReceiptCheck, type ReceiptState } from './receipts.ts'
 
@@ -38,11 +39,11 @@ const UNSAFE = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
 export async function sessionActor(req: FastifyRequest, db: Db, check: ReceiptCheck): Promise<Actor> {
   const raw = readCookie(req, SESSION_COOKIE)
   if (!raw) throw unauthenticated()
-  const r = await db.query<{ principal_id: string; person_ref: string; csrf_token: string } & ReceiptState>(
+  const r = await db.query<{ principal_id: string; person_ref: string; csrf_token: string; verified_email: string | null } & ReceiptState>(
     `UPDATE browser_session s SET last_seen_at = now()
      FROM principal p
      WHERE s.token_digest = $1 AND s.expires_at > now() AND p.id = s.principal_id AND p.status = 'active'
-     RETURNING s.principal_id, p.person_ref, s.csrf_token, ${RECEIPT_COLUMNS}`,
+     RETURNING s.principal_id, p.person_ref, s.csrf_token, s.verified_email, ${RECEIPT_COLUMNS}`,
     [digest(raw)],
   )
   const row = r.rows[0]
@@ -50,7 +51,7 @@ export async function sessionActor(req: FastifyRequest, db: Db, check: ReceiptCh
   await check(raw, row)
   if (UNSAFE.has(req.method) && req.headers['x-csrf-token'] !== row.csrf_token)
     throw new ApiError(403, 'csrf', 'Reload the page and try again.')
-  return { principalId: row.principal_id, personRef: row.person_ref }
+  return { principalId: row.principal_id, personRef: row.person_ref, ...(row.verified_email ? { verifiedEmail: row.verified_email } : {}) }
 }
 
 /** The sign-in page a person came from, with the reason it did not work. */
@@ -222,14 +223,16 @@ export async function oidcRoutes(app: FastifyInstance, db: Db, config: Config, c
     }
     const principalId = await linkIdentity(db, config, claims.iss, claims.sub, person, name ?? '')
 
+    // Only an address AccessLobby says it verified. It is read again at every sign-in.
+    const email = claims.email_verified === true ? normalizeEmail(claims.email) : null
     const raw = token()
     const csrf = token()
     // Never longer than AccessLobby's own sign-in.
     const seconds = Math.min(o.sessionHours * 3600, receipt ? Math.max(1, receipt.expiresAt - Math.floor(Date.now() / 1000)) : Infinity)
     await db.query(
-      `INSERT INTO browser_session (token_digest, principal_id, issuer, subject, csrf_token, expires_at, sid, id_token, receipt, receipt_checked_at)
-       VALUES ($1, $2, $3, $4, $5, now() + make_interval(secs => $6), $7, $8, $9::bytea, CASE WHEN $9::bytea IS NOT NULL THEN now() END)`,
-      [digest(raw), principalId, claims.iss, claims.sub, csrf, seconds, sid, tokens.id_token ?? null, receipt && sealReceipt(raw, receipt.value)],
+      `INSERT INTO browser_session (token_digest, principal_id, issuer, subject, csrf_token, expires_at, sid, id_token, receipt, receipt_checked_at, verified_email)
+       VALUES ($1, $2, $3, $4, $5, now() + make_interval(secs => $6), $7, $8, $9::bytea, CASE WHEN $9::bytea IS NOT NULL THEN now() END, $10)`,
+      [digest(raw), principalId, claims.iss, claims.sub, csrf, seconds, sid, tokens.id_token ?? null, receipt && sealReceipt(raw, receipt.value), email],
     )
     setSessionCookie(reply, raw, seconds)
     return reply.redirect(a.return_to, 302)
