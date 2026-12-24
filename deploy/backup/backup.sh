@@ -6,7 +6,9 @@
 #   backup.sh check         the weekly check: every checksum, then restore the newest and the oldest
 #                           backup into a throwaway database server and compare the contents
 #   backup.sh verify [FILE] the same restore for one backup (default: newest)
-#   backup.sh restore FILE  replace the live database with FILE (stop the api first)
+#   backup.sh restore FILE [--keep-access]
+#                           replace the live database with FILE (stop the api first). Access that was
+#                           withdrawn after FILE was made is closed again, unless --keep-access
 #   backup.sh fresh         exit 0 when the newest backup is recent and the last restore check did
 #                           not fail (health check)
 #
@@ -95,31 +97,104 @@ checksum() {
   (cd "$(dirname "$1")" && sha256sum --quiet -c "$(basename "$1").sha256") || die "$1 is damaged: checksum differs"
 }
 
-# access FILE: everything that lets somebody in right now, one "kind id" line each. Read-only.
-# No pipelines here: a query that fails must fail the caller, not shorten the list.
-access() {
-  : >"$1.raw"
-  while IFS='~' read -r kind table key active; do
-    [ -n "$(psql -X -At -v ON_ERROR_STOP=1 -c "select to_regclass('public.$table')")" ] || continue
-    PGOPTIONS="$PGOPTIONS -c default_transaction_read_only=on" \
-      psql -X -At -v ON_ERROR_STOP=1 -c "select '$kind ' || $key from $table where $active" >>"$1.raw"
-  done <<'KINDS'
-share~access_grant~id~revoked_at is null and (expires_at is null or expires_at > now())
-invitation~access_invite~id~revoked_at is null and claimed_at is null and expires_at > now()
-link~file_link~id~revoked_at is null and (expires_at is null or expires_at > now())
-gallery~collection~token~token is not null
-file-request~file_request~token~token is not null and expires_at > now()
-member~scope_binding~scope_id || '/' || principal_id~status = 'active'
-account~principal~id~status = 'active'
-session~browser_session~encode(token_digest, 'hex')~expires_at > now()
-webhook~webhook_endpoint~id~state = 'active'
-app~connected_app~scope_id || '/' || accesslobby_id~state = 'on'
+# Everything that lets somebody in, one kind a line:
+#   kind ~ table ~ row ~ detail ~ open ~ rows ~ how to close it
+# `row` names the thing and `detail` how far it goes, so a lower role or a picture taken out of a
+# gallery counts too (every open gallery has a detail '/' besides its pictures). `rows` says what a missing row means: `kept` tables never lose one through the
+# app, so a row the live database lacks is damage, not a withdrawal; `deleted` ones do.
+KINDS=$(cat <<'KINDS'
+share~access_grant~id~''~revoked_at is null and (expires_at is null or expires_at > now())~kept~update public.access_grant set revoked_at = now() where id::text in (CLOSING)
+invitation~access_invite~id~''~revoked_at is null and claimed_at is null and expires_at > now()~kept~update public.access_invite set revoked_at = now() where id::text in (CLOSING)
+link~file_link~id~coalesce(version_id::text, 'latest')~revoked_at is null and (expires_at is null or expires_at > now())~kept~update public.file_link set revoked_at = now() where id::text in (CLOSING)
+gallery~collection~token~concat(jsonb_array_elements(coalesce(published -> 'pins', '[]') || '[{}]') ->> 'itemId', '/', jsonb_array_elements(coalesce(published -> 'pins', '[]') || '[{}]') ->> 'versionId')~token is not null~deleted~update public.collection c set draft = coalesce(draft, published), published = jsonb_set(published, '{pins}', coalesce((select jsonb_agg(p order by n) from jsonb_array_elements(published -> 'pins') with ordinality x (p, n) where not exists (select 1 from pg_temp.closing k where k.kind = 'gallery' and k.row = c.token and k.detail = (p ->> 'itemId') || '/' || (p ->> 'versionId'))), '[]')) where token in (CLOSING); update public.collection set published = null, token = null, published_at = null where published -> 'pins' = '[]'
+file-request~file_request~token~''~token is not null and expires_at > now()~deleted~update public.file_request set token = null where token in (CLOSING)
+member~scope_binding~scope_id || '/' || principal_id~unnest((array['viewer', 'editor', 'owner'])[:array_position(array['viewer', 'editor', 'owner'], role)])~status = 'active'~kept~update public.scope_binding m set role = b.role, status = b.status from pg_temp.member_before b where m.scope_id || '/' || m.principal_id = b.row and b.row in (CLOSING)
+team-rule~team_settings~scope_id~unnest(array['outside ' || nullif(outside_sharing, 'managers'), 'new viewer' || left(nullif(new_members, 'approve'), 0), 'new editor' || left(nullif(nullif(new_members, 'approve'), 'viewer'), 0)])~true~kept~update public.team_settings set new_members = 'approve', outside_sharing = 'managers' where scope_id::text in (CLOSING)
+account~principal~id~''~status = 'active'~kept~update public.principal set status = 'disabled' where id::text in (CLOSING)
+session~browser_session~encode(token_digest, 'hex')~''~expires_at > now()~deleted~delete from public.browser_session where encode(token_digest, 'hex') in (CLOSING)
+webhook~webhook_endpoint~id~md5(url)~state = 'active'~deleted~update public.webhook_endpoint set state = 'paused' where id::text in (CLOSING)
+app~connected_app~scope_id~accesslobby_id~state = 'on'~kept~update public.connected_app set state = 'off' where scope_id::text in (CLOSING)
 KINDS
-  LC_ALL=C sort "$1.raw" >"$1"
+)
+put() { printf '%s\n' "$1"; } # echo would read the backslashes
+# each_kind BEFORE AFTER: one psql statement per kind, "BEFORE select kind, row, detail, open, rows AFTER",
+# skipping tables that this schema does not have yet.
+each_kind() {
+  put "$KINDS" | while IFS='~' read -r kind table row detail open rows _; do
+    put "select to_regclass('public.$table') is not null as there \\gset"
+    put '\if :there'
+    put "$1 select * from (select '$kind' as kind, ($row)::text as row, ($detail)::text as detail, ($open) as open, '$rows' as rows from public.$table) t where row is not null and detail is not null $2;"
+    put '\endif'
+  done
 }
 
-# returned BEFORE AFTER: count, per kind, what AFTER lets in and BEFORE does not.
-returned() { LC_ALL=C comm -13 "$1" "$2" | cut -d' ' -f1 | uniq -c | awk '{ printf "%s%s %s", sep, $1, $2; sep = ", " }'; }
+# access FILE: what lets somebody in right now, and what no longer does. Read-only.
+access() {
+  {
+    # Backups of one database share the moment its first migration ran; another database differs.
+    put "select to_regclass('public.schema_migration') is not null as there \\gset"
+    put '\if :there'
+    put "copy (select 'database', extract(epoch from applied_at)::text, '', true, 'kept' from public.schema_migration where name = '0001_core.sql') to stdout;"
+    put '\endif'
+    each_kind 'copy (' ') to stdout'
+    put "select to_regclass('public.scope_binding') is not null as there \\gset"
+    put '\if :there'
+    put "copy (select 'was-member', scope_id || '/' || principal_id, role || ' ' || status, false, 'kept' from public.scope_binding) to stdout;"
+    put '\endif'
+  } >"$1.sql"
+  PGOPTIONS="$PGOPTIONS -c default_transaction_read_only=on" psql -X -q -At -v ON_ERROR_STOP=1 -f "$1.sql" >"$1"
+}
+
+# close_withdrawn BEFORE REPORT KEEP BACK: SQL that runs on a freshly restored database and closes what
+# the live database (its `access` file BEFORE) no longer allowed. REPORT gets three lines: what was
+# closed, what is open although the live database did not have it, and whether it was the same database.
+#   KEEP=t  close nothing, only report.
+#   BACK=t  going back to the copy made before a restore. That copy is newer than the live database, so
+#           a row the live database lacks was made in between, not deleted.
+close_withdrawn() {
+  cat <<SQL
+create temp table access_before (kind text, row text, detail text, open boolean, rows text);
+\\copy pg_temp.access_before from '$1'
+create temp table access_after (like access_before);
+SQL
+  each_kind 'insert into pg_temp.access_after' 'and open'
+  cat <<SQL
+create temp table member_before as select row, split_part(detail, ' ', 1) as role, split_part(detail, ' ', 2) as status
+  from pg_temp.access_before where kind = 'was-member';
+create temp table origin as select false as same;
+select to_regclass('public.schema_migration') is not null as there \\gset
+\\if :there
+update pg_temp.origin set same = exists (select 1 from pg_temp.access_before b join public.schema_migration m
+  on b.kind = 'database' and m.name = '0001_core.sql' and b.row = extract(epoch from m.applied_at)::text);
+\\endif
+create temp table opened as
+  select a.*, case
+      when '$3' = 't' then false
+      -- Ending a session costs one sign-in; without a record of who signed out, end them all.
+      when a.kind = 'session' and ('$4' = 't' or not o.same) then true
+      when not o.same then false
+      when '$4' = 't' then b.row is not null and not b.open
+      else b.row is not null or a.rows = 'deleted'
+    end as closing
+  from pg_temp.access_after a cross join pg_temp.origin o
+  left join (select kind, row, bool_or(open) as open from pg_temp.access_before group by kind, row) b on b.kind = a.kind and b.row = a.row
+  where not exists (select 1 from pg_temp.access_before x where x.kind = a.kind and x.row = a.row and x.detail = a.detail and x.open);
+create temp table closing as select * from pg_temp.opened where closing;
+SQL
+  put "$KINDS" | while IFS='~' read -r kind table _ _ _ _ close; do
+    put "select to_regclass('public.$table') is not null as there \\gset"
+    put '\if :there'
+    put "$close;" | sed "s/CLOSING/select row from pg_temp.closing where kind = '$kind'/g"
+    put '\endif'
+  done
+  cat <<SQL
+\\o $2
+select coalesce(string_agg(n || ' ' || kind, ', ' order by kind), '') from (select kind, count(distinct row) as n from pg_temp.closing group by kind) t;
+select coalesce(string_agg(n || ' ' || kind, ', ' order by kind), '') from (select kind, count(distinct row) as n from pg_temp.opened where not closing group by kind) t;
+select same from pg_temp.origin;
+\\o
+SQL
+}
 
 stop_throwaway() {
   [ ! -f "$WORK/data/postmaster.pid" ] || gosu postgres pg_ctl -D "$WORK/data" -m immediate -w stop >/dev/null 2>&1 || true
@@ -128,8 +203,6 @@ stop_throwaway() {
 
 # Run a command against the throwaway server; the live server's address is out of its reach.
 throwaway() { env -u PGPASSWORD -u PGPORT -u DATABASE_URL PGHOST="$WORK" PGUSER=postgres PGDATABASE=restored "$@"; }
-# The same for shell functions of this file.
-in_throwaway() { (unset PGPASSWORD PGPORT; export PGHOST="$WORK" PGUSER=postgres PGDATABASE=restored; "$@"); }
 
 verify() {
   file=$1
@@ -162,10 +235,14 @@ SQL
     log "verified $file: $tables tables restored (older backup without fingerprints, contents not compared)"
   fi
 
+  # The closing step of a restore, rehearsed on the throwaway server.
   access "$WORK/live"
-  in_throwaway access "$WORK/restored-access"
-  back=$(returned "$WORK/live" "$WORK/restored-access")
-  [ -z "$back" ] || log "WARNING restoring $file would bring back access withdrawn since: $back"
+  close_withdrawn "$WORK/live" "$WORK/report" f f >"$WORK/close.sql"
+  throwaway psql -X -q -At -v ON_ERROR_STOP=1 --single-transaction -f "$WORK/close.sql" || die "$file: access withdrawn since could not be closed"
+  closed=$(sed -n 1p "$WORK/report")
+  [ -z "$closed" ] || log "restoring $file would close again what was withdrawn since: $closed"
+  unsure=$(sed -n 2p "$WORK/report")
+  [ -z "$unsure" ] || log "WARNING restoring $file would open what the live database has no record of: $unsure"
   stop_throwaway
 }
 
@@ -190,6 +267,13 @@ check() {
 
 restore() {
   file=$1
+  keep=f
+  case "${2:-}" in
+    '') ;;
+    --keep-access) keep=t ;;
+    *) die "unknown option: $2" ;;
+  esac
+  case "$(basename "$file")" in before-restore-*) back=t ;; *) back=f ;; esac
   checksum "$file"
   # A way back, never rotated away. Delete it by hand once the restore is accepted.
   safety="$DIR/before-restore-$(date -u +%Y%m%dT%H%M%SZ).dump"
@@ -199,17 +283,26 @@ restore() {
   trap 'rm -rf "$tmp"' EXIT
   access "$tmp/before"
   # Start from an empty schema: tables added by later migrations would otherwise survive and stop
-  # the API's next start. One transaction, so a failure leaves the live database as it was.
+  # the API's next start. One transaction, so a failure leaves the live database as it was, and
+  # nobody ever sees withdrawn access open again.
   {
     echo "set lock_timeout = '30s';"
     echo "drop schema public cascade; create schema public authorization pg_database_owner; grant usage on schema public to public;"
   } >"$tmp/restore.sql"
   pg_restore --no-owner --exit-on-error --file=- "$file" >>"$tmp/restore.sql"
-  psql -X -q -o /dev/null -v ON_ERROR_STOP=1 --single-transaction -f "$tmp/restore.sql"
-  access "$tmp/after"
+  close_withdrawn "$tmp/before" "$tmp/report" "$keep" "$back" >>"$tmp/restore.sql"
+  psql -X -q -At -o /dev/null -v ON_ERROR_STOP=1 --single-transaction -f "$tmp/restore.sql"
   log "restored $file into $DB"
-  back=$(returned "$tmp/before" "$tmp/after")
-  [ -z "$back" ] || log "WARNING access withdrawn since this backup is open again: $back"
+  closed=$(sed -n 1p "$tmp/report")
+  [ -z "$closed" ] || log "closed again, because it was withdrawn since this backup: $closed"
+  open=$(sed -n 2p "$tmp/report")
+  if [ "$(sed -n 3p "$tmp/report")" != t ]; then
+    log "WARNING this was another database, so nothing here says what was withdrawn after the backup. Everyone was signed out. Open now: ${open:-nothing}"
+  elif [ -n "$open" ] && [ "$back" = t ]; then
+    log "open again, as it was before that restore: $open"
+  elif [ -n "$open" ]; then
+    log "WARNING open now, but not in the database as it was. Review it before starting the api: $open"
+  fi
 }
 
 fresh() { ! older "$DIR/LAST_SUCCESS" "$((INTERVAL * 2))" && [ ! -f "$DIR/RESTORE_CHECK_FAILED" ]; }
@@ -269,7 +362,7 @@ case "${1:-loop}" in
   once) take ;;
   check) check; publish ;;
   verify) verify "${2:-$(newest)}" ;;
-  restore) restore "${2:?usage: backup.sh restore FILE}" ;;
+  restore) restore "${2:?usage: backup.sh restore FILE [--keep-access]}" "${3:-}" ;;
   fresh) fresh ;;
   loop)
     tick=$((INTERVAL < 3600 ? INTERVAL : 3600))

@@ -246,6 +246,13 @@ export type Operations = {
     previewBytes: number
     freeBytes?: number
     totalBytes?: number
+    check?: {
+      at: string
+      leftovers: number
+      leftoverBytes: number
+      missing: number
+      wrongSize: number
+    }
   }[]
   uploads: { stage: string; count: number }[]
   queues: { name: string; waiting: number; failed: number; oldestSeconds: number }[]

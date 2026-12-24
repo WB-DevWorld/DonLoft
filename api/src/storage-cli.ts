@@ -2,15 +2,21 @@
 //   node dist/storage-cli.js cors https://staging.donloft.com   let that site's pages reach the bucket
 //   node dist/storage-cli.js check https://staging.donloft.com  write, read and delete a test object
 //   node dist/storage-cli.js copy                               move files saved on disk to the bucket
+//   node dist/storage-cli.js report [--list]                    compare what is stored with DonLoft's records
 import { createHash, randomUUID } from 'node:crypto'
 import { PutBucketCorsCommand, S3Client } from '@aws-sdk/client-s3'
 import { copyToCurrent } from './copy-storage.ts'
 import { postgres } from './db.ts'
+import { takeInventory } from './inventory.ts'
 import { storeFromEnv } from './s3.ts'
 
 const [command, ...origins] = process.argv.slice(2)
 const store = storeFromEnv()
-if (store.adapter !== 's3') throw new Error('Set DONLOFT_S3_BUCKET and its keys first.')
+if (command !== 'report' && store.adapter !== 's3') throw new Error('Set DONLOFT_S3_BUCKET and its keys first.')
+const database = () => {
+  if (!process.env.DATABASE_URL && !process.env.PGHOST) throw new Error('Set DATABASE_URL or PGHOST first.')
+  return postgres(process.env.DATABASE_URL, 2)
+}
 
 if (command === 'cors' && origins.length) {
   const env = process.env
@@ -74,8 +80,7 @@ if (command === 'cors' && origins.length) {
   }
   expect((await store.size(key)) === null, 'the object is deleted')
 } else if (command === 'copy' && !origins.length) {
-  if (!process.env.DATABASE_URL && !process.env.PGHOST) throw new Error('Set DATABASE_URL or PGHOST first.')
-  const db = postgres(process.env.DATABASE_URL, 2)
+  const db = database()
   try {
     const r = await copyToCurrent(db, store, { log: console.log })
     console.log(`Copied and checked ${r.files} files and ${r.sizes} photo sizes (${r.bytes} bytes).`)
@@ -88,7 +93,22 @@ if (command === 'cors' && origins.length) {
   } finally {
     await db.close()
   }
+} else if (command === 'report' && (!origins.length || origins.join() === '--list')) {
+  const db = database()
+  try {
+    for (const r of await takeInventory(db, store, origins.length ? (what, key) => console.log(`${what} ${key}`) : undefined)) {
+      console.log(`${r.account}: ${r.objects} objects, ${r.bytes} bytes`)
+      console.log(`  without a record: ${r.leftovers} (${r.leftoverBytes} bytes), and ${r.recent} too new to say`)
+      console.log(`  earlier copies kept by the provider: ${r.hidden} (${r.hiddenBytes} bytes)`)
+      console.log(`  unfinished writes: ${r.unfinished}`)
+      console.log(`  records whose object is missing: ${r.missing}, or has another size: ${r.wrongSize}`)
+      if (r.missing || r.wrongSize) process.exitCode = 1
+    }
+    console.log('Nothing was changed or deleted.')
+  } finally {
+    await db.close()
+  }
 } else {
-  console.error('Usage: storage-cli cors <site address>... | check <site address> | copy')
+  console.error('Usage: storage-cli cors <site address>... | check <site address> | copy | report [--list]')
   process.exitCode = 2
 }

@@ -20,6 +20,14 @@ says() { grep -q "$1" /tmp/out || fail "expected: $1"; echo "ok   says: $1"; }
 is() { [ "$2" = "$3" ] || fail "$1: expected '$3', got '$2'"; echo "ok   $1"; }
 newest() { find "$BACKUP_DIR" -name 'donloft-*.dump' | sort | tail -n 1; }
 migrate() { sql --single-transaction -f "$1" -c "insert into schema_migration (name) values ('$(basename "$1")')"; }
+# Shares, links, invitations, galleries, file requests, sessions, webhooks, members and accounts that work now.
+open_now() {
+  sql -F ' ' -c "select (select count(*) from access_grant where revoked_at is null), (select count(*) from file_link where revoked_at is null),
+    (select count(*) from access_invite where revoked_at is null), (select count(*) from collection where token is not null),
+    (select count(*) from file_request where token is not null), (select count(*) from browser_session),
+    (select count(*) from webhook_endpoint where state = 'active'), (select count(*) from scope_binding where status = 'active'),
+    (select count(*) from principal where status = 'active')"
+}
 state() { sed 's/.*"status":"\([a-z]*\)".*/\1/' "$STATUS_DIR/backups.json"; }
 # One pass of the loop, as in the container: until it has published its status.
 loop() {
@@ -71,7 +79,7 @@ sql -c "update access_grant set revoked_at = now()" -c "update file_link set rev
   -c "update scope_binding set status = 'removed' where principal_id = '$B'" -c "update principal set status = 'disabled' where id = '$D'"
 before=$(sql -c "select count(*) from access_grant where revoked_at is null")
 passes "an older backup still restores" backup.sh verify "$first"
-says "would bring back access withdrawn since: 1 account, 1 file-request, 1 gallery, 1 invitation, 1 link, 1 member, 1 session, 1 share"
+says "would close again what was withdrawn since: 1 account, 1 file-request, 1 gallery, 1 invitation, 1 link, 1 member, 1 session, 1 share"
 is "the check changed nothing in the live database" "$(sql -c "select count(*) from access_grant where revoked_at is null")" "$before"
 is "the live server has no extra database" "$(sql -c "select count(*) from pg_database where not datistemplate")" 2
 is "the throwaway server is gone" "$(find /tmp -maxdepth 1 -name 'donloft-restore-check*')" ""
@@ -117,7 +125,9 @@ cp "$first" "$BACKUP_DIR/bad.dump" && truncate -s 5000 "$BACKUP_DIR/bad.dump" &&
 refuses "a restore that fails" "" backup.sh restore "$BACKUP_DIR/bad.dump"
 is "leaves the live database alone" "$(sql -c "select count(*) from entry")" 3
 passes "restore an older backup over a newer schema" backup.sh restore "$first"
-says "is open again: 1 account, 1 file-request, 1 gallery, 1 invitation, 1 link, 1 member, 1 session, 1 share"
+says "closed again, because it was withdrawn since this backup: 1 account, 1 file-request, 1 gallery, 1 invitation, 1 link, 1 member, 1 session, 1 share"
+refuses "nothing is left open for review" "" grep WARNING /tmp/out
+is "withdrawn access stays closed" "$(open_now)" "0 0 0 0 0 0 0 1 2"
 is "the data is back" "$(sql -c "select display_name from entry where kind = 'file'")" "Résumé 履歴.pdf"
 is "later tables are gone" "$(sql -c "select to_regclass('later_feature') is null")" t
 migrate "$last"
@@ -133,6 +143,7 @@ is "and holds no visitor addresses" "$(pg_restore -a -f - "$(newest)" | grep -c 
 back=$(find "$BACKUP_DIR" -name 'before-restore-*.dump' | sort | tail -n 1)
 passes "the copy made before the restore works" backup.sh restore "$back"
 is "and brings everything back" "$(sql -c "select count(*) from entry")" 3
+is "with the access as it was" "$(open_now)" "0 0 0 0 0 0 0 1 2"
 
 # Webhooks send data out, so a deleted one coming back counts too
 sql -c "insert into webhook_endpoint (scope_id, url, secret, created_by) values ('$S', 'https://example.com', 's', '$A')"
@@ -148,10 +159,83 @@ backup.sh once >/dev/null
 sql -c "update connected_app set state = 'off'"
 passes "a backup with an app switched off since" backup.sh verify
 says "withdrawn since: 1 app"
+
+# Restores where something changed without being withdrawn altogether
+E=00000000-0000-4000-8000-00000000000e W=00000000-0000-4000-8000-00000000000f
+sql <<SQL
+insert into principal (id, kind, person_ref) values ('$E', 'person', 'yaw');
+insert into storage_scope (id, kind, label, owner_ref) values ('$E', 'organization', 'Team', 'org');
+insert into team_settings (scope_id, new_members, outside_sharing) values ('$E', 'viewer', 'editors');
+insert into scope_binding (scope_id, principal_id, role, status) values ('$E', '$A', 'owner', 'active'), ('$E', '$B', 'editor', 'active'), ('$E', '$E', 'viewer', 'active');
+insert into file_version (scope_id, id, file_id, sequence, content_id, created_by) values ('$S', '$W', '$F', 2, '$C', '$A');
+update collection set token = 'gallery-token-0123456789', published = '{"title":"t","pins":[{"itemId":"$F","versionId":"$V"},{"itemId":"$D","versionId":"$W"}]}';
+insert into file_link (scope_id, file_id, kind, token, mode, version_id, name, created_by) values ('$S', '$F', 'public', 'public-token-0123456789', 'pinned', '$V', 'x', '$A');
+insert into access_grant (scope_id, file_id, version_id, principal_id, role, created_by) values ('$S', '$F', '$V', '$E', 'viewer', '$A');
+insert into webhook_endpoint (scope_id, url, secret, created_by) values ('$S', 'https://example.com', 's', '$A');
+insert into browser_session (token_digest, principal_id, issuer, subject, csrf_token, expires_at) values (sha256('t'), '$A', 'i', 's', 'c', now() + interval '1 day');
+SQL
+sleep 1
+backup.sh once >/dev/null
+full=$(newest)
+team() { sql -F ' ' -c "select (select string_agg(role || '-' || status, ' ' order by principal_id) from scope_binding where scope_id = '$E'), new_members, outside_sharing from team_settings"; }
+passes "a restore with nothing withdrawn since" backup.sh restore "$full"
+refuses "closes nothing and warns of nothing" "" grep -E "closed again|WARNING" /tmp/out
+is "and everything stays open" "$(open_now)" "1 1 0 1 0 1 1 4 3"
+is "with every role" "$(team)" "owner-active editor-active viewer-active viewer editors"
+# One role lowered, one raised, one person declined, a stricter rule, one picture taken out, another version published
+sql -c "update scope_binding set role = 'viewer' where scope_id = '$E' and principal_id = '$B'" \
+  -c "update scope_binding set role = 'editor' where scope_id = '$E' and principal_id = '$E'" \
+  -c "update scope_binding set status = 'declined' where scope_id = '$E' and principal_id = '$A'" \
+  -c "update team_settings set new_members = 'approve'" \
+  -c "update collection set published = jsonb_set(published, '{pins}', '[{\"itemId\":\"$F\",\"versionId\":\"$V\"}]')" \
+  -c "update file_link set version_id = '$W' where kind = 'public'"
+passes "a restore after access was narrowed" backup.sh restore "$full"
+says "since this backup: 1 gallery, 1 link, 2 member, 1 team-rule"
+is "roles do not rise again, and a raised one goes back to the backup's" "$(team)" "owner-declined viewer-active viewer-active approve managers"
+is "the picture stays out of the gallery" "$(sql -c "select jsonb_array_length(published -> 'pins') from collection")" 1
+is "the replaced public version stays closed, the rest open" "$(open_now)" "1 0 0 1 0 1 1 3 3"
+
+# Rows the app never deletes are gone: that is damage, and the reason for the restore
+backup.sh restore "$full" --keep-access >/tmp/out 2>&1 || fail "restore and keep access"
+is "--keep-access leaves the backup's access open" "$(team) $(open_now)" "owner-active editor-active viewer-active viewer editors 1 1 0 1 0 1 1 4 3"
+says "WARNING open now, but not in the database as it was"
+sql -c "delete from access_grant where revoked_at is null" -c "update scope_binding set status = 'removed' where scope_id = '$E' and principal_id = '$B'"
+passes "a restore after rows were lost" backup.sh restore "$full"
+says "since this backup: 1 member"
+says "Review it before starting the api: 1 share"
+is "brings the lost rows back" "$(sql -c "select count(*) from access_grant where revoked_at is null")" 1
+# Undoing a restore: what was made after the backup is newer, not withdrawn
+sql -c "insert into access_grant (scope_id, file_id, version_id, principal_id, role, created_by) values ('$S', '$F', '$W', '$E', 'viewer', '$A')" \
+  -c "update scope_binding set role = 'owner' where scope_id = '$E' and principal_id = '$E'" -c "delete from webhook_endpoint"
+sql -c "insert into webhook_endpoint (scope_id, url, secret, created_by) values ('$S', 'https://example.org', 's', '$A')"
+sleep 1
+passes "an older backup again" backup.sh restore "$full"
+back=$(find "$BACKUP_DIR" -name 'before-restore-*.dump' | sort | tail -n 1)
+sql -c "update access_grant set revoked_at = now() where version_id = '$V'"
+sleep 1 # the copy made before a restore is named by the second
+passes "and back to how it was" backup.sh restore "$back"
+says "since this backup: 1 share"
+says "as it was before that restore: 1 member, 1 share, 1 webhook"
+is "newer access works, what was withdrawn in between does not" "$(open_now) $(team)" "1 1 0 1 0 1 1 3 3 owner-active editor-removed owner-active viewer editors"
+
 # A comparison that cannot run is a failed check, not an empty answer
 sql -c "alter table file_link rename column revoked_at to gone_at"
 refuses "access that cannot be compared fails the check" "revoked_at" backup.sh verify
 sql -c "alter table file_link rename column gone_at to revoked_at"
+
+# On a new server there is no record of what was withdrawn
+createdb empty
+export PGDATABASE=empty
+passes "restore into an empty database" backup.sh restore "$full"
+says "WARNING this was another database"
+says "Everyone was signed out. Open now: 3 account, 1 gallery, 1 link, 4 member, 1 share, 1 team-rule, 1 webhook"
+is "leaves the access of the backup, without sessions" "$(open_now)" "1 1 0 1 0 0 1 4 3"
+# A backup from before the first migration
+sql -c "drop schema public cascade" -c "create schema public" -c "create table t (id int)"
+passes "a database without DonLoft's tables is backed up" backup.sh once
+passes "and restores" backup.sh restore "$(newest)"
+export PGDATABASE=donloft
+dropdb empty
 
 # Rotation
 for _ in 1 2 3; do sleep 1; backup.sh once >/dev/null; done
