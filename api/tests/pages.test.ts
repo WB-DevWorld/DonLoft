@@ -16,7 +16,7 @@ const LIMIT = 200_000
 before(async () => {
   t = await setup()
   meter = new Meter(t.db)
-  app = buildApp({ db: t.db, store: t.store, meter, config: { ...t.config, siteUrl: 'https://donloft.example', publicDailyBytes: LIMIT } })
+  app = buildApp({ db: t.db, store: t.store, meter, config: { ...t.config, siteUrl: 'https://donloft.example', publicDailyBytes: LIMIT, operators: ['boss'] } })
   watch(app)
   await app.ready()
 })
@@ -183,6 +183,24 @@ describe('public pages', () => {
     const quiet = await owner('quiet')
     const q = await quiet.publish('c.txt', Buffer.from('words'))
     assert.equal((await open(`/v1/links/${q.token}/content`)).statusCode, 200, 'other workspaces go on')
+
+    // An operator changes the limit for everyone, without the server's settings. It counts at once.
+    const limit = async (person: string, dailyBytes: number) =>
+      (await app.inject({ method: 'PUT', url: '/v1/operator/public-limit', payload: { dailyBytes }, headers: { 'x-dev-person': person } })).statusCode
+    assert.equal(await limit('busy', 10), 403)
+    assert.equal((await open(content)).statusCode, 429)
+    assert.equal(await limit('boss', LIMIT * 10), 200)
+    assert.equal((await open(content)).statusCode, 200)
+    assert.equal((await o.req('GET', '/pages/' + p.token)).json().traffic.dailyLimit, LIMIT * 10)
+    assert.equal(await limit('boss', 5), 200)
+    assert.equal((await open(content)).statusCode, 429)
+    assert.equal(await limit('boss', 0), 200)
+    assert.equal((await open(content)).statusCode, 200)
+    assert.equal((await o.req('GET', '/pages/' + p.token)).json().traffic.dailyLimit, undefined)
+    assert.equal(await limit('boss', -1), 400)
+    const plans = await app.inject({ method: 'GET', url: '/v1/operator/plans', headers: { 'x-dev-person': 'boss' } })
+    assert.equal(plans.json().publicDailyBytes, 0)
+    await t.db.query('DELETE FROM public_limit')
   })
 })
 

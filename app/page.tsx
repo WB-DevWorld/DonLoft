@@ -198,7 +198,7 @@ export default function Home() {
       entries,
       history,
     } = workspace,
-    { who, setWho, syncing, setSyncing, stranded, strand, authMode, setAuthMode } = workspace,
+    { who, setWho, syncing, setSyncing, stranded, strand } = workspace,
     { quota, team, setTeam, attach, knowTeam, reload, openSpace } = workspace,
     { settled, saving, save, patch, notes, describeVersion, toggleOffline, sendFile, commit } =
       workspace,
@@ -401,26 +401,26 @@ export default function Home() {
   }
   /** Connected sign-in: AccessLobby, or a test name on servers without it. */
   async function connect(dest: string, testName?: string, join = false) {
-    try {
-      const mode = await signInMode()
-      if (mode === 'oidc') {
-        location.href = signInUrl(configuredApi, '/#' + (dest || 'home'), join)
-        return
-      }
-      const name = (testName ?? '').trim()
-      if (!name) throw Error('Enter a test name to continue.')
-      localStorage.setItem(DEV_PERSON_KEY, name)
-      const s = await openSession()
-      if (!s) throw Error('Could not sign in. Try again.')
-      attach(s)
-      setWho(s.name || name)
-      await reload()
-      setSigned(true)
-      go(dest || 'home')
-    } catch (e) {
-      notify((e as Error).message)
+    const mode = await signInMode().catch((e) => {
+      // Only opening a page makes the browser ask for the password in front of the site; a request
+      // made by this page cannot, when the page itself came from this device's copy.
+      if (e instanceof ApiProblem && e.code === 'site_password') return 'oidc'
       throw e
+    })
+    if (mode === 'oidc') {
+      location.href = signInUrl(configuredApi, '/#' + (dest || 'home'), join)
+      return
     }
+    const name = (testName ?? '').trim()
+    if (!name) throw Error('Enter a test name to continue.')
+    localStorage.setItem(DEV_PERSON_KEY, name)
+    const s = await openSession()
+    if (!s) throw Error('Could not sign in. Try again.')
+    attach(s)
+    setWho(s.name || name)
+    await reload()
+    setSigned(true)
+    go(dest || 'home')
   }
   /** Their own Storage page, where the export and the copy to other storage are. */
   async function saveFirst() {
@@ -496,9 +496,6 @@ export default function Home() {
       setCompact(localStorage.getItem('dl33-list') === 'compact')
       if (!connected) setSigned(localStorage.getItem(sessionKey) === 'active')
       else {
-        signInMode()
-          .then(setAuthMode)
-          .catch(() => {})
         const last = localStorage.getItem(workspaceKey) === 'cetech' ? 'cetech' : 'personal'
         openSession(last)
           .then(async (s) => {
@@ -519,6 +516,8 @@ export default function Home() {
             const s = remote.current
             if (!mayOpenSnapshot(e, last, s && { scope: s.home }) || !last) {
               remote.current = null
+              // The sign-in page explains this one, and what to do.
+              if (e instanceof ApiProblem && e.code === 'site_password') return
               notify(
                 e instanceof ApiProblem && e.code === 'no_scope'
                   ? e.message
@@ -956,7 +955,6 @@ export default function Home() {
   }
   const doorSignIn = connected
     ? {
-        signInMode: authMode,
         signIn: (dest: string, o: { join: boolean; testName?: string }) =>
           connect(dest, o.testName, o.join),
       }

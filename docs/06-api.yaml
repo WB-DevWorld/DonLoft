@@ -137,7 +137,9 @@ paths:
         schema: {type: string, maxLength: 501}
       - name: intent
         in: query
-        description: join opens the sign-up form.
+        description: >-
+          join opens the sign-up form. switch signs the browser out of AccessLobby, after asking, so that
+          the person can sign in with another account.
         schema: {type: string}
       responses:
         '302': {$ref: '#/components/responses/Redirect'}
@@ -4275,7 +4277,25 @@ paths:
           description: Plans, and what a workspace without a plan gets
           content:
             application/json:
-              schema: {type: object, additionalProperties: false, required: [standard, items], properties: {standard: {type: object, additionalProperties: false, required: [storageBytes, maxUploadBytes, trashDays], properties: {storageBytes: {$ref: '#/components/schemas/Bytes'}, maxUploadBytes: {$ref: '#/components/schemas/Bytes'}, trashDays: {$ref: '#/components/schemas/TrashDays'}}}, items: {type: array, items: {$ref: '#/components/schemas/Plan'}}}}
+              schema: {type: object, additionalProperties: false, required: [standard, publicDailyBytes, items], properties: {publicDailyBytes: {$ref: '#/components/schemas/Bytes'}, standard: {type: object, additionalProperties: false, required: [storageBytes, maxUploadBytes, trashDays], properties: {storageBytes: {$ref: '#/components/schemas/Bytes'}, maxUploadBytes: {$ref: '#/components/schemas/Bytes'}, trashDays: {$ref: '#/components/schemas/TrashDays'}}}, items: {type: array, items: {$ref: '#/components/schemas/Plan'}}}}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/operator/public-limit:
+    put:
+      operationId: savePublicLimit
+      tags: [Operators]
+      summary: Set what the links and public pages of one workspace may send in a day
+      description: Operator. The same for every workspace, from the next download on. 0 is no limit.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, additionalProperties: false, required: [dailyBytes], properties: {dailyBytes: {$ref: '#/components/schemas/Bytes'}}}
+      responses:
+        '200':
+          description: Saved
+          content:
+            application/json:
+              schema: {type: object, additionalProperties: false, required: [dailyBytes], properties: {dailyBytes: {$ref: '#/components/schemas/Bytes'}}}
         default: {$ref: '#/components/responses/Error'}
   /v1/operator/holds:
     get:

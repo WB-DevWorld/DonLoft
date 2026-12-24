@@ -40,6 +40,14 @@ The API in `api/` runs anywhere Node 24 or Docker runs (`api/Dockerfile`). It ne
 shared staging password) on any Linux server with Docker. See `deploy/staging/README.md`. CI builds
 this stack on every pull request and uploads and downloads a file through it.
 
+## What a build leaves on the server
+
+Staging builds its images on a server that other teams share, and Docker keeps the result of every
+build step. So a step removes what later steps do not need (the npm cache, `.next`), and
+`.dockerignore` lets in only the files the site is built from. A merge that changes only documents,
+tests or the API then reuses the last site build. A new folder the site needs is let in by itself; a
+new one it does not need should be added to `.dockerignore`.
+
 ## Smoke test
 
 `.github/workflows/staging-smoke.yml` checks staging from outside after every merge to `main` (it

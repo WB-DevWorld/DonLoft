@@ -400,6 +400,23 @@ test('sign out of all apps returns the issuer logout address with the ID token h
   }
 })
 
+test('using another account signs the browser out of AccessLobby first, and starts no sign-in', async () => {
+  reset()
+  const t = await lobbyApp()
+  try {
+    const r = await t.app.inject({ method: 'GET', url: '/auth/login?intent=switch' })
+    assert.equal(r.statusCode, 302)
+    const to = new URL(r.headers.location as string)
+    assert.equal(to.origin + to.pathname, issuer + '/logout')
+    assert.equal(to.searchParams.get('post_logout_redirect_uri'), 'https://donloft.test/server/')
+    assert.ok(to.searchParams.get('client_id'))
+    assert.equal(to.searchParams.get('id_token_hint'), null, 'AccessLobby asks the person first')
+    assert.equal((await t.db.query('SELECT 1 FROM auth_attempt')).rowCount, 0)
+  } finally {
+    await t.close()
+  }
+})
+
 test('back-channel logout ends only the matching session, once, for valid tokens', async () => {
   reset()
   const t = await lobbyApp()
