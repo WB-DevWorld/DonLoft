@@ -43,7 +43,7 @@ Read them here and adapt them; they were written for DonLoft.
 | Rehearsal of production | [`deploy/production/rehearse.sh`](../../deploy/production/rehearse.sh) |
 | Check that staging runs the newest version | [`scripts/staging-smoke.sh`](../../scripts/staging-smoke.sh), [`api/build-id.sh`](../../api/build-id.sh) |
 | Accessibility checks that allow no new problem | [`tests/e2e/accessibility.mjs`](../../tests/e2e/accessibility.mjs) |
-| Storing an app's files in DonLoft | [guide](../31-apps.md), [`docs/examples/donloft-app.mjs`](../../docs/examples/donloft-app.mjs) |
+| Storing an app's files in DonLoft | [guide](../31-apps.md), [the kit](../../kit/README.md) |
 
 ## For teams that depend on DonLoft
 

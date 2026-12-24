@@ -5,6 +5,7 @@ import { embedded, migrate, postgres } from './db.ts'
 import { Meter } from './meter.ts'
 import { pruneEmails, relayEmails, smtpSender } from './email.ts'
 import { pruneReceipts } from './idempotency.ts'
+import { prunePicks } from './routes/picks.ts'
 import { recordInventory } from './inventory.ts'
 import { pruneExports, runExports } from './moving-out.ts'
 import { sealerFor } from './sealed.ts'
@@ -49,6 +50,7 @@ const jobs = [
   minutely('prune-logout-tokens', () => db.query(`DELETE FROM logout_token_seen WHERE expires_at < now()`)),
   minutely('prune-receipts', () => pruneReceipts(db)),
   minutely('prune-events', () => pruneEvents(db)),
+  minutely('prune-picks', () => prunePicks(db)),
   minutely('prune-emails', () => pruneEmails(db)),
   minutely('prune-rate-limits', () => pruneRateLimits(db)),
   minutely('prune-exports', () => pruneExports(db)),

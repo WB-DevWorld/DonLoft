@@ -5,6 +5,7 @@ import https from 'node:https'
 import { BlockList, isIP, type LookupFunction } from 'node:net'
 import type { Db, Queryable } from './db.ts'
 import { badRequest } from './errors.ts'
+import { toMessage } from './events.ts'
 
 /**
  * The outbox relay (docs/30-webhooks.md): queue each committed event once per endpoint, send it
@@ -184,9 +185,14 @@ export function post(
 
 // ---- The relay
 
-/** Queue committed events for the endpoints that existed when they happened, once each. */
+/**
+ * Queue committed events for the endpoints that existed when they happened, once each, and give each
+ * its place in the event list. One relay at a time: places then become visible in order, so a reader
+ * never passes one that appears later.
+ */
 export async function dispatchEvents(db: Db, limit = 500) {
   return db.tx(async (q) => {
+    await q.query(`SELECT pg_advisory_xact_lock(hashtextextended('donloft.events.' || current_schema(), 0))`)
     const due = await q.query<{ id: string }>(
       `SELECT id FROM outbox WHERE delivered_at IS NULL ORDER BY created_at, id LIMIT $1 FOR UPDATE SKIP LOCKED`,
       [limit],
@@ -203,7 +209,13 @@ export async function dispatchEvents(db: Db, limit = 500) {
        ON CONFLICT DO NOTHING`,
       [ids],
     )
-    await q.query(`UPDATE outbox SET delivered_at = now() WHERE id = ANY($1::uuid[])`, [ids])
+    await q.query(
+      `UPDATE outbox o SET delivered_at = now(), position = n.position FROM (
+         SELECT id, nextval('outbox_position') AS position FROM (
+           SELECT id FROM outbox WHERE id = ANY($1::uuid[]) ORDER BY created_at, id) s) n
+       WHERE o.id = n.id`,
+      [ids],
+    )
     return ids.length
   })
 }
@@ -270,16 +282,7 @@ async function deliver(db: Db, d: Claimed, allowLocal: boolean): Promise<boolean
   const m = r.rows[0]
   // The endpoint was removed since; its deliveries went with it.
   if (!m) return false
-  const body = JSON.stringify({
-    type: m.event_type,
-    timestamp: new Date(m.created_at).toISOString(),
-    data: {
-      ...m.payload,
-      scopeId: d.scope_id,
-      ...(m.resource_id ? { resourceId: m.resource_id } : {}),
-      ...(m.resource_revision ? { revision: m.resource_revision } : {}),
-    },
-  })
+  const body = JSON.stringify(toMessage({ ...m, scope_id: d.scope_id }))
   const at = Math.floor(Date.now() / SECOND)
   const secrets = [m.secret, ...(m.previous_secret ? [m.previous_secret] : [])]
   const a = await post(
@@ -370,12 +373,19 @@ export async function relayWebhooks(db: Db, opts: { allowLocal?: boolean } = {})
   return { delivered, failed }
 }
 
-/** Drop events, and with them their delivery records, once they are past keeping. */
+/** Drop events, and with them their delivery records, once they are past keeping, and note how far. */
 export async function pruneEvents(q: Queryable, batch = 5000) {
-  const r = await q.query(
-    `DELETE FROM outbox WHERE id IN (
-       SELECT id FROM outbox WHERE delivered_at < now() - interval '${EVENT_RETENTION_DAYS} days' LIMIT $1)`,
+  const r = await q.query<{ n: number }>(
+    `WITH gone AS (
+       DELETE FROM outbox WHERE id IN (
+         SELECT id FROM outbox WHERE delivered_at < now() - interval '${EVENT_RETENTION_DAYS} days' ORDER BY delivered_at, position LIMIT $1)
+       RETURNING scope_id, position
+     ), noted AS (
+       INSERT INTO event_feed AS f (scope_id, pruned_to)
+       SELECT scope_id, max(position) FROM gone WHERE position IS NOT NULL GROUP BY scope_id
+       ON CONFLICT (scope_id) DO UPDATE SET pruned_to = greatest(f.pruned_to, EXCLUDED.pruned_to)
+     ) SELECT count(*)::int AS n FROM gone`,
     [batch],
   )
-  return r.rowCount
+  return r.rows[0]!.n
 }

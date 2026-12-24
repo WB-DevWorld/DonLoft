@@ -6,7 +6,7 @@ import type { Actor, Role } from './auth.ts'
 import type { Config } from './config.ts'
 import type { Db, Queryable } from './db.ts'
 import { ApiError } from './errors.ts'
-import { emit } from './events.ts'
+import { emit, endHandoffs } from './events.ts'
 import { discoverer } from './provider.ts'
 import { openReceipt, sealReceipt } from './receipts.ts'
 
@@ -160,7 +160,7 @@ export async function endMembership(q: Queryable, scopeId: string, principalId: 
     [scopeId, principalId],
   )
   for (const l of links.rows) await emit(q, scopeId, 'review.ended', l.file_id)
-  await q.query('UPDATE file_handoff SET ended_at = now() WHERE scope_id = $1 AND created_by = $2 AND ended_at IS NULL', [scopeId, principalId])
+  await endHandoffs(q, 'h.scope_id = $1 AND h.created_by = $2', [scopeId, principalId])
   await q.query('UPDATE storage_scope SET policy_generation = policy_generation + 1 WHERE id = $1', [scopeId])
   if (r.rows[0].was === 'active') await noteMember(q, scopeId, by, principalId, 'member.left')
 }
