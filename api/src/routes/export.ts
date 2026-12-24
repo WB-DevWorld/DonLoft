@@ -76,6 +76,6 @@ export const exportRoutes =
         if (!r.rows[0]) throw notFound()
         return r.rows[0]
       })
-      return sendVersion(req, reply, store, row, row.display_name)
+      return sendVersion(req, reply, store, row, row.display_name, { scopeId, kind: 'export' })
     })
   }

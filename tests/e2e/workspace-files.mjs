@@ -173,8 +173,11 @@ try {
   await page.click('button[aria-label="Version history"]')
   await page.click('.pv-versions button >> nth=1')
   await page.waitForSelector('text=Hello DonLoft v1')
+  // Shown at once; the version gets its real ID, and is read again, when the list has loaded.
+  const restored = page.waitForResponse((r) => r.url().includes('/versions?') && r.ok())
   await page.click('text=Restore this version')
   await page.waitForSelector('text=Restored as a new version')
+  await restored
   const [dl] = await Promise.all([
     page.waitForEvent('download'),
     page.click('button[aria-label="Download"]'),
@@ -203,14 +206,18 @@ try {
     .setInputFiles(join(work, 'note.txt'))
   await page.waitForSelector('text=Uploaded note.txt')
   await menu('note.txt', 'Copy')
+  // The copy is shown at once and gets its real ID when the list is read again.
+  const listed = page.waitForResponse((r) => r.url().includes('view=all') && r.ok())
   await page.click('dialog[open] button.primary')
+  await listed
   await until(async () => (await server()).some((x) => x.name === 'note (1).txt'), 'the copy')
   await menu('note (1).txt', 'Share')
-  await page.fill('dialog[open] input[aria-label="Who the link is for"]', 'Friend')
+  await page.click('dialog[open] >> text=Anyone with the link')
+  await page.fill('dialog[open] input[aria-label="Your own note for this link"]', 'Friend')
   await page.click('dialog[open] >> text=Create link')
   const link = await page.inputValue('dialog[open] input[aria-label="Invitation link"]')
   assert.match(link, /#invite\/[A-Za-z0-9_-]{30,}$/)
-  await page.waitForSelector('dialog[open] >> text=link not used yet')
+  await page.waitForSelector('dialog[open] >> text=anyone with the link, once')
   // A review link for this version with comments, readable without signing in.
   await page.check('dialog[open] section[aria-label="Review link"] input[type=checkbox]')
   await page.click('dialog[open] section[aria-label="Review link"] >> text=Create link')

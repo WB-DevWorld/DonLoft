@@ -22,8 +22,13 @@ import { capacity as localCapacity, category, label, occupied } from '../lib/mod
 import { connected } from '../lib/remote'
 import { saveAs } from '../lib/blobs'
 import { workspaceExport, exportLimit } from '../lib/export'
+import type { UsageHistory } from '../lib/api'
+import UsageMonths from './UsageMonths'
+import './operator.css'
 import { Modal, TypeIcon } from './Visual'
 import './storage-plan.css'
+
+export type Quota = { used: number; limit: number; maxUpload?: number; plan?: string }
 
 type Props = {
   items: Item[]
@@ -33,9 +38,13 @@ type Props = {
   billing?: boolean
   onOpen?: (id: string) => void
   /** Connected mode: what the server counts for this workspace. */
-  quota?: { used: number; limit: number; maxUpload?: number }
+  quota?: Quota
+  /** Connected mode: usage by month, as the server measured it. */
+  loadMonths?: () => Promise<UsageHistory>
   /** Connected mode: everything to export, read from the server when the export opens. */
   loadExport?: () => Promise<Item[]>
+  /** Why this person can't export the workspace, if they can't. */
+  exportBy?: string
 }
 
 const categories = [
@@ -275,7 +284,18 @@ export default function StoragePlan(props: Props) {
   return <WorkspaceStorage key={props.space} {...props} />
 }
 
-function WorkspaceStorage({ items, space, go, notify, onOpen, billing, quota, loadExport }: Props) {
+function WorkspaceStorage({
+  items,
+  space,
+  go,
+  notify,
+  onOpen,
+  billing,
+  quota,
+  loadMonths,
+  loadExport,
+  exportBy,
+}: Props) {
   const capacity = quota?.limit ?? localCapacity
   const [filter, pick] = useState('All files')
   const [expanded, expand] = useState(false)
@@ -319,10 +339,14 @@ function WorkspaceStorage({ items, space, go, notify, onOpen, billing, quota, lo
               {billing ? <HardDrive /> : <WalletCards />}
               {billing ? 'View storage' : 'Plan & billing'}
             </button>
-            <button className="btn primary" onClick={() => exporting(true)}>
-              <Download />
-              Export workspace
-            </button>
+            {exportBy ? (
+              <small>{exportBy}</small>
+            ) : (
+              <button className="btn primary" onClick={() => exporting(true)}>
+                <Download />
+                Export workspace
+              </button>
+            )}
           </div>
         </div>
         <div
@@ -350,13 +374,23 @@ function WorkspaceStorage({ items, space, go, notify, onOpen, billing, quota, lo
             Trash <b>{bytes(trash)}</b>
           </button>
         </div>
+        {used >= capacity * 0.9 && (
+          <p className="dl-storage-full">
+            <b>{used >= capacity ? 'This workspace is full.' : 'This workspace is almost full.'}</b>{' '}
+            {used >= capacity
+              ? 'New uploads are refused. '
+              : 'Uploads that do not fit are refused. '}
+            To make room, {trash > 0 ? 'empty Trash or ' : ''}move files you no longer need to Trash
+            and delete them there forever.
+          </p>
+        )}
       </section>
       {billing ? (
         <section className="dl-billing">
-          <h2>{connected ? 'Free during early access' : 'Free preview'}</h2>
+          <h2>{connected ? (quota?.plan ?? 'Free during early access') : 'Free preview'}</h2>
           <p>
             {connected
-              ? 'Your files are stored on DonLoft’s servers. There’s no payment method, renewal or automatic charge yet. Paid plans will be announced before they start.'
+              ? 'Your files are stored on DonLoft’s servers. DonLoft takes no payments, so there’s nothing to pay and no automatic charge. Paid plans will be announced before they start.'
               : 'This workspace uses your browser’s storage. There’s no payment method, renewal or automatic charge.'}
           </p>
           <dl>
@@ -377,6 +411,7 @@ function WorkspaceStorage({ items, space, go, notify, onOpen, billing, quota, lo
               <dd>None</dd>
             </div>
           </dl>
+          {loadMonths && <UsageMonths load={loadMonths} />}
           <h3>How space is counted</h3>
           <p>
             Restoring an earlier version adds a history entry without using more space. A new upload
@@ -386,7 +421,11 @@ function WorkspaceStorage({ items, space, go, notify, onOpen, billing, quota, lo
           <h3>Keeping your files</h3>
           <p>
             {connected
-              ? 'Your files stay in your account on any device you sign in to. Export a copy at any time.'
+              ? space === 'cetech'
+                ? 'Files belong to ' +
+                  label(space) +
+                  ' and stay with it when a member leaves. Its managers can export a copy at any time.'
+                : 'Your files stay in your account on any device you sign in to. Export a copy at any time.'
               : 'Available device space can be lower than the workspace limit. Export a copy before clearing site data, changing browsers or moving to another device.'}
           </p>
         </section>

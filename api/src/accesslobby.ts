@@ -123,3 +123,71 @@ export async function checkEntry(api: string, accessToken: string, clientId: str
   if (body.contract !== 'accesslobby.app-entry.v0.1' || body.admitted !== true || body.clientId !== clientId)
     throw new SignInRefused('unavailable', '/v1/application-entry answered an unknown contract')
 }
+
+const MEMBERSHIPS_CONTRACT = 'accesslobby.memberships.v0.3'
+const CHOICES = ['not_chosen', 'chosen', 'none', 'ended'] as const
+const ORG_ROLES = ['owner', 'administrator', 'member'] as const
+const ORG_STATUSES = ['active', 'suspended'] as const
+export interface OrganizationAnswer {
+  personId: string
+  state: (typeof CHOICES)[number]
+  organization: { id: string; name: string; role: (typeof ORG_ROLES)[number]; status: (typeof ORG_STATUSES)[number] } | null
+}
+
+/** Where a person chooses the organization DonLoft may see, on the AccessLobby website. */
+export const choicePath = (clientId: string) => `/apps/connected/${clientId}/organization`
+
+/**
+ * GET /v1/my-organizations v0.3: the one organization the person chose for DonLoft, if any. It says
+ * who belongs where, never what they may do here. Anything but a clear answer is a reason it is not known.
+ */
+export async function chosenOrganization(
+  api: string,
+  accessToken: string,
+  clientId: string,
+  f: typeof fetch = fetch,
+): Promise<OrganizationAnswer | 'sign_in' | 'unavailable' | 'unsupported'> {
+  let status: number
+  let body: Record<string, any>
+  try {
+    const r = await f(api + '/v1/my-organizations', {
+      headers: { authorization: `Bearer ${accessToken}`, accept: 'application/json', 'x-accesslobby-memberships-contract': MEMBERSHIPS_CONTRACT },
+      redirect: 'error',
+      signal: AbortSignal.timeout(5_000),
+    })
+    status = r.status
+    body = (await r.json()) as Record<string, any>
+  } catch {
+    return 'unavailable'
+  }
+  if (status === 400 && code(body) === 'unsupported_memberships_contract') return 'unsupported'
+  if (status === 401 || (status === 403 && code(body) === 'identity_suspended')) return 'sign_in'
+  const { choice, organizations } = body
+  if (
+    status !== 200 ||
+    body.contract !== MEMBERSHIPS_CONTRACT ||
+    typeof body.person?.id !== 'string' ||
+    !CHOICES.includes(choice?.state) ||
+    choice.path !== choicePath(clientId) ||
+    !Array.isArray(organizations) ||
+    organizations.length !== (choice.state === 'chosen' ? 1 : 0)
+  )
+    return 'unavailable'
+  const o = organizations[0]
+  if (!o) return { personId: body.person.id, state: choice.state, organization: null }
+  if (
+    typeof o.id !== 'string' ||
+    !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(o.id) ||
+    typeof o.name !== 'string' ||
+    !o.name.trim() ||
+    o.name.length > 120 ||
+    !ORG_ROLES.includes(o.role) ||
+    !ORG_STATUSES.includes(o.organizationStatus)
+  )
+    return 'unavailable'
+  return {
+    personId: body.person.id,
+    state: choice.state,
+    organization: { id: o.id.toLowerCase(), name: o.name, role: o.role, status: o.organizationStatus },
+  }
+}

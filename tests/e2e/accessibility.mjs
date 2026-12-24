@@ -63,10 +63,18 @@ const api = spawn(process.execPath, ['dist/main.js'], {
     PORT: '8797',
     HOST: '127.0.0.1',
     DONLOFT_AUTH_MODE: 'dev',
+    DONLOFT_OPERATORS: 'a11y-desktop,a11y-phone',
     DONLOFT_CORS_ORIGINS: WEB,
     DONLOFT_DATA_DIR: join(work, 'pg'),
     DONLOFT_STORAGE_DIR: join(work, 'objects'),
     DATABASE_URL: process.env.E2E_DATABASE_URL ?? '',
+    DONLOFT_DEV_TEAMS: JSON.stringify(
+      ['desktop', 'phone'].map((x) => ({
+        id: x,
+        name: 'Long organization name ' + x,
+        members: { ['a11y-' + x]: 'owner', ['colleague-' + x]: 'member' },
+      })),
+    ),
     DONLOFT_APP_DEVELOPERS: '*',
   },
   stdio: ['ignore', 'ignore', 'inherit'],
@@ -132,6 +140,31 @@ try {
           await page.waitForSelector('text=Changes are kept')
         },
       ],
+      ...[
+        ['operations', 'Everything is working'],
+        ['limits', 'For every workspace without a plan'],
+        ['costs', 'What was sent out'],
+        ['profit', 'What each workspace costs'],
+        ['billing', 'Stored on average'],
+      ].map(([route, text]) => [
+        route,
+        async () => {
+          await page.goto(WEB + '/#' + route)
+          await page.waitForSelector(`text=${text}`)
+        },
+      ]),
+      [
+        'team',
+        async () => {
+          await page.goto(WEB + '/#team')
+          await page.click('button:has-text("Open workspace")')
+          await page.waitForSelector('h2:has-text("Members (1)")')
+          // A colleague opens DonLoft and waits to be let in.
+          await fetch(API + '/v1/team', { headers: { 'X-Dev-Person': 'colleague-' + label } })
+          await page.reload()
+          await page.waitForSelector('text=Waiting for you (1)')
+        },
+      ],
       [
         'connected app',
         async () => {
@@ -159,6 +192,12 @@ try {
         '/',
         '/#signin',
         '/#webhooks',
+        '/#team',
+        '/#operations',
+        '/#limits',
+        '/#costs',
+        '/#profit',
+        '/#billing',
         '/#developers',
         '/server/',
         '/legal/terms/',

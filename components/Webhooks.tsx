@@ -30,10 +30,15 @@ type Dialog = { kind: 'add' } | { kind: 'edit' | 'secret' | 'remove'; hook: Webh
 
 export default function Webhooks({
   session,
+  manager = true,
   notify,
+  files = 'your files',
 }: {
   session: RemoteSession | null
+  /** Whether this person manages the workspace. */
+  manager?: boolean
   notify: (message: string) => void
+  files?: string
 }) {
   if (!session)
     return (
@@ -41,10 +46,19 @@ export default function Webhooks({
         Webhooks need a connection to your DonLoft account. Sign in to use them.
       </p>
     )
-  return <List key={session.scope} session={session} notify={notify} />
+  if (!manager) return <p className="hint">Only this workspace’s managers can set up webhooks.</p>
+  return <List key={session.scope} session={session} notify={notify} files={files} />
 }
 
-function List({ session, notify }: { session: RemoteSession; notify: (m: string) => void }) {
+function List({
+  session,
+  notify,
+  files,
+}: {
+  session: RemoteSession
+  notify: (m: string) => void
+  files: string
+}) {
   const { api, scope } = session
   const [hooks, setHooks] = useState<Webhook[] | null>(null)
   const [error, setError] = useState('')
@@ -87,7 +101,7 @@ function List({ session, notify }: { session: RemoteSession; notify: (m: string)
     <div className="wh">
       <div className="wh-top">
         <p>
-          A webhook tells another app when your files change. DonLoft sends a signed message to the
+          A webhook tells another app when {files} change. DonLoft sends a signed message to the
           address you choose. Messages say what changed, never file names or contents.{' '}
           <a href={GUIDE} target="_blank" rel="noreferrer">
             Guide for the app’s developer

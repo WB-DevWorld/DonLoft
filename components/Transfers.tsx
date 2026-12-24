@@ -419,6 +419,11 @@ const Transfers = forwardRef<TransferRef, Props>(function Transfers(props, ref) 
 
   function clear() {
     queue.current = queue.current.filter((j) => j.space !== props.space || !finished(j))
+    // Nothing left to show, so the panel gives the page back.
+    if (!queue.current.some((j) => j.space === props.space)) {
+      kept.current = false
+      setVisible(false)
+    }
     publish()
   }
 

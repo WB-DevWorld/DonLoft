@@ -1,0 +1,114 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import type { Operations, OperatorUsage } from '../lib/api'
+import { estimate, validateWork } from '../lib/costs'
+import {
+  attention,
+  billTotals,
+  costShare,
+  countedFrom,
+  measuredWork,
+  monthsSince,
+  parseAmount,
+  parseGB,
+} from '../lib/operator'
+import { base } from '../lib/prices'
+
+const quiet: Operations = {
+  asOf: '2026-12-23T00:00:00Z',
+  people: 1,
+  workspaces: 1,
+  nearlyFull: 0,
+  storage: { usedBytes: 0, reservedBytes: 0, allowedBytes: 1 },
+  countMismatches: 0,
+  webhooksOff: 0,
+  accounts: [
+    {
+      id: 'local-disk',
+      adapter: 'disk',
+      use: 'new',
+      files: 1,
+      fileBytes: 1,
+      previewBytes: 0,
+      freeBytes: 50,
+      totalBytes: 100,
+    },
+  ],
+  uploads: [],
+  queues: [{ name: 'photo_sizes', waiting: 2, failed: 0, oldestSeconds: 5 }],
+  jobs: [{ name: 'expire-uploads', failures: 0, finishedSecondsAgo: 30 }],
+}
+
+test('operators are told what is wrong, and nothing when all is well', () => {
+  assert.deepEqual(attention(quiet), [])
+  const bad = attention({
+    ...quiet,
+    accounts: [{ ...quiet.accounts[0], freeBytes: 5 }],
+    jobs: [{ name: 'expire-uploads', failures: 1 }],
+    countMismatches: 2,
+  })
+  assert.equal(bad.length, 3)
+  assert.match(bad[0], /only 5 B free/)
+  assert.match(bad[2], /^Expire uploads failed 1 time in a row/)
+})
+
+test('bills in different currencies are never added together', () => {
+  assert.deepEqual(
+    billTotals([
+      { currency: 'EUR', amountMinor: 1000 },
+      { currency: 'USD', amountMinor: 5 },
+      { currency: 'EUR', amountMinor: 549 },
+    ]),
+    [
+      { currency: 'USD', minor: 5 },
+      { currency: 'EUR', minor: 1549 },
+    ],
+  )
+  assert.equal(costShare({ averageBytes: 25 }, 100), 0.25)
+  assert.equal(costShare({ averageBytes: 0 }, 0), 0)
+})
+
+test('amounts and sizes are read exactly or refused', () => {
+  assert.equal(parseAmount('15.49'), 1549)
+  assert.equal(parseAmount('1,200.5'), 120050)
+  for (const x of ['', '0', '-3', '1.234', 'ten']) assert.equal(parseAmount(x), undefined, x)
+  assert.equal(parseGB('2'), 2147483648)
+  for (const x of ['', '-1', 'x']) assert.equal(parseGB(x), undefined, x)
+})
+
+test('months run from the first with data to now', () => {
+  assert.deepEqual(monthsSince('2026-11', new Date('2027-01-02T00:00:00Z')), [
+    '2027-01',
+    '2026-12',
+    '2026-11',
+  ])
+  assert.equal(countedFrom('2027-01', '2026-12-24T00:00:00Z'), '')
+  assert.match(countedFrom('2026-12', '2026-12-24T00:00:00Z'), /from 24 December 2026/)
+  assert.match(countedFrom('2026-11', '2026-12-24T00:00:00Z'), /not counted yet/)
+})
+
+test('measured usage becomes a 30-day workload the calculator accepts', () => {
+  const usage: OperatorUsage = {
+    month: '2026-12',
+    from: '2026-12-01T00:00:00Z',
+    to: '2026-12-16T00:00:00Z',
+    complete: false,
+    firstMonth: '2026-12',
+    transfersSince: '2026-12-01T00:00:00Z',
+    totals: {
+      averageBytes: 100e9,
+      addedBytes: 0,
+      endBytes: 100e9,
+      transfers: [
+        { kind: 'files', bytes: 10e9, requests: 100 },
+        { kind: 'links', bytes: 5e9, requests: 100 },
+      ],
+    },
+    workspaceCount: 0,
+    workspaces: [],
+  }
+  const w = measuredWork(usage, 1e9, new Date('2026-12-16T00:00:00Z'))
+  validateWork(w)
+  assert.deepEqual([w.originals, w.derivatives, w.direct, w.public], [100, 1, 20, 10])
+  assert.ok(estimate(base('b2'), w).total! > 0)
+})

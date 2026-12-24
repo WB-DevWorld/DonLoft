@@ -1,6 +1,6 @@
 # Known issues and technical debt
 
-Checked on 23 December 2026 against `main` at [`b077e7a`](https://github.com/WB-DevWorld/DonLoft/commit/b077e7a). What is simulated or not built is listed in the [implementation status](../handoff/IMPLEMENTATION_STATUS.md) and not repeated here. The [launch status](../handoff/STATUS.md) says what waits for the owner.
+Checked on 24 December 2026 against `main` at [`01b7bc1`](https://github.com/WB-DevWorld/DonLoft/commit/01b7bc1). What is simulated or not built is listed in the [implementation status](../handoff/IMPLEMENTATION_STATUS.md) and not repeated here. The [launch status](../handoff/STATUS.md) says what waits for the owner.
 
 **Order:** *before real users* comes first, *soon* next, *later* last.
 
@@ -11,8 +11,9 @@ Checked on 23 December 2026 against `main` at [`b077e7a`](https://github.com/WB-
 | Production has never been deployed | Nothing is proven there | The [seven gates](../ops/production.md) |
 | Files on staging's disk have no backup | A lost disk loses them | A bucket, then the copy command ([storage](../ops/storage.md)) |
 | Storage never tried with the real provider | Differences in deletes, headers and signatures may appear | The storage check in the runbook, on a throwaway bucket |
-| On `main`, a restore from Trash brings sharing back, the first person to open an invitation gets it, and withdrawal is shown as complete at once | Access can be wider than the owner thinks | [PR 83](https://github.com/WB-DevWorld/DonLoft/pull/83), open |
-| The Team page is a simulation on `main` | No shared ownership | [PR 82](https://github.com/WB-DevWorld/DonLoft/pull/82), open, and one real person choosing an organization |
+| Team workspaces never tried by a real AccessLobby person | Choosing an organization and opening its workspace may fail | Two people from one organization on staging |
+| AccessLobby's production does not support organizations or app sign-in yet (read on 23 December) | Teams and connected apps would not work in production | A newer AccessLobby release there |
+| Someone who leaves an organization is noticed only when they next use DonLoft | Their review links stay open until then, or until a manager removes them | A message from AccessLobby when a membership ends |
 | New sign-in behaviour ([PR 76](https://github.com/WB-DevWorld/DonLoft/pull/76)) not tried by a signed-in person | Unknown | A two-minute check on staging |
 | Terms and privacy are drafts | Production refuses to build with them | The company's details and approval |
 | Restoring an old backup can reopen access withdrawn since then | Known and reported by the restore, not prevented | A decision, then a step that closes that access again |
@@ -22,12 +23,14 @@ Checked on 23 December 2026 against `main` at [`b077e7a`](https://github.com/WB-
 | Issue | Effect | What would close it |
 | --- | --- | --- |
 | No real app uses app access or webhooks | The contracts are unproven | One team, one real call |
-| [`app/page.tsx`](../../app/page.tsx) has 2,407 lines | Slow and risky changes | A state store, then a split |
+| [`app/page.tsx`](../../app/page.tsx) has 2,690 lines | Slow and risky changes | A state store, then a split |
 | Sharing, review links and publishing still compare lists to find commands | The kind of guess that failed before | Named commands with tests for their order |
 | No sweep for stored objects without a record | Space may be used by leftovers | A report first, deletion later |
 | Copies named "(1)" from resent file requests before [PR 60](https://github.com/WB-DevWorld/DonLoft/pull/60) may remain on staging | Confusing, counted against the limit | A person looks and deletes |
 | Nothing outside our own accounts watches the site | GitHub can start scheduled checks late | An outside check of `/health` |
 | Multi-gigabyte export, Safari, real phones and screen readers untested | Unknown | People and devices |
+| Email never sent through a real provider ([runbook](../ops/email.md)) | Invitations must be copied by hand until then | A provider and one real message |
+| Downloads are counted, not limited; with direct storage, a handed-out address counts as one full download | Costs can grow without a stop | A decision on limits, then a check against the provider's own numbers |
 | No load test | No basis for a promise about numbers | A measured test on a copy |
 
 ## Later

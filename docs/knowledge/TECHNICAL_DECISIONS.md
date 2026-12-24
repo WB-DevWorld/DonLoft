@@ -1,6 +1,6 @@
 # Technical decisions
 
-The choices in the code on 23 December 2026, why they were made, what they cost and what should make someone reconsider. Product decisions are in the [decisions log](../handoff/DECISIONS_LOG.md). The full design is in [architecture](../05-architecture.md).
+The choices in the code on 24 December 2026, why they were made, what they cost and what should make someone reconsider. Product decisions are in the [decisions log](../handoff/DECISIONS_LOG.md). The full design is in [architecture](../05-architecture.md).
 
 | Decision | Why | Cost | Reconsider when | Where |
 | --- | --- | --- | --- | --- |

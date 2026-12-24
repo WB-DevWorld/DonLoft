@@ -80,8 +80,9 @@ is "the throwaway server is gone" "$(find /tmp -maxdepth 1 -name 'donloft-restor
 cp -r "$BACKUP_DIR" /tmp/good
 reset() { rm -rf "$BACKUP_DIR"; cp -rp /tmp/good "$BACKUP_DIR"; }
 reseal() { (cd "$BACKUP_DIR" && sha256sum "$(basename "$first")" "$(basename "$first").tables" >"$first.sha256"); }
-printf 'x' | dd of="$first" bs=1 seek=3000 conv=notrunc 2>/dev/null
-refuses "a changed byte is caught" "checksum differs" backup.sh check
+# In the rows, near the end. The list of tables at the start grows with the schema, and damage there is caught as unreadable.
+printf 'damaged' | dd of="$first" bs=1 seek="$(($(wc -c <"$first") - 100))" conv=notrunc 2>/dev/null
+refuses "a changed row is caught" "checksum differs" backup.sh check
 refuses "and the container reports unhealthy" "" backup.sh fresh
 loop
 is "and the public status is failing" "$(state)" failing

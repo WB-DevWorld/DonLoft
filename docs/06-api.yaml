@@ -20,6 +20,10 @@ info:
     **Access.** Something missing and something you may not see give the same 404. Roles in a scope are
     viewer, editor and owner. Each includes the ones before it. The role an operation needs is in its description.
 
+    **Teams.** An organization's scope opens only while AccessLobby has confirmed your membership in the last 90
+    seconds. Otherwise it answers 403 `team_sign_in` (sign in again) or 503 `team_unconfirmed` (try again soon). A team
+    can keep sharing outside to its managers; others then get 403 `sharing_restricted`.
+
     **Apps** sign in with a token from AccessLobby and may call only the operations that list `appToken`. Each app
     works in its own scope as an editor, and reads only when AccessLobby gave it read access.
 servers:
@@ -32,6 +36,8 @@ tags:
 - name: Service
 - name: Sign-in
 - name: Files
+- name: Teams
+  description: Workspaces owned by an AccessLobby organization.
 - name: Uploads
 - name: Versions
 - name: Sharing
@@ -41,6 +47,8 @@ tags:
 - name: Comments
 - name: Export
 - name: Webhooks
+- name: Operators
+  description: The people who run DonLoft, named on the server by AccessLobby ID. See 31-usage-and-plans.md.
 - name: Apps
   description: Apps that keep their own files in DonLoft (31-apps.md).
 paths:
@@ -274,6 +282,112 @@ paths:
                 type: array
                 items: {$ref: '#/components/schemas/Scope'}
         default: {$ref: '#/components/responses/Error'}
+  /v1/team:
+    get:
+      operationId: readTeam
+      tags: [Teams]
+      summary: Your organization on AccessLobby and its workspace here
+      responses:
+        '200':
+          description: Your team, or what is missing for one
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Team'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/team/workspace:
+    post:
+      operationId: createTeamWorkspace
+      tags: [Teams]
+      summary: Open a workspace for your organization
+      description: >-
+        For the organization's owners and administrators. The organization owns what is stored there. Doing it again
+        changes nothing.
+      security:
+      - session: []
+        csrf: []
+      - testPerson: []
+      responses:
+        '200':
+          description: Your team, with its workspace
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Team'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/scopes/{scopeId}/team:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
+    get:
+      operationId: listTeamMembers
+      tags: [Teams]
+      summary: The team's members here and its rules
+      description: >-
+        Viewer. Lists members of the organization who have signed in to DonLoft. AccessLobby does not give apps the
+        organization's full list. A personal scope answers 404.
+      responses:
+        '200':
+          description: Members and rules
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TeamMembers'}
+        default: {$ref: '#/components/responses/Error'}
+    patch:
+      operationId: changeTeamSettings
+      tags: [Teams]
+      summary: Change the team's rules
+      description: Owner. A rule left out keeps its value.
+      security:
+      - session: []
+        csrf: []
+      - testPerson: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                newMembers: {enum: [approve, viewer, editor]}
+                outsideSharing: {enum: [managers, editors]}
+      responses:
+        '200':
+          description: The rules now
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TeamSettings'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/scopes/{scopeId}/team/members/{memberId}:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
+    - name: memberId
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    put:
+      operationId: setTeamMember
+      tags: [Teams]
+      summary: Give a member access, change it, or take it away
+      description: >-
+        Owner. none also ends files shared with them, invitations they made and their review links; the files stay
+        with the team. The organization's owners and administrators always manage the workspace, so their access is
+        changed on AccessLobby.
+      security:
+      - session: []
+        csrf: []
+      - testPerson: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [access]
+              properties:
+                access: {enum: [viewer, editor, none]}
+      responses:
+        '204': {description: Done}
+        default: {$ref: '#/components/responses/Error'}
   /v1/scopes/{scopeId}/usage:
     parameters:
     - $ref: '#/components/parameters/scopeId'
@@ -289,6 +403,21 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Usage'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/scopes/{scopeId}/usage/months:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
+    get:
+      operationId: readUsageMonths
+      tags: [Files]
+      summary: What the workspace stored and sent, by month
+      description: Viewer. Up to six UTC months, newest first, from the month the workspace was made.
+      responses:
+        '200':
+          description: Usage by month
+          content:
+            application/json:
+              schema: {type: object, additionalProperties: false, required: [transfersSince, items], properties: {transfersSince: {type: string, format: date-time, description: Transfers were not counted before this.}, items: {type: array, items: {$ref: '#/components/schemas/MonthUsage'}}}}
         default: {$ref: '#/components/responses/Error'}
   /v1/scopes/{scopeId}/activity:
     parameters:
@@ -454,8 +583,9 @@ paths:
       tags: [Files]
       summary: Bring an item back from Trash
       description: >-
-        Editor. When its name has been taken since, it answers 409 name_taken and the message suggests a free
-        name to send.
+        Editor. It comes back to its workspace only: moving it to Trash ended everything it was shared as, which
+        listEndedSharing shows. When its name has been taken since, it answers 409 name_taken and the message
+        suggests a free name to send.
       security: [{session: [], csrf: []}, {testPerson: []}, {appToken: []}]
       parameters:
       - $ref: '#/components/parameters/Key'
@@ -470,6 +600,38 @@ paths:
                 name: {$ref: '#/components/schemas/Name'}
       responses:
         '200': {$ref: '#/components/responses/Entry'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/scopes/{scopeId}/items/{itemId}/ended-sharing:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
+    - $ref: '#/components/parameters/itemId'
+    get:
+      operationId: listEndedSharing
+      tags: [Sharing]
+      summary: What Trash ended on an item and everything in it (at most 500)
+      description: Editor. For an item that was restored. What has been shared again since is left out.
+      responses:
+        '200':
+          description: The people, invitations, links, galleries and file requests that ended
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: {$ref: '#/components/schemas/EndedShare'}
+        default: {$ref: '#/components/responses/Error'}
+    delete:
+      operationId: forgetEndedSharing
+      tags: [Sharing]
+      summary: Forget that list
+      description: Editor.
+      security: *change
+      responses:
+        '204': {description: Forgotten}
         default: {$ref: '#/components/responses/Error'}
   /v1/scopes/{scopeId}/items/{itemId}/copy:
     parameters:
@@ -872,13 +1034,15 @@ paths:
       operationId: revokeAccess
       tags: [Sharing]
       summary: Stop sharing with a person
-      description: Editor. The next read is refused at once. Copies already downloaded cannot be recalled.
+      description: >-
+        Editor. The next read is refused at once. The withdrawal stays pending until every browser that opened the
+        file in DonLoft has removed its copy. Files saved outside DonLoft cannot be recalled.
       security: *change
       parameters:
       - $ref: '#/components/parameters/Key'
       responses:
         '202':
-          description: The withdrawal, already complete
+          description: The withdrawal, and the browsers it still waits for
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Withdrawal'}
@@ -944,7 +1108,10 @@ paths:
       operationId: createInvite
       tags: [Sharing]
       summary: Make an invitation to one version for one person
-      description: Editor. Whoever signs in with the token first gets the access.
+      description: >-
+        Editor. With `email`, only someone whose AccessLobby sign-in has that address verified can use it. With
+        `anyone`, the first person to sign in with the token gets the access. When the server sends email, a named
+        invitation is also emailed.
       security: *change
       parameters:
       - $ref: '#/components/parameters/Key'
@@ -955,14 +1122,19 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [versionId, label]
+              required: [versionId]
+              oneOf:
+              - required: [email]
+              - required: [anyone]
               properties:
                 versionId: {type: string, format: uuid}
+                email: {type: string, minLength: 3, maxLength: 320}
+                anyone: {const: true}
                 label:
                   type: string
                   minLength: 1
                   maxLength: 254
-                  description: Who it is for, as a note to yourself. It is not checked.
+                  description: With `anyone`, a note to yourself about who it is for. It is not checked.
                 role:
                   $ref: '#/components/schemas/ShareRole'
                   default: downloader
@@ -996,6 +1168,9 @@ paths:
       operationId: claimInvite
       tags: [Sharing]
       summary: Use an invitation, which shares the file with you
+      description: >-
+        An invitation for an email address answers 403 email_not_verified when your sign-in has no verified address,
+        and 403 wrong_recipient when it is another one. Neither uses the invitation up.
       security: *change
       requestBody:
         required: true
@@ -1059,6 +1234,53 @@ paths:
                         about: {$ref: '#/components/schemas/About'}
                   nextCursor: {$ref: '#/components/schemas/NextCursor'}
         default: {$ref: '#/components/responses/Error'}
+  /v1/shared/ended:
+    get:
+      operationId: listEndedCopies
+      tags: [Sharing]
+      summary: Files this browser opened whose access has ended since
+      description: The browser removes its copies and then calls confirmCleared.
+      parameters:
+      - name: deviceId
+        in: query
+        required: true
+        schema: {type: string, format: uuid}
+      responses:
+        '200':
+          description: Access IDs
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [items]
+                properties:
+                  items: {type: array, items: {type: string, format: uuid}}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/shared/cleared:
+    post:
+      operationId: confirmCleared
+      tags: [Sharing]
+      summary: Say that this browser removed its copies of shared files
+      security: *change
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [deviceId]
+              properties:
+                deviceId: {type: string, format: uuid}
+                accessIds:
+                  type: array
+                  maxItems: 1000
+                  items: {type: string, format: uuid}
+                  description: Without it, every shared file this browser opened.
+      responses:
+        '204': {description: Noted}
+        default: {$ref: '#/components/responses/Error'}
   /v1/shared/{accessId}/content:
     parameters:
     - name: accessId
@@ -1070,6 +1292,12 @@ paths:
       tags: [Sharing]
       summary: Download a file shared with you
       parameters:
+      - name: X-Device-ID
+        in: header
+        description: >-
+          A random ID the browser made for itself. With it, a later withdrawal waits until this browser says that it
+          removed its copy (confirmCleared).
+        schema: {type: string, format: uuid}
       - $ref: '#/components/parameters/Range'
       - $ref: '#/components/parameters/Address'
       responses:
@@ -1393,6 +1621,9 @@ paths:
                   format: date-time
                   description: In the future and within 31 days, while open.
                 open: {type: boolean, default: true}
+                notify:
+                  type: boolean
+                  description: Email you when files arrive, at your verified address. Needs a server that sends email.
       responses:
         '200':
           description: The file request
@@ -1950,6 +2181,151 @@ paths:
               schema: {$ref: '#/components/schemas/App'}
         default: {$ref: '#/components/responses/Error'}
 
+  /v1/operator/access:
+    get:
+      operationId: readOperatorAccess
+      tags: [Operators]
+      summary: Whether the signed-in person is one of DonLoft's operators
+      description: Anyone signed in. The other operator routes answer 403 operators_only to everyone else.
+      responses:
+        '200':
+          description: The answer, with the ID to add to DONLOFT_OPERATORS
+          content:
+            application/json:
+              schema: {type: object, additionalProperties: false, required: [operator, accountId], properties: {operator: {type: boolean}, accountId: {type: string, description: The person's AccessLobby ID.}}}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/operator/overview:
+    get:
+      operationId: readOperations
+      tags: [Operators]
+      summary: Health, storage and background work of this server
+      description: Operator. Never holds file names.
+      responses:
+        '200':
+          description: Now
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Operations'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/operator/usage:
+    get:
+      operationId: readAllUsage
+      tags: [Operators]
+      summary: Measured usage of every workspace in one month
+      description: Operator. The totals cover every workspace; at most 500 are listed.
+      parameters:
+      - {$ref: '#/components/parameters/Month'}
+      responses:
+        '200':
+          description: Usage
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/OperatorUsage'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/operator/plans:
+    get:
+      operationId: listPlans
+      tags: [Operators]
+      summary: Plan limits
+      description: Operator. A plan holds limits only. DonLoft knows no prices.
+      responses:
+        '200':
+          description: Plans, and what a workspace without a plan gets
+          content:
+            application/json:
+              schema: {type: object, additionalProperties: false, required: [standard, items], properties: {standard: {type: object, additionalProperties: false, required: [storageBytes, maxUploadBytes], properties: {storageBytes: {$ref: '#/components/schemas/Bytes'}, maxUploadBytes: {$ref: '#/components/schemas/Bytes'}}}, items: {type: array, items: {$ref: '#/components/schemas/Plan'}}}}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/operator/plans/{id}:
+    parameters:
+    - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    put:
+      operationId: savePlan
+      tags: [Operators]
+      summary: Add or change a plan
+      description: Operator. The caller chooses the ID. Its workspaces get the new limits at once.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PlanLimits'}
+      responses:
+        '200':
+          description: Saved
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Plan'}
+        default: {$ref: '#/components/responses/Error'}
+    delete:
+      operationId: deletePlan
+      tags: [Operators]
+      summary: Delete a plan no workspace has
+      description: Operator. Answers 409 plan_in_use otherwise.
+      responses:
+        '204': {description: Done}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/operator/workspaces/{id}/plan:
+    parameters:
+    - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    put:
+      operationId: assignPlan
+      tags: [Operators]
+      summary: Give a workspace a plan
+      description: Operator. null returns it to the standard limits.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, additionalProperties: false, required: [planId], properties: {planId: {type: [string, 'null'], format: uuid}}}
+      responses:
+        '200':
+          description: The limits it has now
+          content:
+            application/json:
+              schema: {type: object, additionalProperties: false, required: [scopeId, planId, limitBytes, usedBytes], properties: {scopeId: {type: string, format: uuid}, planId: {type: [string, 'null'], format: uuid}, limitBytes: {$ref: '#/components/schemas/Bytes'}, usedBytes: {$ref: '#/components/schemas/Bytes'}}}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/operator/costs:
+    get:
+      operationId: listCosts
+      tags: [Operators]
+      summary: Bills recorded for one month
+      description: Operator.
+      parameters:
+      - {$ref: '#/components/parameters/Month'}
+      responses:
+        '200':
+          description: Bills
+          content:
+            application/json:
+              schema: {type: object, additionalProperties: false, required: [month, items], properties: {month: {$ref: '#/components/schemas/Month'}, items: {type: array, items: {$ref: '#/components/schemas/Cost'}}}}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/operator/costs/{id}:
+    parameters:
+    - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    put:
+      operationId: saveCost
+      tags: [Operators]
+      summary: Record or correct a bill
+      description: Operator. The caller chooses the ID.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CostBody'}
+      responses:
+        '200':
+          description: Saved
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Cost'}
+        default: {$ref: '#/components/responses/Error'}
+    delete:
+      operationId: removeCost
+      tags: [Operators]
+      summary: Take a bill out of the totals
+      description: Operator.
+      responses:
+        '204': {description: Done}
+        default: {$ref: '#/components/responses/Error'}
 components:
   securitySchemes:
     session:
@@ -2051,6 +2427,11 @@ components:
         1 accepts a short-lived storage address instead of the bytes. The answer is then
         application/vnd.donloft.address+json, or still the file when the storage cannot be reached directly.
       schema: {type: string}
+    Month:
+      name: month
+      in: query
+      description: A UTC month that has begun. This month when absent.
+      schema: {$ref: '#/components/schemas/Month'}
   headers:
     RevisionTag:
       description: The item's quoted revision, for If-Match.
@@ -2075,7 +2456,7 @@ components:
   responses:
     Error:
       description: >-
-        What went wrong. 400 invalid input, 401 not signed in, 403 missing CSRF token, 404 missing or not yours,
+        What went wrong. 400 invalid input, 401 not signed in, 403 missing CSRF token or operators only, 404 missing or not yours,
         409 conflict, 410 expired, 412 changed since, 413 too large or no storage left, 415 wrong type,
         422 SHA-256 mismatch, 428 If-Match missing, 429 too many requests (with Retry-After), 500 a fault in
         DonLoft, 501 not available on this server, 503 storage unreachable.
@@ -2186,16 +2567,98 @@ components:
       properties:
         principalId: {type: string, format: uuid}
         name: {type: string}
+        email: {type: string, description: 'In readMe: the address AccessLobby had verified when you signed in. It never identifies an account.'}
+        sendsEmail: {type: boolean, description: 'In readMe: whether this server sends email.'}
+        verifyEmailUrl: {type: string, description: 'In readMe: where AccessLobby verifies an email address.'}
     Scope:
       type: object
       additionalProperties: false
-      required: [id, label, kind]
+      required: [id, label, kind, role]
       properties:
         id: {type: string, format: uuid}
         label: {type: string, minLength: 1, maxLength: 256}
         kind:
           enum: [personal, organization, application]
-          description: An app sees its own application scope. People see the others here and their apps under /v1/apps.
+          description: >-
+            personal is one person's own. organization is a team workspace, owned by an AccessLobby organization.
+            An app sees its own application scope. People see the others here and their apps under /v1/apps.
+        role: {$ref: '#/components/schemas/ScopeRole'}
+    ScopeRole:
+      enum: [owner, editor, viewer]
+      description: Your role there. In a team, owner is a manager; the organization owns the files.
+    AddedBy:
+      type: object
+      additionalProperties: false
+      description: Who added it. That does not make them its owner; the workspace is.
+      required: [id, name]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+    OrganizationRole: {enum: [owner, administrator, member], description: The role AccessLobby gives.}
+    Team:
+      type: object
+      additionalProperties: false
+      required: [state, confirmed]
+      properties:
+        state:
+          enum: [not_chosen, chosen, none, ended]
+          description: What you chose on AccessLobby. ended means you left the organization, or it closed.
+        confirmed: {type: boolean, description: AccessLobby answered within the last 90 seconds. Team files open only then.}
+        problem:
+          enum: [sign_in, unavailable, unsupported]
+          description: >-
+            Why it is not confirmed. sign_in needs a new sign-in, unavailable passes by itself, and unsupported is an
+            AccessLobby that does not share organizations yet.
+        chooseUrl: {type: string, format: uri, description: The AccessLobby page where you choose the organization.}
+        organization:
+          type: object
+          additionalProperties: false
+          required: [name, status, role]
+          properties:
+            name: {type: string}
+            status: {enum: [active, suspended]}
+            role: {$ref: '#/components/schemas/OrganizationRole'}
+        canCreate: {type: boolean, description: You may open a workspace for this organization now.}
+        workspace:
+          type: object
+          additionalProperties: false
+          required: [scopeId, access]
+          properties:
+            scopeId: {type: string, format: uuid}
+            access:
+              enum: [owner, editor, viewer, pending, declined]
+              description: pending waits for a manager. declined means a manager took access away.
+    TeamSettings:
+      type: object
+      additionalProperties: false
+      required: [newMembers, outsideSharing]
+      properties:
+        newMembers:
+          enum: [approve, viewer, editor]
+          description: What a new member of the organization gets. approve is nothing until a manager gives access.
+        outsideSharing:
+          enum: [managers, editors]
+          description: Who may share, invite, publish or open file requests.
+    TeamMembers:
+      type: object
+      additionalProperties: false
+      required: [role, settings, members]
+      properties:
+        role: {$ref: '#/components/schemas/ScopeRole'}
+        settings: {$ref: '#/components/schemas/TeamSettings'}
+        members:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, name, you, access]
+            properties:
+              id: {type: string, format: uuid}
+              name: {type: string}
+              you: {type: boolean}
+              access: {enum: [owner, editor, viewer, pending, declined], description: Only managers see pending and declined.}
+              organizationRole: {$ref: '#/components/schemas/OrganizationRole'}
+              confirmedAt: {type: string, format: date-time, description: When AccessLobby last confirmed them. Managers only.}
     App:
       type: object
       additionalProperties: false
@@ -2223,8 +2686,153 @@ components:
         limitBytes: {$ref: '#/components/schemas/Bytes'}
         maxUploadBytes:
           $ref: '#/components/schemas/Bytes'
-          description: The largest single file this server takes.
+          description: The largest single file this workspace may add.
+        plan: {type: string, description: Its plan's name. Absent with the standard limits.}
         asOf: {type: string, format: date-time}
+    Month:
+      type: string
+      pattern: '^20\d\d-(0[1-9]|1[0-2])$'
+    TransferUsage:
+      type: object
+      additionalProperties: false
+      required: [kind, bytes, requests]
+      properties:
+        kind:
+          enum: [files, previews, shared, links, export]
+          description: Members' own reads, smaller photo sizes, people it was shared with, links and public pages, exports.
+        bytes: {$ref: '#/components/schemas/Bytes'}
+        requests: {type: integer, minimum: 0}
+    MonthUsage:
+      type: object
+      additionalProperties: false
+      required: [month, complete, averageBytes, addedBytes, transfers]
+      properties:
+        month: {$ref: '#/components/schemas/Month'}
+        complete: {type: boolean}
+        averageBytes: {$ref: '#/components/schemas/Bytes', description: 'Stored bytes, averaged over the whole month so far.'}
+        addedBytes: {$ref: '#/components/schemas/Bytes'}
+        transfers: {type: array, items: {$ref: '#/components/schemas/TransferUsage'}}
+    PlanLimits:
+      type: object
+      additionalProperties: false
+      required: [name, storageBytes, maxUploadBytes]
+      properties:
+        name: {type: string, minLength: 1, maxLength: 60}
+        storageBytes: {$ref: '#/components/schemas/Bytes'}
+        maxUploadBytes: {type: [integer, 'null'], minimum: 1, description: 'Largest single file. null, or anything higher, means the server''s own limit.'}
+    Plan:
+      type: object
+      additionalProperties: false
+      required: [id, name, storageBytes, maxUploadBytes, workspaces]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+        storageBytes: {$ref: '#/components/schemas/Bytes'}
+        maxUploadBytes: {type: [integer, 'null'], minimum: 1}
+        workspaces: {type: integer, minimum: 0}
+    CostBody:
+      type: object
+      additionalProperties: false
+      required: [month, supplier, currency, amountMinor]
+      properties:
+        month: {$ref: '#/components/schemas/Month'}
+        supplier: {type: string, minLength: 1, maxLength: 80}
+        note: {type: string, maxLength: 200}
+        currency: {enum: [USD, EUR, GBP, GHS]}
+        amountMinor: {type: integer, minimum: 1, maximum: 10000000000, description: In cents or pesewas.}
+    Cost:
+      type: object
+      additionalProperties: false
+      required: [id, month, supplier, note, currency, amountMinor]
+      properties:
+        id: {type: string, format: uuid}
+        month: {$ref: '#/components/schemas/Month'}
+        supplier: {type: string}
+        note: {type: string}
+        currency: {enum: [USD, EUR, GBP, GHS]}
+        amountMinor: {type: integer, minimum: 1}
+    Operations:
+      type: object
+      additionalProperties: false
+      required: [asOf, people, workspaces, nearlyFull, storage, countMismatches, webhooksOff, accounts, uploads, queues, jobs]
+      properties:
+        asOf: {type: string, format: date-time}
+        people: {type: integer}
+        workspaces: {type: integer}
+        nearlyFull: {type: integer, description: Workspaces that use at least 90% of their limit.}
+        storage:
+          type: object
+          additionalProperties: false
+          required: [usedBytes, reservedBytes, allowedBytes]
+          properties:
+            usedBytes: {$ref: '#/components/schemas/Bytes'}
+            reservedBytes: {$ref: '#/components/schemas/Bytes'}
+            allowedBytes: {$ref: '#/components/schemas/Bytes'}
+        countMismatches: {type: integer, description: Workspaces whose storage counter differs from its history. It should be 0.}
+        webhooksOff: {type: integer, description: Webhooks switched off after failures.}
+        accounts:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, adapter, use, files, fileBytes, previewBytes]
+            properties:
+              id: {type: string}
+              adapter: {type: string}
+              use: {enum: [new, reading, missing], description: 'New files go there, only read from, or no longer set up.'}
+              files: {type: integer}
+              fileBytes: {$ref: '#/components/schemas/Bytes'}
+              previewBytes: {$ref: '#/components/schemas/Bytes'}
+              freeBytes: {$ref: '#/components/schemas/Bytes'}
+              totalBytes: {$ref: '#/components/schemas/Bytes'}
+        uploads:
+          type: array
+          description: Uploads begun in the last 7 days.
+          items: {type: object, additionalProperties: false, required: [stage, count], properties: {stage: {type: string}, count: {type: integer}}}
+        queues:
+          type: array
+          items: {type: object, additionalProperties: false, required: [name, waiting, failed, oldestSeconds], properties: {name: {type: string}, waiting: {type: integer}, failed: {type: integer}, oldestSeconds: {type: integer}}}
+        jobs:
+          type: array
+          items: {type: object, additionalProperties: false, required: [name, failures], properties: {name: {type: string}, failures: {type: integer}, finishedSecondsAgo: {type: integer}, lastError: {type: string}}}
+    OperatorUsage:
+      type: object
+      additionalProperties: false
+      required: [month, from, to, complete, firstMonth, transfersSince, totals, workspaceCount, workspaces]
+      properties:
+        month: {$ref: '#/components/schemas/Month'}
+        from: {type: string, format: date-time}
+        to: {type: string, format: date-time}
+        complete: {type: boolean}
+        firstMonth: {$ref: '#/components/schemas/Month'}
+        transfersSince: {type: string, format: date-time}
+        totals:
+          type: object
+          additionalProperties: false
+          required: [averageBytes, addedBytes, endBytes, transfers]
+          properties:
+            averageBytes: {$ref: '#/components/schemas/Bytes'}
+            addedBytes: {$ref: '#/components/schemas/Bytes'}
+            endBytes: {$ref: '#/components/schemas/Bytes'}
+            transfers: {type: array, items: {$ref: '#/components/schemas/TransferUsage'}}
+        workspaceCount: {type: integer}
+        workspaces:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [scopeId, kind, label, owner, planId, usedBytes, limitBytes, averageBytes, addedBytes, sentBytes]
+            properties:
+              scopeId: {type: string, format: uuid}
+              kind: {type: string}
+              label: {type: string}
+              owner: {type: [string, 'null']}
+              planId: {type: [string, 'null'], format: uuid}
+              usedBytes: {$ref: '#/components/schemas/Bytes'}
+              limitBytes: {$ref: '#/components/schemas/Bytes'}
+              averageBytes: {$ref: '#/components/schemas/Bytes'}
+              addedBytes: {$ref: '#/components/schemas/Bytes'}
+              sentBytes: {$ref: '#/components/schemas/Bytes'}
     Activity:
       type: object
       additionalProperties: false
@@ -2250,6 +2858,10 @@ components:
           enum: [ready, trashed, purging]
           description: purging is the answer to purgeItem. The item is gone after it.
         updatedAt: {type: string, format: date-time}
+        addedBy:
+          $ref: '#/components/schemas/AddedBy'
+        versionBy:
+          $ref: '#/components/schemas/AddedBy'
         trashedAt: {type: string, format: date-time}
         starred: {type: boolean, description: Your own star.}
         color: {type: string, description: Your own colour.}
@@ -2388,6 +3000,8 @@ components:
         sha256: {$ref: '#/components/schemas/Sha256'}
         mediaType: {type: string}
         createdAt: {type: string, format: date-time}
+        addedBy:
+          $ref: '#/components/schemas/AddedBy'
         restoredFrom: {type: string, format: uuid, description: The earlier version it brought back.}
         about: {$ref: '#/components/schemas/About'}
     About:
@@ -2425,6 +3039,10 @@ components:
         role: {$ref: '#/components/schemas/ShareRole'}
         expiresAt: {type: string, format: date-time}
         name: {type: string, description: 'The person''s name, in listAccess.'}
+        waitingDevices:
+          type: integer
+          minimum: 0
+          description: In listAccess, once ended. Browsers that opened the file and have not yet said they removed it.
     Withdrawal:
       type: object
       additionalProperties: false
@@ -2434,11 +3052,30 @@ components:
         targetId: {type: string, format: uuid, description: The access that ended.}
         revision: {type: integer, minimum: 1}
         blockedAt: {type: string, format: date-time}
-        state: {const: complete}
+        state: {enum: [pending, complete], description: complete once nothing is outstanding.}
         outstanding:
           type: array
-          maxItems: 0
-          description: Always empty today.
+          description: Browsers that opened the file in DonLoft and have not yet said they removed their copy.
+          items:
+            type: object
+            additionalProperties: false
+            required: [kind, openedAt]
+            properties:
+              kind: {const: device}
+              openedAt: {type: string, format: date-time}
+    EndedShare:
+      type: object
+      additionalProperties: false
+      required: [id, fileId, fileName, kind, label, endedAt]
+      properties:
+        id: {type: string, format: uuid}
+        fileId: {type: string, format: uuid, description: 'The file, or for a request the folder.'}
+        fileName: {type: string}
+        kind: {enum: [person, invite, review, public, collection, request]}
+        label: {type: string, description: 'Who or what it was: a person''s name, an invited address, a title.'}
+        principalId: {type: string, format: uuid, description: For a person. Share again with createGrant.}
+        versionId: {type: string, format: uuid}
+        endedAt: {type: string, format: date-time}
     Invite:
       type: object
       additionalProperties: false
@@ -2449,6 +3086,8 @@ components:
         fileId: {type: string, format: uuid}
         versionId: {type: string, format: uuid}
         label: {type: string}
+        email: {type: string, description: 'The only address that can use it. Without it, anyone with the token can, once.'}
+        emailed: {enum: [waiting, sent, failed], description: When the server emails it.}
         role: {$ref: '#/components/schemas/ShareRole'}
         state: {enum: [pending, claimed, expired, revoked]}
         createdAt: {type: string, format: date-time}
@@ -2526,6 +3165,7 @@ components:
         folderId: {type: string, format: uuid}
         expiresAt: {type: string, format: date-time}
         received: {type: integer, minimum: 0, description: How many files arrived.}
+        notify: {type: boolean, description: Whether its owner is emailed when files arrive.}
         token: {type: string, description: The secret in the request's address. Not there once closed.}
     CommentText:
       type: string

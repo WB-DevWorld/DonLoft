@@ -27,6 +27,11 @@ export type ActivityAction =
   | 'request.closed'
   | 'request.received'
   | 'comment.added'
+  | 'team.created'
+  | 'team.settings'
+  | 'member.joined'
+  | 'member.left'
+  | 'member.changed'
 
 /** Record one change, inside the caller's transaction. The item's current name is kept with it. */
 export async function noteActivity(

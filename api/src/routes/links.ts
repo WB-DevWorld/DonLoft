@@ -4,7 +4,7 @@ import { z } from 'zod'
 import { withAbout } from '../about.ts'
 import { noteActivity } from '../activity.ts'
 import { actorOf, parse, type Deps } from '../app.ts'
-import { requireRole } from '../auth.ts'
+import { requireRole, requireSharing } from '../auth.ts'
 import type { Queryable } from '../db.ts'
 import { liveEntry, lockTree } from '../entries.ts'
 import { ApiError, badRequest, conflict, notFound } from '../errors.ts'
@@ -65,14 +65,6 @@ export async function linksFor(q: Queryable, scopeId: string, ids: string[]) {
   return out
 }
 
-/** Withdraw every link on these entries (used when they go to Trash). */
-export async function revokeLinks(q: Queryable, scopeId: string, ids: string[]) {
-  await q.query(`UPDATE file_link SET revoked_at = now() WHERE scope_id = $1 AND file_id = ANY($2::uuid[]) AND revoked_at IS NULL`, [
-    scopeId,
-    ids,
-  ])
-}
-
 // Anyone with the token: which version it shows. No owner details are returned.
 export async function resolveLink(q: Queryable, t: string) {
   if (!/^[A-Za-z0-9_-]{16,64}$/.test(t)) throw notFound()
@@ -128,6 +120,7 @@ export const linkRoutes =
       const actor = actorOf(req)
       const body = parse(ReviewBody, req.body)
       return db.tx(async (q) => {
+        await requireSharing(q, actor, req.params.scopeId)
         const file = await ownerFile(q, req, actor)
         const { scopeId } = req.params
         let versionId: string | null = null
@@ -170,6 +163,7 @@ export const linkRoutes =
       const actor = actorOf(req)
       const body = parse(PublishBody, req.body)
       return db.tx(async (q) => {
+        await requireSharing(q, actor, req.params.scopeId)
         const file = await ownerFile(q, req, actor)
         const { scopeId } = req.params
         await liveVersion(q, scopeId, file.id, body.versionId)
@@ -233,9 +227,9 @@ export const linkRoutes =
     // Pass ?version= with the version that was shown: a link that has moved on since answers 409
     // instead of sending another version's bytes under the first one's details.
     app.get<{ Params: { token: string }; Querystring: { version?: string } }>('/links/:token/content', async (req, reply) => {
-      const { version, name } = await resolveLink(db, req.params.token)
+      const { link, version, name } = await resolveLink(db, req.params.token)
       if (req.query.version !== undefined && req.query.version !== version.id)
         throw conflict('version_changed', 'This link now shows a newer version. Open it again.')
-      return sendVersion(req, reply, store, version, name)
+      return sendVersion(req, reply, store, version, name, { scopeId: link.scope_id, kind: 'links' })
     })
   }

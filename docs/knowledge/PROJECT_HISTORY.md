@@ -1,6 +1,6 @@
 # Project history
 
-14 to 23 December 2026. Times are UTC. Every entry was checked against GitHub on 23 December; see [what this is based on](README.md#what-this-is-based-on).
+14 to 24 December 2026. Times are UTC. Entries were checked against GitHub on 23 and 24 December; see [what this is based on](README.md#what-this-is-based-on).
 
 ## The short version
 
@@ -13,9 +13,10 @@
 | 17 December, evening | The main workspace moved from browser data to the real server |
 | 21 December | An outside review and our own second review found real defects in merged code |
 | 22 December | Parallel work: storage, webhooks, backups, defects, limits, logs, code split |
-| 23 December | Launch preparation, app access, production rehearsal. Three large pull requests still open at the end of the day |
+| 23 December | Launch preparation, app access, production rehearsal |
+| 24 December, 00:06 to 01:13 | Safer sharing, usage and costs, team workspaces and the last page checks merged |
 
-**Production has never been deployed** (fact, 23 December). None of the [seven gates](../ops/production.md) is closed.
+**Production has never been deployed** (fact, 24 December). None of the [seven gates](../ops/production.md) is closed.
 
 ## 1. The prototype, 0.1.0 to 0.3.3
 
@@ -157,16 +158,17 @@
 
 ## 17. Apps, teams, usage and safer sharing
 
-| Work | State on 23 December, 23:46 |
+| Work | State on 24 December, 01:33 |
 | --- | --- |
 | Other apps store files, signed in through AccessLobby, [PR 81](https://github.com/WB-DevWorld/DonLoft/pull/81) | Merged. Tested against a stand-in for AccessLobby. No real app connected |
-| Real usage, plans and cost pages, [PR 80](https://github.com/WB-DevWorld/DonLoft/pull/80) | Open, waiting for checks |
-| Team workspaces, [PR 82](https://github.com/WB-DevWorld/DonLoft/pull/82) | Open, waiting for checks |
-| Private restore, named invitations, honest withdrawal, email, [PR 83](https://github.com/WB-DevWorld/DonLoft/pull/83) | Open, waiting for checks |
+| Real usage, plans and cost pages, [PR 80](https://github.com/WB-DevWorld/DonLoft/pull/80) | Merged. Download counts start with this release. Named operators must be set before anyone can open the company pages |
+| Team workspaces, [PR 82](https://github.com/WB-DevWorld/DonLoft/pull/82) | Merged. Tested with test sign-in and simulated AccessLobby answers. No real person has chosen an organization yet |
+| Private restore, named invitations, honest withdrawal, email, [PR 83](https://github.com/WB-DevWorld/DonLoft/pull/83) | Merged. Email is off until a provider is set, and no real one has been tried |
+| Page checks for the rebuilt pages, [PR 86](https://github.com/WB-DevWorld/DonLoft/pull/86) and [PR 87](https://github.com/WB-DevWorld/DonLoft/pull/87); a steadier browser test, [PR 85](https://github.com/WB-DevWorld/DonLoft/pull/85) | Merged |
 
 - **Why:** the owner's rule is that every page works on the real server before real users.
 - **Approach:** five builds in parallel, with reserved migration numbers and an agreed merge order.
-- **Challenges:** they change the same three or four files, so every merge sends the others back through the slow checks. One thread announced a function name to another and had to correct it 19 minutes later.
+- **Challenges:** they changed the same three or four files, so every merge sent the others back through the slow checks. Building took about an hour; the last of the five merged two and a half hours after the start. One thread announced a function name to another and had to correct it 19 minutes later.
 - **Next time:** see [lesson 20](LESSONS_LEARNED.md#20-parallel-work-needs-reserved-numbers-and-one-owner-per-shared-file).
 
 ## Designed, not built

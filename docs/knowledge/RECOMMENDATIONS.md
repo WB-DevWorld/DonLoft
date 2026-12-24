@@ -1,11 +1,11 @@
 # Recommendations
 
-23 December 2026. Advice from the [lessons](LESSONS_LEARNED.md), not decisions. **The owner decides** marks what only the owner can settle.
+24 December 2026. Advice from the [lessons](LESSONS_LEARNED.md), not decisions. **The owner decides** marks what only the owner can settle.
 
 ## For DonLoft, in this order
 
-1. **Finish the three open pull requests one after another** ([PR 80](https://github.com/WB-DevWorld/DonLoft/pull/80), [PR 82](https://github.com/WB-DevWorld/DonLoft/pull/82), [PR 83](https://github.com/WB-DevWorld/DonLoft/pull/83)), then stop adding features until the list below is done.
-2. **Do one signed-in walk on staging:** sign in, choose an organization, share with a second person, withdraw, move to Trash, restore, sign out. No automatic check covers this with the real AccessLobby.
+1. **Stop adding features until the list below is done.** All planned pages now run on the real server, except payments and the practice page for app handoffs.
+2. **Do one signed-in walk on staging:** sign in, choose an organization, open a team workspace, share with a second person, withdraw, move to Trash, restore, sign out. No automatic check covers this with the real AccessLobby.
 3. **Get storage real.** A bucket for files and a second one for backups, the storage check, then the copy command. *The owner decides and creates the accounts.*
 4. **Give the owner one short list** with exact values: address, server, storage keys, company details, legal texts.
 5. **Rehearse losing the server** once with the real buckets.

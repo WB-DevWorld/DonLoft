@@ -186,7 +186,7 @@ describe('straight to storage', { skip: !endpoint && 'set TEST_S3_ENDPOINT' }, (
     const item = await api.item(s, done.fileId)
     const grant = await api.share(s, item, 'friend')
     edge.seen.length = 0
-    assert.equal(await (await friend.api.downloadShared(grant.id)).text(), 'shared bytes')
+    assert.equal(await (await friend.api.downloadShared(grant.id, crypto.randomUUID())).text(), 'shared bytes')
     assert.equal(edge.seen.length, 1)
     assert.equal((await call('friend', 'GET', `/scopes/${s}/items/${done.fileId}/versions/${done.versionId}/content?address=1`)).status, 404)
     await api.revoke(s, done.fileId, grant.id)

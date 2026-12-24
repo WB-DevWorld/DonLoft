@@ -1,6 +1,6 @@
 # Project retrospective
 
-23 December 2026. Twelve areas, each with what worked and what we would improve. Every improvement answers five questions: what could be better, why the first way was weaker, the better way, what it gives, and **now or later**. "Now" means before real users. These are our conclusions and recommendations; the facts behind them are in the [history](PROJECT_HISTORY.md) and [lessons](LESSONS_LEARNED.md).
+24 December 2026. Twelve areas, each with what worked and what we would improve. Every improvement answers five questions: what could be better, why the first way was weaker, the better way, what it gives, and **now or later**. "Now" means before real users. These are our conclusions and recommendations; the facts behind them are in the [history](PROJECT_HISTORY.md) and [lessons](LESSONS_LEARNED.md).
 
 ## Summary
 
@@ -8,7 +8,7 @@
 
 **Went badly:** screens came long before a server. Demo and product were mixed. Faults in backups and offline copies stayed hidden behind green checks. Questions about who owns a file came after sharing had been built. Three large pull requests waited on each other on the last evening.
 
-**The plain result:** on 23 December DonLoft works on staging and has never served a real user.
+**The plain result:** on 24 December DonLoft works on staging and has never served a real user.
 
 ## 1. Architecture and planning
 
@@ -17,10 +17,10 @@
 | | |
 | --- | --- |
 | Could be better | Ownership (person, organization, app) was planned in documents but only personal spaces were built |
-| Why it was weaker | Sharing, links and limits were built on one kind of owner and are now being widened ([PR 82](https://github.com/WB-DevWorld/DonLoft/pull/82)) |
+| Why it was weaker | Sharing, links and limits were built on one kind of owner and had to be widened afterwards ([PR 81](https://github.com/WB-DevWorld/DonLoft/pull/81), [PR 82](https://github.com/WB-DevWorld/DonLoft/pull/82)) |
 | Better way | Build the owner of each space as person, organization or app from the first migration, even if only one is switched on |
 | Benefit | No second pass through every access rule |
-| When | **Now**, in the open pull request. For a new project: first week |
+| When | Done here on 24 December. For a new project: first week |
 
 ## 2. Code organization
 
@@ -28,11 +28,11 @@
 
 | | |
 | --- | --- |
-| Could be better | [`app/page.tsx`](../../app/page.tsx) still has 2,407 lines and holds most of the app's state |
-| Why it was weaker | Every web change touches it, so parallel work collides there and small pieces cannot be tested alone |
+| Could be better | [`app/page.tsx`](../../app/page.tsx) has 2,690 lines and holds most of the app's state |
+| Why it was weaker | Every web change touches it, so parallel work collides there and small pieces cannot be tested alone. It grew back by about 330 lines within two days of the split |
 | Better way | Move the state to a store with tests, then split by page |
 | Benefit | Smaller changes, fewer conflicts, a faster first load if pages load separately (the last is an expectation, not measured) |
-| When | **Later**, right after the open pull requests merge. Not during launch week |
+| When | **Later**, after launch week |
 
 ## 3. Development workflow
 
@@ -104,7 +104,7 @@
 | Why it was weaker | The success path was built first, and "what if it goes to the wrong person" was asked later |
 | Better way | For each sharing feature, write the misuse tests before the page. Load has not been tested at all, so measure before promising numbers |
 | Benefit | Access rules that hold when people make mistakes |
-| When | **Now**: the fixes are in [PR 83](https://github.com/WB-DevWorld/DonLoft/pull/83). A load test before opening to many people |
+| When | The fixes merged on 24 December ([PR 83](https://github.com/WB-DevWorld/DonLoft/pull/83)). A load test before opening to many people |
 
 ## 9. Testing and quality
 

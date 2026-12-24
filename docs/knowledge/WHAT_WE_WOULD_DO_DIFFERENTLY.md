@@ -1,6 +1,6 @@
 # What we would do differently
 
-If DonLoft started again tomorrow. 23 December 2026. This is our recommendation, based on the [lessons](LESSONS_LEARNED.md); it is not a decided plan.
+If DonLoft started again tomorrow. 24 December 2026. This is our recommendation, based on the [lessons](LESSONS_LEARNED.md); it is not a decided plan.
 
 ## The seven biggest changes
 

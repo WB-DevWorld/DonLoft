@@ -131,7 +131,7 @@ The five that would help another team most: [1](#1-build-one-real-journey-before
 ### 20. Parallel work needs reserved numbers and one owner per shared file
 
 - **From:** 22 and 23 December (tasks 9 to 17).
-- **What happened:** two pull requests picked the same migration number (two files start with `0008`). Three open pull requests changed the same files, so each merge restarted the others' slow checks.
+- **What happened:** two pull requests picked the same migration number (two files start with `0008`). Three pull requests that were ready together changed the same files, so each merge restarted the others' slow checks.
 - **Do this:** reserve number ranges, name one owner for each shared file, agree the merge order, and merge finished pieces. If you told another team a name, tell them when it changes. If one shared check breaks, one person fixes it and tells the rest.
 
 ### 21. Split a large file by its state, not by its lines

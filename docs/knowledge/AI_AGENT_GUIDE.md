@@ -1,6 +1,6 @@
 # Guide for AI agents
 
-How to work here without repeating our mistakes. The binding rules are in [AGENTS.md](../../AGENTS.md); this guide explains the practice. 23 December 2026.
+How to work here without repeating our mistakes. The binding rules are in [AGENTS.md](../../AGENTS.md); this guide explains the practice. 24 December 2026.
 
 ## Read first, in this order
 
@@ -20,7 +20,8 @@ Documents 01 to 28 are mostly designs, research and reviews of the prototype. Re
 | The database | A new file in `api/migrations/`. Only add. Never edit a merged one |
 | Timed work | The list in [`api/src/main.ts`](../../api/src/main.ts); never a plain timer |
 | An event for other apps | `emit()` in [`api/src/events.ts`](../../api/src/events.ts), inside the same transaction |
-| A new kind of sharing | It must end in Trash, on withdrawal and on expiry. Read [PR 83](https://github.com/WB-DevWorld/DonLoft/pull/83) |
+| A new kind of sharing | It must end in Trash, on withdrawal and on expiry: [`api/src/ended.ts`](../../api/src/ended.ts) |
+| A new way to send file contents | Count it: [`api/src/meter.ts`](../../api/src/meter.ts) |
 | What an action sends | [`lib/intents.ts`](../../lib/intents.ts), then [`lib/remote.ts`](../../lib/remote.ts) |
 | What the browser keeps | [`lib/store.ts`](../../lib/store.ts). Never a real file list in local storage |
 | Text on pages | Both builds, demo and connected ([`lib/help.ts`](../../lib/help.ts), [`lib/guides.ts`](../../lib/guides.ts)) |

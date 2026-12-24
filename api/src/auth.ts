@@ -1,14 +1,17 @@
 import type { FastifyRequest } from 'fastify'
 import type { Config } from './config.ts'
 import type { Db, Queryable } from './db.ts'
-import { notFound, unauthenticated } from './errors.ts'
+import { ApiError, notFound, unauthenticated } from './errors.ts'
 import { sessionActor } from './oidc.ts'
 import { bearer, type AppSignIn } from './apps.ts'
 import type { ReceiptCheck } from './receipts.ts'
+import { TEAM_GRACE_SECONDS } from './teams.ts'
 
 export interface Actor {
   principalId: string
   personRef: string
+  /** The address AccessLobby had verified at this sign-in. Never used to find or link an account. */
+  verifiedEmail?: string
   /** A connected app (src/apps.ts) rather than a person. */
   app?: true
 }
@@ -26,7 +29,9 @@ export async function authenticate(req: FastifyRequest, db: Db, config: Config, 
   const ref = req.headers['x-dev-person']
   if (typeof ref !== 'string' || !/^[a-z0-9][a-z0-9._-]{0,63}$/.test(ref)) throw unauthenticated()
   const name = typeof req.headers['x-dev-name'] === 'string' ? req.headers['x-dev-name'].slice(0, 128) : ref
-  return provisionPerson(db, `dev:${ref}`, name, config.defaultQuotaBytes)
+  const actor = await provisionPerson(db, `dev:${ref}`, name, config.defaultQuotaBytes)
+  // Test people have a made-up verified address, so invitations can be tried without AccessLobby.
+  return { ...actor, verifiedEmail: `${ref}@example.com` }
 }
 
 /** First sign-in creates the person, a personal storage scope they own, and its quota row. */
@@ -61,15 +66,36 @@ export async function provisionPerson(db: Db, personRef: string, name: string, q
 
 const rank: Record<Role, number> = { viewer: 1, editor: 2, owner: 3 }
 
-/** Check the actor's role in a scope. Missing and forbidden scopes both answer 404. */
+/**
+ * Check the actor's role in a scope. Missing and forbidden scopes both answer 404. In a team, the
+ * place given here counts only while AccessLobby has just confirmed that the person belongs to the
+ * organization that owns it (src/teams.ts asks before the request).
+ */
 export async function requireRole(q: Queryable, actor: Actor, scopeId: string, need: Role): Promise<Role> {
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(scopeId)) throw notFound()
   const r = await q.query<{ role: Role }>(
     `SELECT b.role FROM scope_binding b JOIN storage_scope s ON s.id = b.scope_id
-     WHERE b.scope_id = $1 AND b.principal_id = $2 AND b.status = 'active' AND s.state = 'active'`,
+     WHERE b.scope_id = $1 AND b.principal_id = $2 AND b.status = 'active' AND s.state = 'active' AND ${CONFIRMED}`,
     [scopeId, actor.principalId],
   )
   const role = r.rows[0]?.role
   if (!role || rank[role] < rank[need]) throw notFound()
+  return role
+}
+
+/** For a query over storage_scope s and scope_binding b: not a team, or a member confirmed just now. */
+export const CONFIRMED = `(s.kind <> 'organization' OR EXISTS (SELECT 1 FROM team_membership m
+  WHERE m.principal_id = b.principal_id AND m.org_ref = s.owner_ref AND m.org_status = 'active'
+    AND m.checked_at > now() - make_interval(secs => ${TEAM_GRACE_SECONDS})))`
+
+/**
+ * Letting anyone outside in: sharing, invitations, review links, public pages, file requests. Needs
+ * an editor, and in a team also its rule on who may do this.
+ */
+export async function requireSharing(q: Queryable, actor: Actor, scopeId: string): Promise<Role> {
+  const role = await requireRole(q, actor, scopeId, 'editor')
+  if (role === 'owner') return role
+  const t = await q.query(`SELECT 1 FROM team_settings WHERE scope_id = $1 AND outside_sharing = 'managers'`, [scopeId])
+  if (t.rowCount) throw new ApiError(403, 'sharing_restricted', 'Only this team’s managers can share files outside the team.')
   return role
 }

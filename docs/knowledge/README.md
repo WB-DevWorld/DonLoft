@@ -1,6 +1,6 @@
 # What DonLoft learned
 
-**First written 23 December 2026, against `main` at [`b077e7a`](https://github.com/WB-DevWorld/DonLoft/commit/b077e7a).** This folder tells other teams, and the next person or agent here, what was built, what went wrong and what we would do differently. It covers 14 to 23 December 2026.
+**First written 23 December 2026, brought up to date 24 December against `main` at [`01b7bc1`](https://github.com/WB-DevWorld/DonLoft/commit/01b7bc1).** This folder tells other teams, and the next person or agent here, what was built, what went wrong and what we would do differently. It covers 14 to 24 December 2026.
 
 | Read this | For |
 | --- | --- |
@@ -27,8 +27,8 @@ A pull request description is its author's report. Where we rely on one alone, t
 
 | Source | Read | Limits |
 | --- | --- | --- |
-| Pull requests 1 to 83 and issues 44 and 68 | All descriptions of our own pull requests. Merge times and commits come from GitHub | Changed code was looked at where a claim needed it, not line by line |
-| Commits on `main` | All, up to [`b077e7a`](https://github.com/WB-DevWorld/DonLoft/commit/b077e7a) | The four 0.3.x versions are snapshots. Their commit history was never exported ([VERSIONS.md](../../VERSIONS.md)) |
+| Pull requests 1 to 87 and issues 44 and 68 | All descriptions of our own pull requests. Merge times and commits come from GitHub | Changed code was looked at where a claim needed it, not line by line |
+| Commits on `main` | All, up to [`01b7bc1`](https://github.com/WB-DevWorld/DonLoft/commit/01b7bc1) | The four 0.3.x versions are snapshots. Their commit history was never exported ([VERSIONS.md](../../VERSIONS.md)) |
 | Work threads of the project | All 21 besides the one that wrote this | Very long messages were read shortened. Work that nobody wrote down in a thread or pull request is lost |
 | Documents in this repository | README, AGENTS, versions, handoff and operations documents | The pricing and competitor research was not checked again |
 | The prototype's design conversations (before 16 December) | **Not available** | We know them only through the documents and code they left |
@@ -40,6 +40,7 @@ The owner asked for a new round every three days. A round reads what is new sinc
 
 | Date | Covered up to | Added |
 | --- | --- | --- |
-| 23 December 2026 | `main` [`b077e7a`](https://github.com/WB-DevWorld/DonLoft/commit/b077e7a). PRs [PR 80](https://github.com/WB-DevWorld/DonLoft/pull/80), [PR 82](https://github.com/WB-DevWorld/DonLoft/pull/82) and [PR 83](https://github.com/WB-DevWorld/DonLoft/pull/83) were still open and are described as open | First version of all files |
+| 23 December 2026 | `main` [`b077e7a`](https://github.com/WB-DevWorld/DonLoft/commit/b077e7a) | First version of all files |
+| 24 December 2026 | `main` [`01b7bc1`](https://github.com/WB-DevWorld/DonLoft/commit/01b7bc1), before the first version was merged. Pull requests only; threads were not read again | PRs [PR 80](https://github.com/WB-DevWorld/DonLoft/pull/80), [PR 82](https://github.com/WB-DevWorld/DonLoft/pull/82), [PR 83](https://github.com/WB-DevWorld/DonLoft/pull/83), [PR 85](https://github.com/WB-DevWorld/DonLoft/pull/85), [PR 86](https://github.com/WB-DevWorld/DonLoft/pull/86) and [PR 87](https://github.com/WB-DevWorld/DonLoft/pull/87) merged. Status, known issues and recommendations corrected |
 
 **Rule for every round:** this repository is public. No keys, passwords, server addresses, account numbers, personal names, private plans or business figures. Write "the owner".
