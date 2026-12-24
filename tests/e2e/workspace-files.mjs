@@ -275,6 +275,20 @@ try {
   await page.waitForSelector('text=Published collection “Lookbook”')
   await page.waitForSelector('text=Deleted Clients forever')
 
+  // Someone who may not connect apps sees the ID that whoever runs DonLoft needs.
+  const closed = async (route) => {
+    const answer = await route.fetch()
+    await route.fulfill({ response: answer, json: { ...(await answer.json()), mayConnect: false } })
+  }
+  await page.route('**/v1/apps', closed)
+  await page.evaluate("location.hash = 'developers'")
+  const me = await (await fetch(API + '/v1/me', { headers: H })).json()
+  await page.waitForSelector('code:has-text("' + me.principalId + '")')
+  assert.equal(await page.locator('button:has-text("Connect an app")').count(), 0)
+  await page.unroute('**/v1/apps', closed)
+  await page.evaluate("location.hash = 'activity'")
+  await page.waitForSelector('text=Created file request “Campaign photos”')
+
   // An app's storage, from the Developers page: connect, see its details, switch it off and on.
   await page.goto(WEB + '/#developers')
   await page.waitForSelector('text=No apps yet')

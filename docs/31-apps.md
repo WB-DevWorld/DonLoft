@@ -101,7 +101,8 @@ Switching the app off in DonLoft works at once.
 
 `DONLOFT_APP_DEVELOPERS` says who may connect apps: DonLoft account IDs separated by commas, or `*` for
 everyone. Empty means nobody, which is the default. Staging uses `*`, because only invited people get
-in. Production starts closed.
+in. Production starts closed. On the Developers page, someone who may not connect apps sees the ID to
+put here.
 
 Staging's password gate uses the same header as an app's token. So the gate lets a request through
 when it has a bearer token and asks for `/v1/scopes` or something under it. DonLoft answers it only

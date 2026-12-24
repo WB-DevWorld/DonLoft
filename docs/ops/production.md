@@ -56,7 +56,8 @@ Each gate needs evidence, not a promise.
    passes in the `api` container, and `scripts/staging-smoke.sh https://SITE_HOST production` passes
    once the first backup has been copied and restored (a few minutes).
 5. Name the people who run DonLoft. Each signs in and opens `/#operations`, which shows their ID: put it in
-   `DONLOFT_OPERATORS`. Put the DonLoft account IDs of people who may connect apps in `DONLOFT_APP_DEVELOPERS`.
+   `DONLOFT_OPERATORS`. For people who may connect apps, the Developers page shows a
+   different ID, which goes in `DONLOFT_APP_DEVELOPERS`.
    Until then nobody can open those pages, not even the owner. Deploy again.
 6. Leave autodeploy **off** for production at first; deploy deliberately after staging is green.
 
