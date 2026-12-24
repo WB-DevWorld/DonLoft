@@ -13,6 +13,7 @@ import { gavePassword, hashPassword, passwordMatches, rememberCounted, rememberP
 import { cleanName } from '../names.ts'
 import { mediaBase, publicSizes, publishMedia, withdrawMedia } from '../media-addresses.ts'
 import { RateLimiter, clientIp, enforce } from '../ratelimit.ts'
+import { safeSql } from '../safety.ts'
 import { outsideVersion, refuseIfTakenDown } from '../takedown.ts'
 import { liveVersion, sendVersion } from './versions.ts'
 
@@ -153,10 +154,20 @@ export async function resolveLink(q: Queryable, req: FastifyRequest, t: string) 
     versionId = pub.rows[0].version_id
     name = pub.rows[0].name
   }
+  if (l.mode === 'latest') {
+    // A version that is being checked or blocked does not take the place of the one before it.
+    const safe = await q.query<{ id: string }>(
+      `SELECT v.id FROM file_version v JOIN content c ON c.scope_id = v.scope_id AND c.id = v.content_id
+       WHERE v.scope_id = $1 AND v.file_id = $2 AND v.removed_at IS NULL AND ${safeSql('c')} ORDER BY v.sequence DESC LIMIT 1`,
+      [l.scope_id, l.file_id],
+    )
+    versionId = safe.rows[0]?.id ?? versionId
+  }
   try {
     const { version } = await outsideVersion(q, l.scope_id, l.file_id, versionId!)
     return { link: l, version, name }
-  } catch {
+  } catch (e) {
+    if (e instanceof ApiError && e.code === 'being_checked') throw e
     throw gone()
   }
 }

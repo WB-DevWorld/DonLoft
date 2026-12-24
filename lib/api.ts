@@ -7,6 +7,8 @@ import { sha256Stream } from './sha256'
 /** An app's record that uses a file, as the app named it. Its address is on the app's website. */
 export type UsedFor = { label: string; url?: string }
 export type Author = { id: string; name: string }
+/** What the server's virus check says about a version (docs/33-file-safety.md). */
+export type Safety = 'unscanned' | 'pending' | 'clean' | 'skipped' | 'blocked'
 export interface ReviewLink {
   id: string
   token: string
@@ -39,6 +41,7 @@ export type Entry = {
   versionId?: string
   bytes?: number
   mediaType?: string
+  safety?: Safety
   actions?: string[]
   starred?: boolean
   tags?: string[]
@@ -103,6 +106,7 @@ export type Revision = {
   createdAt: string
   addedBy?: Author
   restoredFrom?: string
+  safety?: Safety
   about?: About
 }
 export type Access = {

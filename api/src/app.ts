@@ -44,8 +44,8 @@ export interface Deps {
   db: Db
   config: Config
   store: BlobStore
-  /** Called after new content is queued for sizes, so a worker can start at once. */
-  onMediaQueued?: () => void
+  /** Called after new content is saved, so its check and its sizes can start at once. */
+  onContentSaved?: () => void
   /** Counts what leaves DonLoft. The caller writes it out on a timer. */
   meter?: Meter
 }

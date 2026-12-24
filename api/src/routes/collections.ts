@@ -10,11 +10,12 @@ import { liveEntry, lockTree, requireFolder } from '../entries.ts'
 import { queueReceived } from '../email.ts'
 import { ApiError, badRequest, notFound } from '../errors.ts'
 import { emit } from '../events.ts'
+import { inspect, REFUSED } from '../filetype.ts'
 import { once } from '../idempotency.ts'
-import { mediaTypeFor } from '../media.ts'
 import { cleanName } from '../names.ts'
 import { commit, reserve } from '../quota.ts'
 import { RateLimiter, clientIp, enforce } from '../ratelimit.ts'
+import { saveContent } from '../safety.ts'
 import { checkUploadSize } from '../usage.ts'
 import { blockedIn, outsideVersion, refuseIfTakenDown, refuseTarget, targetTakenDown, type Blocked } from '../takedown.ts'
 import { liveVersion, sendVersion } from './versions.ts'
@@ -67,7 +68,9 @@ async function checkPins(q: Queryable, scopeId: string, ed: Ed) {
   for (const p of ed.pins) {
     try {
       await liveVersion(q, scopeId, p.itemId, p.versionId)
-    } catch {
+    } catch (e) {
+      // Being checked or blocked says more than "your selection has changed".
+      if (e instanceof ApiError && e.status === 409) throw e
       throw badRequest('pin_unavailable', 'Your selection has changed. Remove any unavailable files and try again.')
     }
   }
@@ -153,7 +156,7 @@ export async function drop(q: Queryable, t: string, lock = false) {
 }
 
 export const collectionRoutes =
-  ({ db, store, config }: Deps): FastifyPluginAsync =>
+  ({ db, store, config, onContentSaved }: Deps): FastifyPluginAsync =>
   async (app) => {
     type S = { scopeId: string }
     type C = S & { id: string }
@@ -336,6 +339,8 @@ export const collectionRoutes =
         await store.put(locator, body)
         let saved = false
         try {
+          const looked = await inspect(store, locator, body.length, name)
+          if (looked.refused) throw new ApiError(422, looked.refused, REFUSED[looked.refused])
           const out = await db.tx(async (q) => {
             // The tree first, as a move to Trash does, so the two never wait on each other.
             await lockTree(q, first.scope_id)
@@ -360,10 +365,7 @@ export const collectionRoutes =
               await checkUploadSize(q, config, d.scope_id, body.length)
               await reserve(q, d.scope_id, body.length, opId)
               await q.query(`INSERT INTO provider_account (id, adapter) VALUES ($1, $2) ON CONFLICT (id) DO NOTHING`, [store.account, store.adapter])
-              await q.query(
-                `INSERT INTO content (scope_id, id, byte_length, sha256, media_type, verified_at) VALUES ($1, $2, $3, $4, $5, now())`,
-                [d.scope_id, contentId, body.length, sha, mediaTypeFor(final)],
-              )
+              const safety = await saveContent(q, config, { scopeId: d.scope_id, id: contentId, bytes: body.length, sha256: sha, mediaType: looked.mediaType })
               await q.query(
                 `INSERT INTO placement (scope_id, content_id, account_id, locator, status, preferred, verified_at)
                  VALUES ($1, $2, $3, $4, 'verified', true, now())`,
@@ -384,7 +386,7 @@ export const collectionRoutes =
               await commit(q, d.scope_id, fileId, contentId, body.length, body.length, opId)
               await q.query(`UPDATE file_request SET received = received + 1 WHERE scope_id = $1 AND id = $2`, [d.scope_id, d.id])
               await noteActivity(q, d.scope_id, null, 'request.received', fileId, { title: d.title })
-              await emit(q, d.scope_id, 'entry.created', fileId, { requestId: d.id })
+              await emit(q, d.scope_id, 'entry.created', fileId, { requestId: d.id, versionId: v.rows[0]!.id, safety })
               if (d.notify_email) await queueReceived(q, config, d.scope_id, d.id, d.notify_email, d.title)
               saved = true
               return { status: 201, body: { name: final } }
@@ -396,7 +398,8 @@ export const collectionRoutes =
             const sender = { principalId: d.created_by } as Actor
             return once(q, sender, d.scope_id, `drop:${d.id}`, key, { name, sha256: sha.toString('hex') }, save)
           })
-          if (!saved) await store.remove(locator).catch(() => {})
+          if (saved) onContentSaved?.()
+          else await store.remove(locator).catch(() => {})
           return reply.code(out.status).send(out.body)
         } catch (e) {
           await store.remove(locator).catch(() => {})

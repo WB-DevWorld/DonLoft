@@ -124,6 +124,7 @@ export function workspaceExport(
 
   const parts: Part[] = [{ bytes: 0, versions: 0 }]
   const tasks: Task[] = []
+  let leftOut = 0
   const entries = owned.map((x) => {
     if (x.folder ? x.versions.length > 0 : x.versions.length === 0)
       throw Error('A file record is incomplete. Reload the workspace and try again.')
@@ -141,6 +142,20 @@ export function workspaceExport(
       color: x.color,
       policy: includePolicy ? policy(x, now) : undefined,
       versions: x.versions.map((v, i) => {
+        // The server does not hand these out, so the list says so instead of the file being missing.
+        if (v.held) {
+          leftOut++
+          return {
+            id: v.id,
+            revision: i + 1,
+            current: i === x.versions.length - 1,
+            modifiedAt: new Date(v.date).toISOString(),
+            mime: mediaType(v.mime),
+            bytes: v.size,
+            about: v.about,
+            leftOut: v.held,
+          }
+        }
         // A larger version fits in a part of its own when the server has its checksum: it is then
         // copied through in pieces, never held in memory whole.
         if (!Number.isSafeInteger(v.size) || v.size < 0 || (v.size > exportLimit && !v.sha256))
@@ -285,5 +300,5 @@ export function workspaceExport(
       throw error
     }
   }
-  return { catalogue, parts, archive }
+  return { catalogue, parts, leftOut, archive }
 }
