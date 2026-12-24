@@ -104,6 +104,7 @@ try {
       .setInputFiles({ name, mimeType: 'text/plain', buffer: Buffer.from('From ' + name) })
     await page.waitForSelector('text=Uploaded ' + name)
     await page.click('text=Clear finished')
+    await page.waitForSelector('.trf-panel', { state: 'detached' })
   }
   const file = (page, name) => page.locator(`button[aria-label="Open ${name}"]`)
   const switchTo = async (page, name) => {
@@ -141,12 +142,16 @@ try {
   await go(ama, 'team')
   await ama.waitForSelector('text=Waiting for you (1)')
   await shot(ama, 'team-approve')
+  await ama.setViewportSize({ width: 390, height: 844 })
+  await shot(ama, 'team-approve-phone')
+  await ama.setViewportSize({ width: 1280, height: 800 })
   await ama.click('button[aria-label="Can view: kojo"]')
   await ama.waitForSelector('h2:has-text("Members (2)")')
   await kojo.click('button:has-text("Check again")')
   await kojo.click('button:has-text("Open team files")')
   await go(kojo, 'private')
   await file(kojo, 'plan.txt').waitFor()
+  await kojo.waitForSelector('text=Everyone in the CETECH workspace can open these files')
   assert.equal(await file(kojo, 'kojo-private.txt').count(), 0)
 
   // A viewer sees who owns the file and who added it, and can't add or change anything.
@@ -228,6 +233,9 @@ try {
   await ama.selectOption('select[aria-label="Access for kojo"]', 'declined')
   await ama.waitForSelector('dialog[open] >> text=loses access to the CETECH workspace')
   await shot(ama, 'team-remove')
+  await ama.setViewportSize({ width: 390, height: 844 })
+  await shot(ama, 'team-remove-phone')
+  await ama.setViewportSize({ width: 1280, height: 800 })
   await ama.click('dialog[open] >> text="Remove access"')
   await ama.waitForSelector('text=Removed kojo')
   await kojo.keyboard.press('Escape')

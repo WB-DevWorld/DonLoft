@@ -470,9 +470,12 @@ function Members({
             Review links they made stop working, and so do files shared with them. Public pages stay
             published.
           </p>
-          <div className="tm-actions">
+          <footer>
+            <button className="btn" onClick={() => remove(undefined)}>
+              Cancel
+            </button>
             <button
-              className="btn red"
+              className="btn danger"
               disabled={busy}
               onClick={() => {
                 const m = removing
@@ -482,10 +485,7 @@ function Members({
             >
               Remove access
             </button>
-            <button className="btn" onClick={() => remove(undefined)}>
-              Cancel
-            </button>
-          </div>
+          </footer>
         </Modal>
       )}
     </>

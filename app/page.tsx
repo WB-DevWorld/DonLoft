@@ -1912,6 +1912,13 @@ export default function Home() {
               ))}
             </div>
           )}
+          {!searching && !here && page === 'Private' && connected && space === 'cetech' && (
+            <div className="banner">
+              <Info />
+              Everyone in the {label(space)} workspace can open these files. Your own files are in
+              Personal.
+            </div>
+          )}
           {!searching && ['Shared', 'Public', 'Trash', 'Offline'].includes(page) && (
             <div className="banner">
               <Info />
@@ -2162,6 +2169,7 @@ export default function Home() {
                 <EmptyPage
                   {...{ page, tab, searching, manage, clear }}
                   inFolder={!!here}
+                  team={connected && space === 'cetech'}
                   upload={() => picker('files')}
                   openPrivate={() => go('private')}
                 />

@@ -397,6 +397,9 @@
     display: grid;
     grid-template-columns: 1fr 1fr;
   }
+  .dlm-detail .dlm-tabs:not(:has(:nth-child(4))) {
+    grid-template-columns: repeat(3, 1fr);
+  }
   .dlm-detail .dlm-tabs button {
     font-size: 0.88rem;
     padding: 0 4px;
