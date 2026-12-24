@@ -5,6 +5,8 @@ import { Readable } from 'node:stream'
 import { afterEach, describe, test } from 'node:test'
 import { BACKUP_DAYS } from '../../app/legal/details.ts'
 import { OLD_COPY_DAYS } from '../../lib/oldCopies.ts'
+import { buildApp } from '../src/app.ts'
+import { loadConfig } from '../src/config.ts'
 import { KEEP_OLD_DAYS } from '../src/copy-storage.ts'
 import { damagedCopies, rereadFiles } from '../src/reread.ts'
 import { removeRetired } from '../src/routes/lifecycle.ts'
@@ -22,7 +24,7 @@ async function stored(change: (main: BlobStore) => BlobStore = (s) => s) {
   const main = memoryStore('main')
   const b = memoryStore('b')
   const store: BlobStore = { ...change(main), more: [b] }
-  const t = await setup<BlobStore>({ operators: ['jane'], metrics: true }, store)
+  const t = await setup<BlobStore>({ operators: ['jane'] }, store)
   cleanup.push(t.close)
   const ama = t.as('ama')
   const s = await ama.scope()
@@ -71,7 +73,9 @@ describe('reading stored files again', () => {
     assert.deepEqual(t.main.keys().sort(), [bad, good].sort(), 'nothing was deleted')
     const shown = (await t.overview()).reread
     assert.deepEqual([shown.copies, shown.damaged, shown.unproven], [2, 1, 0])
-    const metrics = (await t.app.inject({ method: 'GET', url: '/metrics' })).body
+    const watched = buildApp({ db: t.db, config: loadConfig({ DONLOFT_AUTH_MODE: 'dev', DONLOFT_METRICS: '1' }), store: t.store })
+    const metrics = (await watched.inject({ method: 'GET', url: '/metrics' })).body
+    await watched.close()
     assert.match(metrics, /donloft_storage_damaged\{account="main",found="damaged"\} 1/)
 
     assert.equal((await t.read()).copies, 0, 'not again the same day')
