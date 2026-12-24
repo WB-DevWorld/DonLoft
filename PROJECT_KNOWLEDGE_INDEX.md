@@ -48,6 +48,7 @@ DonLoft keeps files for people, teams and other apps. It runs on staging; it has
 | Usage, plans, costs | [Usage and plans](docs/31-usage-and-plans.md) |
 | Other apps | [Apps](docs/31-apps.md), [kit](kit/README.md), [webhooks](docs/30-webhooks.md) |
 | Photo sizes and media | [Media](docs/29-media.md), [media edge](deploy/media-edge/README.md) |
+| Pictures, documents and proof for products in the shops | [Product files](docs/34-product-files.md) (proposal, under discussion with the other teams) |
 
 ## Running it
 
