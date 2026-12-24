@@ -2,7 +2,7 @@
 
 **Live copy: [on the working branch](https://github.com/WB-DevWorld/DonLoft/blob/claude/project-thread-95hy5z/docs/handoff/STATUS.md)**, updated every 15 minutes while work is under way. `main` gets a copy with each merge.
 
-**Updated: 24 December 2026, 01:59 UTC** · main `becd962`
+**Updated: 24 December 2026, 02:21 UTC** · main `becd962`
 
 **Not ready for real users.** Staging works and is healthy. A production launch waits for the owner's items below. Items marked *not checked* have no evidence yet.
 
@@ -14,7 +14,7 @@ The file workspace (private files, versions, sharing, links, galleries, file req
 
 | Environment | Running | Evidence |
 | --- | --- | --- |
-| Staging (`staging.donloft.com`, password gate, AccessLobby sign-in) | `main`, deployed by Dokploy on each merge | [Smoke test 24 December 01:29 UTC](https://github.com/WB-DevWorld/DonLoft/actions/runs/51482841711): the API and the site run the code of `01b7bc1`; health, gate, security policy, sign-in and backups pass |
+| Staging (`staging.donloft.com`, password gate, AccessLobby sign-in) | `main`, deployed by Dokploy on each merge | [Smoke test 24 December 02:06 UTC](https://github.com/WB-DevWorld/DonLoft/actions/runs/51487366486): the API and the site run the code of `becd962`; health, gate, security policy, sign-in and backups pass |
 | Production | Nothing deployed | [Production kit](../ops/production.md) is prepared; none of its seven gates is closed |
 
 ## Completed
@@ -25,9 +25,13 @@ CI on `main` passed for `01b7bc1`: web and API tests, browser journeys, backup t
 
 ## In progress
 
-The owner approved the open recommendations on 23 December, 22:30 UTC, and asked for everything to be built by 25 December, on staging first. All six pieces are built, merged and on staging. No one has yet used them signed in on staging.
+The six pieces the owner asked for by 25 December are built, merged and on staging. No one has yet used them signed in on staging. On 24 December, 02:16 UTC, the owner asked for all remaining work that does not need them, in parallel. Each piece is merged when its checks pass:
 
-No launch work is open that can go on without the owner.
+| Work | State |
+| --- | --- |
+| The Apps page made real | Started 24 December, 02:17 UTC |
+| Proof that DonLoft is safe at launch scale | Started 24 December, 02:17 UTC |
+| Simpler code for the main page | Started 24 December, 02:17 UTC |
 
 ## Merged on 23 and 24 December
 
@@ -46,7 +50,7 @@ No launch work is open that can go on without the owner.
 | [82](https://github.com/WB-DevWorld/DonLoft/pull/82), [87](https://github.com/WB-DevWorld/DonLoft/pull/87) | Team workspaces, owned by AccessLobby organizations, and who can open a team's files said plainly | All pull request checks passed; CI on `main` and the staging smoke test passed for `01b7bc1`. No real person has chosen an organization on staging |
 | [85](https://github.com/WB-DevWorld/DonLoft/pull/85), [86](https://github.com/WB-DevWorld/DonLoft/pull/86) | A steadier browser test; sharing, storage, developer and operations pages improved | All pull request checks passed |
 | [84](https://github.com/WB-DevWorld/DonLoft/pull/84) | Lessons for other teams and AI agents ([start here](../knowledge/README.md)) | Documents only; the checks that ran passed |
-| [88](https://github.com/WB-DevWorld/DonLoft/pull/88) | Production steps brought up to date; people who may not connect apps see the ID to send | All pull request checks passed. Staging check for `becd962` is queued |
+| [88](https://github.com/WB-DevWorld/DonLoft/pull/88) | Production steps brought up to date; people who may not connect apps see the ID to send | All pull request checks passed. CI on `main` and the staging smoke test passed for `becd962` |
 
 ## Outstanding
 
@@ -67,23 +71,31 @@ No launch work is open that can go on without the owner.
 
 ## Other teams
 
-Main branches read on 24 December, 01:59 UTC, with the Medusa, ERPNext and Tool Tracker live status files searched for DonLoft.
+Main branches read on 24 December, 02:21 UTC, with the Medusa, ERPNext and Tool Tracker live status files searched for DonLoft.
 
 | Team | Read at | What it means for DonLoft |
 | --- | --- | --- |
 | AccessLobby | `fdd479e` | Guests and suppliers of an organization now have an end date; DonLoft asks AccessLobby who belongs to a team, so an ended guest loses the team. Also offers 12-hour session receipts and one chosen organization per app (memberships v0.3). A move of its production to three servers is prepared, not installed. Its production still runs the 14 December release and refuses v0.3. |
 | Matlao (ContentDomains) | `4c40f91` | Now has code to take plan payments through Medusa. Uses its own media storage. No DonLoft dependency for the launch. |
 | [CETECH_Medusa](https://github.com/WB-DevWorld/CETECH_Medusa/blob/claude/project-thread-vemhgr/docs/handover/LAUNCH-STATUS.md) | `6a3b246` | Its record says the owner now opens the shop on three new production servers and waits for them, even past 26 December. Asks nothing of DonLoft. |
-| [ERPNext](https://github.com/WB-DevWorld/CETECH-ERPNext/blob/claude/launch-status/docs/status/LAUNCH_STATUS.md), commerce bridge, PIM | `9199d47`, `1446ec9`, `93e15e0` | Shop launch. Product pictures now go to their own shared picture store on Cloudflare R2, not to DonLoft. No dependency found. |
+| [ERPNext](https://github.com/WB-DevWorld/CETECH-ERPNext/blob/claude/launch-status/docs/status/LAUNCH_STATUS.md), commerce bridge, PIM | `1408112`, `ed2a88a`, `c7a3542` | Shop launch. Product pictures now go to their own shared picture store on Cloudflare R2, not to DonLoft. No dependency found. |
 | [Tool Tracker](https://github.com/WB-DevWorld/Tool-Tracker/blob/claude/project-thread-7tqevz/docs/handoff/LAUNCH-STATUS.md) | `2ea5f4b` | Its file attachments through DonLoft are built against stand-ins (its PR 65, open, off by default) and wait for the owner's review. They are not part of its 26 December launch. Next: register it as a service in AccessLobby and connect it in DonLoft. |
 | POII, Monitoring-Stack | `c6d5c75`, `ba51b2a` | No dependency found. Monitoring does not watch DonLoft. |
 
-**DonLoft needs from others:** from AccessLobby, a production client for DonLoft. The owner approved it on 23 December. The [request](../ops/accesslobby.md#register-donloft-on-accesslobby-production) is written and waits only for the production web address. Team workspaces in production also need AccessLobby to update its production release, because they read the chosen organization through memberships v0.3, which its 14 December release does not have. Until then the Team page there says team workspaces are not ready; personal workspaces are not affected. Apps need the same update, because that release has no sign-in for apps.
+**DonLoft needs from others**
 
-**Others need from DonLoft:** Tool Tracker needs access for other apps, for its attachments. App access is merged (PR 81); Tool Tracker can start on staging from the [guide](../31-apps.md): it registers the app in AccessLobby staging, a reviewer approves it, and its owner connects it on the Developers page. No other request was found.
+| Team | Needed | Asked |
+| --- | --- | --- |
+| AccessLobby | A production release with memberships v0.3 (team workspaces) and sign-in for services (connected apps). Its 14 December release has neither; personal workspaces work without them. Later: a notice when a membership ends, so that review links close at once | [Issue 346](https://github.com/WB-DevWorld/AccessLobby/issues/346), 24 December. Not for the 26th |
+| AccessLobby | A production client for DonLoft. The [request](../ops/accesslobby.md#register-donloft-on-accesslobby-production) is written; the owner sends it once the web address is known | Same issue |
+| Tool Tracker | Its public key and registration in AccessLobby staging, then the owner connects it on the Developers page | [Comment on its PR 65](https://github.com/WB-DevWorld/Tool-Tracker/pull/65#issuecomment-8017410162), 24 December |
+| Monitoring-Stack | An outside check of staging's `/health` | [Issue 3](https://github.com/WB-DevWorld/Monitoring-Stack/issues/3), 24 December |
+
+**Others need from DonLoft:** Tool Tracker's storage is ready on staging ([guide](../31-apps.md)). We read its client code against our API and found nothing to change. No other request was found. To ask DonLoft for something, open an issue here.
 
 ## Update log
 
+- 24 December, 02:21 UTC: asked AccessLobby, Tool Tracker and Monitoring for what DonLoft needs. Three new pieces started. No pull request is open here.
 - 24 December, 01:59 UTC: PRs 84 and 88 merged. Nothing that can be built without the owner is left open.
 - 24 December, 01:33 UTC: all six pieces are merged (PRs 78 to 83, with 85 to 87). CI on `main` passed, and staging passed at 01:29 UTC with `01b7bc1`. Other teams read again; no new request.
 - 24 December, 00:32 UTC: PR 83 (safer sharing) merged; CI on `main` and staging passed for `c30981d`. Tool Tracker has built its attachments on DonLoft's app access. No other team has a new request.
@@ -93,7 +105,6 @@ Main branches read on 24 December, 01:59 UTC, with the Medusa, ERPNext and Tool 
 - 23 December, 23:13 UTC: team workspaces (PR 82) wait for their checks. In production they need a newer AccessLobby release; added to what DonLoft needs from others.
 - 23 December, 23:07 UTC: PR 78 (production set-up) merged as `b4eb9c8` after its checks passed. Pull requests 79 to 83 are open for the other five pieces. Other teams read again; no new request.
 - 23 December, 22:44 UTC: other teams read again; no new request. PR 78 (production set-up) waits for its checks.
-- 23 December, 22:44 UTC: the owner approved the recommendations; five builds started. Production set-up rehearsed on a throwaway computer. AccessLobby production request written.
 
 ## How this file is updated
 
