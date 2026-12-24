@@ -3,5 +3,6 @@
 import playwright from 'playwright'
 
 const name = process.env.E2E_BROWSER || 'chromium'
-if (!['chromium', 'webkit', 'firefox'].includes(name)) throw new Error(`Unknown E2E_BROWSER: ${name}`)
+if (!['chromium', 'webkit', 'firefox'].includes(name))
+  throw new Error(`Unknown E2E_BROWSER: ${name}`)
 export const browserType = playwright[name]

@@ -12,11 +12,14 @@ import http from 'node:http'
 import { createRequire } from 'node:module'
 import { cpus, tmpdir, totalmem } from 'node:os'
 import { join } from 'node:path'
+import { performance } from 'node:perf_hooks'
 
 const pg = createRequire(new URL('../api/package.json', import.meta.url))('pg')
 const admin = process.env.LOAD_DATABASE_URL
 if (!admin || !['127.0.0.1', 'localhost', '::1'].includes(new URL(admin).hostname))
-  throw new Error('Set LOAD_DATABASE_URL to a PostgreSQL server on this computer. Other servers are refused.')
+  throw new Error(
+    'Set LOAD_DATABASE_URL to a PostgreSQL server on this computer. Other servers are refused.',
+  )
 const SECONDS = Number(process.env.LOAD_SECONDS ?? 3)
 const PEOPLE = 2000
 const FILES = 100 // in an ordinary person's workspace
@@ -62,7 +65,12 @@ const send = (method, path, person, body, headers = {}) =>
         headers: {
           ...(person ? { 'X-Dev-Person': person } : {}),
           ...(method === 'GET' ? {} : { 'Idempotency-Key': randomUUID() }),
-          ...(data ? { 'Content-Type': json ? 'application/json' : 'application/octet-stream', 'Content-Length': data.length } : {}),
+          ...(data
+            ? {
+                'Content-Type': json ? 'application/json' : 'application/octet-stream',
+                'Content-Length': data.length,
+              }
+            : {}),
           ...headers,
         },
       },
@@ -122,7 +130,13 @@ async function run(label, workers, job, seconds = SECONDS) {
 
 try {
   for (let i = 0; ; i++) {
-    if (await send('GET', '/health').then((r) => r.status === 200, () => false)) break
+    if (
+      await send('GET', '/health').then(
+        (r) => r.status === 200,
+        () => false,
+      )
+    )
+      break
     if (i > 100) throw new Error('The API did not start.')
     await new Promise((r) => setTimeout(r, 200))
   }
@@ -152,18 +166,39 @@ try {
   await db.query('COMMIT')
   await db.query('ANALYZE')
   const sync = (await db.query('SHOW fsync')).rows[0].fsync
-  const scopes = new Map((await db.query('SELECT owner_ref, id FROM storage_scope')).rows.map((r) => [r.owner_ref.slice(4), r.id]))
-  console.log(`${cpus().length} processors, ${Math.round(totalmem() / 1024 ** 3)} GB memory, Node ${process.version}, PostgreSQL fsync ${sync}.`)
-  console.log(`${PEOPLE} people with ${FILES} files each; one workspace of ${BIG} files. Times in milliseconds.\n`)
-  console.log('| What | At once | Per second | Middle | 95th | Slowest | Failed | API processor | API memory MB |')
+  const scopes = new Map(
+    (await db.query('SELECT owner_ref, id FROM storage_scope')).rows.map((r) => [
+      r.owner_ref.slice(4),
+      r.id,
+    ]),
+  )
+  console.log(
+    `${cpus().length} processors, ${Math.round(totalmem() / 1024 ** 3)} GB memory, Node ${process.version}, PostgreSQL fsync ${sync}.`,
+  )
+  console.log(
+    `${PEOPLE} people with ${FILES} files each; one workspace of ${BIG} files. Times in milliseconds.\n`,
+  )
+  console.log(
+    '| What | At once | Per second | Middle | 95th | Slowest | Failed | API processor | API memory MB |',
+  )
   console.log('|---|---|---|---|---|---|---|---|---|')
 
   // What the page asks for when it opens, in the same order (seen in a real browser).
   const open = async (person) => {
     const s = `/v1/scopes/${scopes.get(person)}`
-    await Promise.all(['/v1/me', '/v1/scopes', '/v1/operator/access'].map((p) => send('GET', p, person)))
+    await Promise.all(
+      ['/v1/me', '/v1/scopes', '/v1/operator/access'].map((p) => send('GET', p, person)),
+    )
     await Promise.all([
-      ...['items?limit=200&view=all', 'items?limit=200&view=trash', 'collections', 'requests', 'threads', 'activity', 'usage'].map((p) => ok('GET', `${s}/${p}`, person)),
+      ...[
+        'items?limit=200&view=all',
+        'items?limit=200&view=trash',
+        'collections',
+        'requests',
+        'threads',
+        'activity',
+        'usage',
+      ].map((p) => ok('GET', `${s}/${p}`, person)),
       ok('GET', '/v1/shared', person),
       ok('GET', '/v1/scopes', person),
     ])
@@ -188,11 +223,20 @@ try {
     assert.equal(seen, BIG + BIG / 100)
   }
   await run('Largest workspace: open all of it', 1, () => all(big), 0.1)
-  await run('Largest workspace: list it for export', 1, () => all(`/v1/scopes/${scopes.get('p0')}/export?limit=200`), 0.1)
+  await run(
+    'Largest workspace: list it for export',
+    1,
+    () => all(`/v1/scopes/${scopes.get('p0')}/export?limit=200`),
+    0.1,
+  )
 
   const upload = async (person, bytes) => {
     const s = `/v1/scopes/${scopes.get(person)}`
-    const up = await ok('POST', `${s}/uploads`, person, { name: `${randomUUID()}.bin`, parentId: null, bytes: bytes.length })
+    const up = await ok('POST', `${s}/uploads`, person, {
+      name: `${randomUUID()}.bin`,
+      parentId: null,
+      bytes: bytes.length,
+    })
     const parts = []
     for (let i = 1; i <= up.partCount; i++) {
       const part = bytes.subarray((i - 1) * up.partSize, i * up.partSize)
@@ -211,7 +255,12 @@ try {
   const publish = async (bytes) => {
     const f = await upload('p2', bytes)
     const item = await ok('GET', `/v1/scopes/${scopes.get('p2')}/items/${f.fileId ?? f.id}`, 'p2')
-    const pub = await ok('PUT', `/v1/scopes/${scopes.get('p2')}/items/${item.id}/publication`, 'p2', { versionId: item.versionId })
+    const pub = await ok(
+      'PUT',
+      `/v1/scopes/${scopes.get('p2')}/items/${item.id}/publication`,
+      'p2',
+      { versionId: item.versionId },
+    )
     return `/v1/links/${pub.id}`
   }
   const page = await publish(photo)
