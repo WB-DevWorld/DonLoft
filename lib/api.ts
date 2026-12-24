@@ -554,6 +554,8 @@ export type PlanLimits = {
 export type PlanRecord = PlanLimits & { id: string; workspaces: number }
 export type PlanList = {
   standard: { storageBytes: number; maxUploadBytes: number; trashDays: number | null }
+  /** What the links and public pages of one workspace may send in a day. 0: no limit. */
+  publicDailyBytes: number
   items: PlanRecord[]
 }
 export type Bill = {
@@ -1031,6 +1033,8 @@ export function apiClient({ base, person, csrf, onEnded, fetch: f = fetch }: Api
     plans: () => json<PlanList>('GET', '/operator/plans'),
     savePlan: (id: string, body: PlanLimits) =>
       json<PlanRecord>('PUT', `/operator/plans/${id}`, { body }),
+    savePublicLimit: (dailyBytes: number) =>
+      json<{ dailyBytes: number }>('PUT', '/operator/public-limit', { body: { dailyBytes } }),
     deletePlan: (id: string) => call('DELETE', `/operator/plans/${id}`),
     assignPlan: (s: string, planId: string | null) =>
       json<{ limitBytes: number }>('PUT', `/operator/workspaces/${s}/plan`, { body: { planId } }),

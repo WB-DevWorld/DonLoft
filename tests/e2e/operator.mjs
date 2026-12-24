@@ -186,6 +186,18 @@ try {
   await row.locator('.op-high').waitFor()
   await shot(jane, 'plans')
 
+  // The daily limit on links and public pages, without touching the server.
+  await jane.waitForSelector('.op-list dd:has-text("50 GB a day")')
+  await jane.click('button[aria-label="Change the daily limit"]')
+  await jane.fill('dialog[open] input[inputmode="decimal"]', '')
+  await jane.click('dialog[open] button:has-text("Save limit")')
+  await jane.waitForSelector('dialog[open] [role="alert"]')
+  await jane.fill('dialog[open] input[inputmode="decimal"]', '20')
+  await shot(jane, 'public-limit')
+  await jane.click('dialog[open] button:has-text("Save limit")')
+  await jane.waitForSelector('.op-list dd:has-text("20 GB a day")')
+  await shot(jane, 'public-limit-saved')
+
   // A bill, and what it means per workspace. Income stays unknown.
   await open(jane, 'costs', 'No bill is recorded')
   await jane.click('button:has-text("Add bill")')
