@@ -115,7 +115,8 @@ test('when the time is over the files, the names and the access are gone, and te
   const other = await addFile('kofi', 'from-kofi')
   await share('kofi', other, 'tola')
   await share('tola', f, 'kofi')
-  await publish('tola', f)
+  const token = await publish('tola', f)
+  await s.db.query(`INSERT INTO public_page (token, scope_id, title) VALUES ($1, $2, 'My-page-title')`, [token, f.scope])
   assert.equal((await send('tola', 'POST', `${f.item}/invites`, { email: 'nana@example.com', versionId: f.version })).statusCode, 201)
   await send('tola', 'POST', `/scopes/${f.scope}/folders`, { name: 'Secret-plans', parentId: null })
   await send('tola', 'POST', `/scopes/${f.scope}/uploads`, { name: 'half-sent', parentId: null, bytes: 5 })
@@ -125,7 +126,7 @@ test('when the time is over the files, the names and the access are gone, and te
   const digest = createHash('sha256').update('private-diary').digest('hex')
   const bytesBefore = (s.store as MemoryStore).keys().length
   const tracesIn = (all: string[]) =>
-    all.filter((l) => /private-diary|Tola Unique|dev:tola|tola-subject|nana@|Secret-plans|half-sent/.test(l) || l.includes(digest))
+    all.filter((l) => /private-diary|My-page-title|Tola Unique|dev:tola|tola-subject|nana@|Secret-plans|half-sent/.test(l) || l.includes(digest))
   assert.ok(tracesIn(await everything()).length > 8, 'there is something to delete')
 
   const c = await close('tola')

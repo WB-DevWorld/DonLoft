@@ -238,7 +238,7 @@ async function erase(q: Queryable, scopeId: string): Promise<boolean> {
   )
   if (gone.rows.length) await purgeEntries(q, scopeId, gone.rows.map((e) => e.id))
 
-  for (const table of ['activity', 'entry_mark', 'ended_share', 'email_message', 'collection', 'file_request', 'webhook_endpoint', 'version_rule', 'command_receipt'])
+  for (const table of ['activity', 'entry_mark', 'ended_share', 'email_message', 'collection', 'file_request', 'webhook_endpoint', 'version_rule', 'public_page', 'page_view', 'command_receipt'])
     await q.query(`DELETE FROM ${table} WHERE scope_id = $1`, [scopeId])
   await q.query(`UPDATE entry SET display_name = 'Deleted', normalized_name = 'deleted' WHERE scope_id = $1 AND state = 'purged' AND display_name <> 'Deleted'`, [scopeId])
   // Whoever has a file could otherwise tell from its fingerprint that it was here.
