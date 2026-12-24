@@ -126,7 +126,7 @@ What is here
 Result
   File versions copied and checked: ${c.copied} of ${c.versions}
   Failed: ${c.failed}
-  Skipped, because they were deleted meanwhile: ${c.skipped}
+  Skipped, because they were deleted meanwhile or blocked as unsafe: ${c.skipped}
   See manifests/report.json for each one that is not here.
 
 This copy holds what was in the workspace on ${new Date(job.created_at).toISOString()}. Files added or changed after

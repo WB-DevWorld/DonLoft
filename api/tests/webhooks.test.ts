@@ -237,7 +237,7 @@ describe('webhooks end to end', () => {
       'grant.created', 'grant.revoked', 'page.published', 'page.withdrawn', 'review.created', 'review.ended', 'version.created',
     ])
     const by = (type: string) => r.got.find((g) => g.json.type === type)!.json.data
-    assert.deepEqual(by('version.created'), { scopeId: scope, resourceId: file.fileId, revision: 1, versionId: file.versionId, newFile: true })
+    assert.deepEqual(by('version.created'), { scopeId: scope, resourceId: file.fileId, revision: 1, versionId: file.versionId, newFile: true, safety: 'unscanned' })
     assert.equal(by('grant.revoked').accessId, grant.json().id)
     assert.ok(r.got.every((g) => g.json.data.resourceId === file.fileId))
   })

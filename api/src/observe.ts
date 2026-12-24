@@ -166,7 +166,11 @@ export const QUEUES = `
   UNION ALL
   SELECT 'emails', count(*) FILTER (WHERE state = 'pending'), count(*) FILTER (WHERE state = 'failed'),
     extract(epoch FROM now() - min(created_at) FILTER (WHERE state = 'pending'))::float8
-  FROM email_message`
+  FROM email_message
+  UNION ALL
+  SELECT 'file_checks', count(*), (SELECT count(*) FROM content WHERE safety = 'blocked' AND safety_reason = 'check_failed'),
+    extract(epoch FROM now() - min(created_at) FILTER (WHERE priority = 0))::float8
+  FROM scan_job`
 
 export const JOBS = `
   SELECT name AS job, failures, last_error, extract(epoch FROM now() - last_finished_at)::float8 AS since

@@ -19,6 +19,7 @@ import {
   type ReportBody,
   type Revision,
   type Role,
+  type Safety,
   type Scope,
   type ServerActivity,
   type ServerThread,
@@ -624,8 +625,12 @@ export function versionOf(e: Entry, whose?: Partial<Whose>): Version | undefined
     size: e.bytes ?? 0,
     date: Date.parse(e.updatedAt),
     by: authorIn(whose, e.versionBy),
+    ...heldBy(e.safety),
   }
 }
+
+const heldBy = (s?: Safety): Pick<Version, 'held'> =>
+  s === 'pending' ? { held: 'checking' } : s === 'blocked' ? { held: 'blocked' } : {}
 
 export function itemOf(e: Entry, history?: Revision[], whose?: Partial<Whose>): Item {
   const space = whose?.space ?? 'personal'
@@ -645,6 +650,8 @@ export function itemOf(e: Entry, history?: Revision[], whose?: Partial<Whose>): 
             date: Date.parse(r.createdAt),
             by: authorIn(whose, r.addedBy),
             about: r.about,
+            // The history may have been read before the check ended; the entry is newer.
+            ...heldBy(r.id === e.versionId ? e.safety : r.safety),
           }
         })
     : current

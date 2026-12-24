@@ -20,6 +20,7 @@ What it cannot prove: the real server, domain, Backblaze bucket and AccessLobby 
 | Search engines | `noindex` | Indexed |
 | HSTS | No | One year, subdomains |
 | Database backups | Nightly, 14 kept | Same, plus a copy of each off the server (gate 4) |
+| Virus scanner | Off until its memory is known to be free | Off until switched on; decide before people outside the company upload ([file safety](../33-file-safety.md)) |
 
 ## Gates before the first deploy
 
