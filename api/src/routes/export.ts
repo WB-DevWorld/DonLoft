@@ -40,7 +40,7 @@ export const exportRoutes =
       const p = parse(ExportQuery, req.query)
       const { scopeId } = req.params
       return db.tx(async (q) => {
-        await requireRole(q, actor, scopeId, 'owner')
+        await requireRole(q, actor, scopeId, 'owner', 'read')
         const after = decodeCursor(p.cursor)
         const r = await q.query<EntryRow & { hidden_at: Date | string | null }>(
           `SELECT ${ENTRY_COLUMNS}, kept.trashed_at AS hidden_at
@@ -69,7 +69,7 @@ export const exportRoutes =
       const actor = actorOf(req)
       const { scopeId, versionId } = req.params
       const row = await db.tx(async (q) => {
-        await requireRole(q, actor, scopeId, 'owner')
+        await requireRole(q, actor, scopeId, 'owner', 'read')
         if (!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(versionId)) throw notFound()
         const r = await q.query<VersionRow & { account_id: string; locator: string; display_name: string }>(
           `SELECT c.byte_length, c.sha256, c.media_type, c.safety, p.account_id, p.locator, e.display_name FROM file_version v

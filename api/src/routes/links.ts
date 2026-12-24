@@ -11,6 +11,7 @@ import { ApiError, badRequest, conflict, notFound } from '../errors.ts'
 import { emit } from '../events.ts'
 import { cleanName } from '../names.ts'
 import { safeSql } from '../safety.ts'
+import { outsideVersion, refuseIfTakenDown } from '../takedown.ts'
 import { liveVersion, sendVersion } from './versions.ts'
 
 /**
@@ -99,7 +100,7 @@ export async function resolveLink(q: Queryable, t: string) {
     versionId = safe.rows[0]?.id ?? versionId
   }
   try {
-    const { version } = await liveVersion(q, l.scope_id, l.file_id, versionId!)
+    const { version } = await outsideVersion(q, l.scope_id, l.file_id, versionId!)
     return { link: l, version, name }
   } catch (e) {
     if (e instanceof ApiError && e.code === 'being_checked') throw e
@@ -139,6 +140,7 @@ export const linkRoutes =
           versionId = body.versionId ?? file.current_version_id!
           await liveVersion(q, scopeId, file.id, versionId)
         }
+        await refuseIfTakenDown(q, scopeId, versionId ?? file.current_version_id!)
         if (body.mode === 'approved') {
           const pub = await q.query(`SELECT 1 FROM file_link WHERE scope_id = $1 AND file_id = $2 AND kind = 'public' AND revoked_at IS NULL`, [
             scopeId,
@@ -178,6 +180,7 @@ export const linkRoutes =
         const file = await ownerFile(q, req, actor)
         const { scopeId } = req.params
         await liveVersion(q, scopeId, file.id, body.versionId)
+        await refuseIfTakenDown(q, scopeId, body.versionId)
         const name = cleanName(body.name ?? file.display_name).display
         const old = await q.query<{ token: string }>(
           `SELECT token FROM file_link WHERE scope_id = $1 AND file_id = $2 AND kind = 'public' AND revoked_at IS NULL FOR UPDATE`,
