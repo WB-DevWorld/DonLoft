@@ -479,7 +479,8 @@ export function donloft(o: Options) {
         await at(`/items/${fileId}/versions/${versionId}/media-links`),
       ),
     /** The size recipes DonLoft and connected apps have declared. */
-    mediaProfiles: async () => (await json<{ items: MediaProfile[] }>('GET', '/media-profiles')).items,
+    mediaProfiles: async () =>
+      (await json<{ items: MediaProfile[] }>('GET', '/media-profiles')).items,
     /** Declare a size recipe of your own. The first app to use a name keeps it. */
     declareProfile: (name: string, kind: MediaProfile['kind'], description?: string) =>
       json<MediaProfile>('PUT', `/media-profiles/${encodeURIComponent(name)}`, {
@@ -501,15 +502,24 @@ export function donloft(o: Options) {
       },
     ) {
       const path = `/items/${fileId}/versions/${versionId}/renditions/${encodeURIComponent(profile)}/${encodeURIComponent(name)}`
-      return json<MediaSize>('PUT', (await at(path)) + query({ width: size.width, height: size.height, durationMs: size.durationMs }), {
-        bytes: data,
-        headers: { 'content-type': size.mediaType },
-        repeat: true,
-      })
+      return json<MediaSize>(
+        'PUT',
+        (await at(path)) +
+          query({ width: size.width, height: size.height, durationMs: size.durationMs }),
+        {
+          bytes: data,
+          headers: { 'content-type': size.mediaType },
+          repeat: true,
+        },
+      )
     },
     /** Your media key, to sign addresses yourself with mediaSigner from donloft-app-kit/media. */
     async mediaKey() {
-      const k = await json<{ kid: string; key: string; base: string; maxSeconds: number }>('POST', await at('/media-key'), { repeat: true })
+      const k = await json<{ kid: string; key: string; base: string; maxSeconds: number }>(
+        'POST',
+        await at('/media-key'),
+        { repeat: true },
+      )
       // While the edge is off the base is the API's own path, under the address the kit was given.
       return { ...k, base: k.base.startsWith('/') ? url + k.base : k.base }
     },

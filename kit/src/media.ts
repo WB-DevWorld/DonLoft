@@ -21,7 +21,9 @@ export interface MediaKey {
  * with the size, such as `/s/{workspace}/{name}.webp`.
  */
 export function signature(key: string, path: string, expires: number) {
-  return createHmac('sha256', Buffer.from(key, 'base64url')).update(`${path}\n${expires}`).digest('base64url')
+  return createHmac('sha256', Buffer.from(key, 'base64url'))
+    .update(`${path}\n${expires}`)
+    .digest('base64url')
 }
 
 /** A signer for one key: `sign(path)` gives an address that works for `seconds` (at most an hour). */
@@ -30,9 +32,14 @@ export function mediaSigner(k: Pick<MediaKey, 'kid' | 'key' | 'base'>) {
   const base = k.base.replace(/\/+$/, '')
   return {
     kid: k.kid,
-    sign(path: string, { seconds = 600, now = Date.now() }: { seconds?: number; now?: number } = {}) {
-      if (!/^\/s\/[0-9a-f-]{36}\/[A-Za-z0-9-]+\.(webp|jpg|mp4|m4a)$/.test(path)) throw new Error(`Not a size path: ${path}`)
-      if (!(seconds > 0 && seconds <= MAX_SECONDS)) throw new Error(`seconds must be 1 to ${MAX_SECONDS}`)
+    sign(
+      path: string,
+      { seconds = 600, now = Date.now() }: { seconds?: number; now?: number } = {},
+    ) {
+      if (!/^\/s\/[0-9a-f-]{36}\/[A-Za-z0-9-]+\.(webp|jpg|mp4|m4a)$/.test(path))
+        throw new Error(`Not a size path: ${path}`)
+      if (!(seconds > 0 && seconds <= MAX_SECONDS))
+        throw new Error(`seconds must be 1 to ${MAX_SECONDS}`)
       const e = Math.floor(now / 1000) + Math.floor(seconds)
       return {
         url: `${base}${path}?e=${e}&k=${encodeURIComponent(k.kid)}&s=${signature(k.key, path, e)}`,
