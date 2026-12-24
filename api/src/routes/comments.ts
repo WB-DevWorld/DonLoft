@@ -126,7 +126,7 @@ export const commentRoutes =
       const { scopeId } = req.params
       const out = await db.tx(async (q) => {
         await requireRole(q, actor, scopeId, 'editor')
-        await liveVersion(q, scopeId, body.itemId, body.versionId)
+        await liveVersion(q, scopeId, body.itemId, body.versionId, true)
         let linkId: string | null = null
         if (body.shared) {
           const l = await q.query<{ id: string }>(

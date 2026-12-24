@@ -48,6 +48,8 @@ services:
       # Everyone let into this closed site may connect apps. Production must name people instead.
       DONLOFT_APP_DEVELOPERS: ${DONLOFT_APP_DEVELOPERS:-*}
       DONLOFT_SHARED_APPS: ${DONLOFT_SHARED_APPS:-}
+      # Set by the same switch that starts the scanner below, or to a scanner elsewhere.
+      DONLOFT_SCANNER: ${DONLOFT_SCANNER:-${COMPOSE_PROFILES:+scanner:3310}}
       # Only the backup service needs this key.
       BACKUP_S3_SECRET_ACCESS_KEY: ''
     volumes:
@@ -93,6 +95,13 @@ services:
       # Times and pass/fail only, for /health/backups; the dumps stay out of the web server.
       - backup-status:/status
 
+  # The virus scanner, only with COMPOSE_PROFILES=scanner (docs/33-file-safety.md).
+  scanner:
+    extends:
+      file: ../scanner.yml
+      service: scanner
+    profiles: [scanner]
+
   web:
     build:
       context: ../..
@@ -123,6 +132,7 @@ volumes:
   objects:
   backups:
   backup-status:
+  signatures:
 
 networks:
   dokploy-network:

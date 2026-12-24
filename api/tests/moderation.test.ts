@@ -248,7 +248,7 @@ test('a suspended team cannot open a second workspace', async () => {
 })
 
 test('support finds a failed upload or a file by what the customer can give, without names', async () => {
-  const f = await addFile('kojo', 'tax return', 'Salary secret.pdf')
+  const f = await addFile('kojo', '%PDF-1.7 tax return', 'Salary secret.pdf')
   const started = (await s.as('kojo').post(`/v1/scopes/${f.scope}/uploads`, { name: 'Diary secret.MOV', parentId: null, bytes: 900 })).json()
   await s.db.query(`UPDATE upload SET stage = 'failed', reason_code = 'storage_unavailable' WHERE id = $1`, [started.id])
   const look = async (id: string) => {

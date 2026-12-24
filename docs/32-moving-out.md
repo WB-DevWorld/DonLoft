@@ -39,6 +39,7 @@ holds the workspace as it was when it started.
 3. It reads every object back whole and compares again. Only then does the version count as copied.
 
 A version that fails is reported and the rest goes on. "Try the failed files again" sends only those.
+A file that is still [being checked](33-file-safety.md) counts as failed, and a blocked one is skipped.
 Where a file's `digest_basis` is `parts`, the recorded SHA-256 came from the uploader (docs/ops/storage.md).
 
 ## The keys

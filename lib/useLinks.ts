@@ -43,13 +43,20 @@ export function useLinks(
     if (linked?.token === slug) return
     setLinked({ token: slug, done: false })
     linkedThreads.current = []
-    loadLink(slug).then(
-      (item) => {
-        setLinked({ token: slug, item, done: true })
-        if (item.reviewRoom) refreshLinkThreads(slug, item).catch(() => {})
-      },
-      (e) => setLinked({ token: slug, done: true, problem: asProblem(e) }),
-    )
+    const open = (tries: number) =>
+      loadLink(slug).then(
+        (item) => {
+          setLinked({ token: slug, item, done: true })
+          if (item.reviewRoom) refreshLinkThreads(slug, item).catch(() => {})
+        },
+        (e) => {
+          // Its only version is still being checked for viruses, which takes seconds.
+          if (e instanceof ApiProblem && e.code === 'being_checked' && tries < 24)
+            setTimeout(() => open(tries + 1), 5000)
+          else setLinked({ token: slug, done: true, problem: asProblem(e) })
+        },
+      )
+    open(0)
   }, [section, slug, linked])
   // The file got a newer version while its link was open: show that version's details and contents.
   useEffect(() => {
@@ -116,6 +123,8 @@ export function useLinks(
       (e) => {
         const problem = asProblem(e)
         if (!problem) throw e
+        // Still being checked for viruses: start over, which waits for the check.
+        if (problem.code === 'being_checked') return setLinked(undefined)
         setLinked({ token, done: true, problem })
       },
     )

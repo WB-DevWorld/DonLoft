@@ -6,7 +6,14 @@ export const EVENT_GROUPS: { label: string; detail: string; types: string[] }[] 
   {
     label: 'Files and folders',
     detail: 'Added, changed, renamed or moved',
-    types: ['entry.created', 'entry.updated', 'version.created', 'version.restored'],
+    types: [
+      'entry.created',
+      'entry.updated',
+      'version.created',
+      'version.restored',
+      'version.available',
+      'version.blocked',
+    ],
   },
   {
     label: 'Trash',
@@ -80,6 +87,8 @@ const EVENT_WORDS: Record<string, string> = {
   'entry.purged': 'Item deleted for good',
   'version.created': 'File uploaded',
   'version.restored': 'Earlier version restored',
+  'version.available': 'File passed the virus check',
+  'version.blocked': 'File blocked by the safety check',
   'version.removed': 'Earlier versions deleted for good',
   'grant.created': 'Access given',
   'grant.revoked': 'Access removed',
