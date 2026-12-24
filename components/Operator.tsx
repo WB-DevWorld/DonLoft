@@ -32,6 +32,7 @@ import type { RemoteSession } from '../lib/remote'
 import { bytes, type Space } from '../lib/types'
 import Costs from './Costs'
 import { Reports, Records, Support } from './Staff'
+import StorageRules from './StorageRules'
 import { useServer, Waiting } from './useServer'
 import { Modal } from './Visual'
 import './operator.css'
@@ -52,6 +53,7 @@ const tabs = [
   ['support', 'Support'],
   ['records', 'Audit records'],
   ['limits', 'Workspaces and plans'],
+  ['placement', 'Where files go'],
   ['costs', 'Costs'],
   ['profit', 'Profit'],
   ['calculator', 'Price calculator'],
@@ -105,6 +107,8 @@ export default function Operator({ session, view, space, go, notify }: Props) {
         <Records {...shared} />
       ) : view === 'limits' ? (
         <Workspaces {...shared} />
+      ) : view === 'placement' ? (
+        <StorageRules {...shared} />
       ) : view === 'costs' ? (
         <RunningCosts {...shared} />
       ) : view === 'profit' ? (
@@ -191,9 +195,11 @@ function Health({ api, go }: PageProps) {
                     <small>
                       {a.use === 'new'
                         ? 'New files go here'
-                        : a.use === 'reading'
-                          ? 'Older files are read from here'
-                          : 'Not set up now'}
+                        : a.use === 'rules'
+                          ? 'Files a rule sends here'
+                          : a.use === 'reading'
+                            ? 'Older files are read from here'
+                            : 'Not set up now'}
                     </small>
                   </th>
                   <td>{a.files.toLocaleString()}</td>
@@ -216,6 +222,14 @@ function Health({ api, go }: PageProps) {
         {o.accounts.map((a) => (
           <p className="op-note" key={a.id}>
             {a.adapter === 'disk' ? 'This server’s disk' : a.id}:{' '}
+            {a.health &&
+              (a.health.failures
+                ? 'failed its last check' + (a.health.error ? ' (' + a.health.error + ')' : '')
+                : 'worked at ' +
+                  new Date(a.health.at).toLocaleTimeString() +
+                  ' in ' +
+                  a.health.milliseconds.toLocaleString() +
+                  ' ms') + '; '}
             {a.check
               ? a.check.leftovers
                 ? a.check.leftovers.toLocaleString() +
@@ -280,7 +294,7 @@ function Health({ api, go }: PageProps) {
   )
 }
 
-const ownerOf = (w: OperatorUsage['workspaces'][number]) =>
+export const ownerOf = (w: OperatorUsage['workspaces'][number]) =>
   w.kind === 'personal' ? (w.owner ?? 'Unnamed person') : w.label
 const kindOf = (w: { kind: string; owner: string | null }) =>
   w.kind === 'personal'

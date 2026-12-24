@@ -7,7 +7,7 @@ import { ApiError, badRequest, notFound } from '../errors.ts'
 import type { Meter } from '../meter.ts'
 import { frameAncestors, goneHtml, pageHtml, pagePolicy, pageSettings, siteOrigin, type PublicPage, type Shown } from '../pages.ts'
 import { PHOTO_PROFILE } from '../renditions.ts'
-import { storeOf } from '../storage.ts'
+import { readObject } from '../storage.ts'
 import { overTraffic, publicTraffic, publicTrafficToday } from '../traffic.ts'
 import { gallery } from './collections.ts'
 import { resolveLink } from './links.ts'
@@ -196,7 +196,7 @@ export const publicPageRoutes =
       reply.header('Content-Length', String(from.byte_length))
       reply.header('Content-Security-Policy', "default-src 'none'; sandbox")
       req.transfer = { scopeId: o.scopeId, kind: 'links', bytes: Number(from.byte_length) }
-      return reply.send(await storeOf(store, from.account_id).read(from.locator))
+      return reply.send(await readObject(store, from))
     })
 
     // Only pages whose owner let search engines in. Without a public address there is nothing to list.
