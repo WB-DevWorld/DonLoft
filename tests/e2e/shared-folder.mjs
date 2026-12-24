@@ -152,6 +152,9 @@ try {
   await kofi.waitForSelector('dialog[open] >> text=View only')
   assert.equal(await kofi.locator('dialog[open] button[aria-label="Download"]').count(), 0)
   await kofi.click('button[aria-label="Close preview"]')
+  await kofi.click('button[aria-label="Report plan.txt to DonLoft"]')
+  await kofi.waitForSelector('dialog[open] >> text=/report/i')
+  await kofi.keyboard.press('Escape')
 
   // Ama lets Kofi edit. The access is a new one, so Kofi opens the folder again.
   await share(ama)

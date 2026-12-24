@@ -24,6 +24,7 @@ import {
   planExtras,
   run,
   roleIn,
+  suspendedIn,
   sessionIn,
   teamClosed,
   teamIn,
@@ -470,11 +471,17 @@ export function useWorkspace({ view, online, busy, notify, closed, remember }: P
       notify('Could not open the local copy.')
     }
   }
-  const role = connected && space === 'cetech' ? (team?.role ?? 'viewer') : 'owner'
+  const suspended = connected ? suspendedIn(remote.current) : undefined
+  const role = suspended
+    ? 'viewer'
+    : connected && space === 'cetech'
+      ? (team?.role ?? 'viewer')
+      : 'owner'
   const mayEdit = role !== 'viewer'
   const mayManage = role === 'owner'
-  const viewOnly =
-    'You can view files in ' + label(space) + '. Ask a workspace manager for editing access.'
+  const viewOnly = suspended
+    ? 'DonLoft suspended this workspace. You can open and download its files, and change nothing.'
+    : 'You can view files in ' + label(space) + '. Ask a workspace manager for editing access.'
   /** Why the server would refuse these changes in a team's workspace, or nothing. */
   function notAllowed(ops: Op[]) {
     const now = roleIn(remote.current)
@@ -521,6 +528,7 @@ export function useWorkspace({ view, online, busy, notify, closed, remember }: P
     commit,
     mayEdit,
     mayManage,
+    suspended,
     viewOnly,
   }
 }
