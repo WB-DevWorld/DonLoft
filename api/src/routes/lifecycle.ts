@@ -336,7 +336,6 @@ export const lifecycleRoutes =
  * The bytes go after commit (removeRetired).
  */
 async function purgeTree(q: Queryable, scopeId: string, rootId: string, reason: 'owner' | 'retention' | 'expired') {
-  const opId = randomUUID()
   // Everything below the trashed root goes with it.
   const subtree = (
     await q.query<{ id: string }>(
@@ -348,6 +347,13 @@ async function purgeTree(q: Queryable, scopeId: string, rootId: string, reason: 
       [scopeId, rootId],
     )
   ).rows.map((r) => r.id)
+  const bytes = await purgeEntries(q, scopeId, subtree)
+  await emit(q, scopeId, 'entry.purged', rootId, { ...affected(subtree), bytes, reason })
+}
+
+/** Purge exactly these entries, with the tree locked. Answers the bytes freed. */
+export async function purgeEntries(q: Queryable, scopeId: string, subtree: string[]): Promise<number> {
+  const opId = randomUUID()
   // Release each retained content once per file, then retire its placements.
   const freed = await q.query<{ bytes: number }>(
     `UPDATE file_content_ref r SET ref_count = 0 FROM content c
@@ -384,7 +390,7 @@ async function purgeTree(q: Queryable, scopeId: string, rootId: string, reason: 
      WHERE scope_id = $1 AND id = ANY($2::uuid[])`,
     [scopeId, subtree],
   )
-  await emit(q, scopeId, 'entry.purged', rootId, { ...affected(subtree), bytes, reason })
+  return bytes
 }
 
 /** For entry e: a row when a folder above it is in Trash or gone. */

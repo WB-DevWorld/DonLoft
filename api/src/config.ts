@@ -15,6 +15,8 @@ export interface Config {
   scanMaxBytes: number
   /** Days an item stays in trash before it is emptied automatically; 0 keeps trash until emptied by hand. */
   trashRetentionDays: number
+  /** Days between asking to close an account and its end. Until then the person can change their mind. */
+  accountClosingDays: number
   /** Requests per minute for one signed-in person (0 = no limit). */
   rateLimitPerPerson: number
   /** Requests per minute from one address, before sign-in is checked (0 = no limit). */
@@ -105,6 +107,13 @@ const int = (v: string | undefined, fallback: number) => {
   return n
 }
 
+/** The draft terms and privacy notice name this number (app/legal/details.ts); a test keeps them equal. */
+export const ACCOUNT_CLOSING_DAYS = 30
+function atLeastOne(name: string, n: number) {
+  if (n < 1) throw new Error(`${name} must be at least 1`)
+  return n
+}
+
 function list(v = ''): string[] | '*' {
   const ids = v.split(',').map((x) => x.trim().toLowerCase()).filter(Boolean)
   return ids.includes('*') ? '*' : ids
@@ -173,6 +182,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     scanner: scannerAt(env.DONLOFT_SCANNER),
     scanMaxBytes: int(env.DONLOFT_SCAN_MAX_BYTES, 512 * 1024 ** 2),
     trashRetentionDays: int(env.DONLOFT_TRASH_RETENTION_DAYS, 30),
+    accountClosingDays: atLeastOne('DONLOFT_ACCOUNT_CLOSING_DAYS', int(env.DONLOFT_ACCOUNT_CLOSING_DAYS, ACCOUNT_CLOSING_DAYS)),
     rateLimitPerPerson: int(env.DONLOFT_RATE_LIMIT_PER_PERSON, 600),
     // An address can be a whole office or thousands of phones on one mobile network. Opening DonLoft
     // takes 14 requests, so this is about 400 openings a minute (docs/ops/load.md).

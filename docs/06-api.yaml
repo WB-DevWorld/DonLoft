@@ -36,6 +36,8 @@ tags:
 - name: Service
 - name: Sign-in
 - name: Files
+- name: Account
+  description: Closing your DonLoft account (34-closing-an-account.md).
 - name: Teams
   description: Workspaces owned by an AccessLobby organization.
 - name: Uploads
@@ -285,6 +287,55 @@ paths:
               schema:
                 type: array
                 items: {$ref: '#/components/schemas/Scope'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/account:
+    get:
+      operationId: readAccount
+      tags: [Account]
+      summary: What closing your account would end, and whether it is closing
+      responses:
+        '200':
+          description: Your account
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Account'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/account/closing:
+    put:
+      operationId: closeAccount
+      tags: [Account]
+      summary: Close your DonLoft account after a waiting time
+      description: >-
+        Until closing.closesAt your own workspace can be read, exported and copied out, and nothing in it changes (403
+        account_closing). Nobody else can open anything of it. Then its files are deleted for good and your access to
+        teams and to files shared with you ends. Team files stay with the organization. Your AccessLobby account is not
+        affected. Asking again keeps the first date. 409 apps_on while an app you connected is on.
+      security:
+      - session: []
+        csrf: []
+      - testPerson: []
+      responses:
+        '200':
+          description: Your account, closing
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Account'}
+        default: {$ref: '#/components/responses/Error'}
+    delete:
+      operationId: keepAccount
+      tags: [Account]
+      summary: Keep your account after all
+      description: Everything is as it was, with everyone you shared with. Without a closing it changes nothing.
+      security:
+      - session: []
+        csrf: []
+      - testPerson: []
+      responses:
+        '200':
+          description: Your account
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Account'}
         default: {$ref: '#/components/responses/Error'}
   /v1/team:
     get:
@@ -4726,6 +4777,46 @@ components:
         suspended:
           $ref: '#/components/schemas/Blocked'
           description: DonLoft's staff suspended it. Members can read and download, and changes answer 403 workspace_suspended.
+        closesAt:
+          type: string
+          format: date-time
+          description: You are closing your account. Until then you can read and download, and changes answer 403 account_closing.
+    Account:
+      type: object
+      additionalProperties: false
+      required: [waitDays, files, bytes, teams, apps]
+      properties:
+        waitDays: {type: integer, minimum: 1, description: Days between asking and the end.}
+        files: {type: integer, minimum: 0, description: 'Files in your own workspace, Trash included.'}
+        bytes: {$ref: '#/components/schemas/Bytes'}
+        teams:
+          type: array
+          description: Teams you would leave. Their files stay.
+          items:
+            type: object
+            additionalProperties: false
+            required: [name]
+            properties:
+              name: {type: string}
+        apps:
+          type: array
+          description: Apps you connected. Their storage is yours and is deleted too.
+          items:
+            type: object
+            additionalProperties: false
+            required: [name, 'on', files, bytes]
+            properties:
+              name: {type: string}
+              'on': {type: boolean, description: It must be off before the account can close.}
+              files: {type: integer, minimum: 0}
+              bytes: {$ref: '#/components/schemas/Bytes'}
+        closing:
+          type: object
+          additionalProperties: false
+          required: [requestedAt, closesAt]
+          properties:
+            requestedAt: {type: string, format: date-time}
+            closesAt: {type: string, format: date-time}
     ScopeRole:
       enum: [owner, editor, viewer]
       description: Your role there. In a team, owner is a manager; the organization owns the files.
@@ -5083,7 +5174,7 @@ components:
         id: {type: string, format: uuid}
         kind: {enum: [personal, organization, application]}
         label: {type: string}
-        state: {enum: [active, suspended, closed]}
+        state: {enum: [active, suspended, closing, closed]}
         createdAt: {type: string, format: date-time}
         usedBytes: {$ref: '#/components/schemas/Bytes'}
         limitBytes: {$ref: '#/components/schemas/Bytes'}

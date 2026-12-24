@@ -135,6 +135,7 @@ jobs:
       - run: node tests/e2e/server-files.mjs
       - run: node tests/e2e/workspace-files.mjs
       - run: node tests/e2e/team-workspace.mjs
+      - run: node tests/e2e/close-account.mjs
       - run: node tests/e2e/shared-folder.mjs
       - run: node --import tsx tests/e2e/stability.mjs
       - run: node tests/e2e/file-safety.mjs
@@ -188,6 +189,8 @@ jobs:
         run: node tests/e2e/workspace-files.mjs
       - if: ${{ !cancelled() }}
         run: node tests/e2e/team-workspace.mjs
+      - if: ${{ !cancelled() }}
+        run: node tests/e2e/close-account.mjs
       - if: ${{ !cancelled() }}
         run: node tests/e2e/shared-folder.mjs
       - if: ${{ !cancelled() }}

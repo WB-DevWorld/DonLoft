@@ -47,3 +47,4 @@ Every decision, opened report, lookup and look at the audit records is recorded 
 - Blocking known files across workspaces. The same bytes can be lawful for one person and not for another. Malware is a separate check.
 - Emailing the owner about a block. They see it when they open DonLoft.
 - Suspending a person. AccessLobby decides who can sign in.
+- Telling staff that a reported file is kept from a [closed account](closing-an-account.md#what-stays-and-why). It is deleted once the report is closed without a block, or the block is lifted.

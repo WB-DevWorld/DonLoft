@@ -17,6 +17,7 @@ import { moderationRoutes, reportRoutes } from './routes/moderation.ts'
 import { itemRoutes } from './routes/items.ts'
 import { cleanupRoutes } from './routes/cleanup.ts'
 import { lifecycleRoutes } from './routes/lifecycle.ts'
+import { accountRoutes } from './routes/account.ts'
 import { appRoutes } from './routes/apps.ts'
 import { handoffRoutes } from './routes/handoffs.ts'
 import { pickRoutes } from './routes/picks.ts'
@@ -194,6 +195,7 @@ export function buildApp(deps: Deps, opts: AppOptions = {}): FastifyInstance {
       })
       await v1.register(scopeRoutes(deps, meter, checkTeam))
       await v1.register(teamRoutes(deps, checkTeam))
+      await v1.register(accountRoutes(deps))
       await v1.register(itemRoutes(deps))
       await v1.register(uploadRoutes(deps))
       await v1.register(versionRoutes(deps))

@@ -43,6 +43,7 @@ DonLoft keeps files for people, teams and other apps. It runs on staging; it has
 | Virus scanning, file types | [File safety](docs/33-file-safety.md) |
 | Files that must be kept | [Evidence](docs/32-evidence.md) |
 | Copying a workspace out | [Moving out](docs/32-moving-out.md) |
+| Closing an account | [Closing an account](docs/closing-an-account.md) |
 | Reports, blocks, support | [Moderation](docs/32-moderation.md) |
 | Usage, plans, costs | [Usage and plans](docs/31-usage-and-plans.md) |
 | Other apps | [Apps](docs/31-apps.md), [kit](kit/README.md), [webhooks](docs/30-webhooks.md) |

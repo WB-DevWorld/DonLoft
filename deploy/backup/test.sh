@@ -257,6 +257,29 @@ sql -c "alter table file_link rename column revoked_at to gone_at"
 refuses "access that cannot be compared fails the check" "revoked_at" backup.sh verify
 sql -c "alter table file_link rename column gone_at to revoked_at"
 
+# Accounts that people closed, or were closing, or kept after all
+K=00000000-0000-4000-8000-000000000020 L=00000000-0000-4000-8000-000000000021 M=00000000-0000-4000-8000-000000000022
+for x in "$K" "$L" "$M"; do
+  sql -c "insert into principal (id, kind, person_ref) values ('$x', 'person', '$x')" \
+    -c "insert into storage_scope (id, kind, label, owner_ref) values ('$x', 'personal', 'Personal', '$x')" \
+    -c "insert into scope_binding (scope_id, principal_id, role) values ('$x', '$x', 'owner')"
+done
+accounts() { sql -F ' ' -c "select p.status, s.state, coalesce((c.closes_at > now() + interval '6 days')::text, '-') from principal p join storage_scope s on s.id = p.id left join account_closing c on c.principal_id = p.id where p.id in ('$K', '$L', '$M') order by p.id" | paste -sd' '; }
+ask() { sql -c "insert into account_closing (principal_id, closes_at) values ('$1', now() + interval '1 day')" -c "update storage_scope set state = 'closing' where id = '$1'"; }
+ask "$M"
+sleep 1
+backup.sh once >/dev/null
+closing=$(newest)
+sql -c "update principal set status = 'disabled', person_ref = 'closed' where id = '$K'" -c "update storage_scope set state = 'closed' where id = '$K'"
+ask "$L"
+sql -c "delete from account_closing where principal_id = '$M'" -c "update storage_scope set state = 'active' where id = '$M'"
+passes "a restore after an account closed" backup.sh restore "$closing"
+says "stay closed: 2\."
+is "it stays closed, a request stays, and a change of mind too" "$(accounts)" "disabled closed - active closing false active active -"
+passes "a restore that keeps access" backup.sh restore "$closing" --keep-access
+is "still opens no closed account" "$(accounts)" "disabled closed - active active - active closing false"
+is "closed accounts are listed next to the backups" "$(paste -sd' ' "$BACKUP_DIR/closed-accounts")" "$D $K"
+
 # On a new server there is no record of what was withdrawn
 createdb empty
 export PGDATABASE=empty
@@ -264,6 +287,12 @@ passes "restore into an empty database" backup.sh restore "$full"
 says "WARNING this was another database"
 says "Everyone was signed out. Open now: 3 account, 1 gallery, 1 link, 4 member, 1 share, 1 team-rule, 1 webhook"
 is "leaves the access of the backup, without sessions" "$(open_now)" "1 1 0 1 0 0 1 4 3"
+export PGDATABASE=postgres
+dropdb empty
+createdb empty
+export PGDATABASE=empty
+passes "a newer backup into a database that knows nothing" backup.sh restore "$closing"
+is "the list keeps the account closed, and whoever was closing gets a week" "$(accounts)" "disabled closed - active active - active closing true"
 # A backup from before the first migration
 sql -c "drop schema public cascade" -c "create schema public" -c "create table t (id int)"
 passes "a database without DonLoft's tables is backed up" backup.sh once
