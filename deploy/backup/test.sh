@@ -283,7 +283,9 @@ is "closed accounts are listed next to the backups" "$(paste -sd' ' "$BACKUP_DIR
 # On a new server there is no record of what was withdrawn
 createdb empty
 export PGDATABASE=empty
-passes "restore into an empty database" backup.sh restore "$full"
+rm "$BACKUP_DIR"/access-*
+refuses "a restore into an empty database asks first" "nothing here says what was withdrawn" backup.sh restore "$full"
+passes "restore into an empty database" backup.sh restore "$full" --keep-access
 says "WARNING this was another database"
 says "Everyone was signed out. Open now: 3 account, 1 gallery, 1 link, 4 member, 1 share, 1 team-rule, 1 webhook"
 is "leaves the access of the backup, without sessions" "$(open_now)" "1 1 0 1 0 0 1 4 3"
@@ -291,7 +293,7 @@ export PGDATABASE=postgres
 dropdb empty
 createdb empty
 export PGDATABASE=empty
-passes "a newer backup into a database that knows nothing" backup.sh restore "$closing"
+passes "a newer backup into a database that knows nothing" backup.sh restore "$closing" --keep-access
 is "the list keeps the account closed, and whoever was closing gets a week" "$(accounts)" "disabled closed - active active - active closing true"
 # A backup from before the first migration
 sql -c "drop schema public cascade" -c "create schema public" -c "create table t (id int)"

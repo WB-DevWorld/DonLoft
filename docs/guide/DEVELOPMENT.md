@@ -45,7 +45,7 @@ Result on 24 December at `9a04db0`: web 245 passed, 0 failed, 39 lint warnings a
 | Built site | `tests/export.mjs` | `npm run verify` | A build |
 | API tests | `api/tests` | `npm test` in `api/` | Nothing; `TEST_DATABASE_URL` for a real PostgreSQL |
 | Storage tests | `api/tests/s3.test.ts` and others | The same, with `TEST_S3_ENDPOINT` | `scripts/test-s3.sh` (Docker) |
-| Backups | `deploy/backup/test.sh`, `test-offsite.sh` | In the backup image | Docker |
+| Backups | `deploy/backup/test.sh`, `test-lost.sh`, `test-offsite.sh` | In the backup image | Docker |
 | Browser journeys | `tests/e2e/*.mjs` | One after another; they share a port | An API build, `npm run kit`, and a web build with `NEXT_PUBLIC_API_URL=http://127.0.0.1:8797` |
 | Accessibility | `tests/e2e/accessibility.mjs` | Same | Same |
 | Production rehearsal | `deploy/production/rehearse.sh` | By hand or CI | Docker |

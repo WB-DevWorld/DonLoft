@@ -33,6 +33,7 @@ What changed for people, newest first. DonLoft has **no public release**: everyt
 - A file added right after making a folder could land outside it ([107](https://github.com/WB-DevWorld/DonLoft/pull/107))
 - Adding several files at once could fail; very large workspaces opened slowly; offline copies in Safari's private windows ([93](https://github.com/WB-DevWorld/DonLoft/pull/93))
 - "Make private" left an unused invitation open ([89](https://github.com/WB-DevWorld/DonLoft/pull/89))
+- After the loss of the whole database, a restored backup opened again what people had withdrawn and staff had blocked
 - Restoring a backup brought back access that had been withdrawn ([91](https://github.com/WB-DevWorld/DonLoft/pull/91))
 
 ### 23 December 2026

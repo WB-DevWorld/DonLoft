@@ -54,16 +54,29 @@ with times and pass or fail, and the staging smoke test (every 3 hours) opens a 
 the backup is old, the check failed or the container stopped. CI runs [test.sh](../backup/test.sh),
 which feeds it damaged, cut-off and altered backups, and restores one for real under the app.
 
-**A restore closes withdrawn access again.** A backup holds the shares, links, invitations,
-galleries, memberships, sign-ins, apps and webhooks of its own moment. Whatever the live database no
-longer allowed is closed in the same step that restores the data: a lower role stays low, a picture
-taken out of a gallery stays out, and a deleted webhook comes back paused. The log says how many of
-each. Two cases need a person, and the log then has a `WARNING` with what is open:
+**A restore closes withdrawn access again.** A backup holds the shares, links, invitations, public pages,
+galleries, memberships, sign-ins, apps, media keys and webhooks of its own moment. Whatever was no longer
+allowed is closed in the same step that restores the data: a lower role stays low, a picture taken out of a
+gallery stays out, a link that got a password since is ended, and a deleted webhook comes back paused. What
+staff blocked and what failed the virus check since is blocked again. The log says how many of each.
 
-- **Another database, such as a new server.** Nothing there says what was withdrawn after the backup.
-  Everyone is signed out and the rest stays open: review it before starting `api`.
-- **Rows that vanished.** The app never deletes shares, links, invitations, accounts or memberships, so
-  if the live database lacks one that the backup has, it was lost, not withdrawn. It comes back open.
+**Also when the database is lost.** Every five minutes the backup service writes down what is open and what
+was closed, in `access-<id>` next to the backups (and off the server, when copies are on). A new, empty
+database has another ID, so it never writes over that record. A restore into it uses the record, and the log
+says from when it is. What a person withdrew in the last minutes before the loss is in no record and opens
+again: tell people so when you tell them what period is missing. The file is as private as a backup.
+
+Two cases need a person:
+
+- **No record, or only one older than the backup.** The restore stops and changes nothing. Look for a newer
+  record first (`offsite.sh fetch`). Without one, choose: `--close-access` ends all sharing, app access and
+  team memberships except owners', and people share again; `--keep-access` opens everything the backup has.
+- **Rows that vanished.** The app never deletes shares, links, invitations, accounts or memberships, so if
+  the live database lacks one that the backup has, it was lost, not withdrawn. If the record says that it was
+  closed, it stays closed. Otherwise it comes back open and the log has a `WARNING`.
+
+Not brought back: holds placed since the backup ([evidence](../../docs/32-evidence.md)), and a download limit
+that was lowered since, unless it was already used up. A block that staff lifted since is a block again.
 
 **Accounts people closed stay closed**, also with `--keep-access` and on a new server. `closed-accounts`, next to
 the backups, lists their random IDs; never delete it ([how](../../docs/closing-an-account.md#a-restored-backup-does-not-bring-an-account-back)).
@@ -82,9 +95,9 @@ file by hand when the restore is accepted.
 | Restore into the live database | `docker compose stop api && docker compose exec backup backup.sh restore /backups/donloft-<time>.dump`, read what the log says about access, then `docker compose start api` |
 | Copy a backup off the server | `docker compose cp backup:/backups/donloft-<time>.dump .` |
 
-Settings: `BACKUP_INTERVAL_SECONDS` (default 86400), `BACKUP_KEEP` (default 14) and
+Settings: `BACKUP_INTERVAL_SECONDS` (default 86400), `BACKUP_KEEP` (default 14), `RECORD_INTERVAL_SECONDS` (default 300) and
 `RESTORE_CHECK_INTERVAL_SECONDS` (default 604800). The container reports unhealthy when no backup
-succeeded within two intervals or the last restore check failed.
+succeeded within two intervals, when the record of access is over an hour late, or when the last restore check failed.
 
 These copies sit on the same server as the database. **Copies off the server** are made by the same
 container ([offsite.sh](../backup/offsite.sh)) once the `BACKUP_S3_*` values name a bucket: every
