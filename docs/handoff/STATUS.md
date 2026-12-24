@@ -2,7 +2,7 @@
 
 **Live copy: [on the working branch](https://github.com/WB-DevWorld/DonLoft/blob/claude/project-thread-95hy5z/docs/handoff/STATUS.md)**, updated every 15 minutes while work is under way. `main` gets a copy with each merge.
 
-**Updated: 24 December 2026, 09:33 UTC** · main `4304915`
+**Updated: 24 December 2026, 10:12 UTC** · main `b60248a`
 
 **Not ready for real users.** Staging works and is healthy. A production launch waits for the owner's items below. Items marked *not checked* have no evidence yet.
 
@@ -14,7 +14,7 @@ The file workspace (private files, versions, sharing, links, galleries, file req
 
 | Environment | Running | Evidence |
 | --- | --- | --- |
-| Staging (`staging.donloft.com`, password gate, AccessLobby sign-in) | `main`, deployed by Dokploy on each merge | [Smoke test 24 December 10:10 UTC](https://github.com/WB-DevWorld/DonLoft/actions/runs/51561403384): the API and the site run the code of `bf9a7ec`; health, gate, security policy, sign-in and backups pass |
+| Staging (`staging.donloft.com`, password gate, AccessLobby sign-in) | `main`, deployed by Dokploy on each merge | [Smoke test 24 December 10:10 UTC](https://github.com/WB-DevWorld/DonLoft/actions/runs/51561403384): the API and the site run the code of `b60248a`; health, gate, security policy, sign-in and backups pass |
 | Production | Nothing deployed | [Production kit](../ops/production.md) is prepared; none of its seven gates is closed |
 
 ## Completed
@@ -29,13 +29,14 @@ On 24 December, 08:33 UTC, the owner asked for everything in ten design document
 
 | Work | State |
 | --- | --- |
-| Public pages: settings, embedding, view counts, a daily ceiling | [109](https://github.com/WB-DevWorld/DonLoft/pull/109) open |
-| Uploads checked before anyone can open or share them; a virus scanner that is off until switched on | [108](https://github.com/WB-DevWorld/DonLoft/pull/108) open |
-| Shared folders, asking for access, handing over when someone leaves a team | [107](https://github.com/WB-DevWorld/DonLoft/pull/107) open |
-| Withdrawals said to be done only once the server agrees; the experience standard | [106](https://github.com/WB-DevWorld/DonLoft/pull/106) open |
-| Limits on earlier versions, Trash time per plan, temporary app files | [104](https://github.com/WB-DevWorld/DonLoft/pull/104) open |
-| Media addresses for apps | [103](https://github.com/WB-DevWorld/DonLoft/pull/103) open |
-| A kit and a file picker for other apps | [102](https://github.com/WB-DevWorld/DonLoft/pull/102) open |
+| A kit and a file picker for other apps | [102](https://github.com/WB-DevWorld/DonLoft/pull/102): In its checks |
+| Uploads checked before anyone can open or share them; a virus scanner that is off until switched on | [108](https://github.com/WB-DevWorld/DonLoft/pull/108): Conflicts with `main`; checks running on its older code |
+| Public pages: settings, embedding, view counts, a daily ceiling | [109](https://github.com/WB-DevWorld/DonLoft/pull/109): Checks passed, now conflicts with `main` |
+| Media addresses for apps. Uses the file check from 108 and the traffic limit from 109 | [103](https://github.com/WB-DevWorld/DonLoft/pull/103): Checks passed, now conflicts with `main` |
+| Shared folders, asking for access, handing over when someone leaves a team | [107](https://github.com/WB-DevWorld/DonLoft/pull/107): Conflicts with `main`; checks not run yet |
+| Several storage providers at once, by rule, with second copies and health checks | [110](https://github.com/WB-DevWorld/DonLoft/pull/110): Checks passed, now conflicts with `main` |
+
+They merge in the order of this table, one at a time. Each one takes in `main` and passes its checks again when its turn comes.
 
 ## Merged on 23 and 24 December
 
@@ -64,7 +65,29 @@ On 24 December, 08:33 UTC, the owner asked for everything in ten design document
 | [98](https://github.com/WB-DevWorld/DonLoft/pull/98), [105](https://github.com/WB-DevWorld/DonLoft/pull/105) | Abuse reports, blocking, support look-up, readable audit records and their staff pages | CI on `main` and the staging smoke test passed for `1212f1c` |
 | [99](https://github.com/WB-DevWorld/DonLoft/pull/99) | Files that are evidence can't be deleted for good | All pull request checks passed |
 | [100](https://github.com/WB-DevWorld/DonLoft/pull/100) | Review links with passwords, download limits and counts, several per file | CI on `main` and the staging smoke test passed for `bf9a7ec` |
-| [101](https://github.com/WB-DevWorld/DonLoft/pull/101) | An owner can copy a workspace to their own storage | All pull request checks passed. Staging check for `4304915` is queued |
+| [101](https://github.com/WB-DevWorld/DonLoft/pull/101) | An owner can copy a workspace to their own storage | All pull request checks passed; CI on `main` passed for `4304915` |
+| [106](https://github.com/WB-DevWorld/DonLoft/pull/106) | A withdrawal is said to be done only once the server agrees; an experience standard | CI on `main` and the staging smoke test passed for `9a04db0` |
+| [104](https://github.com/WB-DevWorld/DonLoft/pull/104) | Limits on earlier versions, Trash time per plan, temporary app files | The staging smoke test passed for `b60248a`; CI on `main` is queued |
+
+## Next steps
+
+1. Merge the six open pull requests in order, and check staging after each.
+2. Read the other teams' records and answer what they ask of DonLoft.
+3. Once the owner has given the web address, server and keys: send the AccessLobby production request, set up storage and off-server backups, then deploy production by its [seven gates](../ops/production.md).
+4. After the signed-in walk through staging, fix what it shows.
+
+## Decisions
+
+| Date | Decision | By |
+| --- | --- | --- |
+| 24 December | Finished, tested work is merged as soon as it is safe, one piece at a time. This record is kept on GitHub and on the owner's computer | Owner |
+| 24 December | Everything in the ten design documents is to be built, staging first | Owner |
+| 23 December | DonLoft uses AccessLobby for people, organizations and apps; it has no logins of its own | Owner |
+| 23 December | Launch day is 26 December | Owner |
+| 24 December | The virus scanner is in the code but off until switched on | Team |
+| 24 December | TypeScript 7 waits: the API's settings do not work with it yet | Team |
+
+Older and technical decisions: [technical decisions](../knowledge/TECHNICAL_DECISIONS.md).
 
 ## Outstanding
 
@@ -85,18 +108,18 @@ On 24 December, 08:33 UTC, the owner asked for everything in ten design document
 
 ## Other teams
 
-Main branches read on 24 December, 09:33 UTC, with the Medusa, ERPNext and Tool Tracker live status files searched for DonLoft.
+Main branches read on 24 December, 10:09 UTC, with the Medusa, ERPNext and Tool Tracker live status files searched for DonLoft.
 
 | Team | Read at | What it means for DonLoft |
 | --- | --- | --- |
 | AccessLobby | `a83a82f` | Guests and suppliers of an organization now have an end date; DonLoft asks AccessLobby who belongs to a team, so an ended guest loses the team. Also offers 12-hour session receipts and one chosen organization per app (memberships v0.3). A move of its production to three servers is prepared, not installed. Its production still runs the 14 December release and refuses v0.3. |
 | Matlao (ContentDomains) | `50148c1` | Now has code to take plan payments through Medusa. Uses its own media storage. No DonLoft dependency for the launch. |
-| [CETECH_Medusa](https://github.com/WB-DevWorld/CETECH_Medusa/blob/claude/project-thread-vemhgr/docs/handover/LAUNCH-STATUS.md) | `ca288fa` | Its record says the owner now opens the shop on three new production servers and waits for them, even past 26 December. Asks nothing of DonLoft. |
+| [CETECH_Medusa](https://github.com/WB-DevWorld/CETECH_Medusa/blob/claude/project-thread-vemhgr/docs/handover/LAUNCH-STATUS.md) | `7a90af6` | Its record says the shop launches on three new production servers, which are set up and passed their crash tests; the shop itself is not open yet. Asks nothing of DonLoft. |
 | [ERPNext](https://github.com/WB-DevWorld/CETECH-ERPNext/blob/claude/launch-status/docs/status/LAUNCH_STATUS.md), commerce bridge, PIM | `81019c2`, `fc30571`, `a5854dd` | Shop launch. Product pictures now go to their own shared picture store on Cloudflare R2, not to DonLoft. No dependency found. |
 | [Tool Tracker](https://github.com/WB-DevWorld/Tool-Tracker/blob/claude/project-thread-7tqevz/docs/handoff/LAUNCH-STATUS.md) | `15dbeb9` | Its file attachments through DonLoft are merged to its staging branch (its PR 65, 24 December), off until connected, tested against stand-ins only. They are not part of its 26 December launch. Next: register it as a service in AccessLobby and connect it in DonLoft. |
 | POII, Monitoring-Stack | `ac0db5d`, `ba51b2a` | No dependency found. Monitoring does not watch DonLoft. |
 
-**DonLoft needs from others**
+**Dependencies: what DonLoft needs from others**
 
 | Team | Needed | Asked |
 | --- | --- | --- |
@@ -109,6 +132,7 @@ Main branches read on 24 December, 09:33 UTC, with the Medusa, ERPNext and Tool 
 
 ## Update log
 
+- 24 December, 10:12 UTC: PRs 104 and 106 merged; staging passed with `b60248a`. Six pull requests are open, with an agreed order. Added next steps and decisions. Other teams read again; no new request.
 - 24 December, 09:33 UTC: PRs 96 to 101 and 105 merged; staging passed at 09:25 UTC with `bf9a7ec`. Seven pull requests are open. Other teams read again; no new request.
 - 24 December, 08:34 UTC: the owner asked for everything in ten design documents. Six pieces started.
 - 24 December, 08:32 UTC: staging passed its check at 07:33 UTC. No pull request is open. Other teams read again; nothing new.
@@ -118,10 +142,10 @@ Main branches read on 24 December, 09:33 UTC, with the Medusa, ERPNext and Tool 
 - 24 December, 04:33 UTC: PRs 93 and 95 merged after a load test. CI on `main` and staging passed for `1fc50fe`. No pull request is open. Other teams read again; no new request.
 - 24 December, 03:32 UTC: PRs 89 to 92 merged; staging passed with `c266773`. PR 93 is in its checks. Other teams read again; no new request.
 - 24 December, 02:35 UTC: PRs 89, 90 and 91 are open and in their checks. Other teams read again; no new request.
-- 24 December, 02:21 UTC: asked AccessLobby, Tool Tracker and Monitoring for what DonLoft needs. Three new pieces started. No pull request is open here.
 
 ## How this file is updated
 
 - During active work: every 15 minutes, with a review of the other repositories every 30 minutes. Otherwise an hourly scheduled run does both; hourly is the shortest schedule available.
+- The owner's computer has a copy, `LAUNCH-STATUS.md`, that says when it was last matched. GitHub leads: the copy catches up when that computer is on.
 - Every update has its date and time and says only what was verified. Keep the last ten log lines; Git has the rest.
 - Updates go to the live copy first and reach `main` with the next merge, so a status note does not release to staging. `docs/` is also left out of the staging images.
