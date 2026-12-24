@@ -182,10 +182,10 @@
 
 ## 19. What a public service needs
 
-- **PRs:** [PR 96](https://github.com/WB-DevWorld/DonLoft/pull/96) media edge, switched off, [PR 98](https://github.com/WB-DevWorld/DonLoft/pull/98) and [PR 105](https://github.com/WB-DevWorld/DonLoft/pull/105) reports, blocks and support, [PR 99](https://github.com/WB-DevWorld/DonLoft/pull/99) evidence, [PR 100](https://github.com/WB-DevWorld/DonLoft/pull/100) link limits, [PR 101](https://github.com/WB-DevWorld/DonLoft/pull/101) copy to own storage, [PR 102](https://github.com/WB-DevWorld/DonLoft/pull/102) app kit, [PR 104](https://github.com/WB-DevWorld/DonLoft/pull/104) clean-up, [PR 108](https://github.com/WB-DevWorld/DonLoft/pull/108) file safety.
+- **PRs:** [PR 96](https://github.com/WB-DevWorld/DonLoft/pull/96) media edge, switched off, [PR 98](https://github.com/WB-DevWorld/DonLoft/pull/98) and [PR 105](https://github.com/WB-DevWorld/DonLoft/pull/105) reports, blocks and support, [PR 99](https://github.com/WB-DevWorld/DonLoft/pull/99) evidence, [PR 100](https://github.com/WB-DevWorld/DonLoft/pull/100) link limits, [PR 101](https://github.com/WB-DevWorld/DonLoft/pull/101) copy to own storage, [PR 102](https://github.com/WB-DevWorld/DonLoft/pull/102) app kit, [PR 104](https://github.com/WB-DevWorld/DonLoft/pull/104) clean-up, [PR 108](https://github.com/WB-DevWorld/DonLoft/pull/108) file safety, [PR 110](https://github.com/WB-DevWorld/DonLoft/pull/110) several storages.
 - **What and why:** the owner's requirement files were compared with the code line by line, and the gaps were built in parallel.
 - **Approach:** reserved migration numbers and an agreed merge order, after [lesson 20](LESSONS_LEARNED.md#20-parallel-work-needs-reserved-numbers-and-one-owner-per-shared-file).
-- **Outcome:** merged from 08:42 on. Folder sharing, public page settings, media addresses and several storage providers were still open then.
+- **Outcome:** merged from 08:42 on. Folder sharing, public page settings and media addresses were still open then.
 - **Unfinished:** none of it has been used by a signed-in person on staging, a real app or a real provider.
 
 ## 20. Honest screens and one knowledge base
