@@ -30,6 +30,8 @@ import { download } from '../lib/download'
 import { FileList, SelectionBar } from '../components/FileList'
 import { PageMenu, type MenuState } from '../components/PageMenu'
 import SharedFolder from '../components/SharedFolder'
+import { AccessRequests } from '../components/AccessRequests'
+import { AskAccess, type Wanted } from '../components/AskAccess'
 import { LeaveShared } from '../components/LeaveShared'
 import { PageNote } from '../components/PageNote'
 import { SaveView } from '../components/SaveView'
@@ -219,6 +221,50 @@ export default function Home() {
       // Files shared with a person show in their own workspace.
       .then(() => (s.space === 'personal' ? reload() : openSpace('personal')).catch(() => {}))
       .finally(() => go('shared'))
+  })
+  // A link to one item: open it where I have it, or offer to ask for access.
+  const opening = useRef('')
+  const [wanted, want] = useState<Wanted>()
+  useEffect(() => {
+    const s = remote.current
+    if (section !== 'open') opening.current = ''
+    if (!connected || !signed || !s || syncing || section !== 'open' || !slug) return
+    if (opening.current === slug) return
+    opening.current = slug
+    const mine = async () => {
+      const scopes = [s.scope, s.team?.scope, ...(await s.api.scopes()).map((x) => x.id)]
+      for (const scope of new Set(scopes)) {
+        const e = scope && (await s.api.item(scope, slug).catch(() => undefined))
+        if (!e || e.trashedAt) continue
+        if (scope !== s.scope) await openSpace(scope === s.team?.scope ? 'cetech' : 'personal')
+        go(
+          e.kind === 'folder'
+            ? 'private/' + e.id
+            : e.parentId
+              ? 'private/' + e.parentId
+              : 'private',
+        )
+        if (e.kind === 'file') see(e.id)
+        return true
+      }
+    }
+    void (async () => {
+      try {
+        if (await mine()) return
+        const x = await s.api.findShared(slug)
+        if (s.space !== 'personal') await openSpace('personal')
+        else await reload()
+        if (x.kind === 'file' && !x.folderId) {
+          const direct = state.current.items.find((y) => y.share?.access === x.accessId)
+          go(direct && !direct.folder ? 'shared' : 'shared/' + x.accessId)
+          if (direct && !direct.folder) see(direct.id)
+        } else go('shared/' + x.accessId + (x.folderId ? '/' + x.folderId : ''))
+      } catch (e) {
+        go('shared')
+        if (e instanceof ApiProblem && e.status === 404) want({ about: { itemId: slug } })
+        else notify((e as Error).message)
+      }
+    })()
   })
   const folder =
     (page === 'Private' && items.find((x) => x.id === slug && x.folder && !x.trash)) || undefined
@@ -761,6 +807,8 @@ export default function Home() {
       .then(() => notify('Download requested'))
       .catch((e) => notify(e.message))
   }
+  const askMore = (x: Item) =>
+    want({ about: { accessId: x.share!.access }, name: x.name, has: x.share!.role })
   /** A new version of a file shared with me for editing. */
   function updateShared(x: Item) {
     const s = remote.current,
@@ -1320,12 +1368,22 @@ export default function Home() {
           {!searching && !sharedRoot && (
             <PageNote {...{ page, connected, space }} inFolder={!!here} offlineReady={shell} />
           )}
+          {connected && (shared || home) && remote.current && !syncing && (
+            <AccessRequests
+              key={remote.current.scope + page}
+              session={remote.current}
+              notify={notify}
+              changed={() => void reload().catch(() => {})}
+              brief={home ? () => go('shared') : undefined}
+            />
+          )}
           {sharedRoot && remote.current ? (
             <SharedFolder
               key={sharedRoot.id}
               session={remote.current}
               root={sharedRoot}
               leave={() => leaving(sharedRoot)}
+              ask={() => askMore(sharedRoot)}
               {...{ inside, go, notify }}
             />
           ) : specialty ? (
@@ -1507,6 +1565,7 @@ export default function Home() {
           }}
           showTransfers={() => transfers.current?.show()}
           leave={() => leaving(cur)}
+          more={() => cur && askMore(cur)}
           update={() => cur && updateShared(cur)}
           {...{ space, switchTo, connected, who, busy, notify, go, show }}
           {...{ mayManage, publicView, ask, picker }}
@@ -1528,8 +1587,15 @@ export default function Home() {
             setInviteTrouble(undefined)
             exitWorkspace(true)
           }}
+          ask={() => {
+            setInviteTrouble(undefined)
+            want({ about: { inviteToken: inviteTrouble.token } })
+          }}
           close={() => setInviteTrouble(undefined)}
         />
+      )}
+      {wanted && remote.current && (
+        <AskAccess session={remote.current} wanted={wanted} close={() => want(undefined)} />
       )}
       {toLeave && (
         <LeaveShared

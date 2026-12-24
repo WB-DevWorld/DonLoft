@@ -41,6 +41,8 @@ export default function SharedFolder(p: {
   inside?: string
   go: (dest: string) => void
   leave: () => void
+  /** Ask the owner for more than I have. */
+  ask: () => void
   notify: (message: string) => void
 }) {
   const { session, root, inside, go, notify } = p
@@ -252,6 +254,11 @@ export default function SharedFolder(p: {
         <Info />
         <span>
           Shared by {root.from}. {MAY[role]}{' '}
+          {!edits && (
+            <button className="textbtn" onClick={p.ask}>
+              Ask for more access
+            </button>
+          )}{' '}
           <button className="textbtn" onClick={p.leave}>
             Remove from my list
           </button>

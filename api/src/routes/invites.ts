@@ -197,8 +197,8 @@ export const inviteRoutes =
           throw new ApiError(403, 'wrong_recipient', 'This invitation is for a different email address than the one you signed in with.')
         try {
           const file = await liveEntry(q, i.scope_id, i.file_id)
-            const now = i.version_id ?? file.current_version_id
-            if (now) await outsideVersion(q, i.scope_id, i.file_id, now)
+          const now = i.version_id ?? file.current_version_id
+          if (now) await outsideVersion(q, i.scope_id, i.file_id, now)
         } catch {
           throw new ApiError(404, 'not_found', 'What was shared is no longer available.')
         }

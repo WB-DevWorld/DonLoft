@@ -11,6 +11,8 @@ export function InviteProblem(p: {
   /** Sign in again and return to the invitation. */
   signInAgain?: () => void
   signOut: () => void
+  /** Ask the owner instead. */
+  ask: () => void
   close: () => void
 }) {
   const { code, message } = p.trouble
@@ -42,13 +44,13 @@ export function InviteProblem(p: {
           It names a different email address than {p.email ? <b>{p.email}</b> : 'yours'}. If you
           have another account, sign out and open the invitation link again.
         </p>
-        <p>Otherwise, ask the person who sent it to invite {p.email ?? 'your address'}.</p>
+        <p>Otherwise, ask for access with {p.email ?? 'this account'}.</p>
         <footer>
           <button className="btn" onClick={p.signOut}>
             Sign out
           </button>
-          <button className="btn primary" onClick={p.close}>
-            Stay signed in
+          <button className="btn primary" onClick={p.ask}>
+            Ask for access
           </button>
         </footer>
       </Modal>
@@ -57,6 +59,11 @@ export function InviteProblem(p: {
     <Modal title="This invitation did not open" close={p.close}>
       <p>{message}</p>
       <footer>
+        {['invite_used', 'invite_expired', 'not_found'].includes(code) && (
+          <button className="btn" onClick={p.ask}>
+            Ask for access
+          </button>
+        )}
         <button className="btn primary" onClick={p.close}>
           Close
         </button>

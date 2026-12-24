@@ -1331,6 +1331,143 @@ paths:
                         about: {$ref: '#/components/schemas/About'}
                   nextCursor: {$ref: '#/components/schemas/NextCursor'}
         default: {$ref: '#/components/responses/Error'}
+  /v1/access-requests:
+    post:
+      operationId: askForAccess
+      tags: [Sharing]
+      summary: Ask a workspace for access to an item, or for more than you have
+      description: >-
+        Always answers the same, whether or not the item exists or the request was kept, so asking tells nothing.
+        Nothing changes until someone who may share decides. At most 20 an hour. After a refusal, a new request about
+        the same item is dropped for 7 days.
+      security: *change
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              description: Exactly one of itemId, inviteToken and accessId.
+              properties:
+                itemId: {type: string, format: uuid}
+                inviteToken: {type: string, minLength: 16, maxLength: 128, description: An invitation that did not open for you.}
+                accessId: {type: string, format: uuid, description: 'A share you have, or had.'}
+                role: {enum: [viewer, downloader, editor], default: downloader}
+                message: {type: string, maxLength: 500}
+      responses:
+        '202':
+          description: Received
+          content:
+            application/json:
+              schema: {type: object, additionalProperties: false, required: [received], properties: {received: {const: true}}}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/scopes/{scopeId}/access-requests:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
+    get:
+      operationId: listAccessRequests
+      tags: [Sharing]
+      summary: Who is waiting for access, oldest first
+      description: For people who may share outside the workspace.
+      responses:
+        '200':
+          description: The waiting requests, at most 200
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [id, itemId, itemName, itemKind, role, name, createdAt]
+                      properties:
+                        id: {type: string, format: uuid}
+                        itemId: {type: string, format: uuid}
+                        itemName: {type: string}
+                        itemKind: {enum: [file, folder]}
+                        role: {enum: [viewer, downloader, editor], description: What they ask for.}
+                        currentRole: {enum: [viewer, downloader, editor], description: What they have now.}
+                        name: {type: string, description: The name they chose themselves.}
+                        email: {type: string, description: Verified by AccessLobby when they asked. Absent when it was not.}
+                        message: {type: string}
+                        createdAt: {type: string, format: date-time}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/scopes/{scopeId}/access-requests/{requestId}/approve:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
+    - name: requestId
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    post:
+      operationId: approveAccessRequest
+      tags: [Sharing]
+      summary: Give access, as asked or with another role
+      description: Always the latest version. It replaces what the person had to the latest version of the item.
+      security: *change
+      parameters:
+      - $ref: '#/components/parameters/Key'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [role]
+              properties:
+                role: {enum: [viewer, downloader, editor]}
+      responses:
+        '200':
+          description: Given
+          content:
+            application/json:
+              schema: {type: object, additionalProperties: false, required: [accessId], properties: {accessId: {type: string, format: uuid}}}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/scopes/{scopeId}/access-requests/{requestId}/decline:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
+    - name: requestId
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    post:
+      operationId: declineAccessRequest
+      tags: [Sharing]
+      summary: Say no
+      description: The person is not told.
+      security: *change
+      responses:
+        '204': {description: Declined}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/shared/find/{itemId}:
+    parameters:
+    - $ref: '#/components/parameters/itemId'
+    get:
+      operationId: findShared
+      tags: [Sharing]
+      summary: Which of your shares opens an item
+      description: For a link to an item. 404 when none does, whether or not the item exists.
+      responses:
+        '200':
+          description: The share to open it with
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [accessId, kind]
+                properties:
+                  accessId: {type: string, format: uuid}
+                  kind: {enum: [file, folder]}
+                  folderId: {type: string, format: uuid, description: The folder inside the share to open. Absent for the share itself.}
+        default: {$ref: '#/components/responses/Error'}
   /v1/shared/ended:
     get:
       operationId: listEndedCopies

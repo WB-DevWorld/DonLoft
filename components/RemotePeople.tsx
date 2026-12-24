@@ -263,6 +263,21 @@ export default function RemotePeople({ session, entry, item, notify, changed }: 
           </>
         )}
       </section>
+      <section aria-label="Link for people with access">
+        <div className="dl-access-row">
+          <h3>
+            <Link2 /> Link for people with access
+          </h3>
+          <button
+            className="btn"
+            onClick={() => copy(location.origin + '/#open/' + entry.id)}
+            aria-label="Copy the link for people with access"
+          >
+            <Copy size={16} /> Copy
+          </button>
+        </div>
+        <p>It gives nobody access by itself. Others who open it can ask you for it.</p>
+      </section>
       {error && (
         <p role="alert" className="error">
           {error}

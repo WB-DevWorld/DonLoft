@@ -23,6 +23,16 @@ How a person outside a workspace gets a file or folder. Server: `api/src/shares.
 - Restoring a database backup closes what was withdrawn, trashed or moved out since (`share_reach`, `deploy/backup/backup.sh`).
 - A file blocked by staff disappears for recipients ([32-moderation.md](32-moderation.md)).
 
+## Asking for access
+
+`access_request` (migration 0055), `api/src/routes/access-requests.ts`.
+
+- An address like `/#open/<item>` gives nobody access. It opens the item for people who have it, and offers the others to ask. An invitation that did not open, and a share that gives too little, offer the same.
+- **Asking tells nothing.** The answer is the same whether the item exists, was refused before or is waiting already. Limits: 20 requests an hour for a person, one waiting per item, 200 waiting per workspace, and a week of silence after a refusal.
+- The people who may share see the name, the address AccessLobby verified, and the message. They choose what to give, which can be less than what was asked. Approving shares the latest version, as an invitation does.
+- A refusal is not told. There are no emails about requests yet.
+- Trash drops waiting requests.
+
 ## Teams
 
 Whoever may share outside the team ([team rules](../api/src/teams.ts)) may share a folder. Moving or copying existing files into a folder shared outside needs the same right, because it shares them. Uploading new files there does not.

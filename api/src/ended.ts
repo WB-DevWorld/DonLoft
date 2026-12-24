@@ -74,6 +74,10 @@ export async function endSharing(q: Queryable, scopeId: string, ids: string[]) {
   await q.query(`UPDATE file_link SET revoked_at = now() ${live}`, args)
   // Not in ended_share: the Apps page lists what was handed to apps, ended ones included.
   await q.query(`UPDATE file_handoff SET ended_at = now() WHERE scope_id = $1 AND file_id = ANY($2::uuid[]) AND ended_at IS NULL`, args)
+  await q.query(
+    `UPDATE access_request SET state = 'cancelled', decided_at = now() WHERE scope_id = $1 AND item_id = ANY($2::uuid[]) AND state = 'pending'`,
+    args,
+  )
   await q.query(`UPDATE file_request SET token = NULL WHERE scope_id = $1 AND folder_id = ANY($2::uuid[])`, args)
   // Drop the files from every collection. A gallery with nothing left is withdrawn.
   const pins = (edition: string) =>

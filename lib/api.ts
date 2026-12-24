@@ -100,6 +100,21 @@ export type Access = {
 }
 /** Access that comes from a shared folder above the item. It is ended on that folder. */
 export type Inherited = Access & { folderName: string }
+/** Someone outside the workspace who asks for access to an item in it. */
+export type AccessRequest = {
+  id: string
+  itemId: string
+  itemName: string
+  itemKind: 'file' | 'folder'
+  /** What they ask for, and what they have now. */
+  role: ShareRole
+  currentRole?: ShareRole
+  /** Chosen by themselves; the address is verified by AccessLobby. */
+  name: string
+  email?: string
+  message?: string
+  createdAt: string
+}
 /** Something that was shared until its file went to Trash. */
 export type EndedShare = {
   id: string
@@ -980,6 +995,28 @@ export function apiClient({ base, person, csrf, onEnded, fetch: f = fetch }: Api
         body: { name },
         headers: cmd(e.revision),
       }),
+    /** Ask the owner for access. The answer never says whether the item exists. */
+    askAccess: (
+      ask: ({ itemId: string } | { inviteToken: string } | { accessId: string }) & {
+        role: ShareRole
+        message?: string
+      },
+    ) => call('POST', '/access-requests', { body: ask }),
+    accessRequests: async (s: string) =>
+      (await json<{ items: AccessRequest[] }>('GET', `/scopes/${s}/access-requests`)).items,
+    approveAccess: (s: string, id: string, role: ShareRole) =>
+      call('POST', `/scopes/${s}/access-requests/${id}/approve`, {
+        body: { role },
+        headers: cmd(),
+      }),
+    declineAccess: (s: string, id: string) =>
+      call('POST', `/scopes/${s}/access-requests/${id}/decline`),
+    /** Which of my shares opens an item, and the folder in it to go to. */
+    findShared: (itemId: string) =>
+      json<{ accessId: string; kind: 'file' | 'folder'; folderId?: string }>(
+        'GET',
+        `/shared/find/${itemId}`,
+      ),
     /** Give up my own access. */
     leaveShared: (accessId: string) => call('DELETE', `/shared/${accessId}`),
     /** `deviceId` lets the owner see, after withdrawing a file this page keeps, that it let go. */

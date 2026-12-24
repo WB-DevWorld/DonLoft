@@ -228,9 +228,58 @@ try {
   await ama.reload()
   await ama.waitForSelector('text=kofi gave up access to Harbour')
 
+  // Ama's link gives nothing by itself: it opens the folder for Ama, and Kofi has to ask.
+  await go(ama, 'private')
+  await file(ama, 'Harbour').click()
+  await ama.waitForSelector('h1:has-text("Harbour")')
+  const id = (await ama.evaluate(() => location.hash)).split('/')[1]
+  await share(ama)
+  await ama.locator('button[aria-label="Copy the link for people with access"]').waitFor()
+  await ama.click('dialog[open] >> text=Done')
+  await go(ama, 'open/' + id)
+  await ama.waitForSelector('h1:has-text("Harbour")')
+  await go(kofi, 'open/' + id)
+  await kofi.waitForSelector('dialog[open] >> text=You do not have access to what this link opens')
+  await kofi.waitForSelector('dialog[open] >> text=kofi@example.com')
+  await shot(kofi, 'ask-access')
+  await kofi.fill('dialog[open] textarea', 'I closed it by mistake')
+  await kofi.click('dialog[open] button:has-text("Send request")')
+  await kofi.click('dialog[open] button:has-text("Done")')
+  await go(ama, 'home')
+  await ama.reload()
+  await ama.waitForSelector('text=kofi is asking for access to Harbour')
+  await shot(ama, 'asked-home')
+  await ama.click('button:has-text("Answer")')
+  await ama.waitForSelector('text=I closed it by mistake')
+  await ama.selectOption('select[aria-label="What to give kofi"]', 'Can view')
+  await shot(ama, 'asked')
+  await ama.setViewportSize({ width: 320, height: 700 })
+  assert.ok(
+    (await ama.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    )) <= 0,
+    'the requests scroll sideways on a small phone',
+  )
+  await ama.setViewportSize({ width: 1280, height: 800 })
+  await ama.click('button[aria-label="Give kofi access to Harbour"]')
+  await ama.waitForSelector('text=kofi can view Harbour now')
+  await go(kofi, 'open/' + id)
+  await kofi.waitForSelector('text=They were not shared for downloading')
+  // More than was given is a new question, and no is an answer too.
+  await kofi.click('main button:has-text("Ask for more access")')
+  await kofi.waitForSelector('dialog[open] >> text=You can view Harbour now')
+  await kofi.selectOption('select[aria-label="What you want to do"]', 'Edit')
+  await kofi.click('dialog[open] button:has-text("Send request")')
+  await kofi.click('dialog[open] button:has-text("Done")')
+  await go(ama, 'shared')
+  await ama.reload()
+  await ama.click('button[aria-label="Decline kofi, Harbour"]')
+  await ama.waitForSelector('text=Declined. kofi is not told')
+  await ama.waitForSelector('text=Asking for access', { state: 'detached' })
+
   assert.deepEqual(errors, [])
   console.log(
-    'Shared folder journey passed: view only, editing, uploads, rename, new version, ZIP, inherited access, giving it up.',
+    'Shared folder journey passed: view only, editing, uploads, rename, new version, ZIP, inherited access, giving it up, asking for access.',
   )
 } finally {
   await browser?.close()

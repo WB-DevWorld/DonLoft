@@ -18,6 +18,7 @@ import {
   FolderPlus,
   FolderUp,
   Globe2,
+  Hand,
   History,
   Info,
   LayoutGrid,
@@ -81,6 +82,8 @@ export function PageMenu(p: {
   /** Shared with me: give up my access, or add a new version. */
   leave: () => void
   update: () => void
+  /** Ask for more than I have. */
+  more: () => void
 }) {
   const { menu, space, connected, who, busy, home, publicView, mayManage, file: cur } = p
   const menuBtn = (icon: ReactNode, txt: string, fn: () => void, red = false) => (
@@ -233,6 +236,9 @@ export function PageMenu(p: {
                   cur.offline ? 'Remove from Offline' : 'Make available offline',
                   p.offline,
                 )}
+              {cur.share &&
+                cur.share.role !== 'editor' &&
+                menuBtn(<Hand />, 'Ask for more access', () => p.more())}
               {cur.share && menuBtn(<X />, 'Remove from my list', () => p.leave())}
               {!cur.from &&
                 publicView &&
