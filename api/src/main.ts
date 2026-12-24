@@ -1,4 +1,5 @@
 import { buildApp } from './app.ts'
+import { applyVersionRules } from './cleanup.ts'
 import { loadConfig } from './config.ts'
 import { embedded, migrate, postgres } from './db.ts'
 import { Meter } from './meter.ts'
@@ -6,10 +7,12 @@ import { pruneEmails, relayEmails, smtpSender } from './email.ts'
 import { pruneReceipts } from './idempotency.ts'
 import { prunePicks } from './routes/picks.ts'
 import { recordInventory } from './inventory.ts'
+import { pruneExports, runExports } from './moving-out.ts'
+import { sealerFor } from './sealed.ts'
 import { jobRunner, registerJobs, type Job } from './jobs.ts'
 import { pruneRateLimits } from './ratelimit.ts'
+import { emptyExpiredTrash, removeExpiredFiles, removeRetired } from './routes/lifecycle.ts'
 import { pruneReports } from './routes/moderation.ts'
-import { emptyExpiredTrash, removeRetired } from './routes/lifecycle.ts'
 import { expireUploads } from './routes/uploads.ts'
 import { processMediaJobs, removeOrphanRenditions } from './renditions.ts'
 import { storeFromEnv } from './s3.ts'
@@ -38,6 +41,9 @@ const jobs = [
   minutely('expire-uploads', () => expireUploads(db, store)),
   minutely('remove-retired-files', () => removeRetired(db, store)),
   minutely('empty-expired-trash', () => emptyExpiredTrash(db, store, config.trashRetentionDays)),
+  minutely('remove-expired-app-files', () => removeExpiredFiles(db, store)),
+  // Only in workspaces whose owner chose a rule. Bytes go with remove-retired-files.
+  { name: 'remove-old-versions', everyMs: 10 * 60_000, run: () => applyVersionRules(db) },
   minutely('remove-orphan-renditions', () => removeOrphanRenditions(db, store)),
   minutely('prune-sessions', () => db.query(`DELETE FROM browser_session WHERE expires_at < now() - interval '1 day'`)),
   minutely('prune-sign-ins', () => db.query(`DELETE FROM auth_attempt WHERE expires_at < now()`)),
@@ -47,6 +53,7 @@ const jobs = [
   minutely('prune-picks', () => prunePicks(db)),
   minutely('prune-emails', () => pruneEmails(db)),
   minutely('prune-rate-limits', () => pruneRateLimits(db)),
+  minutely('prune-exports', () => pruneExports(db)),
   minutely('prune-reports', () => pruneReports(db)),
   // Compares storage with the records and only counts (src/inventory.ts).
   { name: 'storage-report', everyMs: 24 * 3600_000, run: async () => app.log.info({ stores: await recordInventory(db, store) }, 'storage report') },
@@ -65,6 +72,12 @@ const relay = setInterval(() => {
   )
 }, 5_000)
 relay.unref()
+// Copies to customers' own storage (src/moving-out.ts). Stopping leaves a job to its lease; it goes on after that.
+const moveOut = setInterval(() => {
+  runExports({ db, store, meter, sealer: sealerFor(config.secretsKey), allowLocal: config.exportsAllowLocal, onError: (err) => app.log.error({ err }, 'copy to a customer failed') })
+    .catch((e) => app.log.error(e))
+}, 5_000)
+moveOut.unref()
 // Every copy writes out what it counted itself.
 const count = setInterval(() => track(meter.flush()), 10_000)
 count.unref()
@@ -84,6 +97,7 @@ const close = async () => {
   clearInterval(sizes)
   clearInterval(relay)
   clearInterval(count)
+  clearInterval(moveOut)
   clearInterval(mail)
   await Promise.all([app.close(), runner.stop().catch((e) => app.log.error(e))])
   // Another copy takes over what takes longer than this.

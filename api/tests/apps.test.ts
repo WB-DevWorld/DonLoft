@@ -7,9 +7,10 @@ import { after, before, beforeEach, test } from 'node:test'
 import { donloft, readWebhook } from '../../kit/src/index.ts'
 import { APP_ROUTES, appSignIn } from '../src/apps.ts'
 import { loadConfig } from '../src/config.ts'
+import { removeExpiredFiles } from '../src/routes/lifecycle.ts'
 import { prunePicks } from '../src/routes/picks.ts'
 import { dispatchEvents, pruneEvents, sign as signWebhook } from '../src/webhooks.ts'
-import { placeHold } from '../src/holds.ts'
+import { placeHold, releaseHold } from '../src/holds.ts'
 import { built, operations, routeKey } from './contract.ts'
 import { setup } from './helpers.ts'
 
@@ -94,11 +95,11 @@ beforeEach(() => {
 const jane = () => t.as('jane')
 const change = (person: string, id: string, payload: object) =>
   t.app.inject({ method: 'PATCH', url: `/v1/apps/${id}`, payload, headers: { 'x-dev-person': person } })
-/** Connect an app nobody else in these tests uses. */
-async function connect(access: 'read' | 'write' = 'write') {
+/** Connect an app nobody else in these tests uses. One person can connect 20. */
+async function connect(access: 'read' | 'write' = 'write', person = 'jane') {
   const accessLobbyId = randomUUID()
   register[accessLobbyId] = access
-  const r = await jane().post('/v1/apps', { name: 'An app', accessLobbyId })
+  const r = await t.as(person).post('/v1/apps', { name: 'An app', accessLobbyId })
   assert.equal(r.statusCode, 201, r.body)
   return { ...r.json(), accessLobbyId } as { id: string; accessLobbyId: string }
 }
@@ -134,6 +135,113 @@ test('the kit signs in with its key, stores a file, reads that version and remov
 
   await app.remove(file.fileId)
   await assert.rejects(app.get(file.fileId, file.versionId), { status: 404 })
+})
+
+/** The kit for any app. The stand-in signs in one app only, so this brings its own tokens. */
+const kitFor = (appId: string) =>
+  donloft({
+    url: base,
+    issuer,
+    appId,
+    privateKey: appKey.privateKey,
+    fetch: (url, init) => {
+      const headers = new Headers(init?.headers)
+      if (headers.has('authorization')) headers.set('authorization', `Bearer ${token(appId)}`)
+      if (String(url).endsWith('/token')) return Promise.resolve(Response.json({ access_token: 'x', expires_in: 300 }))
+      return fetch(url, { ...init, headers })
+    },
+  })
+
+test('a temporary file goes when its time is over, unless it is kept or shared', async () => {
+  const own = await connect()
+  const app = kitFor(own.accessLobbyId)
+  const temp = await app.put('export.zip', 'zip', { keepHours: 24 })
+  const kept = await app.put('kept.zip', 'kept', { keepHours: 24 })
+  const linked = await app.put('linked.zip', 'linked', { keepHours: 24 })
+  const plain = await app.put('plain.zip', 'plain')
+  const item = async (f: { fileId: string }) => (await asApp(own.accessLobbyId, `/v1/scopes/${own.id}/items/${f.fileId}`)).json()
+  assert.ok(Math.abs(Date.parse((await item(temp)).expiresAt) - Date.now() - 86400_000) < 60_000)
+  assert.equal((await item(plain)).expiresAt, undefined)
+  await app.keep(kept.fileId)
+  assert.equal((await item(kept)).expiresAt, undefined)
+  const link = await t.app.inject({
+    method: 'PUT',
+    url: `/v1/scopes/${own.id}/items/${linked.fileId}/review-link`,
+    payload: { mode: 'latest', days: 7, comments: false },
+    headers: { 'x-dev-person': 'jane' },
+  })
+  assert.equal(link.statusCode, 200, link.body)
+
+  assert.equal(await removeExpiredFiles(t.db, t.store), 0, 'not yet')
+  await t.db.query(`UPDATE entry SET expires_at = now() - interval '1 minute' WHERE scope_id = $1 AND expires_at IS NOT NULL`, [own.id])
+  const { rows } = await t.db.query<{ id: string }>('SELECT principal_id AS id FROM scope_binding WHERE scope_id = $1', [own.id])
+  const actorId = rows[0]!.id
+  const hold = await t.db.tx((q) => placeHold(q, { scopeId: own.id, fileId: temp.fileId, kind: 'legal_hold', reason: 'Court order', actorId }))
+  assert.equal(await removeExpiredFiles(t.db, t.store), 0, 'a hold wins')
+  await t.db.tx((q) => releaseHold(q, own.id, hold.id, actorId, 'Withdrawn'))
+  assert.equal(await removeExpiredFiles(t.db, t.store), 1)
+  assert.equal((await item(temp)).code, 'not_found')
+  for (const f of [kept, linked, plain]) assert.equal((await item(f)).state, 'ready')
+  assert.equal((await jane().get(`/v1/scopes/${own.id}/usage`)).json().usedBytes, 15)
+  assert.equal((await jane().get(`/v1/scopes/${own.id}/cleanup`)).json().temporary.files, 1)
+
+  // Brought back from Trash after its time: someone wants it.
+  await app.remove(linked.fileId)
+  assert.equal(await removeExpiredFiles(t.db, t.store), 0, 'Trash has its own time')
+  const back = await asApp(own.accessLobbyId, `/v1/scopes/${own.id}/items/${linked.fileId}/restore`, { method: 'POST', payload: {}, headers: { 'if-match': '"2"' } })
+  assert.equal(back.statusCode, 200, back.body)
+  assert.equal(await removeExpiredFiles(t.db, t.store), 0)
+})
+
+test('a file or version that a record uses is not cleaned up', async () => {
+  const own = await connect('write', 'esi')
+  const app = kitFor(own.accessLobbyId)
+  const record = { type: 'loan', id: '1' }
+  const whole = await app.put('whole.txt', 'whole', { keepHours: 1 })
+  const exact = await app.put('exact.txt', 'exact', { keepHours: 1 })
+  const free = await app.put('free.txt', 'free', { keepHours: 1 })
+  const link = await app.link(record, { fileId: whole.fileId })
+  await app.link(record, exact)
+  await t.db.query(`UPDATE entry SET expires_at = now() - interval '1 minute' WHERE scope_id = $1 AND expires_at IS NOT NULL`, [own.id])
+  assert.equal(await removeExpiredFiles(t.db, t.store), 1)
+  await assert.rejects(app.item(free.fileId), { status: 404 })
+  await app.item(exact.fileId)
+  await app.unlink(link.id)
+  assert.equal(await removeExpiredFiles(t.db, t.store), 1, 'unlinked, so its time counts again')
+  await assert.rejects(app.item(whole.fileId), { status: 404 })
+
+  // Earlier versions: only the exact one stays. A link to the file as a whole keeps no old version.
+  const next = async (f: { fileId: string }) => {
+    const { revision } = await app.item(f.fileId)
+    const bytes = Buffer.from('newer')
+    const digest = createHash('sha256').update(bytes).digest('hex')
+    const post = async (path: string, json: object) => (await app.call('POST', `/scopes/${own.id}/uploads${path}`, { json, headers: { 'idempotency-key': randomUUID() } })).json()
+    const u = (await post('', { fileId: f.fileId, expectedRevision: revision, bytes: 5 })) as { id: string }
+    await app.call('PUT', `/scopes/${own.id}/uploads/${u.id}/parts/1`, { bytes, headers: { 'x-part-sha256': digest } })
+    await post(`/${u.id}/complete`, { parts: [{ index: 1, bytes: 5, sha256: digest }] })
+  }
+  const other = await app.put('other.txt', 'other')
+  await app.link(record, { fileId: other.fileId })
+  await next(exact)
+  await next(other)
+  const seen = (await t.as('esi').get(`/v1/scopes/${own.id}/cleanup/versions?keepLatest=1`)).json()
+  assert.deepEqual([seen.versions, seen.keptVersions, seen.largest[0].name], [1, 1, 'other.txt'])
+})
+
+test('people’s own files are never temporary, and an app cannot make a stored file so', async () => {
+  const s = await jane().scope()
+  const r = await jane().post(`/v1/scopes/${s}/uploads`, { name: 'x', parentId: null, bytes: 1, keepHours: 1 })
+  assert.equal(r.json().code, 'temporary_apps_only')
+  const own = await connect()
+  const f = (await asApp(own.accessLobbyId, `/v1/scopes/${own.id}/folders`, { method: 'POST', payload: { name: 'F', parentId: null } })).json()
+  const soon = await t.app.inject({
+    method: 'PATCH',
+    url: `/v1/scopes/${own.id}/items/${f.id}`,
+    payload: { expiresAt: new Date().toISOString() },
+    headers: { authorization: `Bearer ${token(own.accessLobbyId)}`, 'idempotency-key': randomUUID(), 'if-match': '"1"' },
+  })
+  assert.equal(soon.statusCode, 400)
+  assert.ok(!Object.keys(APP_ROUTES).some((k) => /cleanup|versions\/remove/.test(k)), 'cleaning up is for people')
 })
 
 test('a wrong key gets no token', async () => {
@@ -509,7 +617,7 @@ test('Trash and leaving out of order: every way of ending a handoff is an event'
 })
 
 test('a reader who missed dropped events, or whose server was restored, is told', async () => {
-  const { id, accessLobbyId } = await connect()
+  const { id, accessLobbyId } = await connect('write', 'esi')
   const list = async (query = '') => asApp(accessLobbyId, `/v1/scopes/${id}/events${query}`)
   const make = async () => {
     await asApp(accessLobbyId, `/v1/scopes/${id}/folders`, { method: 'POST', payload: { name: randomUUID(), parentId: null } })

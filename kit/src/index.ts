@@ -43,6 +43,8 @@ export interface Item {
   versionId?: string
   bytes?: number
   mediaType?: string
+  /** A temporary file: when DonLoft deletes it. */
+  expiresAt?: string
 }
 /** A file a person gave to this app. */
 export interface ReceivedFile {
@@ -334,11 +336,16 @@ export function donloft(o: Options) {
      * Give the same `once` when you repeat this after a lost answer, and nothing is stored twice.
      * Keep fileId and versionId: that version never changes. A Blob is read part by part, so for a
      * large file on disk use `await openAsBlob(path)` from node:fs.
+     * With keepHours the file is temporary: DonLoft deletes it for good that many hours later.
      */
     async put(
       name: string,
       data: Blob | Uint8Array | string,
-      { folderId = null, once = randomUUID() }: { folderId?: string | null; once?: string } = {},
+      {
+        folderId = null,
+        once = randomUUID(),
+        keepHours,
+      }: { folderId?: string | null; once?: string; keepHours?: number } = {},
     ): Promise<StoredFile> {
       const body = data instanceof Blob ? data : new Blob([data as BlobPart])
       const whole = createHash('sha256')
@@ -346,7 +353,7 @@ export function donloft(o: Options) {
         whole.update(chunk)
       const digest = whole.digest('hex')
       const u = await json<Upload>('POST', await at('/uploads'), {
-        json: { name, parentId: folderId, bytes: body.size, sha256: digest },
+        json: { name, parentId: folderId, bytes: body.size, sha256: digest, keepHours },
         headers: { 'idempotency-key': once },
       })
       const path = await at(`/uploads/${u.id}`)
@@ -393,7 +400,16 @@ export function donloft(o: Options) {
         headers: { 'idempotency-key': randomUUID() },
       })
     },
-    /** Move a file to Trash. DonLoft deletes it for good after its retention time (30 days). */
+    /** Keep a temporary file after all. */
+    async keep(fileId: string) {
+      const path = await at(`/items/${fileId}`)
+      const { revision } = await json<Item>('GET', path)
+      await call('PATCH', path, {
+        json: { expiresAt: null },
+        headers: { 'if-match': `"${revision}"`, 'idempotency-key': randomUUID() },
+      })
+    },
+    /** Move a file to Trash. DonLoft deletes it for good after its time there (30 days). */
     async remove(fileId: string) {
       const path = await at(`/items/${fileId}`)
       const { revision } = await json<Item>('GET', path)

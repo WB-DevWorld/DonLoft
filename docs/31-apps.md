@@ -59,8 +59,13 @@ await files.remove(saved.fileId)
 - **Keep both `fileId` and `versionId`.** A version never changes, so that pair always gives the same
   bytes. `put` checks the SHA-256 of the file on arrival.
 - **Evidence.** A file that must be kept can be [held](32-evidence.md), so nobody deletes it for good before its date.
-- **Removing** moves the file to Trash. DonLoft deletes it for good after 30 days. Until then the app
-  can restore it.
+- **Removing** moves the file to Trash. DonLoft deletes it for good after 30 days, or after the time in
+  the storage's plan (`trashDays` in `GET /v1/scopes/{scope}/usage`). Until then the app can restore it.
+- **Temporary files.** `put(name, data, { once, keepHours: 24 })` stores a file that DonLoft deletes by
+  itself after that many hours (1 to 8,760). It is deleted for good, not moved to Trash. `keep(fileId)`
+  keeps it after all. A time can only be set when a file is first stored, so nothing that was meant to
+  stay can expire. A temporary file stays past its time while it is shared, protected or linked to a record. Each file shows
+  its time as `expiresAt`.
 
 For a large file on disk, give `put` the result of `openAsBlob(path)` from `node:fs`. It is then read part by
 part. `files.call` reaches every other operation an app may use.
@@ -112,7 +117,8 @@ file. A pick with a `record` does it by itself. `files.links()` lists them and `
 
 - For a file a person gave, they see the record on their Apps page, and a warning that names it before
   they move that file to Trash.
-- A link gives no access and does not stop anyone from deleting the file.
+- A link gives no access and does not stop anyone from deleting the file. DonLoft's own clean-up leaves alone
+  a temporary file with a link, and an earlier version whose `versionId` is in one.
 - `state` is `unavailable` when the file is in Trash or gone, or the permission ended.
 - DonLoft keeps only what you send: type, ID, label, address and purpose. Leave out anything private.
 

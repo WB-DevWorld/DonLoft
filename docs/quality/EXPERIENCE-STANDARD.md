@@ -1,0 +1,104 @@
+# DonLoft experience standard
+
+**Version 1.0.0 · 24 December 2026 · Kept by DonLoft's maintainers**
+
+A new promise or a removed one changes the first number. A new rule changes the second. Clearer wording changes the third.
+
+## Who it is for, and the job
+
+**The job: own, share, retrieve and leave.** A person keeps a file, lets the right people see the right version, gets it back unchanged, and can take everything away.
+
+| Person | What they come for | Where they often are |
+| --- | --- | --- |
+| Someone with files of their own | Keep, find and send a file | A phone, sometimes on a slow or paid connection |
+| A member of a team | Work in files the organization owns | A computer, switching between their own and the team's files |
+| Someone who receives a file | Open one file | Any browser, often with no account |
+| A developer of another app | Store files for that app's users | The API, webhooks and Developers page |
+| DonLoft's operators | Notice and repair a problem | Operations, logs and metrics |
+
+**Tone.** Calm, short and exact. Say what happened, then what to do. No jokes about lost files. No blame.
+
+## Promises, and what makes each true
+
+| Promise | True only when | Test |
+| --- | --- | --- |
+| Your file is saved | The server has checked its digest and finished the upload | `api/tests/files.test.ts` |
+| Only the people you chose can open it | The server decides at every read. What the screen shows never grants access | `api/tests/sharing.test.ts` |
+| Someone sees the version you chose | The grant or public page names that version. A review link says that it follows the latest one | `api/tests/sharing.test.ts` |
+| Access has ended | The server has said so. A press of a button is not enough | `tests/e2e/withdrawal.mjs` |
+| DonLoft's copy is gone from a device | That browser has reported it. Until then it is "waiting" | `tests/e2e/withdrawal.mjs` |
+| You can leave with everything | The export holds every version, Trash included if chosen | `api/tests/export.test.ts` |
+
+**Never promise** that a file someone downloaded, printed or photographed can be taken back. Say so where people withdraw access.
+
+## Who confirms what
+
+| Event | Who confirms it | Who owns the next step if it fails |
+| --- | --- | --- |
+| Signed in | AccessLobby | AccessLobby. DonLoft says which of the two did not answer |
+| Member of a team | AccessLobby says who belongs to the organization. A manager in DonLoft lets them in | The team's manager |
+| Uploaded, shared, withdrawn | DonLoft's server | The person can try again. DonLoft's maintainers, if it repeats |
+| Removed from a device | That device's browser | Nobody can force it. The owner sees that it is still waiting |
+| An app received a file | The app, by downloading it | The app's team |
+| An email arrived | Nobody. DonLoft only knows that it was handed over | The person can copy the invitation link |
+
+## States every action has
+
+| State | What people see | Never |
+| --- | --- | --- |
+| Working | What is happening ("Saving…"). The button cannot be pressed twice | A result |
+| Done | What is now true, after the server agreed | "Done" because nothing failed yet |
+| Refused | The reason in plain words and what to do. The screen shows the state before | The failed change left on screen |
+| No answer | "DonLoft did not answer. Check your connection and try again." | A browser's own error text |
+| Cannot tell | That the list may be out of date, and that DonLoft is checking again | A guess |
+| Empty | What belongs here and the next step | The same look as an error |
+| Offline | What this device has, and from when | Anything that looks up to date |
+
+A failure message appears where the person is, inside the open dialog if there is one, and stays until they dismiss it. A count that could not be made is "unknown", never zero.
+
+## Words
+
+One word for one thing, in the menu, the dialog title, the button and the message.
+
+| Use | For | Not |
+| --- | --- | --- |
+| Remove | Ending one person's access | Revoke, delete |
+| Withdraw | Ending a review link or an invitation | Revoke, cancel |
+| Unpublish | Ending a public page | Withdraw |
+| Stop | Ending an app's use of a file | Revoke, disconnect |
+| Move to Trash, Delete forever | The two steps of deleting | Remove |
+| Version | One saved state of a file | Revision |
+| Kept offline | DonLoft's copy on this device | Pinned |
+| Saved copy | What someone downloaded and DonLoft cannot reach | Cached copy |
+
+## Look and controls
+
+- Colours, spacing and type are the variables in `app/globals.css`. Add no new colour in a component. [Design baseline](../04-experience.md#visual-language).
+- Saturated blue is for the action, the place and the focus. Red is for what cannot be undone.
+- The person's own files are the loudest thing on the screen.
+- Everything works with a keyboard. Closing a dialog returns the focus to what opened it.
+- An icon that means something has words for a screen reader.
+- WCAG 2.2 level AA is the floor. `tests/e2e/accessibility.mjs` refuses new failures. Passing it does not prove that the pages are accessible.
+- Dates and times follow the person's device. The text is English only for now.
+
+## A slow or paid connection
+
+- Lists fetch a small picture when it comes near the screen.
+- **Use less data** in Settings draws small pictures only from files up to 256 KB. Without a choice, DonLoft follows the browser's own data saver. It never changes files that people open or download, and never hides a price, an audience or a consequence.
+- An answer that has not come after 45 seconds is treated as no answer. Uploads and downloads have no such limit.
+
+| Budget | Limit | On 24 December | Kept by |
+| --- | --- | --- | --- |
+| Scripts for the first page, compressed | 370 KB | 348 KB | `tests/export.mjs` |
+| Styles for the first page, compressed | 42 KB | 37 KB | `tests/export.mjs` |
+| Demo samples downloaded by a real build | None | None | `tests/export.mjs` |
+
+There is no budget for time yet, because nobody has measured DonLoft on real phones and connections ([DL-020](EXPERIENCE-AUDIT.md)).
+
+## Changing this standard
+
+Change it in the pull request that changes the behaviour, raise the version and add a line here.
+
+| Version | Date | Change |
+| --- | --- | --- |
+| 1.0.0 | 24 December 2026 | First version |

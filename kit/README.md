@@ -10,7 +10,7 @@ It is not on a public package registry. Install the `.tgz` attached to a
 | On your server: `donloft-app-kit` | |
 | --- | --- |
 | `donloft({ url, issuer, appId, privateKey })` | The client. It signs in through AccessLobby and repeats what is safe to repeat |
-| `put`, `get`, `item`, `list`, `createFolder`, `remove` | Your app's own files |
+| `put`, `keep`, `get`, `item`, `list`, `createFolder`, `remove` | Your app's own files |
 | `askForFile`, `pick` | Ask a person for a file, and see what became of it |
 | `received`, `receive` | Files people gave your app |
 | `link`, `unlink`, `links` | Which of your records uses a file |

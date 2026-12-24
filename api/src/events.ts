@@ -12,6 +12,7 @@ export const EVENT_TYPES = [
   'entry.purged',
   'version.created',
   'version.restored',
+  'version.removed',
   'grant.created',
   'grant.revoked',
   'review.created',

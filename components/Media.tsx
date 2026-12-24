@@ -33,7 +33,15 @@ import {
   mediaSorts,
   type Trial,
 } from '../lib/media'
-import { latest, stamp, bytes, type Item, type Activity, type Version } from '../lib/types'
+import {
+  latest,
+  stamp,
+  bytes,
+  versionNumber,
+  type Item,
+  type Activity,
+  type Version,
+} from '../lib/types'
 import { getBlob, saveAs } from '../lib/blobs'
 import { Thumb, Choice, Modal } from './Visual'
 import './media.css'
@@ -520,7 +528,7 @@ export function Inspector({
     close()
     fn(x)
   }
-  const index = (id?: string) => x.versions.findIndex((ver) => ver.id === id) + 1
+  const index = (id?: string) => versionNumber(x, id ?? '')
   const pinned = pinnedNumber(x)
   const details = [
     [
@@ -550,15 +558,11 @@ export function Inspector({
       : []),
   ]
   return (
-    <Modal title="File inspector" close={close} wide>
+    <Modal title="Inspect file" close={close} wide>
       <div className="dlm-detail">
-        <button
-          className="dlm-blurb"
-          disabled={!!x.trash}
-          onClick={jump(open)}
-          aria-label={'Open ' + x.name}
-        >
-          <span className="dlm-art">
+        <button className="dlm-blurb" disabled={!!x.trash} onClick={jump(open)}>
+          <span className="sr-only">Open </span>
+          <span className="dlm-art" aria-hidden="true">
             <Thumb x={x} />
           </span>
           <span>
@@ -604,7 +608,7 @@ export function Inspector({
                         {u.expires
                           ? ' · ' + (u.status === 'Expired' ? '' : 'Expires ') + stamp(u.expires)
                           : ''}
-                        {u.status === 'Active' && u.revision < x.versions.length
+                        {u.status === 'Active' && u.revision < versionNumber(x)
                           ? ' · Newer version available'
                           : ''}
                       </small>
@@ -616,7 +620,7 @@ export function Inspector({
                     <Globe2 />
                     <div>
                       <b>Public file page · v{pinned}</b>
-                      <small>Fixed revision</small>
+                      <small>Fixed version</small>
                     </div>
                     <button
                       className="textbtn"
@@ -718,7 +722,12 @@ export function Inspector({
                   <CircleCheck />
                   <div>
                     <b>{e.message}</b>
-                    <small>{new Date(e.date).toLocaleString()}</small>
+                    <small>
+                      {new Date(e.date).toLocaleString(undefined, {
+                        dateStyle: 'medium',
+                        timeStyle: 'short',
+                      })}
+                    </small>
                   </div>
                 </div>
               ))}

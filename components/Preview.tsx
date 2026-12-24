@@ -37,7 +37,7 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react'
-import { bytes, latest, stamp, type Item, type Version } from '../lib/types'
+import { bytes, latest, stamp, versionNumber, type Item, type Version } from '../lib/types'
 import { label } from '../lib/model'
 import { audience, appUses } from '../lib/usage'
 import { connected } from '../lib/remote'
@@ -100,7 +100,7 @@ const samplePages = new Map<string, string[]>([
   ],
 ])
 const atTime = (n: number) =>
-  new Date(n).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
+  new Date(n).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
 const zoomLevels = [50, 75, 100, 125, 150, 200, 250, 300, 400]
 
 function kindOf(version: Version, name: string) {
@@ -581,15 +581,15 @@ function SidePanel({
           )}
           <p className="pv-caption">
             {compare
-              ? 'Compare two revisions or choose a version'
-              : 'Upload a second revision to compare. Choose a version'}{' '}
+              ? 'Compare two versions or choose a version'
+              : 'Upload a second version to compare. Choose a version'}{' '}
             to preview or download it. Restoring adds a new version and keeps your history.
           </p>
           <div className="pv-versions">
             {[...versions].reverse().map((v, i) => (
               <button key={v.id} aria-pressed={v.id === selected.id} onClick={() => pick(v)}>
                 <span>
-                  <b>Version {versions.length - i}</b>
+                  <b>Version {versionNumber(item, v.id)}</b>
                   {i === 0 && <em>Current</em>}
                   {v.id === selected.id && <Check />}
                 </span>
@@ -823,7 +823,7 @@ function FileDialog({
             <div className="pv-main">
               {previous && selected && (
                 <div className="pv-past">
-                  <span>Version {item.versions.indexOf(selected) + 1}</span>
+                  <span>Version {versionNumber(item, selected.id)}</span>
                   <button onClick={() => setSelectedId('')}>View current</button>
                   <button onClick={() => restore(selected)}>Restore</button>
                 </div>

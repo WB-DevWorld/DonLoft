@@ -13,6 +13,8 @@ export type ActivityAction =
   | 'item.purged'
   | 'version.restored'
   | 'version.described'
+  | 'versions.removed'
+  | 'cleanup.rule'
   | 'access.granted'
   | 'access.removed'
   | 'invite.created'
@@ -34,6 +36,8 @@ export type ActivityAction =
   | 'member.changed'
   | 'handoff.created'
   | 'handoff.ended'
+  | 'export.started'
+  | 'export.finished'
   | 'staff.blocked'
   | 'staff.unblocked'
 

@@ -44,6 +44,8 @@ export type Entry = {
   tags?: string[]
   color?: string
   trashedAt?: string
+  /** In the trash list: when it will be deleted for good. */
+  deletesAt?: string
   /** Set while the file may not be deleted for good; without `until`, no end is known. */
   kept?: { until?: string }
   sharedWith?: string[]
@@ -92,6 +94,7 @@ export type Marks = { starred?: boolean; color?: string | null; tags?: string[] 
 export type Revision = {
   id: string
   fileId: string
+  number: number
   bytes: number
   sha256: string
   mediaType: string
@@ -112,6 +115,9 @@ export type Access = {
   name?: string
   /** Access that has ended: browsers that opened the file and have not confirmed removing it. */
   waitingDevices?: number
+  /** Access that has ended: browsers known to have opened the file, those included. */
+  openedDevices?: number
+  endedAt?: string
 }
 /** Something that was shared until its file went to Trash. */
 export type EndedShare = {
@@ -203,6 +209,9 @@ export type ServerActivity = {
     days?: number
     access?: string
     app?: string
+    off?: boolean
+    keepLatest?: number
+    keepDays?: number
     /** What DonLoft's staff blocked, and what they told the owner. */
     kind?: string
     message?: string
@@ -219,6 +228,38 @@ export type Webhook = {
   failures: number
   lastSuccessAt?: string
   createdAt: string
+}
+/** A copy of the workspace to its owner's own storage (docs/32-moving-out.md). */
+export type MoveOut = {
+  id: string
+  state: 'running' | 'paused' | 'done' | 'cancelled'
+  reason?: string
+  /** The other storage did not answer; the server tries again by itself. */
+  waiting?: boolean
+  target: { endpoint: string; region: string; bucket: string; folder: string }
+  createdAt: string
+  finishedAt?: string
+  versions: number
+  files: number
+  folders: number
+  bytes: number
+  copied: number
+  copiedBytes: number
+  failed: number
+  skipped: number
+  problems?: { path: string; state: string; reason: string }[]
+}
+export type MoveOutStart = {
+  endpoint: string
+  region: string
+  bucket: string
+  prefix: string
+  accessKeyId: string
+  secretAccessKey: string
+  versions: 'all' | 'current'
+  trash: boolean
+  folderIds: string[] | null
+  kinds: string[] | null
 }
 export type WebhookDelivery = {
   eventId: string
@@ -295,8 +336,34 @@ export type Usage = {
   reservedBytes: number
   limitBytes: number
   maxUploadBytes?: number
+  /** Days an item trashed now stays in Trash; null until it is deleted by hand. */
+  trashDays: number | null
   /** The plan's name; absent with the standard limits. */
   plan?: string
+}
+/** What keeping fewer earlier versions would remove. */
+export type VersionPreview = {
+  versions: number
+  bytes: number
+  files: number
+  /** Old enough to go, but shared, published, discussed or protected. */
+  keptVersions: number
+  largest: { fileId: string; name: string; versions: number; bytes: number }[]
+}
+export type VersionRule = {
+  keepLatest: number
+  keepDays: number
+  setAt: string
+  /** Nothing is removed before this. */
+  startsAt: string
+  setBy?: string
+}
+export type Cleanup = {
+  trashDays: number | null
+  rule: VersionRule | null
+  ruleWaitDays: number
+  earlierVersions: VersionPreview
+  temporary: { files: number; bytes: number }
 }
 export type TransferUsage = {
   kind: 'files' | 'previews' | 'shared' | 'links' | 'export'
@@ -369,10 +436,16 @@ export type OperatorUsage = {
   workspaceCount: number
   workspaces: WorkspaceUsage[]
 }
-export type PlanLimits = { name: string; storageBytes: number; maxUploadBytes: number | null }
+export type PlanLimits = {
+  name: string
+  storageBytes: number
+  maxUploadBytes: number | null
+  /** Days in Trash; null means the server's own number. */
+  trashDays: number | null
+}
 export type PlanRecord = PlanLimits & { id: string; workspaces: number }
 export type PlanList = {
-  standard: { storageBytes: number; maxUploadBytes: number }
+  standard: { storageBytes: number; maxUploadBytes: number; trashDays: number | null }
   items: PlanRecord[]
 }
 export type Bill = {
@@ -549,6 +622,15 @@ export class ApiProblem extends Error {
   }
 }
 
+/** No answer at all: no connection, or nothing within the time limit. The change may have arrived. */
+export const noAnswer = (e: unknown) => e instanceof ApiProblem && e.status === 0
+export const unanswered = () =>
+  new ApiProblem(0, 'no_answer', 'DonLoft did not answer. Check your connection and try again.')
+/** How long a list or a change to sharing may take. File contents and long jobs have no limit. */
+export const ANSWER_MS = 45_000
+const SHARING =
+  /\/(access|invites|grants|review-links?|publication|handoffs|collections|requests|marks)(\/|$)/
+
 /** The API address baked in at build time; empty means the Server page shows setup help. */
 export const configuredApi = (process.env.NEXT_PUBLIC_API_URL ?? '').replace(/\/+$/, '')
 
@@ -628,18 +710,26 @@ export function apiClient({ base, person, csrf, onEnded, fetch: f = fetch }: Api
   async function call(
     method: string,
     path: string,
-    init: { body?: unknown; headers?: Record<string, string>; raw?: BodyInit } = {},
+    init: {
+      body?: unknown
+      headers?: Record<string, string>
+      raw?: BodyInit
+      /** Give up after a while. Only for answers that are quick to make. */
+      limited?: boolean
+    } = {},
   ) {
     const headers: Record<string, string> = { ...(init.headers ?? {}) }
     if (person) headers['X-Dev-Person'] = person
     if (csrf && method !== 'GET') headers['X-CSRF-Token'] = csrf
     if (init.body !== undefined) headers['Content-Type'] = 'application/json'
+    const limited = init.limited || (method !== 'GET' && SHARING.test(path))
     const r = await f(base + '/v1' + path, {
       method,
       headers,
       body: init.raw ?? (init.body === undefined ? undefined : JSON.stringify(init.body)),
       credentials: 'include',
-    })
+      ...(limited ? { signal: AbortSignal.timeout(ANSWER_MS) } : {}),
+    }).catch(() => Promise.reject(unanswered()))
     if (!r.ok) {
       let code = 'error',
         message = `The server answered ${r.status}.`
@@ -654,7 +744,12 @@ export function apiClient({ base, person, csrf, onEnded, fetch: f = fetch }: Api
     return r
   }
   const json = async <T>(method: string, path: string, init?: Parameters<typeof call>[2]) =>
-    (await (await call(method, path, init)).json()) as T
+    (await (
+      await call(method, path, { limited: method === 'GET', ...init })
+    )
+      .json()
+      // The connection can also be lost, or the time run out, halfway through an answer.
+      .catch((e) => Promise.reject(e instanceof SyntaxError ? e : unanswered()))) as T
   const cmd = (revision?: number) => ({
     'Idempotency-Key': key(),
     ...(revision ? { 'If-Match': `"${revision}"` } : {}),
@@ -673,6 +768,28 @@ export function apiClient({ base, person, csrf, onEnded, fetch: f = fetch }: Api
     },
     usage: (s: string) => json<Usage>('GET', `/scopes/${s}/usage`),
     usageMonths: (s: string) => json<UsageHistory>('GET', `/scopes/${s}/usage/months`),
+    cleanup: (s: string) => json<Cleanup>('GET', `/scopes/${s}/cleanup`),
+    previewVersions: (s: string, keepLatest: number, keepDays: number, fileId?: string) =>
+      json<VersionPreview>(
+        'GET',
+        `/scopes/${s}/cleanup/versions?keepLatest=${keepLatest}&keepDays=${keepDays}` +
+          (fileId ? '&fileId=' + fileId : ''),
+      ),
+    /** `expected` is the number of versions the person was told would go. */
+    limitVersions: (s: string, keepLatest: number, keepDays: number, expected: number) =>
+      json<VersionRule>('PUT', `/scopes/${s}/cleanup/rule`, {
+        body: { keepLatest, keepDays, expectedVersions: expected },
+      }),
+    keepAllVersions: (s: string) => call('DELETE', `/scopes/${s}/cleanup/rule`),
+    removeVersions: (s: string, fileId: string, expected: number) =>
+      json<{ versions: number; bytes: number }>(
+        'POST',
+        `/scopes/${s}/items/${fileId}/versions/remove`,
+        {
+          body: { keepLatest: 1, expectedVersions: expected },
+          headers: cmd(),
+        },
+      ),
     /** Whether this person runs DonLoft. Everything else under /operator is refused if not. */
     operatorAccess: () => json<{ operator: boolean; accountId: string }>('GET', '/operator/access'),
     operations: () => json<Operations>('GET', '/operator/overview'),
@@ -833,6 +950,18 @@ export function apiClient({ base, person, csrf, onEnded, fetch: f = fetch }: Api
       json<{ id: string }>('PUT', `/scopes/${s}/threads/${thread}`, { body: { resolved } }),
     activity: async (s: string) =>
       (await json<{ items: ServerActivity[] }>('GET', `/scopes/${s}/activity`)).items,
+    moveOuts: async (s: string) =>
+      (await json<{ items: MoveOut[] }>('GET', `/scopes/${s}/exports`)).items,
+    moveOut: (s: string, id: string) => json<MoveOut>('GET', `/scopes/${s}/exports/${id}`),
+    startMoveOut: (s: string, body: MoveOutStart) =>
+      json<MoveOut>('POST', `/scopes/${s}/exports`, { body, headers: cmd() }),
+    resumeMoveOut: (
+      s: string,
+      id: string,
+      body: { accessKeyId: string; secretAccessKey: string },
+    ) => json<MoveOut>('POST', `/scopes/${s}/exports/${id}/resume`, { body }),
+    stopMoveOut: (s: string, id: string) =>
+      json<MoveOut>('POST', `/scopes/${s}/exports/${id}/cancel`),
     webhooks: async (s: string) =>
       (await json<{ items: Webhook[] }>('GET', `/scopes/${s}/webhooks`)).items,
     addWebhook: (s: string, body: { url: string; events: string[] }) =>
@@ -1169,9 +1298,6 @@ export async function signOut(
   const body = (await r.json().catch(() => ({}))) as { redirect?: string | null }
   return body.redirect ?? null
 }
-
-/** Days before the server empties trash on its own (DONLOFT_TRASH_RETENTION_DAYS, default 30). */
-export const TRASH_RETENTION_DAYS = 30
 
 /** Why a sign-in did not work (the API opens the sign-in page with ?signin=<reason>). */
 export const SIGN_IN_REFUSALS: Record<string, string> = {

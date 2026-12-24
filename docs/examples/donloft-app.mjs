@@ -87,14 +87,15 @@ export function donloft({ url, issuer, appId, privateKey, fetch: f = fetch }) {
      * Store one file. Names are unique in a folder, so start the name with your own attachment ID.
      * Give the same `once` when you repeat this after a lost answer, and nothing is stored twice.
      * Keep fileId and versionId: that version never changes.
+     * With keepHours the file is temporary: DonLoft deletes it for good that many hours later.
      */
-    async put(name, data, { folderId = null, once = randomUUID() } = {}) {
+    async put(name, data, { folderId = null, once = randomUUID(), keepHours } = {}) {
       const s = await home()
       const body = Buffer.from(data)
       const digest = sha256(body)
       const u = await (
         await call('POST', `/scopes/${s}/uploads`, {
-          json: { name, parentId: folderId, bytes: body.length, sha256: digest },
+          json: { name, parentId: folderId, bytes: body.length, sha256: digest, ...(keepHours ? { keepHours } : {}) },
           headers: { 'idempotency-key': once },
         })
       ).json()
@@ -136,7 +137,16 @@ export function donloft({ url, issuer, appId, privateKey, fetch: f = fetch }) {
     async receive(id) {
       return call('GET', `/scopes/${await home()}/received/${id}/content`)
     },
-    /** Move a file to Trash. DonLoft deletes it for good after its retention time (30 days). */
+    /** Keep a temporary file after all. */
+    async keep(fileId) {
+      const s = await home()
+      const item = await (await call('GET', `/scopes/${s}/items/${fileId}`)).json()
+      await call('PATCH', `/scopes/${s}/items/${fileId}`, {
+        json: { expiresAt: null },
+        headers: { 'if-match': `"${item.revision}"`, 'idempotency-key': randomUUID() },
+      })
+    },
+    /** Move a file to Trash. DonLoft deletes it for good after its time there (30 days). */
     async remove(fileId) {
       const s = await home()
       const item = await (await call('GET', `/scopes/${s}/items/${fileId}`)).json()
