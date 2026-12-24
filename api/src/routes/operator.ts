@@ -1,4 +1,4 @@
-import type { FastifyPluginAsync, FastifyRequest } from 'fastify'
+import type { FastifyInstance, FastifyPluginAsync, FastifyRequest } from 'fastify'
 import { z } from 'zod'
 import { actorOf, parse, type Deps } from '../app.ts'
 import type { Actor } from '../auth.ts'
@@ -26,6 +26,13 @@ export function isOperator(config: Config, actor: Actor) {
   const id = accountId(config, actor)
   // Never a connected app, whatever its ID.
   return !actor.app && id !== '' && config.operators.includes(id)
+}
+
+/** Refuse everyone else before a body is read, on every route added to `app` after this. */
+export function operatorsOnly(app: FastifyInstance, config: Config) {
+  app.addHook('onRequest', async (req) => {
+    if (!isOperator(config, actorOf(req))) throw new ApiError(403, 'operators_only', 'Only DonLoft’s operators can open this.')
+  })
 }
 
 const Bytes = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER)
@@ -97,11 +104,7 @@ export const operatorRoutes =
     })
 
     await app.register(async (own) => {
-      // Before a body is read, and for every route added below.
-      own.addHook('onRequest', async (req) => {
-        if (!isOperator(config, actorOf(req)))
-          throw new ApiError(403, 'operators_only', 'Only DonLoft’s operators can open this.')
-      })
+      operatorsOnly(own, config)
       const audit = (q: Queryable, req: FastifyRequest, action: string, target: string, scopeId: string | null = null) =>
         q.query(
           `INSERT INTO audit_event (scope_id, actor_id, action, target_id, decision, request_id) VALUES ($1, $2, $3, $4, 'allowed', $5)`,
@@ -119,13 +122,15 @@ export const operatorRoutes =
             full: number
             mismatched: number
             webhooks_off: number
+            reports: number
           }>(
             `SELECT (SELECT count(*)::int FROM principal WHERE kind = 'person' AND status = 'active') AS people,
                count(*)::int AS workspaces, coalesce(sum(q.committed_bytes), 0)::bigint AS used,
                coalesce(sum(q.reserved_bytes), 0)::bigint AS reserved, coalesce(sum(q.limit_bytes), 0)::bigint AS allowed,
                count(*) FILTER (WHERE q.committed_bytes >= q.limit_bytes * 0.9)::int AS full,
                count(*) FILTER (WHERE q.committed_bytes <> coalesce(u.stored, 0))::int AS mismatched,
-               (SELECT count(*)::int FROM webhook_endpoint WHERE state = 'disabled') AS webhooks_off
+               (SELECT count(*)::int FROM webhook_endpoint WHERE state = 'disabled') AS webhooks_off,
+               (SELECT count(*)::int FROM abuse_report WHERE state = 'open') AS reports
              FROM storage_scope s JOIN quota q ON q.scope_id = s.id
              LEFT JOIN (SELECT scope_id, sum(logical_delta) AS stored FROM usage_entry GROUP BY scope_id) u ON u.scope_id = s.id
              WHERE s.state = 'active'`,
@@ -158,6 +163,7 @@ export const operatorRoutes =
           storage: { usedBytes: t.used, reservedBytes: t.reserved, allowedBytes: t.allowed },
           countMismatches: t.mismatched,
           webhooksOff: t.webhooks_off,
+          openReports: t.reports,
           accounts: await Promise.all(
             listed.map(async (id) => {
               const s = stores.find((x) => x.account === id)

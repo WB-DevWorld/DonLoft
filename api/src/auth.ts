@@ -69,17 +69,27 @@ const rank: Record<Role, number> = { viewer: 1, editor: 2, owner: 3 }
 /**
  * Check the actor's role in a scope. Missing and forbidden scopes both answer 404. In a team, the
  * place given here counts only while AccessLobby has just confirmed that the person belongs to the
- * organization that owns it (src/teams.ts asks before the request).
+ * organization that owns it (src/teams.ts asks before the request). While staff have suspended a
+ * workspace, its members can read and download but change nothing.
  */
-export async function requireRole(q: Queryable, actor: Actor, scopeId: string, need: Role): Promise<Role> {
+export async function requireRole(
+  q: Queryable,
+  actor: Actor,
+  scopeId: string,
+  need: Role,
+  /** 'read' for a route that only shows something to editors or owners. */
+  act: 'read' | 'change' = need === 'viewer' ? 'read' : 'change',
+): Promise<Role> {
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(scopeId)) throw notFound()
-  const r = await q.query<{ role: Role }>(
-    `SELECT b.role FROM scope_binding b JOIN storage_scope s ON s.id = b.scope_id
-     WHERE b.scope_id = $1 AND b.principal_id = $2 AND b.status = 'active' AND s.state = 'active' AND ${CONFIRMED}`,
+  const r = await q.query<{ role: Role; state: string }>(
+    `SELECT b.role, s.state FROM scope_binding b JOIN storage_scope s ON s.id = b.scope_id
+     WHERE b.scope_id = $1 AND b.principal_id = $2 AND b.status = 'active' AND s.state IN ('active', 'suspended') AND ${CONFIRMED}`,
     [scopeId, actor.principalId],
   )
   const role = r.rows[0]?.role
   if (!role || rank[role] < rank[need]) throw notFound()
+  if (act === 'change' && r.rows[0]!.state === 'suspended')
+    throw new ApiError(403, 'workspace_suspended', 'DonLoft suspended this workspace. You can still open and download its files.')
   return role
 }
 
