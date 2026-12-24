@@ -1,6 +1,6 @@
 # DonLoft experience audit
 
-**One continuing list. Next free number: DL-023.** A number is never changed or reused. A finding is not removed when it is fixed.
+**One continuing list. Next free number: DL-024.** A number is never changed or reused. A finding is not removed when it is fixed.
 
 - **S1** Someone could be misled about who can open their file, lose it, or be unable to finish. Blocks a release.
 - **S2** The task works only with effort, luck or a workaround. Repair it, or write down why not.
@@ -35,6 +35,7 @@
 | DL-020 | S3 | Unknown | How long pages take on a real phone and connection | Measure on staging, then set limits in the standard | Real people arrive |
 | DL-021 | S2 | Open | A person who leaves an organization is noticed when they next use DonLoft. Review links they made stay open until then, or until a manager removes them | A message from AccessLobby when membership ends. Owner of the message: AccessLobby | AccessLobby sends it |
 | DL-022 | S3 | Open | A small picture is still drawn from the whole file, now only near the screen | Use the photo sizes the server already makes for apps | The media work reaches people's own files |
+| DL-023 | S2 | Fixed | Someone opening a link with a bad connection was told that it had expired or been withdrawn. A collection or file request stayed on "Opening link…" for ever | `tests/e2e/withdrawal.mjs` | A new kind of link |
 
 ## History
 

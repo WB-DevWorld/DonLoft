@@ -63,7 +63,9 @@ export const serverAnswers: Record<string, string> = {
   'Where do my files go?':
     'Your files are kept on DonLoft’s servers, in your account. Only you can open them until you share them. Sign in on another device to reach them there.',
   'Why can’t I open a link?':
-    'The link may have expired, or the owner may have withdrawn it. Ask the person who sent it for a new one.',
+    'The link may have expired, reached its download limit, or been withdrawn by its owner. If it asks for a password, use the one the owner gave you. Ask the person who sent it for a new one.',
+  'How do I take back a link?':
+    'Open Manage access on the file and select Withdraw next to the link. The file’s other links keep working. You can also set a password or a download limit on a link there. For a public page, choose Unpublish. Copies people already downloaded stay with them.',
   'Can I undo a change?':
     'Open Versions from the file menu, preview an earlier version and restore it. It becomes a new version. Files you delete stay in Trash for 30 days, and you can restore them until then. A restored file is private until you share it again.',
   'Can I work without a connection?':

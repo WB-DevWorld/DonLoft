@@ -5,6 +5,24 @@ import type { About } from './about'
 import { sha256Stream } from './sha256'
 
 export type Author = { id: string; name: string }
+export interface ReviewLink {
+  id: string
+  token: string
+  mode: 'pinned' | 'latest' | 'approved'
+  name: string
+  comments: boolean
+  expiresAt: string
+  versionId?: string
+  /** The owner's own note. */
+  label?: string
+  hasPassword: boolean
+  downloads: number
+  maxDownloads?: number
+}
+export interface ManagedLink extends ReviewLink {
+  createdAt: string
+  lastDownloadAt?: string
+}
 export type Entry = {
   id: string
   parentId: string | null
@@ -27,14 +45,10 @@ export type Entry = {
   /** Set while the file may not be deleted for good; without `until`, no end is known. */
   kept?: { until?: string }
   sharedWith?: string[]
-  review?: {
-    token: string
-    mode: 'pinned' | 'latest' | 'approved'
-    name: string
-    comments: boolean
-    expiresAt: string
-    versionId?: string
-  }
+  /** One of its live review links: the newest with comments, or else the newest. */
+  review?: ReviewLink
+  /** Every live review link that allows comments. */
+  reviewRooms?: { token: string; versionId: string }[]
   publication?: { id: string; versionId: string; name: string }
   /** Set while DonLoft's staff block it from being shared. */
   takenDown?: Blocked
@@ -521,12 +535,12 @@ export class ApiProblem extends Error {
 
 /** No answer at all: no connection, or nothing within the time limit. The change may have arrived. */
 export const noAnswer = (e: unknown) => e instanceof ApiProblem && e.status === 0
-const unanswered = () =>
+export const unanswered = () =>
   new ApiProblem(0, 'no_answer', 'DonLoft did not answer. Check your connection and try again.')
 /** How long a list or a change to sharing may take. File contents and long jobs have no limit. */
-const ANSWER_MS = 45_000
+export const ANSWER_MS = 45_000
 const SHARING =
-  /\/(access|invites|grants|review-link|publication|handoffs|collections|requests|marks)(\/|$)/
+  /\/(access|invites|grants|review-links?|publication|handoffs|collections|requests|marks)(\/|$)/
 
 /** The API address baked in at build time; empty means the Server page shows setup help. */
 export const configuredApi = (process.env.NEXT_PUBLIC_API_URL ?? '').replace(/\/+$/, '')
@@ -757,6 +771,30 @@ export function apiClient({ base, person, csrf, onEnded, fetch: f = fetch }: Api
       id: string,
       body: { mode: string; days: number; versionId?: string; comments: boolean },
     ) => json<Entry['review']>('PUT', `/scopes/${s}/items/${id}/review-link`, { body }),
+    reviewLinks: async (s: string, id: string) =>
+      (await json<{ items: ManagedLink[] }>('GET', `/scopes/${s}/items/${id}/review-links`)).items,
+    addReviewLink: (
+      s: string,
+      id: string,
+      body: {
+        mode: ReviewLink['mode']
+        days: number
+        comments?: boolean
+        label?: string
+        password?: string
+        maxDownloads?: number
+      },
+    ) => json<ManagedLink>('POST', `/scopes/${s}/items/${id}/review-links`, { body }),
+    /** Null removes the password or the limit; what is left out stays. */
+    changeReviewLink: (
+      s: string,
+      id: string,
+      linkId: string,
+      body: { label?: string; password?: string | null; maxDownloads?: number | null },
+    ) => json<ManagedLink>('PATCH', `/scopes/${s}/items/${id}/review-links/${linkId}`, { body }),
+    endReviewLink: (s: string, id: string, linkId: string) =>
+      call('DELETE', `/scopes/${s}/items/${id}/review-links/${linkId}`),
+    /** End every review link of the file. */
     endReview: (s: string, id: string) => call('DELETE', `/scopes/${s}/items/${id}/review-link`),
     publish: (s: string, id: string, versionId: string, name?: string) =>
       json<Entry['publication']>('PUT', `/scopes/${s}/items/${id}/publication`, {

@@ -92,54 +92,76 @@ try {
   const manage = async () => {
     await owner.click('button[aria-label="Actions for offer.txt"]')
     await owner.click('.popup >> text=/^(Share|Manage access)$/')
-    await owner.waitForSelector('dialog[open] section[aria-label="Review link"]')
+    await owner.waitForSelector('dialog[open] section[aria-label="Review links"]')
   }
-  const said = owner.locator('dialog[open] .dl-access-feedback')
   const dialog = (text) => owner.waitForSelector(`dialog[open] >> text=${text}`)
 
   // 1. A link is not shown before the server has made it: until then its address would be wrong.
   await manage()
   let answer
   const held = new Promise((done) => (answer = done))
-  await owner.route('**/review-link', async (r) => {
-    await held
+  await owner.route('**/review-links', async (r) => {
+    if (r.request().method() === 'POST') await held
     await r.continue()
   })
-  await owner.click('dialog[open] section[aria-label="Review link"] >> text=Create link')
-  await dialog('Getting the link')
-  assert.equal(await said.innerText(), 'Saving…')
+  await owner.click('dialog[open] section[aria-label="Review links"] >> text=Create link')
+  await owner.waitForSelector('dialog[open] button:disabled:has-text("Create link")')
   assert.equal(await owner.locator('dialog[open] a[href*="#review/"]').count(), 0)
   answer()
   const token = async () => (await file()).review?.token
   await until('the review link', token)
   await owner.waitForSelector(`dialog[open] a[href$="#review/${await token()}"]`)
   await dialog('Created review link')
-  await owner.unroute('**/review-link')
+  await owner.unroute('**/review-links')
 
   // 2. The server cannot be reached while the owner withdraws the link. It still works, so nothing
   // may say otherwise, and the reason is readable inside the open dialog.
   await owner.route(API + '/**', (r) => r.abort())
-  await owner.click('dialog[open] section[aria-label="Review link"] >> text=Withdraw link')
-  await owner.waitForSelector('dialog[open] .toast >> text=DonLoft did not answer')
-  assert.ok(await owner.isVisible('dialog[open] >> text=Withdraw link'), 'the link is still listed')
+  await owner.click('dialog[open] section[aria-label="Review links"] >> text="Withdraw"')
+  await dialog('DonLoft did not answer')
+  await dialog('This list may be out of date')
+  assert.ok(await owner.isVisible('dialog[open] >> text="Withdraw"'), 'the link is still listed')
   assert.ok(await token(), 'the link still works')
   await shot(owner, 'not-confirmed')
-  await owner.click('dialog[open] .toast button[aria-label="Dismiss"]')
-  await owner.waitForSelector('text=this list may be out of date', { state: 'attached' })
+  // Someone opening the link meanwhile is not told that it ended.
+  const guest = await (await browser.newContext(ownAnswers)).newPage()
+  await guest.route(API + '/**', (r) => r.abort())
+  await guest.goto(WEB + '/#review/' + (await token()))
+  await guest.waitForSelector('h1:has-text("DonLoft did not answer")')
+  await guest.goto(WEB + '/#gallery/any')
+  await guest.waitForSelector('h1:has-text("DonLoft did not answer")')
+  await guest.goto(WEB + '/#review/' + (await token()))
+  await guest.unroute(API + '/**')
+  await guest.click('button:has-text("Try again")')
+  await guest.waitForSelector('text=offer.txt')
   // When DonLoft answers again the page finds out by itself.
   await owner.unroute(API + '/**')
   await owner.evaluate(() => window.dispatchEvent(new Event('online')))
-  await owner.waitForSelector('text=this list may be out of date', { state: 'detached' })
+  await owner.waitForSelector('dialog[open] >> text=may be out of date', { state: 'detached' })
 
   // 3. The withdrawal arrives but its answer is lost. The panel shows how things really are.
-  await owner.route('**/review-link', async (r) => {
+  await owner.route('**/review-links/*', async (r) => {
     await r.fetch()
     await r.abort()
   })
-  await owner.click('dialog[open] section[aria-label="Review link"] >> text=Withdraw link')
-  await owner.waitForSelector('dialog[open] section[aria-label="Review link"] >> text=Create link')
+  await owner.click('dialog[open] section[aria-label="Review links"] >> text="Withdraw"')
+  await dialog('This list now shows how things are')
+  await owner.waitForSelector('dialog[open] .dl-review-link', { state: 'detached' })
   assert.equal(await token(), undefined)
-  await owner.unroute('**/review-link')
+  await owner.unroute('**/review-links/*')
+  await owner.click('dialog[open] >> text=Done')
+  // A page that could not be published says why inside the dialog, until it is read.
+  await owner.click('button[aria-label="Actions for offer.txt"]')
+  await owner.click('.popup >> text="Publish"')
+  await owner.route(API + '/**', (r) => r.abort())
+  await owner.click('dialog[open] button:has-text("Publish v1")')
+  await owner.waitForSelector('dialog[open] .toast >> text=DonLoft did not answer')
+  assert.equal(await owner.locator('dialog[open] >> text=Unpublish').count(), 0)
+  await owner.click('dialog[open] .toast button[aria-label="Dismiss"]')
+  await owner.waitForSelector('text=this list may be out of date', { state: 'attached' })
+  await owner.unroute(API + '/**')
+  await owner.evaluate(() => window.dispatchEvent(new Event('online')))
+  await owner.waitForSelector('text=this list may be out of date', { state: 'detached' })
   await owner.click('dialog[open] >> text=Done')
 
   // 4. Two people get the file. One opens it in two browsers, and access is withdrawn from them only.
@@ -187,7 +209,7 @@ try {
   await owner.click('dialog[open] summary:has-text("Access that has ended (1)")')
   await dialog('/withdrawn on .* removed from 2 devices/')
   await dialog('DonLoft cannot see them')
-  await owner.locator('dialog[open] summary').scrollIntoViewIfNeeded()
+  await owner.locator('dialog[open] .dl-past summary').scrollIntoViewIfNeeded()
   await shot(owner, 'ended')
   await owner.setViewportSize({ width: 320, height: 640 })
   const wide = await owner.evaluate(() => {

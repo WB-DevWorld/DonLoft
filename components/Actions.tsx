@@ -65,6 +65,8 @@ type Props = {
   collections?: Collection[]
   /** Connected mode: the server's people panel, in place of the local one. */
   people?: React.ReactNode
+  /** Connected mode: the file's review links on the server, in place of the local one. */
+  links?: React.ReactNode
 }
 const icons = {
   MindMesh: ScanText,
@@ -91,6 +93,7 @@ export function Actions({
   preferredApp,
   collections = [],
   people,
+  links,
 }: Props) {
   const x = chosen[0],
     v = x && latest(x)
@@ -360,6 +363,7 @@ export function Actions({
           settled={settled}
           close={close}
           people={people}
+          links={links}
         />
       )}
       {mode === 'peer' &&
@@ -545,7 +549,7 @@ export function Actions({
     </Modal>
   )
 }
-function dateTime(t: number) {
+export function dateTime(t: number) {
   return new Date(t).toLocaleString(undefined, {
     day: 'numeric',
     month: 'short',
@@ -596,7 +600,7 @@ export function LocalLink({ token, published = false }: { token: string; publish
   )
 }
 
-const reviewChoices = {
+export const reviewChoices = {
   'Only this version': 'pinned',
   'Follow edits': 'latest',
   'Follow published versions': 'approved',
@@ -611,7 +615,8 @@ function AccessInspector({
   settled,
   close,
   people,
-}: Pick<Props, 'patch' | 'saving' | 'settled' | 'close' | 'people'> & {
+  links,
+}: Pick<Props, 'patch' | 'saving' | 'settled' | 'close' | 'people' | 'links'> & {
   item: Item
   publishOnly: boolean
   collections: Collection[]
@@ -783,111 +788,120 @@ function AccessInspector({
             </section>
           )}
 
-          <section aria-label="Review link">
-            <div className="dl-access-row">
-              <h3>
-                <Link2 /> Review link
-              </h3>
-              {!!x.link && (
-                <button
-                  className="dl-revoke"
-                  onClick={() =>
-                    update(endReview(), 'Withdrew the review link', endReviewIntent(x))
-                  }
-                >
-                  {review ? 'Withdraw link' : 'Clear link'}
-                </button>
-              )}
-            </div>
-            {review ? (
-              <>
-                <p>
-                  <strong>{reviewLabel(x)}</strong> ·{' '}
-                  {x.reviewMode === 'pinned'
-                    ? 'Version ' + pinnedReview + ' only. Future edits stay private.'
-                    : x.reviewMode === 'approved'
-                      ? 'Currently v' +
-                        pinned +
-                        '. Changes when you update the publication. Unpublishing ends this review.'
-                      : 'Currently v' +
-                        current +
-                        '. All future edits, including drafts, are visible.'}
-                </p>
-                {x.reviewMode !== 'approved' && x.reviewName && x.reviewName !== x.name && (
-                  <p>Reviewers see “{x.reviewName}”.</p>
+          {links}
+          {links === undefined && (
+            <section aria-label="Review link">
+              <div className="dl-access-row">
+                <h3>
+                  <Link2 /> Review link
+                </h3>
+                {!!x.link && (
+                  <button
+                    className="dl-revoke"
+                    onClick={() =>
+                      update(endReview(), 'Withdrew the review link', endReviewIntent(x))
+                    }
+                  >
+                    {review ? 'Withdraw link' : 'Clear link'}
+                  </button>
                 )}
-                <p>
-                  {x.reviewRoom && x.reviewMode === 'pinned'
-                    ? 'Comments enabled. Each new link starts a separate discussion.'
-                    : 'Viewing and download only.'}
-                </p>
-                <div className="dl-expires">Expires {dateTime(x.expires!)}</div>
-                {saving ? <p>Getting the link…</p> : <LocalLink key={x.link} token={x.link!} />}
-              </>
-            ) : (
-              <>
-                {x.link && (
+              </div>
+              {review ? (
+                <>
                   <p>
-                    {Number(x.expires) <= Date.now()
-                      ? 'The previous link expired.'
-                      : 'The shared version is unavailable.'}{' '}
-                    Creating a link replaces it.
+                    <strong>{reviewLabel(x)}</strong> ·{' '}
+                    {x.reviewMode === 'pinned'
+                      ? 'Version ' + pinnedReview + ' only. Future edits stay private.'
+                      : x.reviewMode === 'approved'
+                        ? 'Currently v' +
+                          pinned +
+                          '. Changes when you update the publication. Unpublishing ends this review.'
+                        : 'Currently v' +
+                          current +
+                          '. All future edits, including drafts, are visible.'}
                   </p>
-                )}
-                <div className="dl-review-pick">
-                  <Choice
-                    label="Review version"
-                    value={policy}
-                    onChange={(policy) => {
-                      changePolicy(policy)
-                      allowComments(false)
-                    }}
-                    options={Object.keys(reviewChoices)}
-                  />
-                  <p aria-live="polite">
-                    {selectedMode === 'pinned'
-                      ? 'Share v' + current + ' for viewing or download. Future edits stay private.'
-                      : selectedMode === 'latest'
+                  {x.reviewMode !== 'approved' && x.reviewName && x.reviewName !== x.name && (
+                    <p>Reviewers see “{x.reviewName}”.</p>
+                  )}
+                  <p>
+                    {x.reviewRoom && x.reviewMode === 'pinned'
+                      ? 'Comments enabled. Each new link starts a separate discussion.'
+                      : 'Viewing and download only.'}
+                  </p>
+                  <div className="dl-expires">Expires {dateTime(x.expires!)}</div>
+                  {saving ? <p>Getting the link…</p> : <LocalLink key={x.link} token={x.link!} />}
+                </>
+              ) : (
+                <>
+                  {x.link && (
+                    <p>
+                      {Number(x.expires) <= Date.now()
+                        ? 'The previous link expired.'
+                        : 'The shared version is unavailable.'}{' '}
+                      Creating a link replaces it.
+                    </p>
+                  )}
+                  <div className="dl-review-pick">
+                    <Choice
+                      label="Review version"
+                      value={policy}
+                      onChange={(policy) => {
+                        changePolicy(policy)
+                        allowComments(false)
+                      }}
+                      options={Object.keys(reviewChoices)}
+                    />
+                    <p aria-live="polite">
+                      {selectedMode === 'pinned'
                         ? 'Share v' +
                           current +
-                          ' and all future edits, including unpublished drafts.'
-                        : pinned
-                          ? 'Share the published version (v' +
-                            pinned +
-                            '). Updates follow your public page. Unpublishing ends this review.'
-                          : 'Publish a version first. Only updates to that public page will reach reviewers.'}
-                  </p>
-                </div>
-                {selectedMode === 'pinned' && (
-                  <ReviewPermission checked={comments} change={allowComments} />
-                )}
-                <div className="dl-access-row dl-create-link">
-                  <Choice
-                    value={expiry}
-                    onChange={setExpiry}
-                    options={['1 day', '7 days', '30 days']}
-                    label="Expires in"
-                  />
-                  <button
-                    className="btn primary"
-                    disabled={selectedMode === 'approved' && !pinned}
-                    onClick={() => {
-                      try {
-                        const days = parseInt(expiry)
-                        const next = createReview(x, days, selectedMode, Date.now(), comments)
-                        update(next, 'Created review link · ' + policy, reviewIntent(x, next, days))
-                      } catch (err) {
-                        say((err as Error).message)
-                      }
-                    }}
-                  >
-                    <Link2 />
-                    Create link
-                  </button>
-                </div>
-              </>
-            )}
-          </section>
+                          ' for viewing or download. Future edits stay private.'
+                        : selectedMode === 'latest'
+                          ? 'Share v' +
+                            current +
+                            ' and all future edits, including unpublished drafts.'
+                          : pinned
+                            ? 'Share the published version (v' +
+                              pinned +
+                              '). Updates follow your public page. Unpublishing ends this review.'
+                            : 'Publish a version first. Only updates to that public page will reach reviewers.'}
+                    </p>
+                  </div>
+                  {selectedMode === 'pinned' && (
+                    <ReviewPermission checked={comments} change={allowComments} />
+                  )}
+                  <div className="dl-access-row dl-create-link">
+                    <Choice
+                      value={expiry}
+                      onChange={setExpiry}
+                      options={['1 day', '7 days', '30 days']}
+                      label="Expires in"
+                    />
+                    <button
+                      className="btn primary"
+                      disabled={selectedMode === 'approved' && !pinned}
+                      onClick={() => {
+                        try {
+                          const days = parseInt(expiry)
+                          const next = createReview(x, days, selectedMode, Date.now(), comments)
+                          update(
+                            next,
+                            'Created review link · ' + policy,
+                            reviewIntent(x, next, days),
+                          )
+                        } catch (err) {
+                          say((err as Error).message)
+                        }
+                      }}
+                    >
+                      <Link2 />
+                      Create link
+                    </button>
+                  </div>
+                </>
+              )}
+            </section>
+          )}
         </>
       )}
       <section aria-label="Public page">
@@ -905,11 +919,14 @@ function AccessInspector({
                     publicId: undefined,
                     publishedVersion: undefined,
                     publishedName: undefined,
-                    ...(x.reviewMode === 'approved' ? endReview() : {}),
+                    // The server ends what follows the page and keeps the other review links.
+                    ...(!connected && x.reviewMode === 'approved' ? endReview() : {}),
                   },
                   'Unpublished ' +
                     x.name +
-                    (x.reviewMode === 'approved' ? ' and ended the linked review' : ''),
+                    (!connected && x.reviewMode === 'approved'
+                      ? ' and ended the linked review'
+                      : ''),
                   unpublishIntent(x),
                 )
               }
@@ -918,7 +935,10 @@ function AccessInspector({
             </button>
           )}
         </div>
-        {review && x.reviewMode === 'approved' && (
+        {connected && review && !!x.publicId && (
+          <p>Unpublishing also ends review links that follow published versions.</p>
+        )}
+        {!connected && review && x.reviewMode === 'approved' && (
           <p>
             <strong>Unpublishing will also end the linked review.</strong>
           </p>

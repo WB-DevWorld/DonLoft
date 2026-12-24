@@ -15,6 +15,7 @@ import {
   X,
 } from 'lucide-react'
 import {
+  isOpen,
   type Anchor,
   type AnnotationAccess,
   type AnnotationChange,
@@ -233,7 +234,7 @@ export default function Annotations({ access, item, version, close, children, ba
             )}
             {visible.map((t) => {
               const n = threads.indexOf(t) + 1
-              const archived = !!t.room && t.room !== room
+              const archived = !isOpen(access, t)
               return (
                 <article
                   key={t.id}
