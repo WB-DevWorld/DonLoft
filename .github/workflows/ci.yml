@@ -259,6 +259,11 @@ jobs:
             echo "DONLOFT_ALLOW_DEV_AUTH=1"
           } > .env
           docker compose up -d --build --wait
+      - name: Show how big the images are
+        run: |
+          docker compose images
+          # The largest layers of the API image, for the staging server's disk.
+          docker history --format '{{.Size}}\t{{.CreatedBy}}' "$(docker compose images -q api)" | sort -h -r | head -n 5 | cut -c1-160
       - name: Check the site, the password and the API
         run: |
           code() { curl -sk -o /dev/null -w '%{http_code}' "$@"; }
