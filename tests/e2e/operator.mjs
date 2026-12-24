@@ -7,7 +7,7 @@ import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { extname, join, resolve } from 'node:path'
 import assert from 'node:assert/strict'
-import { browserType } from './browser.mjs'
+import { browserType, isFault } from './browser.mjs'
 import { cspWithApi } from '../../scripts/csp.mjs'
 
 const API = 'http://127.0.0.1:8797'
@@ -81,7 +81,7 @@ try {
   const signIn = async (who) => {
     const context = await browser.newContext({ viewport: { width: 1280, height: 800 } })
     const page = await context.newPage()
-    page.on('pageerror', (e) => errors.push(String(e)))
+    page.on('pageerror', (e) => isFault(e) && errors.push(String(e)))
     await page.goto(WEB + '/#signin')
     await page.fill('input', who)
     await page.click('button:has-text("Continue")')

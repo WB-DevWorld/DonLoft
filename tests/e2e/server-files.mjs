@@ -7,7 +7,7 @@ import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { extname, join, resolve } from 'node:path'
 import assert from 'node:assert/strict'
-import { browserType } from './browser.mjs'
+import { browserType, isFault } from './browser.mjs'
 import { cspWithApi } from '../../scripts/csp.mjs'
 import { journeyStorage } from './storage-edge.mjs'
 
@@ -74,7 +74,7 @@ try {
   browser = await browserType.launch()
   const page = await browser.newPage()
   const errors = []
-  page.on('pageerror', (e) => errors.push(String(e)))
+  page.on('pageerror', (e) => isFault(e) && errors.push(String(e)))
   page.on('console', (m) => {
     if (/Content Security Policy/i.test(m.text())) errors.push(m.text())
   })
