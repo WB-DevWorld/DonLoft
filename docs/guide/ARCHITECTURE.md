@@ -32,11 +32,11 @@ flowchart LR
 
 | Part | Where | Job |
 | --- | --- | --- |
-| Web app | `app/`, `components/`, `lib/` | Static Next.js export. No web server renders pages |
+| Web app | `app/`, `components/`, `lib/` | Static Next.js export. Only public pages are made by the server |
 | API | `api/src` | Every rule about who may do what. One process holds requests and timed work |
 | Database | `api/migrations` | Records, limits, locks, queues. See [database](DATABASE.md) |
 | File storage | `api/src/storage.ts`, `api/src/s3.ts` | Disk today, a bucket when it is configured |
-| Proxy | `deploy/staging/Caddyfile`, `deploy/production/Caddyfile` | Serves the site, sends security headers, passes `/v1`, `/auth` and `/health` to the API |
+| Proxy | `deploy/staging/Caddyfile`, `deploy/production/Caddyfile` | Serves the site, sends security headers, passes `/v1`, `/auth`, `/health`, `/p` and `/embed` to the API |
 | App kit | `kit/` | A TypeScript client for other apps, attached to a GitHub release by hand. See [apps](../31-apps.md) |
 | Backups | `deploy/backup` | Nightly database copies and a weekly restore |
 | Storage edge | `deploy/storage-edge` | A Cloudflare Worker that hides the provider's address. Not deployed (INFERRED from its empty settings) |
@@ -172,5 +172,6 @@ The API can run as [several copies](../ops/copies.md). Staging runs one.
 
 - One database holds records, queues, locks and rate limits. It is simple, and it is the single point of failure.
 - The API sends every byte itself until a bucket with a public address is set, so large downloads use its network and memory.
-- There are no server-made pages, so link previews and search engines see little. Work on public pages is in review ([PR 109](https://github.com/WB-DevWorld/DonLoft/pull/109)).
+- Only public pages (`/p`, `/embed`, `api/src/pages.ts`) are made by the server. Search engines see nothing else, and those only when the owner lets them.
+- The daily ceiling on what links and public pages send (`api/src/traffic.ts`) reads traffic written every ten seconds, so a rush can pass it by that much.
 - Measured capacity, and what was not measured, is in the [load report](../ops/load.md).

@@ -15,6 +15,10 @@ It is not on a public package registry. Install the `.tgz` attached to a
 | `received`, `receive` | Files people gave your app |
 | `link`, `unlink`, `links` | Which of your records uses a file |
 | `events`, `catchUp` | What changed since a saved position |
+| `mediaLinks(fileId, versionId)` | Every size of a version, with five-minute addresses |
+| `mediaProfiles`, `declareProfile(name, kind)` | Size recipes; declare your own |
+| `addSize(fileId, versionId, profile, name, bytes, size)` | Add a size you made (WebP, JPEG, MP4, M4A) |
+| `mediaKey`, `endMediaKey(kid)` | Your key for signing media addresses yourself |
 | `call` | Any other operation open to apps |
 | `readWebhook(secret, rawBody, headers)` | Check a webhook's signature and read it |
 
@@ -22,6 +26,11 @@ It is not on a public package registry. Install the `.tgz` attached to a
 | --- | --- |
 | `openPicker(start)` | Open DonLoft's file picker from a click |
 | `finishPick()` | Call on your return page |
+
+| On your server: `donloft-app-kit/media` | |
+| --- | --- |
+| `mediaSigner(await client.mediaKey()).sign(size.path, { seconds })` | An address for one size, up to an hour, only for files in your workspace |
+| `signature(key, path, expires)` | The signature alone |
 
 Errors are `DonLoftError` with `status` and a fixed `code`. Never put the private key in a browser.
 

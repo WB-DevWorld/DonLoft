@@ -16,6 +16,7 @@ npm install --silent --no-audit --no-fund "$out/$file"
 node --input-type=module -e "
   import { donloft, readWebhook } from 'donloft-app-kit'
   import { openPicker, finishPick } from 'donloft-app-kit/browser'
-  for (const f of [donloft, readWebhook, openPicker, finishPick]) if (typeof f !== 'function') process.exit(1)
+  import { mediaSigner, signature } from 'donloft-app-kit/media'
+  for (const f of [donloft, readWebhook, openPicker, finishPick, mediaSigner, signature]) if (typeof f !== 'function') process.exit(1)
 "
 echo "$out/$file"

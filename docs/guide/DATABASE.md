@@ -72,6 +72,8 @@ A **scope** is a workspace. An **entry** is a file or folder. A **version** poin
 | `share_reach` | 0054 | A view: everything inside folders that people can reach now. The backup's closing step reads it |
 | `access_request` | 0055 | Someone asked for access, with their verified email and message, and who decided |
 | `file_link` | 0007, 0052 | Review links and public pages, with password, limit and count |
+| `public_page` | 0053 | What an owner chose for a public page: title, description, picture text, search engines, other websites |
+| `page_view` | 0057 | How often a public page was opened, by day. Never who |
 | `collection` | 0008 | A set of versions: the draft and the published edition |
 | `file_request` | 0008 | A link through which others add files |
 | `file_handoff` | 0027 | A version given to an app until a date |

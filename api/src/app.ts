@@ -37,6 +37,7 @@ import { teamRoutes } from './routes/teams.ts'
 import { uploadRoutes } from './routes/uploads.ts'
 import { webhookRoutes } from './routes/webhooks.ts'
 import { versionRoutes } from './routes/versions.ts'
+import { mediaRoutes } from './routes/media.ts'
 import { exportRoutes } from './routes/export.ts'
 import { movingOutRoutes } from './routes/moving-out.ts'
 import type { BlobStore } from './storage.ts'
@@ -184,6 +185,8 @@ export function buildApp(deps: Deps, opts: AppOptions = {}): FastifyInstance {
       v1.addHook('onRequest', async (req) => {
         // Review links and public pages work without signing in.
         if (req.url.startsWith('/v1/links/')) return
+        // Media addresses carry their own signature, or are public.
+        if (req.url.startsWith('/v1/media/')) return
         req.actor = await authenticate(req, deps.db, deps.config, checkReceipt, appActor)
         if (req.actor) await enforce(perPerson, req.actor.principalId)
         const { scopeId } = (req.params ?? {}) as { scopeId?: string }
@@ -212,6 +215,7 @@ export function buildApp(deps: Deps, opts: AppOptions = {}): FastifyInstance {
       await v1.register(moderationRoutes(deps))
       await v1.register(appRoutes(deps))
       await v1.register(handoffRoutes(deps))
+      await v1.register(mediaRoutes(deps))
       await v1.register(pickRoutes(deps))
       await v1.register(referenceRoutes(deps))
       await v1.register(eventRoutes(deps))

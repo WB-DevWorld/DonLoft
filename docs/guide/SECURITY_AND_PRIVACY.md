@@ -29,7 +29,8 @@
 | Webhooks | Signed; public addresses only | `api/src/webhooks.ts` |
 | What pages may load | A content security policy, the same text in both proxies, tested. Inline scripts are allowed, because the static export needs them | `scripts/csp.mjs` |
 | Downloads | Sent as attachments with `nosniff` | `api/src/routes/versions.ts` |
-| Search engines | API answers carry `noindex` | `api/src/app.ts` |
+| Search engines | API answers carry `noindex`, except public pages whose owner lets search engines in | `api/src/app.ts`, `api/src/routes/pages.ts` |
+| Other websites | No page may be framed, except `/embed` pages on the websites the owner allowed | `api/src/pages.ts` |
 | Uploaded files | The real type is read from the bytes; disguised programs and archive bombs are refused; a virus scanner can be switched on | [File safety](../33-file-safety.md) |
 | SQL | Parameters only | `api/src` |
 | Staff | See states and sizes, not contents or file names. Each action leaves a record | `api/src/routes/moderation.ts` |

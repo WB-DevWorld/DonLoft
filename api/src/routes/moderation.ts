@@ -7,6 +7,7 @@ import { placeHold, releaseHolds } from '../holds.ts'
 import { decodeCursor, encodeCursor, lockTree } from '../entries.ts'
 import { badRequest, conflict, notFound } from '../errors.ts'
 import { clientIp, enforce, RateLimiter } from '../ratelimit.ts'
+import { mediaTakedown } from '../media-addresses.ts'
 import { openGrant } from '../shares.ts'
 import { REASONS } from '../takedown.ts'
 import { gallery, drop } from './collections.ts'
@@ -509,6 +510,8 @@ export const moderationRoutes =
         if (!id) throw conflict('already_taken_down', 'This is already blocked.')
         if (b.kind === 'workspace') await q.query(`UPDATE storage_scope SET state = 'suspended' WHERE id = $1`, [b.workspaceId])
         await q.query('UPDATE storage_scope SET policy_generation = policy_generation + 1 WHERE id = $1', [b.workspaceId])
+        // Sizes cached at the media edge stop at once too.
+        await mediaTakedown(q, b.workspaceId, b.kind, b.targetId)
         if (b.kind !== 'workspace') await closeReports(q, { scopeId: b.workspaceId, kind: b.kind, id: b.targetId }, 'taken_down', by)
         // Evidence: the owner may move the file to Trash, and nothing deletes it for good while it is blocked.
         if (b.kind === 'file')
@@ -549,6 +552,7 @@ export const moderationRoutes =
         const t = r.rows[0]
         if (!t) throw conflict('already_lifted', 'This block was already lifted.')
         if (t.target_kind === 'workspace') await q.query(`UPDATE storage_scope SET state = 'active' WHERE id = $1 AND state = 'suspended'`, [t.scope_id])
+        await mediaTakedown(q, t.scope_id, t.target_kind, t.target_id, true)
         await releaseHolds(q, { scopeId: t.scope_id, reference: holdOf(id), actorId: actorOf(req).principalId, reason: 'The block was lifted' })
         await noteActivity(q, t.scope_id, null, 'staff.unblocked', t.target_kind === 'file' ? t.target_id : null, { kind: t.target_kind })
         await audit(q, req, 'takedown.lift', t.scope_id, t.target_id, { takedownId: id, kind: t.target_kind, ...(note ? { note } : {}) })
