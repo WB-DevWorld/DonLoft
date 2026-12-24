@@ -2785,6 +2785,17 @@ components:
               previewBytes: {$ref: '#/components/schemas/Bytes'}
               freeBytes: {$ref: '#/components/schemas/Bytes'}
               totalBytes: {$ref: '#/components/schemas/Bytes'}
+              check:
+                type: object
+                description: The last daily comparison of this storage with DonLoft's records. Absent until the first one.
+                additionalProperties: false
+                required: [at, leftovers, leftoverBytes, missing, wrongSize]
+                properties:
+                  at: {type: string, format: date-time}
+                  leftovers: {type: integer, description: Stored objects older than two days that no record points to. Nothing deletes them.}
+                  leftoverBytes: {$ref: '#/components/schemas/Bytes'}
+                  missing: {type: integer, description: 'Records whose stored object is gone, counted up to 1000. It should be 0.'}
+                  wrongSize: {type: integer, description: Stored objects of another size than recorded. It should be 0.}
         uploads:
           type: array
           description: Uploads begun in the last 7 days.

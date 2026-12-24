@@ -4,6 +4,7 @@ import { embedded, migrate, postgres } from './db.ts'
 import { Meter } from './meter.ts'
 import { pruneEmails, relayEmails, smtpSender } from './email.ts'
 import { pruneReceipts } from './idempotency.ts'
+import { recordInventory } from './inventory.ts'
 import { jobRunner, registerJobs, type Job } from './jobs.ts'
 import { pruneRateLimits } from './ratelimit.ts'
 import { emptyExpiredTrash, removeRetired } from './routes/lifecycle.ts'
@@ -29,7 +30,7 @@ const track = (work: Promise<unknown>) => {
 const makeSizes = () => track(processMediaJobs(db, store))
 const meter = new Meter(db)
 const app = buildApp({ db, config, store, meter, onMediaQueued: makeSizes }, { logger: true })
-// Each of these runs in one copy of the API at a time, about once a minute (src/jobs.ts).
+// Each of these runs in one copy of the API at a time, most about once a minute (src/jobs.ts).
 const minutely = (name: string, run: Job['run']): Job => ({ name, everyMs: 60_000, run })
 const jobs = [
   minutely('expire-uploads', () => expireUploads(db, store)),
@@ -43,6 +44,8 @@ const jobs = [
   minutely('prune-events', () => pruneEvents(db)),
   minutely('prune-emails', () => pruneEmails(db)),
   minutely('prune-rate-limits', () => pruneRateLimits(db)),
+  // Compares storage with the records and only counts (src/inventory.ts).
+  { name: 'storage-report', everyMs: 24 * 3600_000, run: async () => app.log.info({ stores: await recordInventory(db, store) }, 'storage report') },
 ]
 await registerJobs(db, jobs)
 const runner = jobRunner(db, jobs, { onError: (err, job) => app.log.error({ err, job }, 'timed job failed') })

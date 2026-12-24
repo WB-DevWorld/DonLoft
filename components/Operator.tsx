@@ -237,6 +237,23 @@ function Health({ api }: PageProps) {
           Copies of a file share its bytes, so this can be less than the total people are counted
           for. A server’s disk may be shared with other apps.
         </p>
+        {o.accounts.map((a) => (
+          <p className="op-note" key={a.id}>
+            {a.id}:{' '}
+            {a.check
+              ? a.check.leftovers
+                ? a.check.leftovers.toLocaleString() +
+                  ' stored without a record, ' +
+                  bytes(a.check.leftoverBytes) +
+                  '. Nothing deletes these. Checked ' +
+                  new Date(a.check.at).toLocaleString() +
+                  '.'
+                : 'everything stored has a record. Checked ' +
+                  new Date(a.check.at).toLocaleString() +
+                  '.'
+              : 'not compared with the records yet. This happens once a day.'}
+          </p>
+        ))}
       </section>
       <div className="op-columns">
         <section className="op-card">

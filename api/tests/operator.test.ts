@@ -5,6 +5,7 @@ import { loadConfig } from '../src/config.ts'
 import { Meter } from '../src/meter.ts'
 import { isOperator } from '../src/routes/operator.ts'
 import { monthOf, usageIn } from '../src/usage.ts'
+import { recordInventory } from '../src/inventory.ts'
 import { setup } from './helpers.ts'
 
 let s: Awaited<ReturnType<typeof setup>>
@@ -193,4 +194,8 @@ test('the overview shows storage, uploads and background work without file names
   assert.ok(o.uploads.find((u: { stage: string }) => u.stage === 'ready').count >= 2)
   assert.deepEqual(o.queues.map((q: { name: string }) => q.name).sort(), ['emails', 'photo_sizes', 'webhook_deliveries'])
   assert.ok(!r.body.includes('.txt'))
+  assert.equal(o.accounts[0].check, undefined)
+  await recordInventory(s.db, s.store)
+  const { check } = (await s.as('jane').get('/v1/operator/overview')).json().accounts[0]
+  assert.deepEqual({ ...check, at: '' }, { at: '', leftovers: 0, leftoverBytes: 0, missing: 0, wrongSize: 0 })
 })

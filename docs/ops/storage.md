@@ -50,6 +50,25 @@ requests on and removes the provider's name from answers. It holds no keys. With
 
 To go back to the API route, empty `DONLOFT_S3_PUBLIC_ENDPOINT` and deploy.
 
+## Is everything stored accounted for?
+
+Once a day the API compares each storage with its own records and writes the counts to its log
+(`storage report`), to `/metrics` and to the Operations page. To see it now, in the `api` container:
+
+    node dist/storage-cli.js report          # add --list for the storage key of each finding
+
+| It says | Meaning |
+| --- | --- |
+| Without a record | Objects older than two days that no file, photo size or open upload points to. They cost space and nobody can open them. |
+| Too new to say | Without a record, but younger than two days. |
+| Earlier copies | Copies the provider keeps after a key is written again or deleted. |
+| Unfinished writes | Uploads to the provider, or temporary files on disk, that never ended. The provider also charges for these. |
+| Missing, another size | A record whose bytes are gone or cut short. That file cannot be opened: find its object in a copy of the storage. The command then ends with an error. |
+
+**Nothing is deleted.** After restoring an older database backup, files added since that backup show
+up here as "without a record", and they are the only copy. Deleting leftovers needs a person's
+decision and a check that no restore is being undone.
+
 ## Moving the files already on disk
 
 After step 1, in the `api` container:
