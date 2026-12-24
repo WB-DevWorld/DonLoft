@@ -24,4 +24,6 @@ for _ in $(seq 60); do
   fi
 done
 echo "FAIL the scanner stayed down"
+docker exec "$id" ps -o pid,stat,comm || true
+docker inspect -f '{{json .State}}' "$id"
 exit 1

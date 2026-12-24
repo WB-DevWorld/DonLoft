@@ -32,10 +32,11 @@ services:
       - signatures:/var/lib/clamav
     healthcheck:
       # The container outlives its scanner, so when the scanner has died, end it and let Docker restart it.
+      # A dead one stays in the list of processes as a zombie (Z), so look for one that is not.
       test:
         [
           'CMD-SHELL',
-          'clamdcheck.sh || { [ -S /tmp/clamd.sock ] && ! pgrep clamd >/dev/null && kill 1; exit 1; }',
+          'clamdcheck.sh || { [ -S /tmp/clamd.sock ] && ! grep -qsE "[(]clamd[)] [^Z]" /proc/[0-9]*/stat && kill 1; exit 1; }',
         ]
       interval: 30s
       timeout: 20s
