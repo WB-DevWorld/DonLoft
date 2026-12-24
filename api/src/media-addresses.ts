@@ -268,3 +268,37 @@ export async function publicSizes(q: Queryable, base: string, scopeId: string, f
   }
   return out
 }
+
+/**
+ * Staff blocked (or unblocked) a file or a whole workspace (docs/32-moderation.md). Blocking ends
+ * the public sizes and puts every size of the file, or the whole workspace, on the withdrawal list,
+ * so copies the edge holds stop at once. Lifting takes the size entries off again; public sizes
+ * stay ended until the owner publishes again.
+ */
+export async function mediaTakedown(q: Queryable, scopeId: string, kind: string, targetId: string, lifted = false) {
+  if (kind !== 'file' && kind !== 'workspace') return
+  const keys =
+    kind === 'workspace'
+      ? [`w:${scopeId}`]
+      : withdrawalKeysFor(
+          (
+            await q.query<{ locator: string }>(
+              `SELECT r.locator FROM rendition r JOIN content c ON c.scope_id = r.scope_id AND c.id = r.content_id
+               WHERE r.scope_id = $1 AND (r.content_id IN (SELECT content_id FROM file_version WHERE scope_id = $1 AND file_id = $2)
+                 OR (c.byte_length > 0 AND c.sha256 IN (SELECT c2.sha256 FROM file_version v2 JOIN content c2 ON c2.scope_id = v2.scope_id AND c2.id = v2.content_id
+                                                        WHERE v2.scope_id = $1 AND v2.file_id = $2)))`,
+              [scopeId, targetId],
+            )
+          ).rows.map((r) => r.locator),
+        )
+  if (lifted) {
+    await q.query(`DELETE FROM media_withdrawal WHERE key = ANY($1::text[])`, [keys])
+    return
+  }
+  await withdraw(q, keys)
+  const files =
+    kind === 'workspace'
+      ? (await q.query<{ file_id: string }>(`SELECT DISTINCT file_id FROM media_public WHERE scope_id = $1 AND withdrawn_at IS NULL`, [scopeId])).rows.map((r) => r.file_id)
+      : [targetId]
+  await withdrawMedia(q, scopeId, files)
+}

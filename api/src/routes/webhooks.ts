@@ -68,7 +68,7 @@ export const webhookRoutes =
     app.get<{ Params: S }>('/scopes/:scopeId/webhooks', async (req) => {
       const actor = actorOf(req)
       return db.tx(async (q) => {
-        await requireRole(q, actor, req.params.scopeId, 'owner')
+        await requireRole(q, actor, req.params.scopeId, 'owner', 'read')
         const r = await q.query<EndpointRow>(`SELECT ${COLUMNS} FROM webhook_endpoint WHERE scope_id = $1 ORDER BY created_at, id`, [
           req.params.scopeId,
         ])
@@ -192,7 +192,7 @@ export const webhookRoutes =
       const actor = actorOf(req)
       const state = parse(z.enum(['pending', 'delivered', 'failed']).optional(), req.query.state)
       return db.tx(async (q) => {
-        await requireRole(q, actor, req.params.scopeId, 'owner')
+        await requireRole(q, actor, req.params.scopeId, 'owner', 'read')
         const w = await load(q, req.params)
         const r = await q.query<{
           event_id: string

@@ -22,6 +22,7 @@ import {
 } from '../media-addresses.ts'
 import type { TransferKind } from '../meter.ts'
 import { storeOf } from '../storage.ts'
+import { NOT_TAKEN_DOWN, refuseIfTakenDown } from '../takedown.ts'
 import { liveVersion, parseRange } from './versions.ts'
 
 /** Largest size an app may register. Sizes are for showing, not for keeping originals. */
@@ -129,6 +130,8 @@ export const mediaRoutes =
             version.id,
           ])
           const contentId = v.rows[0]!.content_id
+          // Signed addresses leave the workspace: a blocked file gets none.
+          await refuseIfTakenDown(q, scopeId, version.id)
           if (!(await mediaAllowed(q, scopeId, contentId)))
             throw conflict('not_checked', 'This file is still being checked. Try again in a moment.')
           const r = await q.query<SizeRow>(
@@ -167,9 +170,11 @@ export const mediaRoutes =
           if (!ok.ok) return null
           // Stricter than the edge: the file must still be live in its workspace.
           const r = await q.query<SizeRow>(
-            `SELECT ${ROW} FROM rendition r WHERE r.scope_id = $1 AND r.locator = $2
+            `SELECT ${ROW} FROM rendition r JOIN storage_scope s ON s.id = r.scope_id AND s.state = 'active'
+             WHERE r.scope_id = $1 AND r.locator = $2
                AND EXISTS (SELECT 1 FROM file_version v JOIN entry e ON e.scope_id = v.scope_id AND e.id = v.file_id
-                           WHERE v.scope_id = r.scope_id AND v.content_id = r.content_id AND e.state = 'active')`,
+                           JOIN content c ON c.scope_id = v.scope_id AND c.id = v.content_id
+                           WHERE v.scope_id = r.scope_id AND v.content_id = r.content_id AND e.state = 'active' AND ${NOT_TAKEN_DOWN})`,
             [ok.scopeId, `renditions${path.slice(2)}`],
           )
           return r.rows[0] ?? null
@@ -196,8 +201,13 @@ export const mediaRoutes =
           media_type: string
           ext: string
         }>(
-          `SELECT scope_id, account_id, locator, byte_length, sha256, media_type, ext FROM media_public
-           WHERE name = $1 AND withdrawn_at IS NULL`,
+          `SELECT p.scope_id, p.account_id, p.locator, p.byte_length, p.sha256, p.media_type, p.ext FROM media_public p
+           JOIN storage_scope s ON s.id = p.scope_id AND s.state = 'active'
+           JOIN rendition r ON r.scope_id = p.scope_id AND r.id = p.rendition_id
+           JOIN file_version v ON v.scope_id = r.scope_id AND v.content_id = r.content_id AND v.file_id = p.file_id
+           JOIN content c ON c.scope_id = v.scope_id AND c.id = v.content_id
+           WHERE p.name = $1 AND p.withdrawn_at IS NULL AND ${NOT_TAKEN_DOWN}
+           LIMIT 1`,
           [m[1]],
         )
         const p = r.rows[0]

@@ -16,6 +16,7 @@ import { cleanName } from '../names.ts'
 import { commit, reserve } from '../quota.ts'
 import { RateLimiter, clientIp, enforce } from '../ratelimit.ts'
 import { checkUploadSize } from '../usage.ts'
+import { blockedIn, outsideVersion, refuseIfTakenDown, refuseTarget, targetTakenDown, type Blocked } from '../takedown.ts'
 import { liveVersion, sendVersion } from './versions.ts'
 
 /**
@@ -81,8 +82,9 @@ interface CollectionRow {
   published_at: Date | null
   updated_at: Date
 }
-const toCollection = (c: CollectionRow) => ({
+const toCollection = (c: CollectionRow, blocked?: Blocked) => ({
   id: c.id,
+  ...(blocked ? { takenDown: blocked } : {}),
   updatedAt: iso(c.updated_at),
   ...(c.draft ? { draft: c.draft } : {}),
   ...(c.published ? { published: { ...c.published, token: c.token, date: iso(c.published_at!) } } : {}),
@@ -96,8 +98,9 @@ interface RequestRow {
   received: number
   notify_email: string | null
 }
-const toRequest = (r: RequestRow) => ({
+const toRequest = (r: RequestRow, blocked?: Blocked) => ({
   id: r.id,
+  ...(blocked ? { takenDown: blocked } : {}),
   title: r.title,
   folderId: r.folder_id,
   expiresAt: iso(r.expires_at),
@@ -105,6 +108,49 @@ const toRequest = (r: RequestRow) => ({
   notify: !!r.notify_email,
   ...(r.token ? { token: r.token } : {}),
 })
+
+// The gallery: anyone with the token. Files that stopped being available are left out.
+export async function gallery(q: Queryable, t: string) {
+  if (!/^[A-Za-z0-9_-]{16,64}$/.test(t)) throw notFound()
+  const r = await q.query<{ id: string; scope_id: string; published: Ed }>(
+    `SELECT c.id, c.scope_id, c.published FROM collection c JOIN storage_scope s ON s.id = c.scope_id AND s.state = 'active'
+     WHERE c.token = $1 AND c.published IS NOT NULL`,
+    [t],
+  )
+  const c = r.rows[0]
+  if (!c || (await targetTakenDown(q, c.scope_id, 'collection', c.id)))
+    throw new ApiError(404, 'link_unavailable', 'This collection is not published.')
+  const files = []
+  for (const p of c.published.pins) {
+    try {
+      const { version } = await outsideVersion(q, c.scope_id, p.itemId, p.versionId)
+      files.push({ pin: p, version })
+    } catch {}
+  }
+  if (!files.length) throw new ApiError(404, 'link_unavailable', 'This collection is not published.')
+  return { id: c.id, scopeId: c.scope_id, title: c.published.title, description: c.published.description, files }
+}
+
+// File requests, sender side: no sign-in, so each address gets few uploads a minute.
+export async function drop(q: Queryable, t: string, lock = false) {
+  if (!/^[A-Za-z0-9_-]{16,64}$/.test(t)) throw notFound()
+  const r = await q.query<RequestRow & { scope_id: string; created_by: string }>(
+    `SELECT r.scope_id, r.id, r.title, r.folder_id, r.token, r.expires_at, r.received, r.notify_email, r.created_by FROM file_request r
+     JOIN storage_scope s ON s.id = r.scope_id AND s.state = 'active'
+     WHERE r.token = $1 AND r.expires_at > now() ${lock ? 'FOR UPDATE OF r' : ''}`,
+    [t],
+  )
+  const d = r.rows[0]
+  if (!d || (await targetTakenDown(q, d.scope_id, 'request', d.id)))
+    throw new ApiError(404, 'request_closed', 'This file request is closed.')
+  try {
+    const f = await liveEntry(q, d.scope_id, d.folder_id)
+    if (f.kind !== 'folder') throw new Error()
+  } catch {
+    throw new ApiError(404, 'request_closed', 'This file request is closed.')
+  }
+  return d
+}
 
 export const collectionRoutes =
   ({ db, store, config }: Deps): FastifyPluginAsync =>
@@ -123,7 +169,8 @@ export const collectionRoutes =
           `SELECT id, draft, published, token, published_at, updated_at FROM collection WHERE scope_id = $1 ORDER BY updated_at DESC`,
           [req.params.scopeId],
         )
-        return { items: r.rows.map(toCollection) }
+        const blocked = await blockedIn(q, req.params.scopeId, 'collection', r.rows.map((c) => c.id))
+        return { items: r.rows.map((c) => toCollection(c, blocked.get(c.id))) }
       })
     })
 
@@ -139,6 +186,10 @@ export const collectionRoutes =
         await lockTree(q, scopeId)
         const draft = body.draft ? await checkPins(q, scopeId, body.draft) : null
         const published = body.published ? await checkPins(q, scopeId, body.published) : null
+        if (published) {
+          await refuseTarget(q, scopeId, 'collection', id)
+          for (const p of published.pins) await refuseIfTakenDown(q, scopeId, p.versionId)
+        }
         if (published && !published.pins.length) throw badRequest('empty', 'Choose at least one file to publish.')
         const old = await q.query<CollectionRow>(`SELECT token, published FROM collection WHERE scope_id = $1 AND id = $2 FOR UPDATE`, [
           scopeId,
@@ -173,26 +224,6 @@ export const collectionRoutes =
       return reply.code(204).send()
     })
 
-    // The gallery: anyone with the token. Files that stopped being available are left out.
-    async function gallery(q: Queryable, t: string) {
-      if (!/^[A-Za-z0-9_-]{16,64}$/.test(t)) throw notFound()
-      const r = await q.query<{ scope_id: string; published: Ed }>(
-        `SELECT c.scope_id, c.published FROM collection c JOIN storage_scope s ON s.id = c.scope_id AND s.state = 'active'
-         WHERE c.token = $1 AND c.published IS NOT NULL`,
-        [t],
-      )
-      const c = r.rows[0]
-      if (!c) throw new ApiError(404, 'link_unavailable', 'This collection is not published.')
-      const files = []
-      for (const p of c.published.pins) {
-        try {
-          const { version } = await liveVersion(q, c.scope_id, p.itemId, p.versionId)
-          files.push({ pin: p, version })
-        } catch {}
-      }
-      if (!files.length) throw new ApiError(404, 'link_unavailable', 'This collection is not published.')
-      return { scopeId: c.scope_id, title: c.published.title, description: c.published.description, files }
-    }
     app.get<{ Params: { token: string } }>('/links/gallery/:token', async (req) => {
       const g = await gallery(db, req.params.token)
       return {
@@ -224,7 +255,8 @@ export const collectionRoutes =
           `SELECT id, title, folder_id, token, expires_at, received, notify_email FROM file_request WHERE scope_id = $1 ORDER BY created_at DESC`,
           [req.params.scopeId],
         )
-        return { items: r.rows.map(toRequest) }
+        const blocked = await blockedIn(q, req.params.scopeId, 'request', r.rows.map((x) => x.id))
+        return { items: r.rows.map((x) => toRequest(x, blocked.get(x.id))) }
       })
     })
     app.put<{ Params: C }>('/scopes/:scopeId/requests/:id', async (req) => {
@@ -236,6 +268,7 @@ export const collectionRoutes =
         await (body.open ? requireSharing(q, actor, scopeId) : requireRole(q, actor, scopeId, 'editor'))
         // Against a move to Trash at the same moment, which closes the folder's requests.
         await lockTree(q, scopeId)
+        if (body.open) await refuseTarget(q, scopeId, 'request', id)
         const days = (new Date(body.expiresAt).getTime() - Date.now()) / 86400000
         if (body.open && (days <= 0 || days > 31)) throw badRequest('invalid_expiry', 'Choose an expiry within 30 days.')
         const old = await q.query<{ token: string | null; folder_id: string; notify_email: string | null; created_by: string }>(`SELECT token, folder_id, notify_email, created_by FROM file_request WHERE scope_id = $1 AND id = $2 FOR UPDATE`, [
@@ -272,25 +305,6 @@ export const collectionRoutes =
       return reply.code(204).send()
     })
 
-    // File requests, sender side: no sign-in, so each address gets few uploads a minute.
-    async function drop(q: Queryable, t: string, lock = false) {
-      if (!/^[A-Za-z0-9_-]{16,64}$/.test(t)) throw notFound()
-      const r = await q.query<RequestRow & { scope_id: string; created_by: string }>(
-        `SELECT r.scope_id, r.id, r.title, r.folder_id, r.token, r.expires_at, r.received, r.notify_email, r.created_by FROM file_request r
-         JOIN storage_scope s ON s.id = r.scope_id AND s.state = 'active'
-         WHERE r.token = $1 AND r.expires_at > now() ${lock ? 'FOR UPDATE OF r' : ''}`,
-        [t],
-      )
-      const d = r.rows[0]
-      if (!d) throw new ApiError(404, 'request_closed', 'This file request is closed.')
-      try {
-        const f = await liveEntry(q, d.scope_id, d.folder_id)
-        if (f.kind !== 'folder') throw new Error()
-      } catch {
-        throw new ApiError(404, 'request_closed', 'This file request is closed.')
-      }
-      return d
-    }
     app.get<{ Params: { token: string } }>('/links/drop/:token', async (req) => {
       const d = await drop(db, req.params.token)
       return { title: d.title, expiresAt: iso(d.expires_at), accept: Object.keys(DROP_TYPES), limitBytes: DROP_LIMIT }

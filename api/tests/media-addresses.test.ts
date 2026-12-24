@@ -179,3 +179,40 @@ describe('public sizes', () => {
     assert.equal(w.rowCount, 2)
   })
 })
+
+describe('blocking', () => {
+  test('a blocked file or suspended workspace stops its signed and public sizes at once, and lifting restores signed ones', async () => {
+    const u = await upload('kojo', 'blocked.jpg', await photo(500, 400))
+    const pub = await t.app.inject({
+      method: 'PUT',
+      url: `/v1/scopes/${u.scope}/items/${u.fileId}/publication`,
+      headers: { ...u.headers, 'idempotency-key': randomUUID() },
+      payload: { versionId: u.versionId },
+    })
+    const publicUrl = pub.json().sizes[0].url as string
+    const signed = (await links(u)).json().sizes[0].url as string
+    const { mediaTakedown } = await import('../src/media-addresses.ts')
+    await t.db.query(
+      `INSERT INTO takedown (scope_id, target_kind, target_id, digests, reason, message, created_by)
+       SELECT $1, 'file', $2, ARRAY(SELECT c.sha256 FROM file_version v JOIN content c ON c.scope_id = v.scope_id AND c.id = v.content_id WHERE v.file_id = $2), 'other', 'Blocked in a test', principal_id
+       FROM scope_binding WHERE scope_id = $1 LIMIT 1`,
+      [u.scope, u.fileId],
+    )
+    await mediaTakedown(t.db, u.scope, 'file', u.fileId)
+    assert.equal((await get(signed)).statusCode, 404)
+    assert.equal((await get(publicUrl)).statusCode, 404)
+    assert.equal((await links(u)).json().code, 'taken_down')
+    const keys = await t.db.query(`SELECT key FROM media_withdrawal WHERE key LIKE $1`, [`w:${u.scope}/%`])
+    assert.equal(keys.rowCount, 2, 'the edge is told about both sizes')
+
+    await t.db.query(`UPDATE takedown SET lifted_at = now() WHERE target_id = $1`, [u.fileId])
+    await mediaTakedown(t.db, u.scope, 'file', u.fileId, true)
+    assert.equal((await get(signed)).statusCode, 200)
+    assert.equal((await get(publicUrl)).statusCode, 404, 'public sizes wait for the owner to publish again')
+
+    await t.db.query(`UPDATE storage_scope SET state = 'suspended' WHERE id = $1`, [u.scope])
+    await mediaTakedown(t.db, u.scope, 'workspace', u.scope)
+    assert.equal((await get(signed)).statusCode, 404)
+    await t.db.query(`UPDATE storage_scope SET state = 'active' WHERE id = $1`, [u.scope])
+  })
+})
