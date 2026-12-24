@@ -27,4 +27,4 @@ npm run verify        # where the version defines it; older tags use check, test
 
 Use Node 24. Each preview was hosted on its own origin. Serve every version on a separate local port so their service workers and browser data stay apart.
 
-The design documents for the planned NestJS and PostgreSQL backend are in `docs/05-architecture.md`, `docs/06-api.yaml`, `docs/07-data.md` and `docs/08-operations.md`. The backend is on hold pending the owner's review.
+The backend was built after these versions, from 17 December 2026, in `api/` with Fastify and PostgreSQL (not NestJS, as first designed). The original design is in `docs/05-architecture.md`, `docs/07-data.md` and `docs/08-operations.md`; what the server does today is in `docs/06-api.yaml`. How it came about is in the [project history](docs/knowledge/PROJECT_HISTORY.md).

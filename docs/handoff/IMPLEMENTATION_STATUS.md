@@ -1,6 +1,6 @@
 # Implementation status
 
-**21 December 2026 · web app 0.3.3 · API 0.4.0**
+**24 December 2026 · web app 0.3.3 · API 0.4.0**
 
 ## On the real server (API and connected web app)
 
@@ -11,6 +11,7 @@
 | About this version | `api/src/about.ts`, `lib/about.ts`, `components/About.tsx` | The owner's source, credit, licence, description and transcript for one version, with a "Made with AI" note. Shown on links, public pages, galleries and shared files, and kept in the export. |
 | Trash | `api/src/routes/lifecycle.ts` | Emptied automatically after 30 days. Moving to Trash ends all sharing for good; a restore is private, and lists what was shared so it can be shared again (`api/src/ended.ts`, `components/EndedSharing.tsx`). |
 | Sharing | `api/src/routes/sharing.ts`, `invites.ts`, `links.ts` | Download grants for named people, invitations for one verified email or for anyone with the link, review links, public pages. A withdrawal waits for each browser that opened the file to confirm. |
+| Team workspaces | `api/src/teams.ts`, `api/src/routes/teams.ts`, `components/Team.tsx` | Owned by an AccessLobby organization. New members wait for a manager; only managers share outside, delete forever, export or set webhooks. Tested with test sign-in; no real person has chosen an organization yet. |
 | Email | `api/src/email.ts`, [runbook](../ops/email.md) | Invitations and file-request notices over any SMTP service. Off until a provider is set; not yet tried with a real one. |
 | Collections, file requests, comments, activity | `api/src/routes/collections.ts`, `comments.ts`, `api/src/activity.ts` | Working end to end. |
 | Usage, plan limits, costs | `api/src/meter.ts`, `usage.ts`, `routes/operator.ts`, [guide](../31-usage-and-plans.md) | Measured storage and downloads per workspace, plan limits, recorded bills. Operations, Costs and Profit (`components/Operator.tsx`) are for named operators only. No prices, payments or income. |
@@ -24,11 +25,11 @@
 
 ## Still demo simulations
 
-Teams and organization workspaces (CETECH), the Team, Operations, Costs and Profit consoles, billing, app handoffs and preview-only sharing. They run on browser data in `app/page.tsx` and `components/`.
+On the real server: app handoffs (the Apps page says that it is practice) and preview-only sharing. The demo build, without an API, still simulates everything, including the CETECH team and the Operations, Costs and Profit pages. The simulations run on browser data in `app/page.tsx` and `components/`.
 
 ## Not built yet
 
-Organization scopes from AccessLobby, metering per app, payments, a live S3/B2 bucket, the media edge, monitoring, off-site backups and production.
+Payments and prices, a live S3/B2 bucket, media delivery for video, sound and documents, and production. Copies of the database backups off the server and the hourly production check are built and wait for their bucket and address ([production](../ops/production.md)).
 
 ## Demo areas (0.3.3)
 

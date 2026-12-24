@@ -2,7 +2,7 @@
 
 **Launch status for all teams: [docs/handoff/STATUS.md](docs/handoff/STATUS.md)** ([live copy](https://github.com/WB-DevWorld/DonLoft/blob/claude/project-thread-95hy5z/docs/handoff/STATUS.md), updated through the day)
 
-**Updated 21 December 2026 · web app 0.3.3 · API 0.4.0**
+**Updated 24 December 2026 · web app 0.3.3 · API 0.4.0**
 
 DonLoft is a file workspace (drive), storage service for other apps and media service, built as one product. This repository holds:
 
@@ -10,7 +10,7 @@ DonLoft is a file workspace (drive), storage service for other apps and media se
 - **The API** (`api/`): Fastify 5 and PostgreSQL. It covers files, folders, resumable uploads, versions, trash (emptied after 30 days), quota, download sharing, invitation links, review links and public pages, collections, file requests, review comments, activity, photo sizes, and AccessLobby sign-in. It stores objects on local disk or in S3-compatible storage. See [api/README.md](api/README.md).
 - **Deployment** (`deploy/`): staging runs as a Dokploy Compose service ([docs/ops/deploy.md](docs/ops/deploy.md)). The production kit is prepared but not deployed ([docs/ops/production.md](docs/ops/production.md)).
 
-**What is real and what is simulated.** Teams and organization workspaces, the Developers, Team, Operations, Costs and Profit consoles, billing and app handoffs are still demo simulations. Current status is in [docs/handoff/IMPLEMENTATION_STATUS.md](docs/handoff/IMPLEMENTATION_STATUS.md).
+**What is real and what is simulated.** On the real server, team workspaces, connected apps, Operations, Costs and Profit work with real data. App handoffs are still a practice page, and DonLoft takes no payments. The demo build simulates everything in the browser. Current status is in [docs/handoff/IMPLEMENTATION_STATUS.md](docs/handoff/IMPLEMENTATION_STATUS.md).
 
 ## Demo and cost tools (0.3.3)
 
@@ -70,3 +70,4 @@ Use Node 24 and npm. Run `npm ci` and `npm run verify` for type checks, tests, t
 | [Media](docs/29-media.md) | Photo sizes and media delivery |
 | [Operations runbooks](docs/ops/deploy.md) | Staging deploy, [AccessLobby](docs/ops/accesslobby.md), [production kit](docs/ops/production.md) |
 | [Handoff](docs/handoff/README.md) | Current status and how to continue |
+| [What DonLoft learned](docs/knowledge/README.md) | History, retrospective, lessons, decisions, known issues and advice for other teams and AI agents |
