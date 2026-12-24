@@ -8,7 +8,7 @@
 - **Sizes are made once, at upload**, by the media worker, never on the fly. Each size records its recipe (`profile`) and the tool and settings that made it (`processor`), so a change can be rebuilt (docs/07 `rendition`, `processing_job`).
 - **Duplicates are merged only inside one scope.** Sizes are stored under random names, never the content fingerprint, so nobody can test whether a known file exists in DonLoft.
 - **Untrusted input.** Images over 100 megapixels or 64 MB are not decoded; decoding stops at the first error; work is capped at 30 seconds an image and runs one image at a time. SVG and HEIC get no sizes.
-- **Privacy.** Served sizes carry no EXIF, GPS or camera data and are turned upright. Originals are unchanged.
+- **Privacy.** Served sizes carry no EXIF, GPS or camera data and are turned upright. The one thing kept is the IPTC digital source type from the original's XMP (for example "made with AI"), which search engines require. Originals are unchanged.
 - **Private sizes never stay on the device**: `Cache-Control: private, no-store`, never in the service worker, every read rechecked. Public sizes may stay on a device for one day (Matlao M-059); longer needs an owner decision.
 - **No address before scanning.** `mediaAllowed` in api/src/media-addresses.ts refuses signed and public addresses while a file is being checked or is blocked.
 - **One request per page, not per photo.** List and item answers carry a `media` block with every size, its dimensions and a ready `srcset`.
@@ -47,9 +47,25 @@
 - Every size of another profile appears in the media block's `others`, with its own private address (`.../renditions/{profile}/{variant}`).
 - No Image, Video or Audio Engine exists on GitHub yet (checked 24 December 2026). When one does, it registers its sizes the same way as any app, and DonLoft's own makers can be switched off profile by profile.
 
+## Clips, audio and page previews (step 4)
+
+No Image, Video or Audio Engine exists yet, so DonLoft has small makers of its own in api/src/makers.ts. Each records its tool and settings, and can be replaced profile by profile once an Engine registers sizes the way apps do.
+
+| Original | Profile and sizes | Limits |
+| --- | --- | --- |
+| Video (MP4, MOV, WebM) | `poster/w720` (WebP); for videos up to 2 minutes also `clip/v480` and `clip/v720` (H.264 + AAC, MP4, fast start) | 512 MB, 15 minutes of work |
+| Audio (MP3, WAV, M4A, AAC, Ogg, WebM) | `voice/a48`: AAC 48 kbit/s mono in M4A, which every current browser plays | 256 MB, 3 hours long |
+| PDF | `page/w720`, `page/w1080`: the first page as WebP | 100 MB, 60 seconds |
+
+- Location, device and other tags are removed from every size. Originals are unchanged.
+- ffmpeg is always told the file's format and may open only that file, so a file that pretends to be a video cannot make it read a playlist of other files or addresses.
+- One job at a time per API copy, on one thread, at lower priority, with time limits; a long job keeps its lease.
+- The API image installs ffmpeg and poppler-utils; build with `--build-arg MEDIA_TOOLS=0` to leave them out, or set `DONLOFT_MEDIA_MAKERS=off`. Without them, those files keep only their original.
+- Longer videos (streaming, several qualities) are left to a video service or the Video Engine; see the design document.
+
 ## Next steps
 
-Clips, audio and page previews made by a small replaceable maker; usage per app and budgets; the edge's withdrawal list kept in step once Cloudflare access exists; the app kit's signing helper.
+Budgets per app; the edge's withdrawal list kept in step once Cloudflare access exists.
 
 ## Restoring a backup
 

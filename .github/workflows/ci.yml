@@ -69,6 +69,8 @@ jobs:
           cache-dependency-path: api/package-lock.json
       # An S3-compatible server that checks signatures and body digests, for the storage tests
       - run: ../scripts/test-s3.sh
+      # The tools DonLoft's own clip, audio and page makers run (src/makers.ts)
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ffmpeg poppler-utils
       - run: npm ci --no-audit --no-fund
       # Type check, tests against PostgreSQL 16 and S3, production build
       - run: npm run verify
@@ -260,6 +262,11 @@ jobs:
             echo "DONLOFT_ALLOW_DEV_AUTH=1"
           } > .env
           docker compose up -d --build --wait
+      - name: Show how big the images are
+        run: |
+          docker compose images
+          # The largest layers of the API image, for the staging server's disk.
+          docker history --format '{{.Size}}\t{{.CreatedBy}}' "$(docker compose images -q api)" | sort -h -r | head -n 5 | cut -c1-160
       - name: Check the site, the password and the API
         run: |
           code() { curl -sk -o /dev/null -w '%{http_code}' "$@"; }

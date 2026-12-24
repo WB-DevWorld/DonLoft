@@ -70,7 +70,7 @@ describe('signed addresses', () => {
 
     // Someone else gets nothing, and a changed address is refused.
     assert.notEqual((await get(`/v1/scopes/${u.scope}/items/${u.fileId}/versions/${u.versionId}/media-links`, { 'x-dev-person': 'kofi' })).statusCode, 200)
-    assert.equal((await get(url.replace(/s=./, 's=A'))).statusCode, 404)
+    assert.equal((await get(url.replace(/s=(.)/, (_, c: string) => `s=${c === 'A' ? 'B' : 'A'}`))).statusCode, 404)
     assert.equal((await get(url.replace(/e=(\d+)/, (_m, e) => `e=${Number(e) + 1}`))).statusCode, 404)
     assert.equal((await get(url.split('?')[0]!)).statusCode, 404)
   })

@@ -102,7 +102,12 @@ export type Media = {
   variants?: MediaVariant[]
   srcset?: string
   /** Sizes of other profiles: clips, audio, page previews, sizes an app registered. */
-  others?: (MediaVariant & { profile: string; durationMs?: number })[]
+  others?: (Omit<MediaVariant, 'width' | 'height'> & {
+    profile: string
+    width?: number
+    height?: number
+    durationMs?: number
+  })[]
 }
 
 /** The smallest size at least `width` pixels wide, else the largest there is. */
@@ -433,7 +438,7 @@ export type Cleanup = {
   temporary: { files: number; bytes: number }
 }
 export type TransferUsage = {
-  kind: 'files' | 'previews' | 'shared' | 'links' | 'export'
+  kind: 'files' | 'previews' | 'shared' | 'links' | 'export' | 'media'
   bytes: number
   requests: number
 }

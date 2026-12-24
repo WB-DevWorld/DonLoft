@@ -1458,7 +1458,7 @@ paths:
                     items:
                       type: object
                       additionalProperties: false
-                      required: [profile, name, mediaType, width, height, bytes, url, path]
+                      required: [profile, name, mediaType, bytes, url, path]
                       properties:
                         profile: {type: string}
                         name: {type: string}
@@ -4991,8 +4991,8 @@ components:
       required: [kind, bytes, requests]
       properties:
         kind:
-          enum: [files, previews, shared, links, export]
-          description: Members' own reads, smaller photo sizes, people it was shared with, links and public pages, exports.
+          enum: [files, previews, shared, links, export, media]
+          description: Members' own reads, smaller photo sizes, people it was shared with, links and public pages, exports, and media addresses.
         bytes: {$ref: '#/components/schemas/Bytes'}
         requests: {type: integer, minimum: 0}
     MonthUsage:
@@ -5005,6 +5005,18 @@ components:
         averageBytes: {$ref: '#/components/schemas/Bytes', description: 'Stored bytes, averaged over the whole month so far.'}
         addedBytes: {$ref: '#/components/schemas/Bytes'}
         transfers: {type: array, items: {$ref: '#/components/schemas/TransferUsage'}}
+        processing:
+          type: array
+          description: What DonLoft's size makers made for this workspace (29-media.md).
+          items:
+            type: object
+            additionalProperties: false
+            required: [profile, jobs, outputMs, bytes]
+            properties:
+              profile: {type: string}
+              jobs: {type: integer, minimum: 0}
+              outputMs: {type: integer, minimum: 0, description: 'Length of the clips and audio made, in milliseconds.'}
+              bytes: {$ref: '#/components/schemas/Bytes'}
     PlanLimits:
       type: object
       additionalProperties: false
@@ -5499,7 +5511,7 @@ components:
           items:
             type: object
             additionalProperties: false
-            required: [profile, name, mediaType, width, height, bytes, url]
+            required: [profile, name, mediaType, bytes, url]
             properties:
               profile: {type: string}
               name: {type: string}

@@ -69,6 +69,7 @@ How to register and test: [AccessLobby runbook](../ops/accesslobby.md).
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
+| `DONLOFT_MEDIA_MAKERS` | on when ffmpeg and pdftoppm are installed | `off`: make no clips, audio or page previews |
 | `DONLOFT_STORAGE_DIR` | `./.data/objects` | Files on disk. Still read after a bucket is set |
 | `DONLOFT_S3_BUCKET` | | Setting it sends new files to a bucket |
 | `DONLOFT_S3_ENDPOINT`, `DONLOFT_S3_REGION` | , `auto` | The provider's address and region |
@@ -81,6 +82,8 @@ How to register and test: [AccessLobby runbook](../ops/accesslobby.md).
 | `DONLOFT_EXTRA_ADDRESSES` | none | Read by the deploy kits, not the API: public addresses of those storages, separated by spaces, for the site's security policy |
 | `DONLOFT_SCANNER` | off | `host:port` of the virus scanner. In the deploy kits `COMPOSE_PROFILES=scanner` starts one and sets this ([file safety](../33-file-safety.md)) |
 | `DONLOFT_SCAN_MAX_BYTES` | 512 MB | Largest file sent to the scanner. Raise the scanner's own limits with it |
+| `DONLOFT_MEDIA_SIGNING_SECRET` 🔑 | made once, kept in the database | At least 32 characters. Signs short-lived addresses of picture sizes. The media edge needs the same value. Set it to keep it out of database backups; changing it ends every address and app key |
+| `DONLOFT_MEDIA_BASE` | the API's `/v1/media` | Address of the media edge, once it is switched on ([media](../29-media.md)) |
 | `DONLOFT_SECRETS_KEY` 🔑 | new at each start | At least 32 characters. Seals keys customers lend while their files are copied out. Without it a copy pauses at each deploy |
 
 Order of steps: [storage runbook](../ops/storage.md#turning-it-on).

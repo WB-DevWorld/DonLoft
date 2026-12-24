@@ -325,6 +325,7 @@ const STAYS: Record<string, string> = {
   share_reach: 'a view',
   storage_problem: 'IDs only',
   storage_rule: 'written by the operators',
+  usage_processing: 'amounts, for the bills',
   usage_transfer: 'amounts, for the bills',
   webhook_delivery: 'gone with the webhook',
   withdrawal: 'IDs only',
