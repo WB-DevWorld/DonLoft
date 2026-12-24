@@ -244,6 +244,9 @@ jobs:
           COMPOSE_PROFILES=scanner docker compose config --services | grep -x scanner
           COMPOSE_PROFILES=scanner docker compose config | grep 'DONLOFT_SCANNER: scanner:3310'
           rm .env
+      - name: Every container has a log limit
+        working-directory: .
+        run: scripts/check-log-limits.sh
       # The whole production kit with made-up keys and a throwaway storage server; never deployed from CI.
       - name: Rehearse the production kit
         working-directory: .
