@@ -1,6 +1,6 @@
 # Every setting
 
-**Read from the code on `main` at [`2b56bd5`](https://github.com/WB-DevWorld/DonLoft/commit/2b56bd5), 24 December 2026.** Sources: `api/src/config.ts`, `api/src/s3.ts`, `api/src/main.ts`, `deploy/`. A setting that is wrong stops the API at the start with a sentence that names it.
+**Read from the code on `main` at [`ea4fb4a`](https://github.com/WB-DevWorld/DonLoft/commit/ea4fb4a), 24 December 2026.** Sources: `api/src/config.ts`, `api/src/s3.ts`, `api/src/main.ts`, `deploy/`. A setting that is wrong stops the API at the start with a sentence that names it.
 
 **Where values go:** in the hosting platform's environment screen. Never in Git, a pull request or a chat. Templates without values: [`api/.env.example`](../../api/.env.example), `deploy/dokploy/.env.example`, `deploy/production/.env.example`.
 
@@ -63,7 +63,7 @@ How to register and test: [AccessLobby runbook](../ops/accesslobby.md).
 | `DONLOFT_SIGN_IN_LIMIT_PER_IP` | `120` | Sign-ins started a minute from one address |
 | `DONLOFT_CLIENT_IP_HEADER` | the connection | Header with the visitor's address, such as `cf-connecting-ip`. Set it only if every request passes that proxy; otherwise anyone can write it |
 
-## API: storage
+## API: storage and file safety
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
@@ -75,6 +75,8 @@ How to register and test: [AccessLobby runbook](../ops/accesslobby.md).
 | `DONLOFT_S3_PATH_STYLE` | off | `1` for providers that need the bucket in the path |
 | `DONLOFT_S3_ACCOUNT` | `s3-primary` | The name kept in the database. Do not change it once files exist |
 | `DONLOFT_S3_PUBLIC_ENDPOINT` | | DonLoft's own storage address. Files then skip the API |
+| `DONLOFT_SCANNER` | off | `host:port` of the virus scanner. In the deploy kits `COMPOSE_PROFILES=scanner` starts one and sets this ([file safety](../33-file-safety.md)) |
+| `DONLOFT_SCAN_MAX_BYTES` | 512 MB | Largest file sent to the scanner. Raise the scanner's own limits with it |
 | `DONLOFT_SECRETS_KEY` 🔑 | new at each start | At least 32 characters. Seals keys customers lend while their files are copied out. Without it a copy pauses at each deploy |
 
 Order of steps: [storage runbook](../ops/storage.md#turning-it-on).
@@ -108,6 +110,7 @@ Order of steps: [storage runbook](../ops/storage.md#turning-it-on).
 | `STAGING_USER`, `STAGING_PASSWORD_HASH` 🔑 | Staging | The password gate |
 | `BACKUP_INTERVAL_SECONDS`, `BACKUP_KEEP` | Staging | One day, 14 copies |
 | `BACKUP_S3_BUCKET`, `BACKUP_S3_ENDPOINT`, `BACKUP_S3_REGION`, `BACKUP_S3_ACCESS_KEY_ID` 🔑, `BACKUP_S3_SECRET_ACCESS_KEY` 🔑 | Both | Copies of backups off the server. This key must not be able to delete |
+| `COMPOSE_PROFILES` | Both | `scanner` starts the virus scanner. Look at the server's free memory first |
 | `PRODUCTION_URL` | GitHub repository variable | Switches on the hourly production check |
 
 The media edge has its own settings in its [README](../../deploy/media-edge/README.md).

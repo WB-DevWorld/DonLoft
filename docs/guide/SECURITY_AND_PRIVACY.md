@@ -1,6 +1,6 @@
 # Security and privacy
 
-**Checked against the code on `main` at [`2b56bd5`](https://github.com/WB-DevWorld/DonLoft/commit/2b56bd5), 24 December 2026.** This is our own reading of our own code. No outside security test has been done (VERIFIED: none is recorded). To report a weakness, see [SECURITY](../../SECURITY.md).
+**Checked against the code on `main` at [`ea4fb4a`](https://github.com/WB-DevWorld/DonLoft/commit/ea4fb4a), 24 December 2026.** This is our own reading of our own code. No outside security test has been done (VERIFIED: none is recorded). To report a weakness, see [SECURITY](../../SECURITY.md).
 
 ## What we protect, and from what
 
@@ -30,6 +30,7 @@
 | What pages may load | A content security policy, the same text in both proxies, tested. Inline scripts are allowed, because the static export needs them | `scripts/csp.mjs` |
 | Downloads | Sent as attachments with `nosniff` | `api/src/routes/versions.ts` |
 | Search engines | API answers carry `noindex` | `api/src/app.ts` |
+| Uploaded files | The real type is read from the bytes; disguised programs and archive bombs are refused; a virus scanner can be switched on | [File safety](../33-file-safety.md) |
 | SQL | Parameters only | `api/src` |
 | Staff | See states and sizes, not contents or file names. Each action leaves a record | `api/src/routes/moderation.ts` |
 | Evidence | Held files cannot be deleted; the database refuses too | [Evidence](../32-evidence.md) |
@@ -62,7 +63,7 @@ These are open. Their priority is in the [risk register](../knowledge/RISKS.md).
 | Nobody can close an account or have all their data deleted from inside DonLoft, though the draft terms promise it | VERIFIED: no code does it |
 | The draft privacy notice gives an end date for security logs and account records; the code has none for audit records, activity and accounts | VERIFIED |
 | The draft says backups last 14 days; the planned copies off the server last 90 | VERIFIED in the [production kit](../ops/production.md) |
-| Files are not scanned for viruses | VERIFIED on `main`; in review as [PR 108](https://github.com/WB-DevWorld/DonLoft/pull/108) |
+| Files are not scanned for viruses until the scanner is switched on | VERIFIED: built and tested, off on staging ([how](../33-file-safety.md#switching-the-scanner-on)) |
 | Encryption of files at rest depends on the disk or bucket | UNKNOWN for staging's disk. The production kit asks for an encrypted bucket |
 | No penetration test | RECOMMENDED before opening to the public |
 | No named person for security or privacy | UNKNOWN; the owner decides |

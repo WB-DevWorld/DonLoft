@@ -81,6 +81,7 @@ Where to put things is in the [guide for AI agents](../knowledge/AI_AGENT_GUIDE.
 | `verify` | Always | Web checks, the app kit installs, media edge tests, audit |
 | `api` | Always | API checks on PostgreSQL 16 and an S3 server that checks signatures |
 | `backups` | Always | A backup restores, damaged ones are refused |
+| `scanner` | `main`, weekly, or label `full-ci` | The real virus scanner finds the harmless test virus |
 | `e2e` | `main`, weekly, or label `full-ci` | Journeys and accessibility in Chromium |
 | `webkit` | Same | Journeys in Safari's engine |
 | `staging-kit` | Same | The whole stack starts, opens no host port; the production rehearsal |

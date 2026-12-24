@@ -16,7 +16,7 @@
 | 22 December | Parallel work: storage, webhooks, backups, defects, limits, logs, code split |
 | 23 December | Launch preparation, app access, production rehearsal |
 | 24 December, 00:06 to 01:13 | Safer sharing, usage and costs, team workspaces and the last page checks merged |
-| 24 December, 01:59 to 10:40 | Abuse reports, evidence, link limits, moving out, clean-up rules, app kit, load test, experience standard, and this knowledge base |
+| 24 December, 01:59 to 10:46 | Abuse reports, evidence, link limits, moving out, clean-up rules, app kit, load test, experience standard, and this knowledge base |
 
 **Production has never been deployed** (fact, 24 December). None of the [seven gates](../ops/production.md) is closed.
 
@@ -182,10 +182,10 @@
 
 ## 19. What a public service needs
 
-- **PRs:** [PR 96](https://github.com/WB-DevWorld/DonLoft/pull/96) media edge, switched off, [PR 98](https://github.com/WB-DevWorld/DonLoft/pull/98) and [PR 105](https://github.com/WB-DevWorld/DonLoft/pull/105) reports, blocks and support, [PR 99](https://github.com/WB-DevWorld/DonLoft/pull/99) evidence, [PR 100](https://github.com/WB-DevWorld/DonLoft/pull/100) link limits, [PR 101](https://github.com/WB-DevWorld/DonLoft/pull/101) copy to own storage, [PR 102](https://github.com/WB-DevWorld/DonLoft/pull/102) app kit, [PR 104](https://github.com/WB-DevWorld/DonLoft/pull/104) clean-up.
+- **PRs:** [PR 96](https://github.com/WB-DevWorld/DonLoft/pull/96) media edge, switched off, [PR 98](https://github.com/WB-DevWorld/DonLoft/pull/98) and [PR 105](https://github.com/WB-DevWorld/DonLoft/pull/105) reports, blocks and support, [PR 99](https://github.com/WB-DevWorld/DonLoft/pull/99) evidence, [PR 100](https://github.com/WB-DevWorld/DonLoft/pull/100) link limits, [PR 101](https://github.com/WB-DevWorld/DonLoft/pull/101) copy to own storage, [PR 102](https://github.com/WB-DevWorld/DonLoft/pull/102) app kit, [PR 104](https://github.com/WB-DevWorld/DonLoft/pull/104) clean-up, [PR 108](https://github.com/WB-DevWorld/DonLoft/pull/108) file safety.
 - **What and why:** the owner's requirement files were compared with the code line by line, and the gaps were built in parallel.
 - **Approach:** reserved migration numbers and an agreed merge order, after [lesson 20](LESSONS_LEARNED.md#20-parallel-work-needs-reserved-numbers-and-one-owner-per-shared-file).
-- **Outcome:** merged between 08:42 and 10:40. File scanning, folder sharing, public page settings, media addresses and several storage providers were still open then.
+- **Outcome:** merged from 08:42 on. Folder sharing, public page settings, media addresses and several storage providers were still open then.
 - **Unfinished:** none of it has been used by a signed-in person on staging, a real app or a real provider.
 
 ## 20. Honest screens and one knowledge base

@@ -1,6 +1,6 @@
 # How DonLoft is built
 
-**As built, checked against `main` at [`2b56bd5`](https://github.com/WB-DevWorld/DonLoft/commit/2b56bd5) on 24 December 2026.** Everything here is VERIFIED in the code named beside it unless a line says otherwise. The design written before the server existed is kept in [05-architecture](../05-architecture.md); where they differ, this page is right. Reasons for the choices are in [technical decisions](../knowledge/TECHNICAL_DECISIONS.md).
+**As built, checked against `main` at [`ea4fb4a`](https://github.com/WB-DevWorld/DonLoft/commit/ea4fb4a) on 24 December 2026.** Everything here is VERIFIED in the code named beside it unless a line says otherwise. The design written before the server existed is kept in [05-architecture](../05-architecture.md); where they differ, this page is right. Reasons for the choices are in [technical decisions](../knowledge/TECHNICAL_DECISIONS.md).
 
 ## The parts
 
@@ -82,9 +82,11 @@ Jobs are rows in `scheduled_job`. A copy of the API leases a job, so it runs in 
 | `remove-orphan-renditions` | 1 minute | Deletes photo sizes nothing uses |
 | `prune-*` (9 jobs) | 1 minute | Sessions, sign-ins, logout tokens, receipts, events, file picks, emails, rate limits, exports |
 | `prune-reports` | 1 minute | Removes what reporters wrote, 180 days after a case closes |
+| `file-checks` | 1 minute | Queues older files for the virus scanner, or lets waiting ones through when there is none |
+| `virus-scanner` | 10 minutes | Checks the scanner itself. Only when one is set |
 | `storage-report` | 1 day | Compares storage with the records. Never deletes |
 
-Photo sizes, webhooks, emails, usage counts and copies to a customer's storage run on their own short timers in the same process.
+Photo sizes, virus scans, webhooks, emails, usage counts and copies to a customer's storage run on their own short timers in the same process.
 
 ## How data moves
 
@@ -104,9 +106,10 @@ sequenceDiagram
     A->>D: Part received
   end
   B->>A: Finish (whole file's SHA-256)
-  A->>A: Check size and digest
+  A->>A: Check size, digest and real type
   A->>D: New version, space used, audit, event (one transaction)
   A-->>B: The file
+  Note over A,S: With the scanner on, the file waits until it passes
   A->>S: Make photo sizes
 ```
 
@@ -128,7 +131,9 @@ The browser goes to AccessLobby and comes back with a code. The API exchanges it
 | File request | `file_request` | Anyone may add files, not read them | By date or by hand |
 | Given to an app | `file_handoff` | One app, one version | By date, by hand, in Trash, or when the app is switched off |
 
-Moving a file to Trash ends all of them for good (`api/src/ended.ts`). **A new way of sharing must be added there, in `inUse` (`api/src/cleanup.ts`), in the takedown rules (`api/src/takedown.ts`) and in the backup's closing step (`deploy/backup/backup.sh`).** Forgetting one reopens or deletes something silently.
+Moving a file to Trash ends all of them for good (`api/src/ended.ts`). Every way also refuses a file that is waiting for, or was blocked by, the [safety check](../33-file-safety.md).
+
+**A new way of sharing must be added there, in `inUse` (`api/src/cleanup.ts`), in the takedown rules (`api/src/takedown.ts`) and in the backup's closing step (`deploy/backup/backup.sh`).** Forgetting one reopens or deletes something silently.
 
 ### Telling other apps
 
@@ -144,6 +149,7 @@ A change writes a row in `outbox` in its own transaction. A relay turns it into 
 | S3-compatible storage | DonLoft writes | [Storage](../ops/storage.md) | Tested against a stand-in only |
 | A customer's own bucket | DonLoft writes | [Moving out](../32-moving-out.md) | Tested against a stand-in only |
 | SMTP provider | DonLoft sends | [Email](../ops/email.md) | Off |
+| ClamAV virus scanner | DonLoft asks | [File safety](../33-file-safety.md) | Off on staging. Tested against the real one in CI |
 | Prometheus | Reads `/metrics` | [Monitoring](../ops/monitoring.md) | On staging, behind the password. UNKNOWN whether anything collects it |
 
 ## Where it runs

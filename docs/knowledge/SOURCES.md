@@ -4,7 +4,7 @@
 
 | Source | What was done | Result |
 | --- | --- | --- |
-| This repository on `main`, up to [`2b56bd5`](https://github.com/WB-DevWorld/DonLoft/commit/2b56bd5) | All documents opened, most read whole. Server code: settings, start, sign-in, jobs, database, errors and all migrations read; the other modules through their headers and tests | VERIFIED facts in the [guide](../guide/ARCHITECTURE.md) |
+| This repository on `main`, up to [`ea4fb4a`](https://github.com/WB-DevWorld/DonLoft/commit/ea4fb4a) | All documents opened, most read whole. Server code: settings, start, sign-in, jobs, database, errors and all migrations read; the other modules through their headers and tests | VERIFIED facts in the [guide](../guide/ARCHITECTURE.md) |
 | Its checks | Run on a clean install at `9a04db0`, Node 22.24 | Web 245 passed. API 251 passed, 4 skipped (no S3 server) |
 | Pull requests 88 to 110 | Descriptions read. Only the merged ones are described as done | Their authors' reports |
 | Repository settings | Read through GitHub | Only `verify` is required on `main` |

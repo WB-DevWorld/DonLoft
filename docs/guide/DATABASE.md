@@ -1,6 +1,6 @@
 # The database as built
 
-**Checked against the migrations on `main` at [`2b56bd5`](https://github.com/WB-DevWorld/DonLoft/commit/2b56bd5), 24 December 2026.** The files in [`api/migrations`](../../api/migrations) are the source of truth. This page says what each table is for; `tests/docs.test.ts` reports a table that is missing here. The plan written before the server existed is in [07-data](../07-data.md).
+**Checked against the migrations on `main` at [`ea4fb4a`](https://github.com/WB-DevWorld/DonLoft/commit/ea4fb4a), 24 December 2026.** The files in [`api/migrations`](../../api/migrations) are the source of truth. This page says what each table is for; `tests/docs.test.ts` reports a table that is missing here. The plan written before the server existed is in [07-data](../07-data.md).
 
 ## Rules that hold everywhere
 
@@ -48,7 +48,7 @@ A **scope** is a workspace. An **entry** is a file or folder. A **version** poin
 | **Files** | | |
 | `entry` | 0001 | A file or folder: name, parent, state (`active`, `trashed`, `purged`), revision |
 | `file_version` | 0001, 0063 | One saved state of a file. `removed_at` when an earlier version was cleaned up; the row stays |
-| `content` | 0001, 0012 | The bytes' length and SHA-256, and how the digest was checked |
+| `content` | 0001, 0012, 0034 | The bytes' length and SHA-256, how the digest was checked, and whether the file is safe to open |
 | `file_content_ref` | 0001 | Counts the same contents once for each file when charging space |
 | `placement` | 0001 | Where the bytes are, and which copy is read |
 | `provider_account` | 0001 | A storage account. Holds the name of a secret, never the secret |
@@ -58,6 +58,7 @@ A **scope** is a workspace. An **entry** is a file or folder. A **version** poin
 | `file_hold` | 0033 | Files that must be kept |
 | **Uploads and sizes** | | |
 | `upload`, `upload_part` | 0001, 0012 | An upload under way and its parts |
+| `scan_job` | 0034 | Files waiting for the virus scanner |
 | `rendition` | 0008 | Smaller pictures made from a file |
 | `processing_job` | 0008 | Photos waiting for their sizes |
 | **Sharing** | | |

@@ -39,6 +39,7 @@ DonLoft keeps files for people, teams and other apps. It runs on staging; it has
 | --- | --- |
 | Sign-in, organizations | [AccessLobby](docs/ops/accesslobby.md) |
 | How long files are kept, Trash, versions | [Keeping files](docs/32-keeping-files.md) |
+| Virus scanning, file types | [File safety](docs/33-file-safety.md) |
 | Files that must be kept | [Evidence](docs/32-evidence.md) |
 | Copying a workspace out | [Moving out](docs/32-moving-out.md) |
 | Reports, blocks, support | [Moderation](docs/32-moderation.md) |

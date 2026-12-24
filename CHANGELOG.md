@@ -7,6 +7,7 @@ What changed for people, newest first. DonLoft has **no public release**: everyt
 ### 24 December 2026
 
 **Added**
+- Files are checked before anyone can open them: real type, disguised programs, archive bombs, and viruses once the scanner is switched on ([108](https://github.com/WB-DevWorld/DonLoft/pull/108))
 - An app kit, a file picker, record links and a list of events for other apps ([102](https://github.com/WB-DevWorld/DonLoft/pull/102))
 - Limits on earlier versions, days in Trash for each plan, temporary files for apps ([104](https://github.com/WB-DevWorld/DonLoft/pull/104))
 - Copy a workspace to your own storage ([101](https://github.com/WB-DevWorld/DonLoft/pull/101))
