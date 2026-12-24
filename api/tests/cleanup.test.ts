@@ -161,6 +161,14 @@ describe('earlier versions', () => {
     // Once withdrawn, the published one may go.
     ok(await me.call('DELETE', `/items/${f.id}/publication`))
     assert.equal((await me.preview('keepLatest=1')).versions, 1)
+    // Unless someone reported it and staff have not looked yet.
+    await t.db.query(
+      `INSERT INTO abuse_report (scope_id, target_kind, target_id, version_id, via, name, reason) VALUES ($1, 'file', $2, $3, 'public', 'a.txt', 'scam')`,
+      [me.scope, f.id, v1!.id],
+    )
+    assert.equal((await me.preview('keepLatest=1')).versions, 0)
+    await t.db.query(`UPDATE abuse_report SET state = 'closed', outcome = 'no_action', closed_at = now() WHERE scope_id = $1`, [me.scope])
+    assert.equal((await me.preview('keepLatest=1')).versions, 1)
   })
 
   test('a removed version cannot be read, restored, shared or exported', async () => {

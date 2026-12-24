@@ -74,7 +74,7 @@ export const cleanupRoutes =
       const { scopeId } = req.params
       const { fileId, ...keep } = parse(PreviewQuery, req.query)
       return db.tx(async (q) => {
-        await requireRole(q, actorOf(req), scopeId, 'owner')
+        await requireRole(q, actorOf(req), scopeId, 'owner', 'read')
         if (fileId) await liveEntry(q, scopeId, fileId)
         return previewVersions(q, scopeId, keep, fileId ?? null)
       })

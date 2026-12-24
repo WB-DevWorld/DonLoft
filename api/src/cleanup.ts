@@ -38,6 +38,9 @@ export const inUse = (v: string) => `(
   OR EXISTS (SELECT 1 FROM file_handoff h WHERE h.scope_id = ${v}.scope_id AND h.file_id = ${v}.file_id AND h.version_id = ${v}.id
     AND h.ended_at IS NULL AND h.expires_at > now())
   OR EXISTS (SELECT 1 FROM comment_thread t WHERE t.scope_id = ${v}.scope_id AND t.file_id = ${v}.file_id AND t.version_id = ${v}.id)
+  -- Staff still have to look at what was reported.
+  OR EXISTS (SELECT 1 FROM abuse_report r WHERE r.scope_id = ${v}.scope_id AND r.target_kind = 'file' AND r.target_id = ${v}.file_id
+    AND r.version_id = ${v}.id AND r.state = 'open')
   -- Offered to be shared again after a restore from Trash.
   OR EXISTS (SELECT 1 FROM ended_share s WHERE s.scope_id = ${v}.scope_id AND s.file_id = ${v}.file_id AND s.version_id = ${v}.id)
   OR EXISTS (SELECT 1 FROM collection k WHERE k.scope_id = ${v}.scope_id AND (${pinned('draft', v)} OR ${pinned('published', v)})))`
