@@ -42,13 +42,10 @@ import {
   ArrowUp,
   ArrowDown,
 } from 'lucide-react'
-import { Item, Model, Space, Version, latest, uid } from '../lib/types'
-import type { About } from '../lib/about'
+import { Item, Model, Space, latest, uid } from '../lib/types'
 import {
   label,
-  nameTeam,
   unique,
-  upload,
   relocate,
   occupied,
   lifecycle,
@@ -69,12 +66,6 @@ import { Tile, Modal, Logo, IconDefs } from '../components/Visual'
 import { Actions, Action } from '../components/Actions'
 import Transfers, { TransferRef } from '../components/Transfers'
 import { canCompare, comparisonChange } from '../lib/compare'
-import {
-  annotationScope,
-  applyAnnotation,
-  type AnnotationAccess,
-  type Thread,
-} from '../lib/annotations'
 import Costs from '../components/Costs'
 import RemotePeople from '../components/RemotePeople'
 import Team from '../components/Team'
@@ -86,7 +77,7 @@ import Developers from '../components/Developers'
 import Webhooks from '../components/Webhooks'
 import FrontDoor, { Recipient } from '../components/FrontDoor'
 import { Overview, AppsHub } from '../components/Workspace'
-import StoragePlan, { type Quota } from '../components/StoragePlan'
+import StoragePlan from '../components/StoragePlan'
 import {
   sessionKey,
   workspaceKey,
@@ -96,53 +87,33 @@ import {
   saveSample,
 } from '../lib/journeys'
 import { Collections, Gallery } from '../components/Collections'
-import { collectionUses, reconcileCollections } from '../lib/collections'
+import { collectionUses } from '../lib/collections'
 import { ConsoleView } from '../components/Console'
 import Operator from '../components/Operator'
 import { operatorViews } from '../lib/operator'
 import { Media, Inspector } from '../components/Media'
 import { Requests, Drop } from '../components/Requests'
-import { reconcileRequests, type FileRequest } from '../lib/requests'
+import type { FileRequest } from '../lib/requests'
 import { startPage, type SavedView } from '../lib/views'
 import { HomeTools, ViewLibrary } from '../components/Tools3'
 import './release.css'
+import { useWorkspace } from '../lib/useWorkspace'
+import { useLinks } from '../lib/useLinks'
+import { useFilters } from '../lib/useFilters'
 import { audience, pinnedNumber } from '../lib/usage'
 import {
   connected,
-  itemOf,
   exportItems,
-  loadLink,
-  onLinkMoved,
-  loadReviewThreads,
-  planNotes,
-  sendReviewNotes,
   clearAllCopies,
-  clearEndedCopies,
-  markKept,
   pinOffline,
-  rememberWorkspace,
   lastWorkspace,
   mayOpenSnapshot,
   forgetWorkspace,
-  loadWorkspace,
-  onSessionEnded,
-  onSharedEnded,
   openSession,
-  plan,
-  planExtras,
-  loadGallery,
-  loadDrop,
   sendToDrop,
-  run,
   signInMode,
   DEV_PERSON_KEY,
-  roleIn,
   sessionIn,
-  teamClosed,
-  teamIn,
-  type RemoteSession,
-  type TeamSpace,
-  type Op,
 } from '../lib/remote'
 import {
   copyIntent,
@@ -155,16 +126,8 @@ import {
   tagsIntent,
 } from '../lib/intents'
 import { isPublicView, listItems, shown, type Listing } from '../lib/listing'
-import { DEMO_KEY, changedElsewhere, keepModel, openModel, resetLocalData } from '../lib/store'
-import {
-  ApiProblem,
-  configuredApi,
-  signInUrl,
-  signOut,
-  type EndedShare,
-  type Entry,
-  type Revision,
-} from '../lib/api'
+import { DEMO_KEY, openModel, resetLocalData } from '../lib/store'
+import { ApiProblem, configuredApi, signInUrl, signOut, type EndedShare } from '../lib/api'
 
 /** Browser tab names for addresses whose first word is not the name of the page. */
 const pageTitles: Record<string, string> = {
@@ -181,122 +144,24 @@ const sorts = ['Modified', 'Name', 'Size', 'Type']
 type MenuState = { kind: string; rect: DOMRect; opener: HTMLButtonElement; id?: string }
 const empty: Model = { items: [], events: [] }
 export default function Home() {
-  const [model, setModel] = useState<Model>(empty),
-    state = useRef<Model>(empty)
-  const [space, changeSpace] = useState<Space>('personal'),
-    [route, setRoute] = useState(''),
+  const [route, setRoute] = useState(''),
     [ready, init] = useState(false),
     [failed, fail] = useState(false)
-  const [signed, setSigned] = useState(false)
-  // Connected mode: the signed-in session, the server's entries and loaded version histories.
-  const remote = useRef<RemoteSession | null>(null),
-    entries = useRef(new Map<string, Entry>()),
-    history = useRef(new Map<string, Revision[]>())
-  const [who, setWho] = useState(''),
-    [syncing, setSyncing] = useState(connected),
-    // Connected mode without a connection: the last file list, read-only.
-    [stranded, strand] = useState(false),
-    [authMode, setAuthMode] = useState<'oidc' | 'dev' | ''>(''),
-    [quota, setQuota] = useState<Quota>(),
-    [team, setTeam] = useState<TeamSpace>()
-  /** Connected mode: use this session, and show its workspace. */
-  function attach(s: RemoteSession) {
-    remote.current = s
-    entries.current = new Map()
-    history.current = new Map()
-    knowTeam(s, s.team)
-    changeSpace(s.space)
-  }
-  function knowTeam(s: RemoteSession, next?: TeamSpace) {
-    s.team = next
-    nameTeam(next?.name ?? 'Team')
-    setTeam(next)
-  }
-  /** Show again which files have their current version on this device. */
-  function showKept() {
-    const val = { ...state.current, items: markKept(state.current.items) }
-    state.current = val
-    setModel(val)
-  }
-  /** Take files that are no longer shared with me off the screen: these, or all of them. */
-  function dropShared(ids?: string[]) {
-    const gone = (x: Item) => (ids ? ids.includes(x.id) : x.from !== undefined)
-    if (!state.current.items.some(gone)) return
-    const val = { ...state.current, items: state.current.items.filter((x) => !gone(x)) }
-    state.current = val
-    setModel(val)
-    if (remote.current) rememberWorkspace(remote.current, val.items).catch(() => {})
-  }
-  async function reload() {
-    const s = remote.current
-    if (!s) return
-    let loaded
-    try {
-      loaded = await Promise.all([
-        loadWorkspace(s, history.current, showKept),
-        s.api.usage(s.scope).catch(() => undefined),
-        // A team can let someone in, change what they may do, or end their access at any time.
-        s.api.scopes().catch(() => undefined),
-      ])
-    } catch (e) {
-      if (remote.current !== s) return
-      if (s.space !== 'cetech' || !teamClosed(e)) throw e
-      // The team's workspace is closed to this person now: show their own files instead.
-      const name = label('cetech')
-      const gone = e instanceof ApiProblem && e.status === 404
-      closed()
-      attach(sessionIn(gone ? { ...s, team: undefined } : s, 'personal'))
-      remember(workspaceKey, 'personal')
-      notify(
-        gone
-          ? 'You can’t open the ' + name + ' workspace any more. See Team for details.'
-          : (e as Error).message,
-      )
-      return reload()
-    }
-    const [r, u, scopes] = loaded
-    // Signed out, or signed in as someone else, while this was loading.
-    if (remote.current !== s) return
-    if (scopes && (s.space === 'personal' || teamIn(scopes))) knowTeam(s, teamIn(scopes))
-    if (u)
-      setQuota({
-        used: u.usedBytes,
-        limit: u.limitBytes,
-        maxUpload: u.maxUploadBytes,
-        plan: u.plan,
-      })
-    entries.current = r.entries
-    const val = {
-      ...state.current,
-      items: r.items,
-      collections: r.collections,
-      requests: r.requests,
-      threads: r.threads,
-      events: r.events ?? state.current.events,
-    }
-    state.current = val
-    setModel(val)
-    rememberWorkspace(s, r.items).catch(() => {})
-    clearEndedCopies(s).catch(() => {})
-  }
   const [preferredApp, prefer] = useState('')
   const [opened, track] = useState<string[]>([])
   const [menu, pop] = useState<MenuState>(),
     [side, sidebar] = useState(false),
-    [list, layout] = useState(false),
     [modal, show] = useState(''),
     [view, see] = useState(''),
     [busy, loading] = useState(false)
   const [selected, select] = useState<string[]>([]),
     [target, choose] = useState<string[]>([]),
     [mode, action] = useState<Action>()
-  const [search, query] = useState(''),
-    [filter, filterBy] = useState('All types'),
-    [time, since] = useState('Any time'),
-    [scope, setScope] = useState('All files')
-  const [sort, sortBy] = useState('Modified'),
-    [asc, direction] = useState(false),
-    [tab, group] = useState('All'),
+  const filters = useFilters(),
+    { search, filter, time, scope, extra, minSize, sort, asc, list, compact } = filters,
+    { query, filterBy, since, setScope, setExtra, setMinSize } = filters,
+    { sortBy, direction, layout, setCompact, hasFilters, searching } = filters
+  const [tab, group] = useState('All'),
     [drag, hover] = useState(false)
   const [updated, setUpdated] = useState(false)
   const [toast, message] = useState(''),
@@ -317,41 +182,37 @@ export default function Home() {
     message(s)
     if (!stay) timer.current = setTimeout(() => message(''), 3600)
   }, [])
+  const workspace = useWorkspace({
+    view,
+    online,
+    busy,
+    notify,
+    closed: () => closed(),
+    remember,
+  })
+  const {
+      model,
+      state,
+      putModel,
+      space,
+      changeSpace,
+      signed,
+      setSigned,
+      remote,
+      entries,
+      history,
+    } = workspace,
+    { who, setWho, syncing, setSyncing, stranded, strand, authMode, setAuthMode } = workspace,
+    { quota, team, setTeam, attach, knowTeam, showKept, reload, openSpace } = workspace,
+    { settled, save, patch, notes, describeVersion, sendFile, commit } = workspace,
+    { mayEdit, mayManage, viewOnly } = workspace
   const items = model.items.filter((x) => x.space === space),
     events = model.events.filter((e) => e.space === space)
   const [start, setStart] = useState('Home')
   const [hidden, setHidden] = useState<string[]>([])
   const mediaOrder = useRef<string[]>([])
   const [inspectId, inspecting] = useState('')
-  const [extra, setExtra] = useState('Any access')
-  const [minSize, setMinSize] = useState('Any size')
   const [viewName, nameView] = useState('')
-  const [compact, setCompact] = useState(false)
-  // Connected mode lists only each file's current version; load its history when it is opened.
-  useEffect(() => {
-    const s = remote.current,
-      e = view ? entries.current.get(view) : undefined
-    if (!s || !e || e.kind !== 'file' || history.current.has(e.id)) return
-    let live = true
-    s.api
-      .versions(s.scope, e.id)
-      .then((h) => {
-        history.current.set(e.id, h)
-        if (!live) return
-        const val = {
-          ...state.current,
-          items: state.current.items.map((x) =>
-            x.id === e.id ? markKept([itemOf(e, h, s)])[0]! : x,
-          ),
-        }
-        state.current = val
-        setModel(val)
-      })
-      .catch(() => {})
-    return () => {
-      live = false
-    }
-  }, [view, model])
   const collections = model.collections ?? []
   const resolved = !route && signed ? startPage(start) : destination(route, signed)
   const [section, slug] = resolved.split('/'),
@@ -360,114 +221,7 @@ export default function Home() {
       : section === 'webhooks'
         ? 'Webhooks'
         : nav.find(([n]) => n.toLowerCase() === section)?.[0] || 'Private'
-  // Connected mode: review links and public pages come from the server, signed in or not.
-  const [linked, setLinked] = useState<{
-    token: string
-    item?: Item
-    done: boolean
-    threads?: Thread[]
-  }>()
-  const linkedThreads = useRef<Thread[]>([])
-  const refreshLinkThreads = (token: string, item: Item) =>
-    loadReviewThreads(token, item.id).then((threads) => {
-      linkedThreads.current = threads
-      setLinked((l) => (l?.token === token ? { ...l, threads } : l))
-    })
-  useEffect(() => {
-    if (!connected || (section !== 'review' && section !== 'public') || !slug) return
-    if (linked?.token === slug) return
-    setLinked({ token: slug, done: false })
-    linkedThreads.current = []
-    loadLink(slug).then(
-      (item) => {
-        setLinked({ token: slug, item, done: true })
-        if (item.reviewRoom) refreshLinkThreads(slug, item).catch(() => {})
-      },
-      () => setLinked({ token: slug, done: true }),
-    )
-  }, [section, slug, linked])
-  // The sign-in ended (signed out in another app, access removed, or unused for hours): hide the files.
-  useEffect(() => {
-    onSessionEnded((api) => {
-      if (remote.current?.api !== api) return
-      remote.current = null
-      state.current = { ...state.current, items: [] }
-      setModel(state.current)
-      setSigned(false)
-      notify('Your sign-in ended. Sign in again to continue.', true)
-    })
-    return () => onSessionEnded(undefined)
-  }, [])
-  // Access to a shared file can end while this page is open. Look when the person comes back to
-  // it, not on a timer: asking all the time would keep an unused sign-in alive.
-  useEffect(() => {
-    if (!connected) return
-    let last = 0
-    const look = () => {
-      const s = remote.current
-      if (document.visibilityState !== 'visible' || !s || Date.now() - last < 30_000) return
-      if (!state.current.items.some((x) => x.from !== undefined)) return
-      last = Date.now()
-      clearEndedCopies(s).catch(() => {})
-    }
-    onSharedEnded(dropShared)
-    window.addEventListener('focus', look)
-    document.addEventListener('visibilitychange', look)
-    return () => {
-      onSharedEnded(undefined)
-      window.removeEventListener('focus', look)
-      document.removeEventListener('visibilitychange', look)
-    }
-  }, [])
-  // The file got a newer version while its link was open: show that version's details and contents.
-  useEffect(() => {
-    onLinkMoved((token) => {
-      loadLink(token).then(
-        (item) => setLinked((l) => (l?.token === token ? { ...l, item } : l)),
-        (e) => {
-          if (e instanceof ApiProblem)
-            setLinked((l) => (l?.token === token ? { token, done: true } : l))
-        },
-      )
-    })
-    return () => onLinkMoved(undefined)
-  }, [])
-  // A reviewer's comments on a connected review link: shown at once, then sent through the link.
-  function linkNotes(): AnnotationAccess | undefined {
-    const x = linked?.item
-    if (!linked || !x?.reviewRoom) return
-    const token = linked.token
-    const scope = annotationScope(x, linked.threads ?? [], token)
-    if (!scope) return
-    return {
-      ...scope,
-      commit: (cmd) => {
-        const before = linkedThreads.current
-        const after = applyAnnotation(x, before, cmd, token)
-        linkedThreads.current = after
-        setLinked((l) => (l?.token === token ? { ...l, threads: after } : l))
-        sendReviewNotes(token, planNotes(before, after))
-          .catch((e) => notify(e instanceof Error ? e.message : 'Could not save your comment.'))
-          .finally(() => refreshLinkThreads(token, x).catch(() => {}))
-      },
-    }
-  }
-  // Connected mode: galleries and file requests also come from the server.
-  const [outside, setOutside] = useState<{
-    key: string
-    done: boolean
-    gallery?: Awaited<ReturnType<typeof loadGallery>>
-    drop?: Model | null
-  }>()
-  useEffect(() => {
-    if (!connected || (section !== 'gallery' && section !== 'drop') || !slug) return
-    const key = section + '/' + slug
-    if (outside?.key === key) return
-    setOutside({ key, done: false })
-    if (section === 'gallery')
-      loadGallery(slug).then((gallery) => setOutside({ key, done: true, gallery }))
-    else loadDrop(slug).then((drop) => setOutside({ key, done: true, drop }))
-  }, [section, slug, outside])
+  const { linked, linkNotes, outside } = useLinks(section, slug, notify)
   // An invitation link: once signed in, turn it into access and show it under Shared.
   const claiming = useRef('')
   const [inviteTrouble, setInviteTrouble] = useState<InviteTrouble>()
@@ -515,14 +269,6 @@ export default function Home() {
     acting = items.filter((x) => target.includes(x.id)),
     cur = file(menu?.id),
     picked = items.filter((x) => selected.includes(x.id))
-  const searching = Boolean(
-    extra !== 'Any access' ||
-    minSize !== 'Any size' ||
-    search.trim() ||
-    filter !== 'All types' ||
-    time !== 'Any time' ||
-    scope !== 'All files',
-  )
   const closed = () => {
     inspecting('')
     nameView('')
@@ -537,12 +283,7 @@ export default function Home() {
   }
   const clear = () => {
     select([])
-    query('')
-    filterBy('All types')
-    since('Any time')
-    setScope('All files')
-    setExtra('Any access')
-    setMinSize('Any size')
+    filters.clearFilters()
   }
   function go(dest: string) {
     closed()
@@ -559,24 +300,6 @@ export default function Home() {
       return true
     } catch {
       notify('Could not save this preference. It will apply only in this tab.')
-    }
-  }
-  /** Connected mode: open the person's own workspace or their team's. */
-  async function openSpace(v: Space) {
-    const s = remote.current
-    if (!s) throw Error('You’re offline. You can switch workspace when DonLoft is back online.')
-    if (busy) throw Error('Finish or cancel active transfers before switching workspace.')
-    closed()
-    const next = sessionIn(s, v)
-    setSyncing(true)
-    attach(next)
-    state.current = { ...state.current, items: [], events: [], collections: [], requests: [] }
-    setModel(state.current)
-    remember(workspaceKey, next.space)
-    try {
-      await reload()
-    } finally {
-      setSyncing(false)
     }
   }
   const switchTo = (v: Space) => {
@@ -622,27 +345,6 @@ export default function Home() {
     else go(dest)
   }
   /** Connected sign-in: AccessLobby, or a test name on servers without it. */
-  // Back online after opening from the device: reconnect and load the real list.
-  useEffect(() => {
-    if (!stranded || !online) return
-    let live = true
-    const retry = () =>
-      openSession()
-        .then(async (s) => {
-          if (!s || !live) return
-          attach(s)
-          setWho(s.name)
-          await reload()
-          if (live) strand(false)
-        })
-        .catch(() => {})
-    retry()
-    const timer = setInterval(retry, 30000)
-    return () => {
-      live = false
-      clearInterval(timer)
-    }
-  }, [stranded, online])
   async function connect(dest: string, testName?: string, join = false) {
     try {
       const mode = await signInMode()
@@ -683,8 +385,7 @@ export default function Home() {
       ])
       const forgotten = forgetWorkspace()
       setSigned(false)
-      state.current = { ...state.current, items: [] }
-      setModel(state.current)
+      putModel({ ...state.current, items: [] })
       if (s?.mode === 'oidc' && s.csrf)
         cleared
           .then(() => signOut(configuredApi, s.csrf!, everywhere))
@@ -712,8 +413,7 @@ export default function Home() {
   useEffect(() => {
     function update() {
       const value = openModel(connected, state.current.items)
-      state.current = value
-      setModel(value)
+      putModel(value)
     }
     try {
       update()
@@ -759,8 +459,7 @@ export default function Home() {
             }
             // Only the person's own files are kept on this device, never a team's.
             if (s) attach(sessionIn(s, 'personal'))
-            state.current = { ...state.current, items: last.items }
-            setModel(state.current)
+            putModel({ ...state.current, items: last.items })
             setWho(last.name)
             strand(true)
             setSigned(true)
@@ -926,236 +625,7 @@ export default function Home() {
       if (!document.querySelector('dialog[open]')) trigger?.focus({ preventScroll: true })
     }
   }, [side])
-  function notes(x: Item, token?: string): AnnotationAccess | undefined {
-    const scope = annotationScope(x, model.threads ?? [], token)
-    if (!scope) return
-    return {
-      ...scope,
-      commit: (cmd) => {
-        const original = state.current.items.find((y) => y.id === x.id && x.space === y.space)
-        if (!original) throw Error('File unavailable')
-        const threads = applyAnnotation(original, state.current.threads ?? [], cmd, token)
-        if (!save(state.current.items, 'Updated review', x.id, x.space, true, { threads }))
-          throw Error('Could not save the comment.')
-      },
-    }
-  }
-  /** The latest change: resolves when the server has taken it and the list is loaded again. */
-  const settled = useRef<Promise<unknown>>(Promise.resolve())
   const [restored, setRestored] = useState<EndedShare[]>()
-  function save(
-    next: Item[],
-    msg: string,
-    id?: string,
-    s = space,
-    quiet = false,
-    additions: Partial<Pick<Model, 'collections' | 'requests' | 'views' | 'threads'>> = {},
-    withdraw: string[] = [],
-    /** The server commands this action means; without them they are worked out from the change. */
-    intents?: Op[] | string,
-  ) {
-    if (connected && !remote.current) {
-      const msg = 'You’re offline. You can change files when DonLoft is back online.'
-      if (quiet) throw Error(msg)
-      notify(msg)
-      return false
-    }
-    const prev = state.current
-    const ops = connected ? (intents ?? plan(prev.items, next)) : []
-    if (typeof ops === 'string') {
-      if (quiet) throw Error(ops)
-      notify(ops)
-      return false
-    }
-    let elsewhere: boolean
-    try {
-      elsewhere = changedElsewhere(connected, prev)
-    } catch {
-      const msg = 'Storage is unavailable. No change was saved.'
-      if (quiet) throw Error(msg)
-      notify(msg)
-      return false
-    }
-    if (elsewhere) {
-      const msg = 'Workspace changed in another tab. Reload and try again.'
-      if (quiet) throw Error(msg)
-      notify(msg)
-      return false
-    }
-    const val: Model = {
-      ...prev,
-      ...additions,
-      threads: (additions.threads ?? prev.threads ?? []).filter((t) =>
-        next.some(
-          (x) =>
-            x.id === t.itemId &&
-            x.space === t.space &&
-            x.versions.some((v) => v.id === t.versionId),
-        ),
-      ),
-      collections: reconcileCollections(
-        additions.collections ?? prev.collections ?? [],
-        next,
-        withdraw,
-      ),
-      requests: reconcileRequests(next, additions.requests ?? prev.requests ?? []),
-      items: next,
-      events: [{ message: msg, date: Date.now(), fileId: id, space: s }, ...prev.events].slice(
-        0,
-        300,
-      ),
-    }
-    const all = connected ? [...ops, ...planExtras(prev, val)] : []
-    const refused = connected && notAllowed(all)
-    if (refused) {
-      if (quiet) throw Error(refused)
-      notify(refused)
-      return false
-    }
-    try {
-      keepModel(connected, val)
-    } catch {
-      const err = 'Browser storage full. Changes were not saved.'
-      if (quiet) throw Error(err)
-      notify(err)
-      return false
-    }
-    state.current = val
-    setModel(val)
-    const session = remote.current
-    if (connected && session && all.length) {
-      // Show the change at once, then settle on what the server holds.
-      settled.current = run(session, entries.current, all)
-        .then(
-          () => !quiet && notify(msg),
-          // When the sign-in ended meanwhile, the message about that is the one to read.
-          (e) => remote.current === session && notify((e as Error).message),
-        )
-        .then(() => reload().catch(() => notify('Could not refresh. Reload the page.')))
-      return true
-    }
-    if (!quiet) notify(msg)
-    return true
-  }
-  function patch(x: Item, props: Partial<Item>, msg: string, intents?: Op[]) {
-    return save(
-      state.current.items.map((y) => (y.id === x.id ? { ...y, ...props } : y)),
-      msg,
-      x.id,
-      x.space,
-      false,
-      {},
-      props.apps?.length === 0 &&
-        props.grants?.length === 0 &&
-        'publicId' in props &&
-        'link' in props
-        ? [x.id]
-        : [],
-      intents,
-    )
-  }
-  /** Save where a version came from and what it shows. Throws what the person should know. */
-  async function describeVersion(id: string, v: Version, about: About) {
-    const put = (y: Version, value?: About) =>
-      y.id === v.id ? { ...y, about: value && Object.keys(value).length ? value : undefined } : y
-    const x = state.current.items.find((y) => y.id === id)
-    if (!x) throw Error('This file is not available any more.')
-    const message = 'Updated the source and description of ' + x.name
-    if (!connected) {
-      if (!patch(x, { versions: x.versions.map((y) => put(y, about)) }, message))
-        throw Error('Could not save this change. Check local storage and reload the file.')
-      return
-    }
-    const s = remote.current
-    if (!s) throw Error('You’re offline. You can change files when DonLoft is back online.')
-    const saved = await s.api.describe(s.scope, id, v.id, about)
-    if (remote.current !== s) return
-    const past = history.current.get(id)
-    if (past)
-      history.current.set(
-        id,
-        past.map((r) => (r.id === saved.id ? saved : r)),
-      )
-    const val = {
-      ...state.current,
-      items: state.current.items.map((y) =>
-        y.id === id ? { ...y, versions: y.versions.map((z) => put(z, saved.about)) } : y,
-      ),
-    }
-    state.current = val
-    setModel(val)
-    notify(message)
-  }
-  /** Connected upload: make any folders in the path, then send the file to the server. */
-  async function sendFile(
-    file: File,
-    target: { parent: string | null; replaceId?: string; path: string },
-    onProgress: (sent: number) => void,
-    signal: AbortSignal,
-  ) {
-    const s = remote.current
-    if (!s) throw Error('Sign in again to upload.')
-    let name: string
-    if (target.replaceId) {
-      const e = entries.current.get(target.replaceId)
-      if (!e) throw Error('Original file unavailable.')
-      name = e.name
-      await s.api.upload(s.scope, file, { replace: e }, onProgress, signal)
-      history.current.delete(e.id)
-    } else {
-      const parts = target.path.split('/').map(clean),
-        leaf = parts.pop()!
-      let parent = target.parent
-      for (const part of parts) {
-        const found = state.current.items.find(
-          (x) =>
-            x.folder &&
-            !x.trash &&
-            x.parent === parent &&
-            x.name.toLowerCase() === part.toLowerCase(),
-        )
-        if (found) {
-          parent = found.id
-          continue
-        }
-        const e = await s.api.createFolder(s.scope, part, parent)
-        entries.current.set(e.id, e)
-        state.current = {
-          ...state.current,
-          items: [...state.current.items, itemOf(e, undefined, s)],
-        }
-        parent = e.id
-      }
-      name = unique(state.current.items, s.space, parent, leaf)
-      await s.api.upload(s.scope, file, { name, parentId: parent }, onProgress, signal)
-    }
-    await reload()
-    notify((target.replaceId ? 'Updated ' : 'Uploaded ') + name)
-  }
-  function commit(v: Version, path: string, s: Space, parent: string | null, replaceId?: string) {
-    const r = upload(state.current.items, v, path, s, parent, replaceId)
-    save(
-      r.items,
-      (replaceId ? 'Updated ' : 'Uploaded ') + r.name,
-      replaceId || r.items.at(-1)?.id,
-      s,
-      true,
-    )
-  }
-  const role = connected && space === 'cetech' ? (team?.role ?? 'viewer') : 'owner'
-  const mayEdit = role !== 'viewer'
-  const mayManage = role === 'owner'
-  const viewOnly =
-    'You can view files in ' + label(space) + '. Ask a workspace manager for editing access.'
-  /** Why the server would refuse these changes in a team's workspace, or nothing. */
-  function notAllowed(ops: Op[]) {
-    const now = roleIn(remote.current)
-    // Stars, tags and colours are each person's own.
-    if (now === 'viewer' && ops.some((o) => o.kind !== 'marks')) return viewOnly
-    if (now !== 'owner' && ops.some((o) => o.kind === 'purge'))
-      return 'Only this workspace’s managers can delete files forever.'
-    return ''
-  }
   const ask = (a: Action, ids = selected) => {
     pop(undefined)
     if (!mayEdit && a !== 'details') {
@@ -1578,26 +1048,11 @@ export default function Home() {
   const saved = model.views ?? []
   const useView = (v: SavedView) => {
     closed()
-    query(v.search)
-    filterBy(v.filter)
-    setScope(v.scope)
-    since(v.time)
-    sortBy(v.sort)
-    direction(v.asc)
-    layout(v.list)
-    setCompact(v.compact)
-    setExtra(v.extra)
-    setMinSize(v.minSize)
+    filters.applyView(v)
     expandSearch(true)
     remember('dl33-list', v.compact ? 'compact' : v.list ? 'yes' : 'no')
     window.scrollTo(0, 0)
   }
-  const hasFilters =
-    extra !== 'Any access' ||
-    minSize !== 'Any size' ||
-    time !== 'Any time' ||
-    filter !== 'All types' ||
-    scope !== 'All files'
   const one = (x: Item) => (
     <Tile
       key={x.id}

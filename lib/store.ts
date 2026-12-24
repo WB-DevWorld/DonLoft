@@ -5,9 +5,11 @@
 // So demo data can't show up in a real account, and a real account's files never sit in
 // localStorage.
 import { clearBlobs } from './blobs'
+import { reconcileCollections } from './collections'
+import { reconcileRequests } from './requests'
 import { sessionKey, workspaceKey } from './journeys'
 import { key, seed } from './model'
-import type { Model } from './types'
+import type { Activity, Item, Model } from './types'
 
 export const DEMO_KEY = key
 export const CONNECTED_KEY = key + '.connected'
@@ -44,6 +46,41 @@ export function keepModel(connected: boolean, value: Model) {
 export function forgetModels() {
   localStorage.removeItem(DEMO_KEY)
   localStorage.removeItem(CONNECTED_KEY)
+}
+
+/** What can change together with the file list. */
+export type Additions = Partial<Pick<Model, 'collections' | 'requests' | 'views' | 'threads'>>
+
+/**
+ * The model after one change to the file list: comments whose file or version is gone go with it,
+ * collections and file requests follow what happened to their files (`withdraw` takes files out of
+ * published collections), and the change is written in the history, which keeps the newest 300.
+ */
+export function changedModel(
+  prev: Model,
+  next: Item[],
+  additions: Additions,
+  withdraw: string[],
+  event: Omit<Activity, 'date'>,
+): Model {
+  return {
+    ...prev,
+    ...additions,
+    threads: (additions.threads ?? prev.threads ?? []).filter((t) =>
+      next.some(
+        (x) =>
+          x.id === t.itemId && x.space === t.space && x.versions.some((v) => v.id === t.versionId),
+      ),
+    ),
+    collections: reconcileCollections(
+      additions.collections ?? prev.collections ?? [],
+      next,
+      withdraw,
+    ),
+    requests: reconcileRequests(next, additions.requests ?? prev.requests ?? []),
+    items: next,
+    events: [{ ...event, date: Date.now() }, ...prev.events].slice(0, 300),
+  }
 }
 
 /**

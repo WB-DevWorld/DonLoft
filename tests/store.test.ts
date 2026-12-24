@@ -1,6 +1,13 @@
 import { beforeEach, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { CONNECTED_KEY, DEMO_KEY, changedElsewhere, keepModel, openModel } from '../lib/store'
+import {
+  CONNECTED_KEY,
+  DEMO_KEY,
+  changedElsewhere,
+  changedModel,
+  keepModel,
+  openModel,
+} from '../lib/store'
 import type { Model } from '../lib/types'
 
 const data = new Map<string, string>()
@@ -37,4 +44,38 @@ test('the demo starts from its samples and notices changes from another tab', ()
   data.set(DEMO_KEY, JSON.stringify({ ...m, events: [] }))
   assert.equal(changedElsewhere(false, m), true)
   assert.equal(changedElsewhere(true, m), false)
+})
+
+test('one change: history first and capped, comments of lost versions go, the rest stays', () => {
+  const v = (id: string) => ({ id, src: 'api:f/' + id })
+  const kept = { ...file, versions: [v('one')] }
+  const thread = (id: string, itemId: string, versionId: string) =>
+    ({ id, itemId, versionId, space: 'personal' }) as unknown
+  const views = [{ id: 'view' }]
+  const prev = {
+    items: [kept, { ...file, id: 'gone', versions: [v('x')] }],
+    events: Array.from({ length: 300 }, (_, i) => ({ message: 'old ' + i })),
+    threads: [thread('a', 'f', 'one'), thread('b', 'f', 'lost'), thread('c', 'gone', 'x')],
+    views,
+  } as unknown as Model
+  const before = JSON.stringify(prev)
+  const next = changedModel(prev, [kept] as Model['items'], {}, [], {
+    message: 'Deleted',
+    fileId: 'gone',
+    space: 'personal',
+  })
+  assert.deepEqual(
+    next.threads!.map((t) => t.id),
+    ['a'],
+  )
+  assert.equal(next.events.length, 300)
+  assert.equal(next.events[0]!.message, 'Deleted')
+  assert.equal(next.events[1]!.message, 'old 0')
+  assert.ok(next.events[0]!.date > 0)
+  assert.deepEqual(next.views, views)
+  assert.equal(JSON.stringify(prev), before)
+  assert.deepEqual(
+    changedModel(prev, prev.items, { views: [] }, [], { message: 'm', space: 'personal' }).views,
+    [],
+  )
 })
