@@ -34,6 +34,8 @@ jobs:
       - run: npm run lint
       # Type check, unit tests, production static build and offline export check
       - run: npm run verify
+      # The media edge Worker against stand-ins for R2, KV and the cache
+      - run: node --test deploy/media-edge/*.test.mjs
       - run: npm audit --omit=dev
 
   api:
