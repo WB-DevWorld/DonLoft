@@ -7,9 +7,22 @@ import { ApiError, conflict, notFound } from '../errors.ts'
 
 /** Connecting apps that keep their files in DonLoft (docs/31-apps.md). For people only. */
 const Name = z.string().trim().min(1).max(80)
-const NewApp = z.object({ name: Name, accessLobbyId: z.uuid() }).strict()
+/** The app's own site, kept as an origin. http only for a developer's own computer. */
+const Website = z
+  .string()
+  .max(300)
+  .transform((v, ctx) => {
+    try {
+      const u = new URL(v)
+      if (!u.username && !u.password && (u.protocol === 'https:' || (u.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(u.hostname))))
+        return u.origin
+    } catch {}
+    ctx.addIssue({ code: 'custom', message: 'Enter the app’s web address, starting with https://.' })
+    return z.NEVER
+  })
+const NewApp = z.object({ name: Name, accessLobbyId: z.uuid(), website: Website.optional() }).strict()
 const Change = z
-  .object({ name: Name.optional(), accessLobbyId: z.uuid().optional(), state: z.enum(['on', 'off']).optional() })
+  .object({ name: Name.optional(), accessLobbyId: z.uuid().optional(), state: z.enum(['on', 'off']).optional(), website: Website.nullable().optional() })
   .strict()
   .refine((c) => Object.keys(c).length > 0, 'Send at least one change.')
 
@@ -21,6 +34,7 @@ interface AppRow {
   name: string
   accesslobby_id: string
   state: 'on' | 'off'
+  website: string | null
   created_at: Date
   last_seen_at: Date | null
   last_access: string | null
@@ -34,6 +48,7 @@ const toApp = (a: AppRow) => ({
   name: a.name,
   accessLobbyId: a.accesslobby_id,
   state: a.state,
+  ...(a.website ? { website: a.website } : {}),
   createdAt: iso(a.created_at),
   usedBytes: a.committed_bytes,
   limitBytes: a.limit_bytes,
@@ -41,7 +56,7 @@ const toApp = (a: AppRow) => ({
   ...(a.last_access ? { access: a.last_access } : {}),
   ...(a.identity_ends_at ? { identityEndsAt: iso(a.identity_ends_at) } : {}),
 })
-const SELECT = `SELECT a.scope_id, a.principal_id, s.label AS name, a.accesslobby_id, a.state, a.created_at, a.last_seen_at,
+const SELECT = `SELECT a.scope_id, a.principal_id, s.label AS name, a.accesslobby_id, a.state, a.website, a.created_at, a.last_seen_at,
     a.last_access, a.identity_ends_at, u.committed_bytes, u.limit_bytes
   FROM connected_app a JOIN storage_scope s ON s.id = a.scope_id JOIN quota u ON u.scope_id = a.scope_id`
 
@@ -105,8 +120,8 @@ export const appRoutes =
         ])
         await q.query(`INSERT INTO quota (scope_id, limit_bytes) VALUES ($1, $2)`, [scopeId, config.defaultQuotaBytes])
         await q.query(
-          `INSERT INTO connected_app (scope_id, principal_id, issuer, accesslobby_id, created_by) VALUES ($1, $2, $3, $4, $5)`,
-          [scopeId, p.rows[0]!.id, issuer, body.accessLobbyId, actor.principalId],
+          `INSERT INTO connected_app (scope_id, principal_id, issuer, accesslobby_id, created_by, website) VALUES ($1, $2, $3, $4, $5, $6)`,
+          [scopeId, p.rows[0]!.id, issuer, body.accessLobbyId, actor.principalId, body.website ?? null],
         )
         await audit(q, scopeId, actor, 'app.connect', req.id)
         return load(q, scopeId)
@@ -135,6 +150,11 @@ export const appRoutes =
           await q.query('UPDATE storage_scope SET label = $2 WHERE id = $1', [appId, body.name])
           await q.query('UPDATE principal SET display_name = $2 WHERE id = $1', [old.principal_id, body.name])
           await audit(q, appId, actor, 'app.rename', req.id)
+        }
+        if (body.website !== undefined && body.website !== old.website) {
+          // Records keep addresses on the old site; they are not shown once it is not the app's.
+          await q.query('UPDATE connected_app SET website = $2 WHERE scope_id = $1', [appId, body.website])
+          await audit(q, appId, actor, 'app.website', req.id)
         }
         if (body.state && body.state !== old.state) {
           await q.query('UPDATE connected_app SET state = $2 WHERE scope_id = $1', [appId, body.state])

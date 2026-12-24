@@ -49,6 +49,13 @@ export const APP_ROUTES: Record<string, AppAccess> = {
   'PUT /v1/scopes/:scopeId/items/:itemId/versions/:versionId/renditions/:profile/:variant': 'write',
   'POST /v1/scopes/:scopeId/media-key': 'write',
   'DELETE /v1/scopes/:scopeId/media-key/:kid': 'write',
+  'GET /v1/scopes/:scopeId/events': 'read',
+  // Asking a person for a file changes nothing of the app's: the person does the giving.
+  'POST /v1/scopes/:scopeId/picks': 'read',
+  'GET /v1/scopes/:scopeId/picks/:pickId': 'read',
+  'GET /v1/scopes/:scopeId/references': 'read',
+  'POST /v1/scopes/:scopeId/references': 'write',
+  'DELETE /v1/scopes/:scopeId/references/:referenceId': 'write',
   'POST /v1/scopes/:scopeId/folders': 'write',
   'PATCH /v1/scopes/:scopeId/items/:itemId': 'write',
   'POST /v1/scopes/:scopeId/items/:itemId/copy': 'write',

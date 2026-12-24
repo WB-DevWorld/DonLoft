@@ -10,3 +10,4 @@ package-lock.json
 *.yml
 *.json
 tests/responsive.html
+kit/dist

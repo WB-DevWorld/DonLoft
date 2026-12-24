@@ -3,7 +3,7 @@
 // comes from the server. An app that has not signed in is never shown as if it could get a file.
 import { useCallback, useEffect, useState } from 'react'
 import { AppWindow, Search } from 'lucide-react'
-import type { Handoff, HandoffApp } from '../lib/api'
+import type { Handoff, HandoffApp, UsedFor } from '../lib/api'
 import { handoffAppWords, handoffWords, when } from '../lib/apps'
 import { ancestry, category } from '../lib/model'
 import type { RemoteSession } from '../lib/remote'
@@ -12,7 +12,7 @@ import { Choice, Modal, TypeIcon } from './Visual'
 import './webhooks.css'
 import './apps-page.css'
 
-const TERMS = { '1 day': 1, '7 days': 7, '30 days': 30, '90 days': 90 } as const
+export const TERMS = { '1 day': 1, '7 days': 7, '30 days': 30, '90 days': 90 } as const
 
 export default function AppsPage({
   session,
@@ -187,6 +187,11 @@ function Apps({
                       {h.by.id !== me && ', by ' + (h.by.name || 'someone')}
                     </span>
                     {h.note && <span>“{h.note}”</span>}
+                    {h.records && (
+                      <span>
+                        Used for <Records of={h.records} />
+                      </span>
+                    )}
                     <small>{handoffWords(h)}</small>
                   </div>
                   {h.state === 'active' && (
@@ -220,6 +225,22 @@ function Apps({
       )}
     </div>
   )
+}
+
+/** The app's own names for what uses a file, with their pages on its website. */
+export function Records({ of }: { of: UsedFor[] }) {
+  return of.map((r, i) => (
+    <span key={i}>
+      {i > 0 && ', '}
+      {r.url ? (
+        <a href={r.url} target="_blank" rel="noreferrer">
+          {r.label}
+        </a>
+      ) : (
+        r.label
+      )}
+    </span>
+  ))
 }
 
 function PickFile({

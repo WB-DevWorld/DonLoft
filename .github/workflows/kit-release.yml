@@ -1,0 +1,34 @@
+name: Release app kit
+
+# Attaches the kit in kit/ to a GitHub release of this repository, for other apps to install.
+# By hand and from main only. It does not publish to a package registry.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: kit-release
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: scripts/pack-kit.sh "$RUNNER_TEMP/kit"
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version=$(node -p "require('./kit/package.json').version")
+          # Fails when this version exists: a released version never changes.
+          gh release create "kit-v$version" "$RUNNER_TEMP"/kit/*.tgz --target "$GITHUB_SHA" --latest=false \
+            --title "App kit $version" --notes "Install the attached file with npm. Guide: docs/31-apps.md"
