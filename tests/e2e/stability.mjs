@@ -12,7 +12,7 @@ import { createServer as createMailServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { extname, join, resolve } from 'node:path'
 import { strFromU8, unzipSync } from 'fflate'
-import { chromium } from 'playwright'
+import { browserType } from './browser.mjs'
 import { apiClient } from '../../lib/api.ts'
 
 const API = 'http://127.0.0.1:8797'
@@ -94,7 +94,7 @@ try {
   const edit = async (name, text) =>
     api.upload(scope, new Blob([text]), { replace: await entry(name) })
 
-  browser = await chromium.launch()
+  browser = await browserType.launch()
   const visit = async () => {
     const page = await (await browser.newContext()).newPage()
     page.setDefaultTimeout(15000)

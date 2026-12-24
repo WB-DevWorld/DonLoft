@@ -7,7 +7,7 @@ import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { extname, join, resolve } from 'node:path'
 import assert from 'node:assert/strict'
-import { chromium } from 'playwright'
+import { browserType } from './browser.mjs'
 import { cspWithApi } from '../../scripts/csp.mjs'
 import { journeyStorage } from './storage-edge.mjs'
 
@@ -71,7 +71,7 @@ try {
   const file = join(work, 'brochure.txt')
   writeFileSync(file, 'Quarterly brochure draft, version one.\n')
 
-  browser = await chromium.launch()
+  browser = await browserType.launch()
   const page = await browser.newPage()
   const errors = []
   page.on('pageerror', (e) => errors.push(String(e)))

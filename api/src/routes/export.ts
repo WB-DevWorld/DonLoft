@@ -12,13 +12,19 @@ const ExportQuery = z.object({
   limit: z.coerce.number().int().min(1).max(200).default(200),
 })
 
-/** Every entry that still exists: live ones, trashed ones and what is inside trashed folders. */
-const KEPT = `WITH RECURSIVE kept AS (
-    SELECT scope_id, id, trashed_at FROM entry WHERE scope_id = $1 AND parent_id IS NULL AND state <> 'purged'
+/**
+ * For entry e: whether it or a folder above it is gone for good, and when it went to Trash, itself
+ * or with the topmost folder above it that did. Looked up per row, so a page costs the same however
+ * large the workspace is.
+ */
+const KEPT = `LATERAL (WITH RECURSIVE up AS (
+    SELECT e.parent_id, e.state, e.trashed_at, 0 AS above
     UNION ALL
-    SELECT c.scope_id, c.id, coalesce(kept.trashed_at, c.trashed_at) FROM entry c
-    JOIN kept ON c.scope_id = kept.scope_id AND c.parent_id = kept.id WHERE c.state <> 'purged'
-  )`
+    SELECT p.parent_id, p.state, p.trashed_at, up.above + 1 FROM up
+    JOIN entry p ON p.scope_id = $1 AND p.id = up.parent_id
+  ) SELECT bool_or(state = 'purged') AS gone,
+      (array_agg(trashed_at ORDER BY above DESC) FILTER (WHERE trashed_at IS NOT NULL))[1] AS trashed_at
+    FROM up) kept`
 
 /**
  * What an owner takes away with them: the whole workspace in one listing, with every version of
@@ -36,9 +42,9 @@ export const exportRoutes =
         await requireRole(q, actor, scopeId, 'owner')
         const after = decodeCursor(p.cursor)
         const r = await q.query<EntryRow & { hidden_at: Date | string | null }>(
-          `${KEPT} SELECT ${ENTRY_COLUMNS}, kept.trashed_at AS hidden_at
-           FROM kept JOIN ${ENTRY_FROM} ON e.scope_id = kept.scope_id AND e.id = kept.id
-           WHERE $2::uuid IS NULL OR e.id > $2::uuid ORDER BY e.id LIMIT $3`,
+          `SELECT ${ENTRY_COLUMNS}, kept.trashed_at AS hidden_at
+           FROM ${ENTRY_FROM} CROSS JOIN ${KEPT}
+           WHERE e.scope_id = $1 AND NOT kept.gone AND ($2::uuid IS NULL OR e.id > $2::uuid) ORDER BY e.id LIMIT $3`,
           [scopeId, after ? after[0] : null, p.limit + 1],
         )
         const rows = r.rows.slice(0, p.limit)
@@ -65,12 +71,12 @@ export const exportRoutes =
         await requireRole(q, actor, scopeId, 'owner')
         if (!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(versionId)) throw notFound()
         const r = await q.query<VersionRow & { account_id: string; locator: string; display_name: string }>(
-          `${KEPT} SELECT c.byte_length, c.sha256, c.media_type, p.account_id, p.locator, e.display_name FROM file_version v
-           JOIN kept ON kept.scope_id = v.scope_id AND kept.id = v.file_id
+          `SELECT c.byte_length, c.sha256, c.media_type, p.account_id, p.locator, e.display_name FROM file_version v
            JOIN entry e ON e.scope_id = v.scope_id AND e.id = v.file_id
            JOIN content c ON c.scope_id = v.scope_id AND c.id = v.content_id AND c.verified_at IS NOT NULL
            JOIN placement p ON p.scope_id = c.scope_id AND p.content_id = c.id AND p.preferred AND p.status = 'verified'
-           WHERE v.scope_id = $1 AND v.id = $2`,
+           CROSS JOIN ${KEPT}
+           WHERE v.scope_id = $1 AND v.id = $2 AND NOT kept.gone`,
           [scopeId, versionId],
         )
         if (!r.rows[0]) throw notFound()

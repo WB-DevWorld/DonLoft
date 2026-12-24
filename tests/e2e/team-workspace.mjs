@@ -8,7 +8,7 @@ import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { extname, join, resolve } from 'node:path'
 import assert from 'node:assert/strict'
-import { chromium } from 'playwright'
+import { browserType } from './browser.mjs'
 import { cspWithApi } from '../../scripts/csp.mjs'
 
 // Where to put screenshots, when asked for.
@@ -73,7 +73,7 @@ try {
     if (i > 60) throw new Error('The API did not start')
     await new Promise((r) => setTimeout(r, 500))
   }
-  browser = await chromium.launch()
+  browser = await browserType.launch()
   const errors = []
   async function person(name, viewport = { width: 1280, height: 800 }) {
     const context = await browser.newContext({ viewport, deviceScaleFactor: SHOTS ? 2 : 1 })

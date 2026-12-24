@@ -125,6 +125,42 @@ jobs:
       # WCAG 2.2 A/AA ratchet (axe-core); known problems in tests/e2e/a11y-baseline.json.
       - run: node tests/e2e/accessibility.mjs
 
+  # The same journeys in WebKit, the engine Safari uses. Not Safari itself, and not a phone.
+  webkit:
+    # Slow job: on PRs it runs only with the "full-ci" label; always on main, weekly and by hand.
+    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-ci')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+      E2E_BROWSER: webkit
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            api/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm ci --no-audit --no-fund && npm run build
+        working-directory: api
+      - run: npm run build
+        env:
+          NEXT_PUBLIC_API_URL: http://127.0.0.1:8797
+      - run: npm install --no-save --no-audit --no-fund playwright@1.63.0 && npx playwright install --with-deps webkit
+      # Each journey runs even when an earlier one failed, so one run shows everything.
+      - run: node tests/e2e/server-files.mjs
+      - if: ${{ !cancelled() }}
+        run: node tests/e2e/workspace-files.mjs
+      - if: ${{ !cancelled() }}
+        run: node tests/e2e/team-workspace.mjs
+      - if: ${{ !cancelled() }}
+        run: node --import tsx tests/e2e/stability.mjs
+      - if: ${{ !cancelled() }}
+        run: node tests/e2e/operator.mjs
+
   # Builds the staging stack (deploy/staging) and checks it answers through Caddy with HTTPS.
   staging-kit:
     # Slow job: on PRs it runs only with the "full-ci" label; always on main, weekly and by hand.
@@ -237,7 +273,7 @@ jobs:
   # Open an issue when main or the weekly health check fails, so it does not go unnoticed
   # (the slow jobs are skipped on most PRs, so main is where they first run).
   report:
-    needs: [verify, api, backups, e2e, staging-kit]
+    needs: [verify, api, backups, e2e, webkit, staging-kit]
     if: failure() && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     permissions:
