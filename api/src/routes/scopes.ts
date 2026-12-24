@@ -69,6 +69,7 @@ export const scopeRoutes =
           averageBytes: u?.averageBytes ?? 0,
           addedBytes: u?.addedBytes ?? 0,
           transfers: u?.transfers ?? [],
+          processing: u?.processing ?? [],
         })
       }
       return { transfersSince: (await transfersSince(db)).toISOString(), items }

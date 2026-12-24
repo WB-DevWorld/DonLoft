@@ -106,8 +106,8 @@ interface SizeRow {
   profile: string
   variant: string
   media_type: string
-  width: number
-  height: number
+  width: number | null
+  height: number | null
   byte_length: number
   duration_ms: number | null
   sha256: Uint8Array
@@ -151,8 +151,7 @@ export const mediaRoutes =
               profile: x.profile,
               name: x.variant,
               mediaType: x.media_type,
-              width: x.width,
-              height: x.height,
+              ...(x.width != null ? { width: x.width, height: x.height } : {}),
               bytes: Number(x.byte_length),
               ...(x.duration_ms != null ? { durationMs: x.duration_ms } : {}),
               url: a.url,
@@ -186,7 +185,7 @@ export const mediaRoutes =
         })
         if (!found) throw gone()
         reply.header('Cache-Control', 'private, no-store')
-        return sendSize(req, reply, found, store, { scopeId: req.params.scopeId, kind: 'previews' })
+        return sendSize(req, reply, found, store, { scopeId: req.params.scopeId, kind: 'media' })
       },
     })
 
@@ -220,7 +219,7 @@ export const mediaRoutes =
         // Public sizes count toward the workspace's daily public ceiling, like its pages and links.
         await publicTraffic(db, config, p.scope_id)
         reply.header('Cache-Control', `public, max-age=${PUBLIC_DEVICE_SECONDS}`)
-        return sendSize(req, reply, p, store, { scopeId: p.scope_id, kind: 'links' })
+        return sendSize(req, reply, p, store, { scopeId: p.scope_id, kind: 'media' })
       },
     })
 

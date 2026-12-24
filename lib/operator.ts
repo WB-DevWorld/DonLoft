@@ -37,6 +37,7 @@ export const kindWords: Record<TransferUsage['kind'], string> = {
   shared: 'Downloaded by people it was shared with',
   links: 'Review links and public pages',
   export: 'Workspace exports',
+  media: 'Photo, clip and audio sizes by their own addresses',
 }
 export const sentBytes = (transfers: TransferUsage[]) => transfers.reduce((n, t) => n + t.bytes, 0)
 

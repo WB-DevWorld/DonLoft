@@ -30,6 +30,8 @@ export interface ScopeUsage {
   /** Stored when the month ended, or now. */
   endBytes: number
   transfers: { kind: TransferKind; bytes: number; requests: number }[]
+  /** What DonLoft's makers made, by size profile (docs/29-media.md). */
+  processing: { profile: string; jobs: number; outputMs: number; bytes: number }[]
 }
 
 /** Measured usage of one workspace, or of every workspace that had any. */
@@ -52,14 +54,22 @@ export async function usageIn(q: Queryable, m: Month, scopeId: string | null = n
      GROUP BY scope_id, kind`,
     [`${m.month}-01`, scopeId],
   )
+  const made = await q.query<{ scope_id: string; profile: string; jobs: number; output_ms: number; bytes: number }>(
+    `SELECT scope_id, profile, sum(jobs)::bigint AS jobs, sum(output_ms)::bigint AS output_ms, sum(bytes)::bigint AS bytes FROM usage_processing
+     WHERE day >= $1::date AND day < ($1::date + interval '1 month') AND ($2::uuid IS NULL OR scope_id = $2::uuid)
+     GROUP BY scope_id, profile ORDER BY profile`,
+    [`${m.month}-01`, scopeId],
+  )
   const all = new Map<string, ScopeUsage>()
   const of = (id: string) => {
     let u = all.get(id)
-    if (!u) all.set(id, (u = { scopeId: id, averageBytes: 0, addedBytes: 0, endBytes: 0, transfers: [] }))
+    if (!u) all.set(id, (u = { scopeId: id, averageBytes: 0, addedBytes: 0, endBytes: 0, transfers: [], processing: [] }))
     return u
   }
   for (const r of stored.rows)
     Object.assign(of(r.scope_id), { averageBytes: Math.max(0, Math.round(r.average)), addedBytes: r.added, endBytes: r.stored })
+  for (const r of made.rows)
+    of(r.scope_id).processing.push({ profile: r.profile, jobs: Number(r.jobs), outputMs: Number(r.output_ms), bytes: Number(r.bytes) })
   for (const r of sent.rows) of(r.scope_id).transfers.push({ kind: r.kind, bytes: r.bytes, requests: r.requests })
   for (const u of all.values()) u.transfers.sort((a, b) => TRANSFER_KINDS.indexOf(a.kind) - TRANSFER_KINDS.indexOf(b.kind))
   return [...all.values()]

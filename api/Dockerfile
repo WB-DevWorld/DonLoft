@@ -10,6 +10,11 @@ COPY build-id.sh ./
 RUN npm run build && npm prune --omit=dev && sh build-id.sh src migrations package-lock.json > dist/build-id
 
 FROM node:24-slim
+# Clip, audio and page makers (src/makers.ts). Build with --build-arg MEDIA_TOOLS=0 to leave them
+# out: those files then keep only their original. Early, so the layer is reused between builds.
+ARG MEDIA_TOOLS=1
+RUN if [ "$MEDIA_TOOLS" = "1" ]; then apt-get update && apt-get install -y --no-install-recommends ffmpeg poppler-utils \
+    && rm -rf /var/lib/apt/lists/*; fi
 ENV NODE_ENV=production PORT=8787
 WORKDIR /app
 COPY --from=build /app/node_modules ./node_modules

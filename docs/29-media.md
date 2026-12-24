@@ -47,6 +47,22 @@
 - Every size of another profile appears in the media block's `others`, with its own private address (`.../renditions/{profile}/{variant}`).
 - No Image, Video or Audio Engine exists on GitHub yet (checked 24 December 2026). When one does, it registers its sizes the same way as any app, and DonLoft's own makers can be switched off profile by profile.
 
+## Clips, audio and page previews (step 4)
+
+No Image, Video or Audio Engine exists yet, so DonLoft has small makers of its own in api/src/makers.ts. Each records its tool and settings, and can be replaced profile by profile once an Engine registers sizes the way apps do.
+
+| Original | Profile and sizes | Limits |
+| --- | --- | --- |
+| Video (MP4, MOV, WebM) | `poster/w720` (WebP); for videos up to 2 minutes also `clip/v480` and `clip/v720` (H.264 + AAC, MP4, fast start) | 512 MB, 15 minutes of work |
+| Audio (MP3, WAV, M4A, AAC, Ogg, WebM) | `voice/a48`: AAC 48 kbit/s mono in M4A, which every current browser plays | 256 MB, 3 hours long |
+| PDF | `page/w720`, `page/w1080`: the first page as WebP | 100 MB, 60 seconds |
+
+- Location, device and other tags are removed from every size. Originals are unchanged.
+- ffmpeg is always told the file's format and may open only that file, so a file that pretends to be a video cannot make it read a playlist of other files or addresses.
+- One job at a time per API copy, on one thread, at lower priority, with time limits; a long job keeps its lease.
+- The API image installs ffmpeg and poppler-utils; build with `--build-arg MEDIA_TOOLS=0` to leave them out, or set `DONLOFT_MEDIA_MAKERS=off`. Without them, those files keep only their original.
+- Longer videos (streaming, several qualities) are left to a video service or the Video Engine; see the design document.
+
 ## Next steps
 
-Clips, audio and page previews made by a small replaceable maker; usage per app and budgets; the edge's withdrawal list kept in step once Cloudflare access exists; the app kit's signing helper.
+Usage per app and budgets; the edge's withdrawal list kept in step once Cloudflare access exists; the app kit's signing helper.
