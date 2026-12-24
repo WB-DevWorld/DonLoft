@@ -136,7 +136,7 @@ try {
   await ama.click('button[aria-label="Delete earlier versions of note.txt"]')
   await dialog.locator('text=11 earlier versions of note.txt').waitFor()
   await shot(ama, 'clean-up-file')
-  await dialog.locator('button:has-text("Delete versions")').click()
+  await dialog.locator('button:has-text("Delete forever")').click()
   await ama.waitForSelector('text=11 versions deleted')
   await ama.waitForSelector('.dl-cleanup dd:has-text("Nothing to remove")')
   assert.deepEqual(

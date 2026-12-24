@@ -323,7 +323,7 @@ function LimitDialog({
             Cancel
           </button>
           <button className="btn primary" disabled={busy || !preview || same}>
-            Save limit
+            {busy ? 'Saving…' : 'Save limit'}
           </button>
         </footer>
       </form>
@@ -366,7 +366,7 @@ function RemoveDialog({
           <strong>
             {plural(now.versions, 'earlier version')} of {file.name}
           </strong>{' '}
-          will be deleted for good, which frees {bytes(now.bytes)}. They can’t be brought back.
+          will be deleted forever, which frees {bytes(now.bytes)}. They can’t be brought back.
         </p>
         <p>The current version stays, and so does any that is shared, published or discussed.</p>
         {error && (
@@ -383,7 +383,7 @@ function RemoveDialog({
             disabled={busy || !now.versions}
             onClick={() => void run()}
           >
-            Delete versions
+            {busy ? 'Deleting…' : 'Delete forever'}
           </button>
         </footer>
       </div>
