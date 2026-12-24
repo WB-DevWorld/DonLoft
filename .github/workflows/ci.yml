@@ -133,6 +133,7 @@ jobs:
       - run: node tests/e2e/team-workspace.mjs
       - run: node --import tsx tests/e2e/stability.mjs
       - run: node tests/e2e/file-safety.mjs
+      - run: node --import tsx tests/e2e/withdrawal.mjs
       - run: node tests/e2e/operator.mjs
       - run: node tests/e2e/apps.mjs
       # A 4.3 GB file exported and read back; about three minutes, so weekly and by hand only
@@ -184,6 +185,8 @@ jobs:
         run: node --import tsx tests/e2e/stability.mjs
       - if: ${{ !cancelled() }}
         run: node tests/e2e/file-safety.mjs
+      - if: ${{ !cancelled() }}
+        run: node --import tsx tests/e2e/withdrawal.mjs
       - if: ${{ !cancelled() }}
         run: node tests/e2e/operator.mjs
       - if: ${{ !cancelled() }}

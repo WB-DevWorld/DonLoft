@@ -172,8 +172,9 @@ export const sharingRoutes =
       return db.tx(async (q) => {
         await requireRole(q, actor, scopeId, 'editor', 'read')
         const file = await liveEntry(q, scopeId, itemId)
-        const r = await q.query<GrantRow & { name: string | null; waiting: number }>(
-          `SELECT ${GRANT_COLUMNS}, p.display_name AS name, (SELECT count(*)::int ${COPIES}) AS waiting FROM access_grant g JOIN principal p ON p.id = g.principal_id
+        const r = await q.query<GrantRow & { name: string | null; waiting: number; opened: number }>(
+          `SELECT ${GRANT_COLUMNS}, p.display_name AS name, (SELECT count(*)::int ${COPIES}) AS waiting,
+             (SELECT count(*)::int FROM shared_copy s WHERE s.scope_id = g.scope_id AND s.grant_id = g.id) AS opened FROM access_grant g JOIN principal p ON p.id = g.principal_id
            WHERE g.scope_id = $1 AND g.file_id = $2 ORDER BY g.created_at DESC LIMIT 200`,
           [scopeId, file.id],
         )
@@ -181,7 +182,9 @@ export const sharingRoutes =
           items: r.rows.map((g) => ({
             ...toAccess(g),
             ...(g.name ? { name: g.name } : {}),
-            ...(grantState(g) === 'active' ? {} : { waitingDevices: g.waiting }),
+            ...(grantState(g) === 'active'
+              ? {}
+              : { waitingDevices: g.waiting, openedDevices: g.opened, endedAt: iso(g.revoked_at ?? g.expires_at!) }),
           })),
         }
       })

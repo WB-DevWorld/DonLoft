@@ -95,6 +95,8 @@ export function useLinks(
   const [outside, setOutside] = useState<{
     key: string
     done: boolean
+    /** DonLoft did not answer, so nothing is known about the link. */
+    failed?: boolean
     gallery?: Awaited<ReturnType<typeof loadGallery>>
     drop?: Model | null
   }>()
@@ -103,9 +105,10 @@ export function useLinks(
     const key = section + '/' + slug
     if (outside?.key === key) return
     setOutside({ key, done: false })
+    const failed = () => setOutside({ key, done: true, failed: true })
     if (section === 'gallery')
-      loadGallery(slug).then((gallery) => setOutside({ key, done: true, gallery }))
-    else loadDrop(slug).then((drop) => setOutside({ key, done: true, drop }))
+      loadGallery(slug).then((gallery) => setOutside({ key, done: true, gallery }), failed)
+    else loadDrop(slug).then((drop) => setOutside({ key, done: true, drop }), failed)
   }, [section, slug, outside])
   /** Give the open link's password, then show what it holds. */
   async function unlock(password: string) {

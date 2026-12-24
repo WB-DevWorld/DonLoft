@@ -110,7 +110,7 @@ try {
     await page.click('text=Clear finished')
     await page.waitForSelector('.trf-panel', { state: 'detached' })
   }
-  const file = (page, name) => page.locator(`button[aria-label="Open ${name}"]`)
+  const file = (page, name) => page.locator(`.tile-main[title="${name}"]`)
   const switchTo = async (page, name) => {
     await page.click('button.workspace')
     await page.click(`.popup >> text="${name}"`)

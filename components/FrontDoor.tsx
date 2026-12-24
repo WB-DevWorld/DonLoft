@@ -1,9 +1,9 @@
-import { ApiProblem, SIGN_IN_REFUSALS } from '../lib/api'
+import { ApiProblem, noAnswer, SIGN_IN_REFUSALS } from '../lib/api'
 import { faqsFor } from '../lib/help'
 import { connected } from '../lib/remote'
 import type { AnnotationAccess } from '../lib/annotations'
 import { Scenic } from './Scenic'
-import { CodeXml, BookOpen, Inbox, Library, HardDriveDownload } from 'lucide-react'
+import { CloudOff, CodeXml, BookOpen, Inbox, Library, HardDriveDownload } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import {
   Check,
@@ -304,6 +304,21 @@ function LinkPassword({ unlock }: { unlock: (password: string) => Promise<void> 
     </>
   )
 }
+/** A visitor's link could not be read. Never say that it ended: nobody knows yet. */
+function NoAnswer() {
+  return (
+    <>
+      <span className="front-symbol">
+        <CloudOff />
+      </span>
+      <h1>DonLoft did not answer</h1>
+      <p>This says nothing about the link. Check your connection and try again.</p>
+      <button className="fbtn" onClick={() => location.reload()}>
+        Try again
+      </button>
+    </>
+  )
+}
 export function Recipient({
   annotations,
   item,
@@ -341,6 +356,8 @@ export function Recipient({
       <main className="recipient-pane">
         {problem?.code === 'password_required' && unlock ? (
           <LinkPassword unlock={unlock} />
+        ) : problem && (noAnswer(problem) || problem.status >= 500) ? (
+          <NoAnswer />
         ) : !item || !v ? (
           <>
             <span className="front-symbol">
@@ -379,8 +396,8 @@ export function Recipient({
             </button>
             <span className="kicker">
               {review
-                ? 'Review link · ' + (item.reviewLabel || 'Fixed revision')
-                : 'Published file · Fixed revision'}
+                ? 'Review link · ' + (item.reviewLabel || 'Fixed version')
+                : 'Published file · Fixed version'}
             </span>
             <h1>{item.name}</h1>
             {v.about?.description && <p className="recipient-about">{v.about.description}</p>}
@@ -1003,13 +1020,13 @@ export default function FrontDoor({
               </h1>
               <p>
                 {page === 'privacy'
-                  ? 'Start in Private. Manage access shows people, links, publications and app uses separately. Revoke any of them without deleting the original.'
+                  ? 'Start in Private. Manage access shows people, links, publications and app uses separately. End any of them without deleting the original.'
                   : history
-                    ? 'Open a file’s Versions menu. Choose a previous revision and restore it as a new one. The other versions stay available.'
+                    ? 'Open a file’s Versions menu. Choose a previous version and restore it as a new one. The other versions stay available.'
                     : team
                       ? 'Switch between company and personal files. Choose a product photo, review the version and approve a single app use.'
                       : creative
-                        ? 'Send a temporary link for feedback. Publish a fixed revision for your audience and keep working on the next edit in Private.'
+                        ? 'Send a temporary link for feedback. Publish a fixed version for your audience and keep working on the next edit in Private.'
                         : 'Organize family photos, keep travel documents offline, and find them again by name or tag.'}
               </p>
               <button
