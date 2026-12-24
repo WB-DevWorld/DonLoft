@@ -15,6 +15,8 @@ export type Entry = {
   updatedAt: string
   /** Who added it, and who added its current version. */
   addedBy?: Author
+  /** In a team, who looks after it since it was handed over. */
+  responsible?: Author
   versionBy?: Author
   versionId?: string
   bytes?: number
@@ -224,6 +226,8 @@ export type ServerActivity = {
     days?: number
     access?: string
     app?: string
+    /** Who took over. */
+    to?: string
   }
   by: string
 }
@@ -414,6 +418,9 @@ export type TeamMember = {
   organizationRole?: 'owner' | 'administrator' | 'member'
   confirmedAt?: string
 }
+/** What one person looks after in a team workspace, whether they are still in it or not. */
+export type Held = { files: number; folders: number; requests: number; shares: number }
+export type Responsible = Held & { id: string; name: string; left: boolean }
 export type Team = { role: Role; settings: TeamSettings; members: TeamMember[] }
 type Upload = {
   id: string
@@ -661,6 +668,10 @@ export function apiClient({ base, person, csrf, onEnded, fetch: f = fetch }: Api
     async teamMember(s: string, memberId: string, access: 'viewer' | 'editor' | 'none') {
       await call('PUT', `/scopes/${s}/team/members/${memberId}`, { body: { access } })
     },
+    responsibilities: async (s: string) =>
+      (await json<{ people: Responsible[] }>('GET', `/scopes/${s}/team/responsibilities`)).people,
+    takeOver: (s: string, memberId: string, to: string) =>
+      json<Held>('POST', `/scopes/${s}/team/members/${memberId}/handover`, { body: { to } }),
     usage: (s: string) => json<Usage>('GET', `/scopes/${s}/usage`),
     usageMonths: (s: string) => json<UsageHistory>('GET', `/scopes/${s}/usage/months`),
     /** Whether this person runs DonLoft. Everything else under /operator is refused if not. */

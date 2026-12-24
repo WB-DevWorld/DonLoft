@@ -57,6 +57,8 @@ export type Item = {
   share?: { access: string; item: string; role: ShareRole; revision?: number }
   /** In a team workspace: who added it. The team owns it. */
   addedBy?: string
+  /** Who looks after it since it was handed over. */
+  keeper?: string
   tags?: string[]
   apps?: string[]
   appUses?: AppUse[]

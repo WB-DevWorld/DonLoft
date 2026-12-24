@@ -594,6 +594,7 @@ export function itemOf(e: Entry, history?: Revision[], whose?: Partial<Whose>): 
     id: e.id,
     space,
     ...(space === 'cetech' ? { addedBy: authorIn(whose, e.addedBy) } : {}),
+    ...(space === 'cetech' && e.responsible ? { keeper: authorIn(whose, e.responsible) } : {}),
     parent: e.parentId,
     name: e.name,
     folder: e.kind === 'folder' || undefined,
@@ -807,6 +808,9 @@ export function activityOf(a: ServerActivity, space: Space = 'personal'): Activi
       a.by === 'guest' || a.by === name
         ? name + ' left the workspace'
         : verb('removed ' + name + ' from the workspace'),
+    'member.handover': verb(
+      'gave what ' + name + ' looked after to ' + (a.detail.to ?? 'someone else'),
+    ),
     'member.changed': verb(
       'gave ' + name + (a.detail.access === 'editor' ? ' editing' : ' viewing') + ' access',
     ),

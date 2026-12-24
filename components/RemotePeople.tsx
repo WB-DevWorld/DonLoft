@@ -295,8 +295,8 @@ export default function RemotePeople({ session, entry, item, notify, changed }: 
             {team ? team.name : (session.name || 'You') + ' (you)'}
             {team && (
               <small>
-                Added by {item.addedBy}. Everyone in the workspace can open this{' '}
-                {folder ? 'folder' : 'file'}.
+                Added by {item.addedBy}.{item.keeper && ` Looked after by ${item.keeper}.`} Everyone
+                in the workspace can open this {folder ? 'folder' : 'file'}.
               </small>
             )}
           </span>

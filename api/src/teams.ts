@@ -120,7 +120,7 @@ export async function noteMember(
   scopeId: string,
   actorId: string,
   memberId: string,
-  action: 'member.joined' | 'member.left' | 'member.changed',
+  action: 'member.joined' | 'member.left' | 'member.changed' | 'member.handover',
   detail: Record<string, unknown> = {},
 ) {
   const p = await q.query<{ name: string | null }>('SELECT display_name AS name FROM principal WHERE id = $1', [memberId])

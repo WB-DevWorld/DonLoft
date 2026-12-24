@@ -240,12 +240,22 @@ try {
   await go(ama, 'team')
   await ama.selectOption('select[aria-label="Access for kojo"]', 'declined')
   await ama.waitForSelector('dialog[open] >> text=loses access to the CETECH workspace')
+  await ama.waitForSelector('dialog[open] >> text=/kojo looks after 1 file/')
   await shot(ama, 'team-remove')
   await ama.setViewportSize({ width: 390, height: 844 })
   await shot(ama, 'team-remove-phone')
   await ama.setViewportSize({ width: 1280, height: 800 })
   await ama.click('dialog[open] >> text="Remove access"')
   await ama.waitForSelector('text=Removed kojo')
+  // Nobody was chosen yet, so the page keeps asking until someone is.
+  await ama.waitForSelector('h2:has-text("Needs someone new")')
+  await ama.selectOption('select[aria-label="Who takes over from kojo"]', { label: 'ama (you)' })
+  await shot(ama, 'team-handover')
+  await ama.setViewportSize({ width: 390, height: 844 })
+  await shot(ama, 'team-handover-phone')
+  await ama.setViewportSize({ width: 1280, height: 800 })
+  await ama.click('button[aria-label="Hand over from kojo"]')
+  await ama.waitForSelector('h2:has-text("Needs someone new")', { state: 'detached' })
   await kojo.keyboard.press('Escape')
   await kojo.reload()
   await go(kojo, 'private')
@@ -255,10 +265,14 @@ try {
   await kojo.waitForSelector('text=You don’t have access to this workspace')
   await go(ama, 'private')
   await file(ama, 'report.txt').waitFor()
+  await ama.click('button[aria-label="Actions for report.txt"]')
+  await ama.click('.popup >> text=/^(Share|Manage access)$/')
+  await ama.waitForSelector('text=Added by kojo. Looked after by You')
+  await ama.click('dialog[open] >> text=Done')
 
   assert.deepEqual(errors, [])
   console.log(
-    'Team journey passed: open a workspace, wait, approve, view only, edit, who owns what, outside sharing for managers, other organization, switching, nothing kept on the device, removal.',
+    'Team journey passed: open a workspace, wait, approve, view only, edit, who owns what, outside sharing for managers, other organization, switching, nothing kept on the device, removal, handing over.',
   )
 } finally {
   await browser?.close()

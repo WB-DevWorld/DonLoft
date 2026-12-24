@@ -5,7 +5,9 @@ import { noteActivity } from '../activity.ts'
 import { actorOf, parse, type Deps } from '../app.ts'
 import { requireRole } from '../auth.ts'
 import type { Queryable } from '../db.ts'
+import { lockTree } from '../entries.ts'
 import { ApiError, badRequest, conflict, notFound } from '../errors.ts'
+import { handOver, heldBy } from '../handover.ts'
 import { readCookie, SESSION_COOKIE } from '../oidc.ts'
 import { endMembership, isManager, joinTeam, noteMember, type TeamCheck, type TeamState } from '../teams.ts'
 
@@ -16,6 +18,7 @@ const Settings = z
   })
   .strict()
 const Member = z.object({ access: z.enum(['viewer', 'editor', 'none']) }).strict()
+const HandOver = z.object({ to: z.string().uuid() }).strict()
 /** The Team page shows a choice just made on AccessLobby, so it asks again sooner than files do. */
 const PAGE_AGE_MS = 5_000
 
@@ -174,6 +177,52 @@ export const teamRoutes =
         await audit(q, req, scopeId, access === 'none' ? 'team.member.remove' : 'team.member.allow', memberId)
       })
       return reply.code(204).send()
+    })
+
+    // Who looks after what, so that a manager can find what someone who left was responsible for.
+    app.get<{ Params: S }>('/scopes/:scopeId/team/responsibilities', async (req) => {
+      const { scopeId } = req.params
+      return db.tx(async (q) => {
+        await requireRole(q, actorOf(req), scopeId, 'owner')
+        await teamSettings(q, scopeId)
+        const held = await heldBy(q, scopeId)
+        const r = await q.query<{ id: string; name: string | null; inside: boolean }>(
+          `SELECT p.id, p.display_name AS name, coalesce(b.status = 'active', false) AS inside FROM principal p
+           LEFT JOIN scope_binding b ON b.scope_id = $1 AND b.principal_id = p.id
+           WHERE p.id = ANY($2::uuid[]) ORDER BY lower(coalesce(p.display_name, '')), p.id`,
+          [scopeId, [...held.keys()]],
+        )
+        return { people: r.rows.map((p) => ({ id: p.id, name: p.name || 'Someone', left: !p.inside, ...held.get(p.id)! })) }
+      })
+    })
+
+    // Before or after someone leaves. Repeating it finds nothing more to hand over.
+    app.post<{ Params: S & { memberId: string } }>('/scopes/:scopeId/team/members/:memberId/handover', async (req) => {
+      const actor = actorOf(req)
+      const { to } = parse(HandOver, req.body)
+      const { scopeId } = req.params
+      const from = uuid(req.params.memberId).toLowerCase()
+      return db.tx(async (q) => {
+        await requireRole(q, actor, scopeId, 'owner')
+        await teamSettings(q, scopeId)
+        await lockTree(q, scopeId)
+        if (from === to.toLowerCase()) throw badRequest('same_person', 'Choose someone else to hand over to.')
+        const known = await q.query('SELECT 1 FROM scope_binding WHERE scope_id = $1 AND principal_id = $2', [scopeId, from])
+        if (!known.rowCount) throw notFound()
+        // Against being removed at the same moment.
+        const next = await q.query(
+          `SELECT 1 FROM scope_binding WHERE scope_id = $1 AND principal_id = $2 AND status = 'active' AND role IN ('owner', 'editor') FOR SHARE`,
+          [scopeId, to],
+        )
+        if (!next.rowCount) throw badRequest('cannot_look_after', 'Choose a member who can edit files.')
+        const held = await handOver(q, scopeId, from, to)
+        if (held.files + held.folders + held.requests + held.shares) {
+          const p = await q.query<{ name: string | null }>('SELECT display_name AS name FROM principal WHERE id = $1', [to])
+          await noteMember(q, scopeId, actor.principalId, from, 'member.handover', { to: p.rows[0]?.name || 'Someone' })
+          await audit(q, req, scopeId, 'team.member.handover', from)
+        }
+        return held
+      })
     })
 
     async function audit(q: Queryable, req: FastifyRequest, scopeId: string, action: string, target: string) {

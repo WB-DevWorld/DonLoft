@@ -33,6 +33,7 @@ export type ActivityAction =
   | 'member.joined'
   | 'member.left'
   | 'member.changed'
+  | 'member.handover'
   | 'handoff.created'
   | 'handoff.ended'
   | 'staff.blocked'

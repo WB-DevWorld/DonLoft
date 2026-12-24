@@ -37,6 +37,15 @@ How a person outside a workspace gets a file or folder. Server: `api/src/shares.
 
 Whoever may share outside the team ([team rules](../api/src/teams.ts)) may share a folder. Moving or copying existing files into a folder shared outside needs the same right, because it shares them. Uploading new files there does not.
 
+## When someone leaves a team
+
+The organization owns the files, so they stay, and the person loses access at once. What still needs a person moves in a handover (`api/src/handover.ts`, migration 0056): on the Team page a manager chooses who takes over, while removing someone or any time later under "Needs someone new".
+
+- Files and folders get a new person who looks after them (`entry.responsible_id`). Who added them does not change.
+- Open file requests and live outside shares carry the new name. Emails about a request stay off until the new person turns them on.
+- **Review links, unused invitations and files offered to apps end when someone leaves and are not handed over**: the person who left knows their addresses.
+- A handover gives and takes no access.
+
 ## For code that adds a way in
 
 Open a share with `openGrant()`, and reach an item only through `reached()`. Lock the tree before holding a grant, as withdrawing does, or the two wait for each other.

@@ -390,6 +390,83 @@ paths:
       responses:
         '204': {description: Done}
         default: {$ref: '#/components/responses/Error'}
+  /v1/scopes/{scopeId}/team/members/{memberId}/handover:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
+    - name: memberId
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    post:
+      operationId: handOver
+      tags: [Teams]
+      summary: Give everything someone looks after to another member
+      description: >-
+        Owner. For a member, or someone who left. The organization owns the files before and after, addedBy does not
+        change, and nobody gains or loses access. Open file requests and live shares move too, so that arrivals and
+        recipients carry the new name. The new person must be able to edit.
+      security:
+      - session: []
+        csrf: []
+      - testPerson: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [to]
+              properties:
+                to: {type: string, format: uuid}
+      responses:
+        '200':
+          description: How much was handed over
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [files, folders, requests, shares]
+                properties:
+                  files: {type: integer, minimum: 0}
+                  folders: {type: integer, minimum: 0}
+                  requests: {type: integer, minimum: 0}
+                  shares: {type: integer, minimum: 0}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/scopes/{scopeId}/team/responsibilities:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
+    get:
+      operationId: listResponsibilities
+      tags: [Teams]
+      summary: Who looks after how much, people who left included
+      description: Owner.
+      responses:
+        '200':
+          description: Everyone who looks after something
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [people]
+                properties:
+                  people:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [id, name, left, files, folders, requests, shares]
+                      properties:
+                        id: {type: string, format: uuid}
+                        name: {type: string}
+                        left: {type: boolean, description: No longer has access to the workspace.}
+                        files: {type: integer, minimum: 0, description: Trash included.}
+                        folders: {type: integer, minimum: 0}
+                        requests: {type: integer, minimum: 0, description: Open file requests.}
+                        shares: {type: integer, minimum: 0, description: Live shares with people outside.}
+        default: {$ref: '#/components/responses/Error'}
   /v1/scopes/{scopeId}/usage:
     parameters:
     - $ref: '#/components/parameters/scopeId'
@@ -4041,6 +4118,10 @@ components:
         updatedAt: {type: string, format: date-time}
         addedBy:
           $ref: '#/components/schemas/AddedBy'
+        responsible:
+          description: In a team, who looks after it since it was handed over. Absent while that is whoever added it.
+          allOf:
+          - $ref: '#/components/schemas/AddedBy'
         versionBy:
           $ref: '#/components/schemas/AddedBy'
         trashedAt: {type: string, format: date-time}

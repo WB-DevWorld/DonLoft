@@ -155,3 +155,9 @@
 .tm .tm-foot {
   margin-top: 16px;
 }
+
+.tm-heir {
+  display: grid;
+  gap: 8px;
+  margin-top: 14px;
+}
