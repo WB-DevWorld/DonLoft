@@ -45,6 +45,7 @@ test('company figures are for the named operators only', async () => {
     ['GET', '/v1/operator/usage'],
     ['GET', '/v1/operator/plans'],
     ['GET', '/v1/operator/costs'],
+    ['PUT', '/v1/operator/public-limit'],
     ['PUT', `/v1/operator/plans/${id}`],
     ['DELETE', `/v1/operator/plans/${id}`],
     ['PUT', `/v1/operator/workspaces/${id}/plan`],

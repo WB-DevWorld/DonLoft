@@ -214,7 +214,7 @@ The five that would help another team most: [1](#1-build-one-real-journey-before
 - **Outcome:** Results appear after the server agrees, and a journey cuts the connection on purpose.
 - **Do this:** for each action that people rely on, test a refusal, no answer, and an answer lost on its way back. Look at what the screen claims each time. Give automatic checks pages with real content and open dialogs.
 
-## Added on 24 December, from pull requests 88 to 117
+## Added on 24 December, from pull requests 88 to 120
 
 ### 26. A restore can undo a decision
 
@@ -287,3 +287,11 @@ The five that would help another team most: [1](#1-build-one-real-journey-before
 - **Cause (INFERRED):** the work began before the page existed, and the four places are in different files and languages. No test asks whether a new table that opens something is in all of them.
 - **Outcome:** corrected the same day, with a test ([PR 117](https://github.com/WB-DevWorld/DonLoft/pull/117)). Closing an account ([PR 114](https://github.com/WB-DevWorld/DonLoft/pull/114)) took the better way: a test fails until a new table that names a person is dealt with.
 - **Do this:** if forgetting a step reopens someone's files, let a test fail when it is forgotten. A checklist is for the time until then.
+
+### 35. Every merge leaves something on the server
+
+- **From:** staging, 24 December ([PR 120](https://github.com/WB-DevWorld/DonLoft/pull/120), [status](../handoff/STATUS.md)).
+- **What happened:** the disk of the server that staging shares with other teams fell to 5.2 GB free, and merges had to wait for a clean-up.
+- **Cause (INFERRED):** several products build their images there and Docker keeps each step. DonLoft's part is VERIFIED: every merge built the site again, also one that changed only documents, and kept its caches. How much of the disk was ours was not measured.
+- **Outcome:** the site is built again only when its own files change, and build steps remove what later ones do not need. The teams on the server agreed that builds which can wait do wait below 10 GB. The saving on the server is not measured yet.
+- **Do this:** let the image build see only the files it needs. Watch the free space from the first day, and agree with your neighbours who cleans what. If you can, build elsewhere and send only the finished image.
