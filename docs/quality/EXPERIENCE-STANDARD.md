@@ -89,7 +89,7 @@ One word for one thing, in the menu, the dialog title, the button and the messag
 
 | Budget | Limit | On 24 December | Kept by |
 | --- | --- | --- | --- |
-| Scripts for the first page, compressed | 370 KB | 339 KB | `tests/export.mjs` |
+| Scripts for the first page, compressed | 370 KB | 346 KB | `tests/export.mjs` |
 | Styles for the first page, compressed | 42 KB | 37 KB | `tests/export.mjs` |
 | Demo samples downloaded by a real build | None | None | `tests/export.mjs` |
 
