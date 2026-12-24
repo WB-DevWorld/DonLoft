@@ -323,6 +323,7 @@ const STAYS: Record<string, string> = {
   running_cost: 'bills of the operators',
   scan_job: 'IDs only',
   share_reach: 'a view',
+  storage_damage: 'IDs only, gone with the stored copy',
   storage_problem: 'IDs only',
   storage_rule: 'written by the operators',
   usage_transfer: 'amounts, for the bills',

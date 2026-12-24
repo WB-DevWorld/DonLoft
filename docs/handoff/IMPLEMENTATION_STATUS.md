@@ -28,7 +28,7 @@
 | Photo sizes | `api/src/renditions.ts` | WebP sizes made in the API process; private, never cached. |
 | Offline copies | `lib/remote.ts`, `lib/blobs.ts` | A person's own pinned files (never files shared with them) and a read-only file list on the device; wiped on sign-out. |
 | Storage | `api/src/s3.ts`, `deploy/storage-edge`, [runbook](../ops/storage.md) | Disk on staging. With a bucket, parts go into the final object without read-back; with a storage address too, files skip the API. Tested on a local S3 server, waiting for the B2 keys and the address. |
-| Limits and backups | `api/src/ratelimit.ts`, `deploy/backup` | Per-person and per-address limits; nightly database dumps on the same host (stored files are not yet backed up). A restore keeps access withdrawn since the backup closed. A daily report compares storage with the records (`api/src/inventory.ts`); it deletes nothing. [Load test](../ops/load.md) of 24 December. |
+| Limits and backups | `api/src/ratelimit.ts`, `deploy/backup` | Per-person and per-address limits; nightly database dumps on the same host (stored files are not yet backed up). A restore keeps access withdrawn since the backup closed. A sample of the stored files is read again every day to notice damage (`api/src/reread.ts`). A daily report compares storage with the records (`api/src/inventory.ts`); it deletes nothing. [Load test](../ops/load.md) of 24 December. |
 | Staging | `deploy/dokploy`, [deploy runbook](../ops/deploy.md) | Live at staging.donloft.com behind a password gate, deployed by Dokploy from `main`. |
 
 ## Still demo simulations

@@ -10,7 +10,7 @@
 | File contents | Someone whose access ended | Withdrawal, expiry and Trash count at the next read. Copies already downloaded cannot be recalled |
 | The fact that a file exists | Guessing | Missing and forbidden give the same 404. Links have long random tokens |
 | Accounts | Stolen browser data | An `HttpOnly`, `Secure`, `__Host-` cookie. Tokens never reach the browser |
-| Files | Damage or loss | SHA-256 on every part and file; backups of the **database**. **Files on staging's disk have no backup** |
+| Files | Damage or loss | SHA-256 on every part and file, and a sample read again every day; backups of the **database**. **Files on staging's disk have no backup** |
 | Internal services | Addresses that customers type | Webhooks and storage copies go to public HTTPS addresses only, checked again at each connection |
 | The service | Too many requests | Limits per person, address and sign-in, held in the database |
 | People | Harmful public files | Reports, blocks and suspension ([moderation](../32-moderation.md)) |

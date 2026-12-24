@@ -8,6 +8,7 @@ import { PutBucketCorsCommand, S3Client } from '@aws-sdk/client-s3'
 import { copyToCurrent } from './copy-storage.ts'
 import { postgres } from './db.ts'
 import { takeInventory } from './inventory.ts'
+import { damagedCopies } from './reread.ts'
 import { storeFromEnv } from './s3.ts'
 
 const [command, ...origins] = process.argv.slice(2)
@@ -103,6 +104,13 @@ if (command === 'cors' && origins.length) {
       console.log(`  unfinished writes: ${r.unfinished}`)
       console.log(`  records whose object is missing: ${r.missing}, or has another size: ${r.wrongSize}`)
       if (r.missing || r.wrongSize) process.exitCode = 1
+    }
+    const damaged = await damagedCopies(db)
+    console.log(`Copies that did not read back as what was saved: ${damaged.length}`)
+    for (const d of damaged) {
+      if (origins.length)
+        console.log(`  ${d.found} ${d.account_id} ${d.locator}, ${d.others.length ? `also kept on ${d.others.join(', ')}` : 'the only copy'}`)
+      process.exitCode = 1
     }
     console.log('Nothing was changed or deleted.')
   } finally {

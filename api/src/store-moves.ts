@@ -1,4 +1,4 @@
-import { copyFile, copySize, Mismatch, type Copied } from './copy-storage.ts'
+import { copyFile, copySize, KEEP_OLD_DAYS, Mismatch, type Copied } from './copy-storage.ts'
 import type { Db } from './db.ts'
 import { scrub } from './observe.ts'
 import { activeStores, allStores, type BlobStore } from './storage.ts'
@@ -133,7 +133,7 @@ export async function followRules(db: Db, store: BlobStore, opts: { sliceMs?: nu
   }
   // Second copies no rule asks for any more. Asked for again before the time is up, they stay.
   await db.query(
-    `${WANTED} UPDATE placement p SET retire_after = now() + interval '15 days' FROM files x
+    `${WANTED} UPDATE placement p SET retire_after = now() + interval '${KEEP_OLD_DAYS} days' FROM files x
      WHERE x.scope_id = p.scope_id AND x.id = p.content_id AND p.purpose = 'replica' AND p.status = 'verified' AND NOT p.preferred
        AND p.retire_after IS NULL AND p.account_id = ANY($1::text[]) AND p.account_id <> ALL($2::text[]) AND x.second IS DISTINCT FROM p.account_id`,
     lists(store),
@@ -145,7 +145,8 @@ export async function followRules(db: Db, store: BlobStore, opts: { sliceMs?: nu
 
 /**
  * Remove copies left behind by a move once their time is up, and only while the store a file is
- * read from now answers that it has it. Otherwise the old copy stays another day.
+ * read from now answers that it has it. Otherwise the old copy stays another day. When either copy did
+ * not read back as what was saved (src/reread.ts), both stay until a person has looked.
  */
 export async function retireOldCopies(db: Db, store: BlobStore) {
   const stores = allStores(store)
@@ -157,7 +158,8 @@ export async function retireOldCopies(db: Db, store: BlobStore) {
     `SELECT o.scope_id, o.id, p.account_id, p.locator, c.byte_length FROM placement o
      JOIN placement p ON p.scope_id = o.scope_id AND p.content_id = o.content_id AND p.preferred AND p.status = 'verified'
      JOIN content c ON c.scope_id = o.scope_id AND c.id = o.content_id
-     WHERE o.retire_after <= now() AND o.status = 'verified' AND NOT o.preferred ORDER BY o.retire_after LIMIT 200`,
+     WHERE o.retire_after <= now() AND o.status = 'verified' AND NOT o.preferred
+       AND NOT EXISTS (SELECT 1 FROM storage_damage d WHERE d.scope_id = o.scope_id AND d.placement_id IN (o.id, p.id)) ORDER BY o.retire_after LIMIT 200`,
   )
   for (const x of files.rows) {
     const ok = await has(x.account_id, x.locator, x.byte_length)

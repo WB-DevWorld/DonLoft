@@ -139,7 +139,7 @@ export const jobWords = (name: string) =>
   name.replaceAll('-', ' ').replace(/^./, (c) => c.toUpperCase())
 
 /** Timed jobs that run once a day; the others run about once a minute. */
-const daily = new Set(['storage-report'])
+const daily = new Set(['storage-report', 'read-stored-files'])
 
 /** What an operator should look at now, most serious first. Empty when nothing is wrong. */
 export function attention(o: Operations): string[] {
@@ -168,6 +168,20 @@ export function attention(o: Operations): string[] {
           ' missing or damaged on ' +
           storageName(a) +
           '.',
+      )
+    if (a.reread?.damaged)
+      out.push(
+        plural(a.reread.damaged, 'stored copy', 'stored copies') +
+          ' on ' +
+          storageName(a) +
+          ' can no longer be read as saved. Nothing was deleted.',
+      )
+    if (a.reread?.unproven)
+      out.push(
+        plural(a.reread.unproven, 'stored copy differs', 'stored copies differ') +
+          ' on ' +
+          storageName(a) +
+          ' from what the uploading device said it sent.',
       )
     if (a.freeBytes !== undefined && a.totalBytes && a.freeBytes < a.totalBytes * 0.1)
       out.push('The disk holding “' + a.id + '” has only ' + bytes(a.freeBytes) + ' free.')

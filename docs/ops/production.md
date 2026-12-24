@@ -35,7 +35,8 @@ Each gate needs evidence, not a promise.
 3. **Object storage**: a private, encrypted bucket and a key limited to that bucket.
    Evidence: the S3 adapter tests pass against it, and an upload/download round trip on staging.
 4. **Backups off the server**: built (`deploy/backup/offsite.sh`), needs its bucket. Make a second
-   private bucket with encryption on, a rule that removes files after 90 days, and versioning or object
+   private bucket with encryption on, a rule that removes files after 90 days (every version gone within 97 days, because [old copies of
+   moved files](storage.md#several-storages-at-once) stay that long), and versioning or object
    lock. Its key may list, read and write files in that bucket, and must not delete. The
    backup service then copies every backup there and restores one copy a week into a scratch
    database. Evidence: `/health/backups` says `"offsite":"ok"`, or `offsite.sh check` passes.

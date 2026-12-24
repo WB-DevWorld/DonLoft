@@ -7,6 +7,7 @@ What changed for people, newest first. DonLoft has **no public release**: everyt
 ### 24 December 2026
 
 **Added**
+- DonLoft reads a sample of the stored files again every day and tells operators about damage
 - Close your DonLoft account in Settings, with 30 days to change your mind and your files to take along first
 - Share a folder, or always the latest version of a file, to view, download or edit; ask for access; hand over a team member's files when they leave ([107](https://github.com/WB-DevWorld/DonLoft/pull/107))
 - Operators can keep files in several storages by rule, move them, and keep second copies ([110](https://github.com/WB-DevWorld/DonLoft/pull/110))
@@ -23,6 +24,7 @@ What changed for people, newest first. DonLoft has **no public release**: everyt
 - This knowledge base
 
 **Changed**
+- After a file moves to another storage, its old copy stays 97 days instead of 15, so that an older backup can still find it
 - A share or a withdrawal is reported only after the server agrees ([106](https://github.com/WB-DevWorld/DonLoft/pull/106))
 - Moving a file to Trash ends its sharing for good; a restored file is private ([83](https://github.com/WB-DevWorld/DonLoft/pull/83))
 - Shared files stay out of search engines ([97](https://github.com/WB-DevWorld/DonLoft/pull/97))

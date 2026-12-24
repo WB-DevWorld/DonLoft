@@ -63,6 +63,14 @@ test('operators are told what is wrong, and nothing when all is well', () => {
   assert.match(bad[0], /^2 stored files or previews are missing or damaged/)
   assert.match(bad[1], /only 5 B free/)
   assert.match(bad[3], /^Expire uploads failed 1 time in a row/)
+  const reread = { at: quiet.asOf, copies: 9, damaged: 1, unproven: 0 }
+  const reading = (r: object) =>
+    attention({ ...quiet, accounts: [{ ...quiet.accounts[0], reread: { ...reread, ...r } }] })
+  assert.deepEqual(reading({}), [
+    '1 stored copy on this server’s disk can no longer be read as saved. Nothing was deleted.',
+  ])
+  assert.deepEqual(reading({ damaged: 0 }), [])
+  assert.match(reading({ damaged: 0, unproven: 2 })[0], /^2 stored copies differ on this server/)
   // The daily job is not late after 15 minutes, nor are objects without a record an alarm.
   const job = { name: 'storage-report', failures: 0, finishedSecondsAgo: 80_000 }
   const check = { at: quiet.asOf, leftovers: 3, leftoverBytes: 9, missing: 0, wrongSize: 0 }

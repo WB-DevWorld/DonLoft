@@ -472,6 +472,8 @@ export type Operations = {
       lastOkAt?: string
       error?: string
     }
+    /** Files read again and compared with what was saved. `copies`: in the last 90 days. */
+    reread?: { at: string; copies: number; damaged: number; unproven: number }
     check?: {
       at: string
       leftovers: number
