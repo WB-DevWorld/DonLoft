@@ -4,7 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 compose() { docker compose -p donloft-scanner-test -f deploy/scanner.yml "$@"; }
-trap 'compose logs --tail 30; compose down -v >/dev/null 2>&1' EXIT
+trap 'compose logs --no-log-prefix | grep -v retrying | grep -iE "fresh|database|daily|error|warn|died" | tail -60; compose down -v >/dev/null 2>&1' EXIT
 compose up -d --wait --wait-timeout 600
 id=$(compose ps -q scanner)
 address() { docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$id"; }
