@@ -13,6 +13,8 @@ export type ActivityAction =
   | 'item.purged'
   | 'version.restored'
   | 'version.described'
+  | 'versions.removed'
+  | 'cleanup.rule'
   | 'access.granted'
   | 'access.removed'
   | 'access.left'

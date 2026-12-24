@@ -37,7 +37,7 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react'
-import { bytes, latest, stamp, type Item, type Version } from '../lib/types'
+import { bytes, latest, stamp, versionNumber, type Item, type Version } from '../lib/types'
 import { label } from '../lib/model'
 import { audience, appUses } from '../lib/usage'
 import { connected, isLook } from '../lib/remote'
@@ -604,7 +604,7 @@ function SidePanel({
             {[...versions].reverse().map((v, i) => (
               <button key={v.id} aria-pressed={v.id === selected.id} onClick={() => pick(v)}>
                 <span>
-                  <b>Version {versions.length - i}</b>
+                  <b>Version {versionNumber(item, v.id)}</b>
                   {i === 0 && <em>Current</em>}
                   {v.id === selected.id && <Check />}
                 </span>
@@ -842,7 +842,7 @@ function FileDialog({
             <div className="pv-main">
               {previous && selected && (
                 <div className="pv-past">
-                  <span>Version {item.versions.indexOf(selected) + 1}</span>
+                  <span>Version {versionNumber(item, selected.id)}</span>
                   <button onClick={() => setSelectedId('')}>View current</button>
                   <button onClick={() => restore(selected)}>Restore</button>
                 </div>

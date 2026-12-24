@@ -44,6 +44,8 @@ export type Entry = {
   tags?: string[]
   color?: string
   trashedAt?: string
+  /** In the trash list: when it will be deleted for good. */
+  deletesAt?: string
   /** Set while the file may not be deleted for good; without `until`, no end is known. */
   kept?: { until?: string }
   sharedWith?: string[]
@@ -91,6 +93,7 @@ export type Marks = { starred?: boolean; color?: string | null; tags?: string[] 
 export type Revision = {
   id: string
   fileId: string
+  number: number
   bytes: number
   sha256: string
   mediaType: string
@@ -249,6 +252,9 @@ export type ServerActivity = {
     app?: string
     /** Who took over. */
     to?: string
+    off?: boolean
+    keepLatest?: number
+    keepDays?: number
     /** What DonLoft's staff blocked, and what they told the owner. */
     kind?: string
     message?: string
@@ -357,8 +363,34 @@ export type Usage = {
   reservedBytes: number
   limitBytes: number
   maxUploadBytes?: number
+  /** Days an item trashed now stays in Trash; null until it is deleted by hand. */
+  trashDays: number | null
   /** The plan's name; absent with the standard limits. */
   plan?: string
+}
+/** What keeping fewer earlier versions would remove. */
+export type VersionPreview = {
+  versions: number
+  bytes: number
+  files: number
+  /** Old enough to go, but shared, published, discussed or protected. */
+  keptVersions: number
+  largest: { fileId: string; name: string; versions: number; bytes: number }[]
+}
+export type VersionRule = {
+  keepLatest: number
+  keepDays: number
+  setAt: string
+  /** Nothing is removed before this. */
+  startsAt: string
+  setBy?: string
+}
+export type Cleanup = {
+  trashDays: number | null
+  rule: VersionRule | null
+  ruleWaitDays: number
+  earlierVersions: VersionPreview
+  temporary: { files: number; bytes: number }
 }
 export type TransferUsage = {
   kind: 'files' | 'previews' | 'shared' | 'links' | 'export'
@@ -431,10 +463,16 @@ export type OperatorUsage = {
   workspaceCount: number
   workspaces: WorkspaceUsage[]
 }
-export type PlanLimits = { name: string; storageBytes: number; maxUploadBytes: number | null }
+export type PlanLimits = {
+  name: string
+  storageBytes: number
+  maxUploadBytes: number | null
+  /** Days in Trash; null means the server's own number. */
+  trashDays: number | null
+}
 export type PlanRecord = PlanLimits & { id: string; workspaces: number }
 export type PlanList = {
-  standard: { storageBytes: number; maxUploadBytes: number }
+  standard: { storageBytes: number; maxUploadBytes: number; trashDays: number | null }
   items: PlanRecord[]
 }
 export type Bill = {
@@ -863,6 +901,28 @@ export function apiClient({ base, person, csrf, onEnded, fetch: f = fetch }: Api
       json<Held>('POST', `/scopes/${s}/team/members/${memberId}/handover`, { body: { to } }),
     usage: (s: string) => json<Usage>('GET', `/scopes/${s}/usage`),
     usageMonths: (s: string) => json<UsageHistory>('GET', `/scopes/${s}/usage/months`),
+    cleanup: (s: string) => json<Cleanup>('GET', `/scopes/${s}/cleanup`),
+    previewVersions: (s: string, keepLatest: number, keepDays: number, fileId?: string) =>
+      json<VersionPreview>(
+        'GET',
+        `/scopes/${s}/cleanup/versions?keepLatest=${keepLatest}&keepDays=${keepDays}` +
+          (fileId ? '&fileId=' + fileId : ''),
+      ),
+    /** `expected` is the number of versions the person was told would go. */
+    limitVersions: (s: string, keepLatest: number, keepDays: number, expected: number) =>
+      json<VersionRule>('PUT', `/scopes/${s}/cleanup/rule`, {
+        body: { keepLatest, keepDays, expectedVersions: expected },
+      }),
+    keepAllVersions: (s: string) => call('DELETE', `/scopes/${s}/cleanup/rule`),
+    removeVersions: (s: string, fileId: string, expected: number) =>
+      json<{ versions: number; bytes: number }>(
+        'POST',
+        `/scopes/${s}/items/${fileId}/versions/remove`,
+        {
+          body: { keepLatest: 1, expectedVersions: expected },
+          headers: cmd(),
+        },
+      ),
     /** Whether this person runs DonLoft. Everything else under /operator is refused if not. */
     operatorAccess: () => json<{ operator: boolean; accountId: string }>('GET', '/operator/access'),
     operations: () => json<Operations>('GET', '/operator/overview'),
@@ -1349,9 +1409,6 @@ export async function signOut(
   const body = (await r.json().catch(() => ({}))) as { redirect?: string | null }
   return body.redirect ?? null
 }
-
-/** Days before the server empties trash on its own (DONLOFT_TRASH_RETENTION_DAYS, default 30). */
-export const TRASH_RETENTION_DAYS = 30
 
 /** Why a sign-in did not work (the API opens the sign-in page with ?signin=<reason>). */
 export const SIGN_IN_REFUSALS: Record<string, string> = {

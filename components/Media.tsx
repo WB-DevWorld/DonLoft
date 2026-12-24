@@ -33,7 +33,15 @@ import {
   mediaSorts,
   type Trial,
 } from '../lib/media'
-import { latest, stamp, bytes, type Item, type Activity, type Version } from '../lib/types'
+import {
+  latest,
+  stamp,
+  bytes,
+  versionNumber,
+  type Item,
+  type Activity,
+  type Version,
+} from '../lib/types'
 import { getBlob, saveAs } from '../lib/blobs'
 import { Thumb, Choice, Modal } from './Visual'
 import './media.css'
@@ -520,7 +528,7 @@ export function Inspector({
     close()
     fn(x)
   }
-  const index = (id?: string) => x.versions.findIndex((ver) => ver.id === id) + 1
+  const index = (id?: string) => versionNumber(x, id ?? '')
   const pinned = pinnedNumber(x)
   const details = [
     [
@@ -600,7 +608,7 @@ export function Inspector({
                         {u.expires
                           ? ' · ' + (u.status === 'Expired' ? '' : 'Expires ') + stamp(u.expires)
                           : ''}
-                        {u.status === 'Active' && u.revision < x.versions.length
+                        {u.status === 'Active' && u.revision < versionNumber(x)
                           ? ' · Newer version available'
                           : ''}
                       </small>

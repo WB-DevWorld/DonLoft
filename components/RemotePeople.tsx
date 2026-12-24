@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Copy, FolderOpen, History, Link2, ShieldCheck, Trash2, UsersRound } from 'lucide-react'
 import type { Access, EndedShare, Entry, Inherited, Invite, ShareRole } from '../lib/api'
 import type { RemoteSession } from '../lib/remote'
-import type { Item } from '../lib/types'
+import { versionNumber, type Item } from '../lib/types'
 import { EndedRows } from './EndedSharing'
 import { Choice } from './Visual'
 import './access-v2.css'
@@ -51,7 +51,7 @@ export default function RemotePeople({ session, entry, item, notify, changed }: 
   const [role, setRole] = useState<ShareRole>('downloader')
   const [which, setWhich] = useState(LATEST)
   const folder = entry.kind === 'folder'
-  const onlyThis = 'Only version ' + item.versions.length
+  const onlyThis = 'Only version ' + versionNumber(item)
   /** What an invitation gives, as chosen above it. */
   const what = {
     role,
@@ -77,7 +77,7 @@ export default function RemotePeople({ session, entry, item, notify, changed }: 
       !x.waitingDevices &&
       !access.some((y) => y.principalId === x.principalId && y.state === 'active'),
   )
-  const versionNumber = (id?: string) => item.versions.findIndex((v) => v.id === id) + 1
+  const numberOf = (id?: string) => (id ? versionNumber(item, id) : 0)
 
   const load = useCallback(async () => {
     try {
@@ -310,7 +310,7 @@ export default function RemotePeople({ session, entry, item, notify, changed }: 
           <span className="muted">Owner</span>
         </div>
         {people.map((g) => {
-          const n = versionNumber(g.versionId)
+          const n = numberOf(g.versionId)
           const behind = !!g.versionId && g.versionId !== entry.versionId
           return (
             <div className="dl-person" key={g.id}>
@@ -464,7 +464,7 @@ export default function RemotePeople({ session, entry, item, notify, changed }: 
               <span className="grow">
                 {g.name || 'Someone'}
                 <small>
-                  {g.versionId ? `Version ${versionNumber(g.versionId) || '?'}` : 'Latest version'}{' '}
+                  {g.versionId ? `Version ${numberOf(g.versionId) || '?'}` : 'Latest version'}{' '}
                   {g.state === 'expired' ? 'ended' : 'withdrawn'}, waiting for{' '}
                   {devices(g.waitingDevices!)}
                 </small>
@@ -488,7 +488,7 @@ export default function RemotePeople({ session, entry, item, notify, changed }: 
               <span className="grow">
                 {g.name || 'Someone'}
                 <small>
-                  {g.versionId ? `Version ${versionNumber(g.versionId) || '?'}` : 'Latest version'}{' '}
+                  {g.versionId ? `Version ${numberOf(g.versionId) || '?'}` : 'Latest version'}{' '}
                   {g.state === 'expired' ? 'ended' : 'withdrawn'}
                   {g.endedAt && ' on ' + day(g.endedAt)}
                   {g.openedDevices

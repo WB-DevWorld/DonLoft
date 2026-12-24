@@ -23,7 +23,7 @@ import { assertNameFree } from './items.ts'
 const SHA = z.string().regex(/^[a-f0-9]{64}$/)
 const Intent = z.union([
   z
-    .object({ name: z.string().min(1).max(255), parentId: z.uuid().nullable(), bytes: z.number().int().min(0), sha256: SHA.optional() })
+    .object({ name: z.string().min(1).max(255), parentId: z.uuid().nullable(), bytes: z.number().int().min(0), sha256: SHA.optional(), keepHours: z.number().int().min(1).max(8760).optional() })
     .strict(),
   z
     .object({ fileId: z.uuid(), expectedRevision: z.number().int().min(1), bytes: z.number().int().min(0), sha256: SHA.optional() })
@@ -56,6 +56,8 @@ export interface UploadRow {
   /** The final object, when parts go straight into it. Null: staged parts, assembled by the API. */
   object_key: string | null
   provider_upload_id: string | null
+  /** For a temporary file of an app: how long it stays once stored. */
+  keep_hours: number | null
 }
 interface PartRow {
   index: number
@@ -334,6 +336,8 @@ const uploadsTo =
           let fields: { name: string | null; parent: string | null; expected: number | null }
           if ('name' in intent) {
             const name = cleanName(intent.name)
+            if (intent.keepHours && !(await q.query(`SELECT 1 FROM storage_scope WHERE id = $1 AND kind = 'application'`, [scopeId])).rowCount)
+              throw badRequest('temporary_apps_only', 'Only a connected app’s own storage can hold temporary files.')
             await lockTree(q, scopeId)
             const parent = await to.folder(q, intent.parentId)
             await assertNameFree(q, scopeId, parent, name.normalized)
@@ -362,8 +366,8 @@ const uploadsTo =
           const r = await q.query<UploadRow>(
             `INSERT INTO upload (scope_id, id, actor_id, file_id, is_new_file, expected_revision, display_name, parent_id,
                declared_bytes, declared_sha256, part_size, part_count, reserved_bytes, stage, expires_at,
-               account_id, object_key)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $9, 'created', now() + make_interval(secs => $13), $14, $15)
+               account_id, object_key, keep_hours)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $9, 'created', now() + make_interval(secs => $13), $14, $15, $16)
              RETURNING *`,
             [
               scopeId,
@@ -381,6 +385,7 @@ const uploadsTo =
               config.uploadTtlSeconds,
               store.account,
               inPlace ? `content/${scopeId}/${randomUUID()}` : null,
+              'name' in intent ? (intent.keepHours ?? null) : null,
             ],
           )
           return { status: 201, body: toUpload(r.rows[0]!, [], store) }
@@ -611,9 +616,9 @@ const uploadsTo =
           }
           name = n.display
           await q.query(
-            `INSERT INTO entry (scope_id, id, kind, parent_id, display_name, normalized_name, created_by)
-             VALUES ($1, $2, 'file', $3, $4, $5, $6)`,
-            [scopeId, u.file_id, u.parent_id, n.display, n.normalized, actor.principalId],
+            `INSERT INTO entry (scope_id, id, kind, parent_id, display_name, normalized_name, created_by, expires_at)
+             VALUES ($1, $2, 'file', $3, $4, $5, $6, now() + make_interval(hours => $7::int))`,
+            [scopeId, u.file_id, u.parent_id, n.display, n.normalized, actor.principalId, u.keep_hours],
           )
         } else {
           let file

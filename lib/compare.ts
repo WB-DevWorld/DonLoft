@@ -1,6 +1,6 @@
 import { createReview } from './access'
 import { publishIntent, restoreVersionIntent, reviewIntent } from './intents'
-import { latest, uid, type Item, type Version } from './types'
+import { latest, uid, versionNumber, type Item, type Version } from './types'
 
 export type Pair = [string, string]
 export type CompareAction = 'restore' | 'share' | 'publish'
@@ -41,15 +41,15 @@ export function comparisonChange(
     throw Error('This file changed. Review the latest versions before trying again.')
   const v = resolvePair(item, pair)?.find((x) => x.id === target)
   if (!v) throw Error('The selected version is unavailable.')
-  const number = item.versions.indexOf(v) + 1
+  const number = versionNumber(item, v.id)
   const label = 'v' + number + ' of ' + item.name
   switch (kind) {
     case 'restore': {
       if (v.id === latest(item)?.id) throw Error('This version is already current.')
-      const copy = { ...v, id: uid(), date: now, by: 'You' }
+      const copy = { ...v, id: uid(), n: undefined, date: now, by: 'You' }
       return {
         patch: { date: now, versions: [...item.versions, copy] } as Partial<Item>,
-        message: 'Restored ' + label + ' as v' + (item.versions.length + 1),
+        message: 'Restored ' + label + ' as v' + (versionNumber(item) + 1),
         intents: restoreVersionIntent(item, v),
       }
     }
