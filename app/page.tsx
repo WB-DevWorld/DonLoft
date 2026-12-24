@@ -1,5 +1,6 @@
 'use client'
 import './release.css'
+import dynamic from 'next/dynamic'
 import { useState, useRef, useEffect, useCallback } from 'react'
 import {
   Library,
@@ -75,7 +76,7 @@ import {
 import { Collections, Gallery } from '../components/Collections'
 import { collectionUses } from '../lib/collections'
 import { ConsoleView } from '../components/Console'
-import Operator from '../components/Operator'
+import { CloseAccount, ClosingNotice } from '../components/CloseAccount'
 import { operatorViews } from '../lib/operator'
 import { Media, Inspector } from '../components/Media'
 import { Requests, Drop } from '../components/Requests'
@@ -134,6 +135,9 @@ const pageTitles: Record<string, string> = {
   tour: 'How it works',
 }
 const empty: Model = { items: [], events: [] }
+// Only the people who run DonLoft open these pages, so nobody else downloads them.
+const Operator = dynamic(() => import('../components/Operator'), { ssr: false })
+
 export default function Home() {
   const [route, setRoute] = useState(''),
     [ready, init] = useState(false),
@@ -198,7 +202,7 @@ export default function Home() {
     { quota, team, setTeam, attach, knowTeam, reload, openSpace } = workspace,
     { settled, saving, save, patch, notes, describeVersion, toggleOffline, sendFile, commit } =
       workspace,
-    { mayEdit, mayManage, viewOnly, suspended } = workspace
+    { mayEdit, mayManage, mayExport, viewOnly, suspended, closesAt } = workspace
   const items = model.items.filter((x) => x.space === space),
     events = model.events.filter((e) => e.space === space)
   const [start, setStart] = useState('Home')
@@ -417,6 +421,21 @@ export default function Home() {
       notify((e as Error).message)
       throw e
     }
+  }
+  /** Their own Storage page, where the export and the copy to other storage are. */
+  async function saveFirst() {
+    try {
+      if (space !== 'personal') await openSpace('personal')
+      show('')
+      go('storage')
+    } catch (e) {
+      notify((e as Error).message)
+    }
+  }
+  async function keepAccount() {
+    await remote.current!.api.keepAccount()
+    await reload()
+    notify('Your account stays open. What you shared can be opened again.')
   }
   function exitWorkspace(everywhere = false) {
     if (busy) {
@@ -1428,6 +1447,13 @@ export default function Home() {
               ))}
             </div>
           )}
+          {closesAt && remote.current && (
+            <ClosingNotice
+              closesAt={closesAt}
+              keep={keepAccount}
+              save={page === 'Storage' && space === 'personal' ? undefined : saveFirst}
+            />
+          )}
           {connected && !searching && (
             <StaffNotice
               {...{ suspended, page, items, collections, space }}
@@ -1578,7 +1604,7 @@ export default function Home() {
                 onOpen={(id) => see(id)}
                 session={connected ? remote.current : undefined}
                 changed={() => void reload().catch(() => {})}
-                exportBy={mayManage ? undefined : 'Only managers can export this workspace.'}
+                exportBy={mayExport ? undefined : 'Only managers can export this workspace.'}
                 loadExport={
                   connected
                     ? async () => {
@@ -1965,11 +1991,31 @@ export default function Home() {
           close={() => show('')}
         />
       )}
+      {modal === 'close-account' && remote.current && (
+        <CloseAccount
+          api={remote.current.api}
+          close={() => show('')}
+          closed={async () => {
+            await reload()
+            show('')
+          }}
+          keep={async () => {
+            await keepAccount()
+            show('')
+          }}
+          save={saveFirst}
+          openApps={() => {
+            show('')
+            go('developers')
+          }}
+        />
+      )}
       {(modal === 'settings' || modal === 'help') && (
         <Modal title={modal === 'help' ? 'Help' : 'Settings'} close={() => show('')}>
           <SettingsContent
             {...{ modal, show, go, dark, install, shell, busy, notify }}
             account={connected ? who : undefined}
+            closesAt={closesAt}
             change={() => {
               theme(!dark)
               remember('dl33-dark', dark ? 'no' : 'yes')

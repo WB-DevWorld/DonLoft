@@ -1,6 +1,6 @@
 # DonLoft experience standard
 
-**Version 1.0.0 · 24 December 2026 · Kept by DonLoft's maintainers**
+**Version 2.0.0 · 24 December 2026 · Kept by DonLoft's maintainers**
 
 A new promise or a removed one changes the first number. A new rule changes the second. Clearer wording changes the third.
 
@@ -28,6 +28,7 @@ A new promise or a removed one changes the first number. A new rule changes the 
 | Access has ended | The server has said so. A press of a button is not enough | `tests/e2e/withdrawal.mjs` |
 | DonLoft's copy is gone from a device | That browser has reported it. Until then it is "waiting" | `tests/e2e/withdrawal.mjs` |
 | You can leave with everything | The export holds every version, Trash included if chosen | `api/tests/export.test.ts` |
+| You can close your account | The server has given the date. Until then you can change your mind, and nobody else can open your files | `api/tests/account.test.ts`, `tests/e2e/close-account.mjs` |
 
 **Never promise** that a file someone downloaded, printed or photographed can be taken back. Say so where people withdraw access.
 
@@ -66,6 +67,7 @@ One word for one thing, in the menu, the dialog title, the button and the messag
 | Withdraw | Ending a review link or an invitation | Revoke, cancel |
 | Unpublish | Ending a public page | Withdraw |
 | Stop | Ending an app's use of a file | Revoke, disconnect |
+| Close, Keep | Ending one's own DonLoft account, and changing one's mind | Delete, deactivate, cancel |
 | Move to Trash, Delete forever | The two steps of deleting | Remove |
 | Version | One saved state of a file | Revision |
 | Kept offline | DonLoft's copy on this device | Pinned |
@@ -102,3 +104,4 @@ Change it in the pull request that changes the behaviour, raise the version and 
 | Version | Date | Change |
 | --- | --- | --- |
 | 1.0.0 | 24 December 2026 | First version |
+| 2.0.0 | 24 December 2026 | New promise: people can close their account |

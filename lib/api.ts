@@ -574,6 +574,17 @@ export type Scope = {
   role: Role
   /** Members can read and download, and change nothing. */
   suspended?: Blocked
+  /** The person's account closes then. Until then they can read and download, and change nothing. */
+  closesAt?: string
+}
+/** What closing the account would end, and whether it is under way (docs/closing-an-account.md). */
+export type Account = {
+  waitDays: number
+  files: number
+  bytes: number
+  teams: { name: string }[]
+  apps: { name: string; on: boolean; files: number; bytes: number }[]
+  closing?: { requestedAt: string; closesAt: string }
 }
 export type ReportReason =
   'malware' | 'scam' | 'child_safety' | 'violence' | 'privacy' | 'copyright' | 'other'
@@ -601,7 +612,7 @@ export type SupportWorkspace = {
   id: string
   kind: string
   label: string
-  state: 'active' | 'suspended' | 'closed'
+  state: 'active' | 'suspended' | 'closing' | 'closed'
   createdAt: string
   usedBytes: number
   limitBytes: number
@@ -967,6 +978,9 @@ export function apiClient({ base, person, csrf, onEnded, fetch: f = fetch }: Api
 
   return {
     scopes: () => json<Scope[]>('GET', '/scopes'),
+    account: () => json<Account>('GET', '/account'),
+    closeAccount: () => json<Account>('PUT', '/account/closing', { limited: true }),
+    keepAccount: () => json<Account>('DELETE', '/account/closing', { limited: true }),
     /** Your organization in AccessLobby and its workspace here, if any. */
     teamStatus: () => json<TeamStatus>('GET', '/team'),
     openTeam: () => json<TeamStatus>('POST', '/team/workspace'),

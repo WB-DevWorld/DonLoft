@@ -28,7 +28,8 @@ export function SettingsContent({
   change,
   reset,
   account,
-}: SettingsProps & { account?: string }) {
+  closesAt,
+}: SettingsProps & { account?: string; closesAt?: string }) {
   const [ask, confirm] = useState(false)
   const less = useLessData()
   if (modal === 'help')
@@ -168,6 +169,11 @@ export function SettingsContent({
           Help
         </button>
       </div>
+      {account !== undefined && (
+        <button className="textbtn" onClick={() => show('close-account')}>
+          {closesAt ? 'Your account is closing' : 'Close your DonLoft account'}
+        </button>
+      )}
       <hr />
       {ask ? (
         <>

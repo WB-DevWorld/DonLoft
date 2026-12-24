@@ -63,6 +63,8 @@ export type RemoteSession = {
   team?: TeamSpace
   /** Set while staff have suspended the person's own workspace. */
   suspended?: Blocked
+  /** Set while the person's DonLoft account is closing: when it closes. */
+  closesAt?: string
   /** The person, to say "You" for what they added to a team. */
   me: string
   name: string
@@ -106,12 +108,15 @@ export function teamIn(scopes: Scope[]): TeamSpace | undefined {
 /** Why staff suspended the workspace that is open, if they did. */
 export const suspendedIn = (s: RemoteSession | null) =>
   s?.space === 'cetech' ? s.team?.suspended : s?.suspended
-/**
- * What the person may do in the workspace that is open. Their own workspace has no limits, and a
- * suspended one can only be read.
- */
+/** When the workspace that is open closes with the person's account. A team's stays. */
+export const closingIn = (s: RemoteSession | null) =>
+  s?.space === 'cetech' ? undefined : s?.closesAt
+/** Who the person is in the workspace that is open: what they may read and take away. */
+export const standingIn = (s: RemoteSession | null): Role =>
+  s?.space === 'cetech' ? (s.team?.role ?? 'viewer') : 'owner'
+/** What they may do there now. A suspended or closing workspace can only be read. */
 export const roleIn = (s: RemoteSession | null): Role =>
-  suspendedIn(s) ? 'viewer' : s?.space === 'cetech' ? (s.team?.role ?? 'viewer') : 'owner'
+  suspendedIn(s) || closingIn(s) ? 'viewer' : standingIn(s)
 /** The same sign-in with another workspace open. */
 export function sessionIn(s: RemoteSession, space: Space): RemoteSession {
   const team = space === 'cetech' ? s.team : undefined
@@ -162,6 +167,7 @@ export async function openSession(space: Space = 'personal'): Promise<RemoteSess
       home: scope.id,
       team: teamIn(scopes),
       suspended: scope.suspended,
+      closesAt: scope.closesAt,
       me: me.principalId,
       name: me.name,
       ...access,

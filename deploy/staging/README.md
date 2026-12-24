@@ -65,6 +65,9 @@ each. Two cases need a person, and the log then has a `WARNING` with what is ope
 - **Rows that vanished.** The app never deletes shares, links, invitations, accounts or memberships, so
   if the live database lacks one that the backup has, it was lost, not withdrawn. It comes back open.
 
+**Accounts people closed stay closed**, also with `--keep-access` and on a new server. `closed-accounts`, next to
+the backups, lists their random IDs; never delete it ([how](../../docs/closing-an-account.md#a-restored-backup-does-not-bring-an-account-back)).
+
 If the live database closed access by mistake, and that is why you restore, add `--keep-access`.
 The weekly check rehearses the closing step on its throwaway copy.
 The database as it was stays in `/backups/before-restore-<time>.dump` to compare with; delete that

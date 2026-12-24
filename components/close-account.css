@@ -1,0 +1,44 @@
+.close-account {
+  line-height: 1.5;
+}
+.close-account ul {
+  margin: 6px 0 16px;
+  padding-left: 20px;
+}
+.close-account li + li {
+  margin-top: 4px;
+}
+.close-account label {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  color: var(--ink);
+}
+.close-account input {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 2px 0 0;
+}
+.closing-notice {
+  margin: 0 0 16px;
+  padding: 14px 16px;
+  border: 1px solid var(--red);
+  border-radius: 14px;
+  color: var(--text);
+  background: var(--surface);
+  line-height: 1.5;
+}
+.closing-notice h2 {
+  margin: 0 0 4px;
+  color: var(--ink);
+  font-size: 1rem;
+}
+.closing-notice p {
+  margin: 0 0 10px;
+  max-width: 68ch;
+}
+.closing-notice .row {
+  flex-wrap: wrap;
+  gap: 8px;
+}
