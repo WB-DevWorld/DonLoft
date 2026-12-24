@@ -1,4 +1,5 @@
 import { createReview } from './access'
+import { publishIntent, restoreVersionIntent, reviewIntent } from './intents'
 import { latest, uid, type Item, type Version } from './types'
 
 export type Pair = [string, string]
@@ -49,12 +50,17 @@ export function comparisonChange(
       return {
         patch: { date: now, versions: [...item.versions, copy] } as Partial<Item>,
         message: 'Restored ' + label + ' as v' + (item.versions.length + 1),
+        intents: restoreVersionIntent(item, v),
       }
     }
     case 'share': {
       // Only a fixed, one-revision review can be created here. Grants to people remain file-wide.
       const patch = createReview({ ...item, versions: [v] }, days, 'pinned', now, comments)
-      return { patch, message: 'Created a fixed review link for ' + label }
+      return {
+        patch,
+        message: 'Created a fixed review link for ' + label,
+        intents: reviewIntent(item, patch, days),
+      }
     }
     case 'publish':
       return {
@@ -64,6 +70,7 @@ export function comparisonChange(
           publishedName: item.name,
         } as Partial<Item>,
         message: 'Published ' + label,
+        intents: publishIntent(item, v.id),
       }
     default:
       throw Error('Choose a version action.')
