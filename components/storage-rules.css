@@ -1,0 +1,43 @@
+.op-rules {
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+.op-rules li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+.op-rules li > :first-child {
+  flex: 1 1 260px;
+  overflow-wrap: anywhere;
+}
+.op-rules strong,
+.op-rules span {
+  display: block;
+}
+.op-rules strong {
+  color: var(--ink);
+}
+.op-rule-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.op-form .op-even {
+  grid-template-columns: 1fr 1fr;
+  align-items: end;
+}
+.op-form .op-check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.op-form .op-check input {
+  width: 20px;
+  min-height: 20px;
+  flex: none;
+}

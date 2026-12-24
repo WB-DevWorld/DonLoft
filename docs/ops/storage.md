@@ -50,6 +50,53 @@ requests on and removes the provider's name from answers. It holds no keys. With
 
 To go back to the API route, empty `DONLOFT_S3_PUBLIC_ENDPOINT` and deploy.
 
+## Several storages at once
+
+The settings above are the **main** storage. More are listed in `DONLOFT_EXTRA_STORES`, as JSON on one
+line in single quotes, and take only the files a rule sends them:
+
+    DONLOFT_EXTRA_STORES='[{"account":"r2-eu","bucket":"…","endpoint":"https://…","region":"auto","accessKeyId":"…","secretAccessKey":"…"}]'
+
+`account` is the name operators see and is written with every file, so never change or reuse one.
+Optional: `prefix`, `forcePathStyle` and `publicEndpoint`. A public address must also be in
+`DONLOFT_EXTRA_ADDRESSES` (separated by spaces), which adds it to the site's security policy;
+without one, files on that storage go through the API.
+
+**Rules** are on the Operations page, under Where files go. The first that fits decides. They can
+look at the workspace, its kind or plan, the kind and size of file, whether it is current, an
+earlier version, in Trash or public, and its age. A rule can also ask for a second copy elsewhere.
+A rule whose storage is not set up is passed over. Customers never see any of this.
+
+**Moving.** New files follow the rules at once. Files already stored wait until an operator presses
+Start moving files, after seeing how many would move. Each copy is read back and compared with its
+SHA-256 before it is used. File IDs, links and names in storage stay the same. The old copy stays 15
+days, longer than the 14 nightly database backups; **keep both numbers in that order** if you change
+`BACKUP_KEEP`. Changing a rule stops moving. Failed files stay where they are and are tried again.
+
+**Second copies** are made while moving is on. When a storage does not answer within 10 seconds, or no
+longer has a file, DonLoft reads any other copy. New files are never sent to another provider because
+theirs is down: uploads there fail until it is back or an operator changes the rule. Previews have no
+second copy, because they can be made again.
+
+**Health.** Every five minutes DonLoft writes, reads and deletes a small object in each storage. The
+Operations page and `/metrics` (`donloft_storage_check_*`) show the result.
+
+### Leaving a provider
+
+1. Set another storage as the main one, and list the old one in `DONLOFT_EXTRA_STORES` with
+   the same settings and the **same account name** (`DONLOFT_S3_ACCOUNT`, `s3-primary` by default). Deploy.
+2. Remove rules that name the old one, then press Start moving files.
+3. When nothing is left to move and no old copies are left (15 days), take it out of the list.
+
+If a provider is lost without warning, start at step 1 without listing it. Files with a second copy
+open at once and are moved to where they belong; the others cannot be read.
+
+Files on the server's disk from before the first bucket are moved with the command
+[below](#moving-the-files-already-on-disk), not by rules.
+
+This was tested with an S3 stand-in. No real provider has been tried yet: run the check in
+[Turning it on](#turning-it-on) for each one, and try moving a few test files first.
+
 ## Is everything stored accounted for?
 
 Once a day the API compares each storage with its own records and writes the counts to its log
@@ -91,5 +138,5 @@ reads that file from the bucket. People can keep working meanwhile.
 The disk copies are kept. Deleting a file for good removes both copies. Keep the `objects` volume
 until the command prints `Every file is in the bucket.` and every database backup from before that
 has been replaced (`BACKUP_KEEP`, 14 nights by default), because restoring an older backup makes
-DonLoft read those files from disk again. There is no command yet that moves files from the bucket
+DonLoft read those files from disk again. There is no command that moves files from the bucket
 back to disk.

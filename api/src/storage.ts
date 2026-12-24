@@ -44,6 +44,8 @@ export interface BlobStore {
   readonly multipart?: Multipart
   /** Present when browsers may reach the storage themselves (DONLOFT_S3_PUBLIC_ENDPOINT). */
   readonly direct?: DirectAccess
+  /** Other stores in use beside this main one; rules send files there (src/store-rules.ts). */
+  readonly more?: readonly BlobStore[]
   /** Stores used before this one. Their files stay readable; new files never go there. */
   readonly older?: readonly BlobStore[]
 }
@@ -80,13 +82,64 @@ export interface DirectAccess {
   signRead(key: string, as: { disposition: string; mediaType: string; seconds: number }): Promise<SignedRequest>
 }
 
+/** The stores that take new files, the main one first. */
+export const activeStores = (store: BlobStore): BlobStore[] => [store, ...(store.more ?? [])]
+export const allStores = (store: BlobStore): BlobStore[] => [...activeStores(store), ...(store.older ?? [])]
+
 /** The store that holds a file, from the provider account recorded with it. */
 export function storeOf(store: BlobStore, account: string): BlobStore {
-  const found = [store, ...(store.older ?? [])].find((s) => s.account === account)
+  const found = allStores(store).find((s) => s.account === account)
   if (!found) throw new Error(`No store is configured for provider account ${account}`)
   return found
 }
-export const accountsOf = (store: BlobStore) => [store, ...(store.older ?? [])].map((s) => s.account)
+export const accountsOf = (store: BlobStore) => allStores(store).map((s) => s.account)
+
+/** How long a store may take to begin answering while another one also has the file. */
+const ANSWER_MS = 10_000
+
+async function within<T>(ms: number, work: Promise<T>, late: (value: T) => void): Promise<T> {
+  let timer: NodeJS.Timeout | undefined
+  let over = false
+  const limit = new Promise<never>((_, no) => {
+    timer = setTimeout(() => {
+      over = true
+      no(new Error('The storage did not answer in time'))
+    }, ms)
+  })
+  work.then((v) => over && late(v)).catch(() => {})
+  try {
+    return await Promise.race([work, limit])
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+/**
+ * Read an object from its store or, when that store does not answer or no longer has it, from any
+ * other that holds a copy. Copies keep their name everywhere, and names are never used twice.
+ */
+export async function readObject(
+  store: BlobStore,
+  x: { account_id: string; locator: string; byte_length: number },
+  range?: ByteRange,
+  answerMs = ANSWER_MS,
+): Promise<Readable> {
+  const stores = allStores(store)
+  const first = stores.find((s) => s.account === x.account_id)
+  const others = stores.filter((s) => s !== first)
+  if (first && !others.length) return first.read(x.locator, range)
+  let problem: unknown = new Error(`No store is configured for provider account ${x.account_id}`)
+  for (const s of first ? [first, ...others] : others) {
+    try {
+      if (s !== first && (await within(answerMs, s.size(x.locator), () => {})) !== x.byte_length) continue
+      return await within(answerMs, s.read(x.locator, range), (late) => late.destroy())
+    } catch (e) {
+      // The first problem says most: the others may never have had the file.
+      if (s === first) problem = e
+    }
+  }
+  throw problem
+}
 
 const KEY = /^[a-z0-9][a-z0-9/_.-]{0,500}$/
 function checkKey(key: string) {

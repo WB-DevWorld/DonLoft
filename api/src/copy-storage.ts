@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { Readable } from 'node:stream'
 import type { Db, Queryable } from './db.ts'
 import { lockTree } from './entries.ts'
-import { storeOf, type BlobStore } from './storage.ts'
+import { activeStores, allStores, type BlobStore } from './storage.ts'
 
 /*
  * Copies files kept in the stores used before (the server's disk) into the current one and moves
@@ -16,7 +16,7 @@ import { storeOf, type BlobStore } from './storage.ts'
  * removeOrphanRenditions clears that name from every store.
  */
 
-interface Copied {
+export interface Copied {
   scope_id: string
   id: string
   account_id: string
@@ -37,7 +37,7 @@ export interface CopyReport {
 }
 
 /** A stored object is not what DonLoft recorded; trying again will not help. */
-class Mismatch extends Error {}
+export class Mismatch extends Error {}
 
 const STOP_AFTER = 3
 
@@ -51,18 +51,44 @@ async function digestOf(source: AsyncIterable<unknown>) {
   return { bytes, sha256: hash.digest() }
 }
 
-/** Copy one object under the same name, then read the copy back and compare it with the record. */
-async function copyObject(from: BlobStore, to: BlobStore, x: Copied) {
-  const size = await from.size(x.locator)
-  if (size === null) throw new Mismatch('missing from the old storage')
-  if (size !== x.byte_length) throw new Mismatch(`damaged in the old storage: ${size} bytes instead of ${x.byte_length}`)
-  await to.put(x.locator, await from.read(x.locator))
-  const matches = async (store: BlobStore) => {
-    const d = await digestOf(await store.read(x.locator))
+/**
+ * Put one object into another store under the same name, then read the copy back and compare it with
+ * the record. Any store that has it whole can be the source, so a store that is gone can be left too.
+ */
+async function copyObject(store: BlobStore, to: BlobStore, x: Copied) {
+  const matches = async (s: BlobStore) => {
+    const d = await digestOf(await s.read(x.locator))
     return d.bytes === x.byte_length && d.sha256.equals(x.sha256)
   }
-  if (await matches(to)) return
-  throw new Mismatch((await matches(from)) ? 'the copy does not match; run this again' : 'damaged in the old storage: its SHA-256 differs')
+  // It may be there already: a second copy, or what an earlier run left.
+  if ((await to.size(x.locator)) === x.byte_length && (await matches(to))) return
+  const others = allStores(store).filter((s) => s !== to && s.account !== to.account)
+  let problem: unknown
+  for (const from of others.sort((a, b) => Number(b.account === x.account_id) - Number(a.account === x.account_id))) {
+    const own = from.account === x.account_id
+    try {
+      const size = await from.size(x.locator)
+      if (size !== x.byte_length) {
+        if (own)
+          problem = new Mismatch(
+            size === null
+              ? 'missing from the old storage'
+              : `damaged in the old storage: ${size} bytes instead of ${x.byte_length}`,
+          )
+        continue
+      }
+      await to.put(x.locator, await from.read(x.locator))
+      if (await matches(to)) return
+      const whole = await matches(from)
+      if (own || !problem)
+        problem = new Mismatch(whole ? 'the copy does not match; run this again' : 'damaged in the old storage: its SHA-256 differs')
+      if (whole) break
+    } catch (e) {
+      // Not answering may pass, so it outweighs a copy that is missing elsewhere.
+      problem = e
+    }
+  }
+  throw problem ?? new Mismatch('no storage that is set up has it')
 }
 
 const preferredAccount = async (q: Queryable, x: Copied) =>
@@ -73,8 +99,18 @@ const preferredAccount = async (q: Queryable, x: Copied) =>
     )
   ).rows[0]?.account_id
 
-/** True when this run moved the file; false when it was deleted, or moved by another run, meanwhile. */
-async function copyFile(db: Db, from: BlobStore, to: BlobStore, x: Copied) {
+/** How long the copy a file left behind stays: longer than the 14 nightly database backups. */
+export const KEEP_OLD_DAYS = 15
+
+export interface CopyAs {
+  /** main: read the file from there from now on. second: keep it there as well. */
+  as: 'main' | 'second'
+  /** With main, what becomes of the copy left behind. */
+  left?: 'keep' | 'second' | 'retire'
+}
+
+/** True when this run placed the file; false when it was deleted, or moved by another run, meanwhile. */
+export async function copyFile(db: Db, store: BlobStore, to: BlobStore, x: Copied, { as, left = 'keep' }: CopyAs = { as: 'main' }) {
   // Recorded before the bytes are sent, so whatever happens next, deleting the file finds them.
   const placed = await db.tx(async (q) => {
     await lockTree(q, x.scope_id)
@@ -90,7 +126,7 @@ async function copyFile(db: Db, from: BlobStore, to: BlobStore, x: Copied) {
   const copy = [x.scope_id, x.id, to.account, x.locator]
   const COPY = 'scope_id = $1 AND content_id = $2 AND account_id = $3 AND locator = $4'
   try {
-    await copyObject(from, to, x)
+    await copyObject(store, to, x)
   } catch (e) {
     if (e instanceof Mismatch) {
       // Retired first: if this stops here, the API's own sweep removes the bytes.
@@ -106,10 +142,17 @@ async function copyFile(db: Db, from: BlobStore, to: BlobStore, x: Copied) {
     await lockTree(q, x.scope_id)
     const account = await preferredAccount(q, x)
     if (account !== x.account_id) return account ? 'moved' : 'deleted'
-    await q.query(`UPDATE placement SET preferred = false WHERE scope_id = $1 AND content_id = $2 AND preferred`, [x.scope_id, x.id])
+    if (as === 'main')
+      await q.query(
+        `UPDATE placement SET preferred = false, purpose = CASE WHEN $3 = 'second' THEN 'replica' ELSE purpose END,
+           retire_after = CASE WHEN $3 = 'retire' THEN now() + $4 * interval '1 day' END
+         WHERE scope_id = $1 AND content_id = $2 AND preferred`,
+        [x.scope_id, x.id, left, KEEP_OLD_DAYS],
+      )
     const r = await q.query(
-      `UPDATE placement SET status = 'verified', preferred = true, verified_at = now() WHERE ${COPY} AND status <> 'retired'`,
-      copy,
+      `UPDATE placement SET status = 'verified', preferred = $5, purpose = $6, retire_after = NULL, verified_at = now()
+       WHERE ${COPY} AND status <> 'retired'`,
+      [...copy, as === 'main', as === 'main' ? 'primary' : 'replica'],
     )
     if (!r.rowCount) throw new Error('another run is copying this file; run this again')
     return 'copied'
@@ -119,15 +162,26 @@ async function copyFile(db: Db, from: BlobStore, to: BlobStore, x: Copied) {
   return now === 'copied'
 }
 
-async function copySize(db: Db, from: BlobStore, to: BlobStore, x: Copied) {
-  await copyObject(from, to, x)
-  const r = await db.query(`UPDATE rendition SET account_id = $3 WHERE scope_id = $1 AND id = $2 AND account_id = $4`, [
-    x.scope_id,
-    x.id,
-    to.account,
-    x.account_id,
-  ])
-  if (r.rowCount) return true
+export async function copySize(db: Db, store: BlobStore, to: BlobStore, x: Copied, { left = 'keep' }: Partial<CopyAs> = {}) {
+  await copyObject(store, to, x)
+  const moved = await db.tx(async (q) => {
+    const r = await q.query(`UPDATE rendition SET account_id = $3 WHERE scope_id = $1 AND id = $2 AND account_id = $4`, [
+      x.scope_id,
+      x.id,
+      to.account,
+      x.account_id,
+    ])
+    if (!r.rowCount) return false
+    await q.query(`DELETE FROM preview_old_copy WHERE account_id = $1 AND locator = $2`, [to.account, x.locator])
+    if (left === 'retire')
+      await q.query(
+        `INSERT INTO preview_old_copy (account_id, locator, retire_after) VALUES ($1, $2, now() + $3 * interval '1 day')
+         ON CONFLICT (account_id, locator) DO UPDATE SET retire_after = EXCLUDED.retire_after`,
+        [x.account_id, x.locator, KEEP_OLD_DAYS],
+      )
+    return true
+  })
+  if (moved) return true
   const still = await db.query(`SELECT 1 FROM rendition WHERE scope_id = $1 AND id = $2`, [x.scope_id, x.id])
   if (!still.rowCount) await to.remove(x.locator)
   return false
@@ -172,7 +226,7 @@ export async function copyToCurrent(
       )
       for (const x of rows) {
         try {
-          if (await copy(db, storeOf(store, x.account_id), store, x)) {
+          if (await copy(db, store, store, x)) {
             report[kind]++
             report.bytes += x.byte_length
           }
@@ -193,11 +247,11 @@ export async function copyToCurrent(
     }
   }
   const left = await db.query<{ files: number; sizes: number; uploads: number }>(
-    `SELECT (SELECT count(*) FROM placement WHERE preferred AND status = 'verified' AND account_id <> $1)::int AS files,
-       (SELECT count(*) FROM rendition WHERE account_id <> $1)::int AS sizes,
-       (SELECT count(*) FROM upload WHERE account_id <> $1
+    `SELECT (SELECT count(*) FROM placement WHERE preferred AND status = 'verified' AND account_id <> ALL($1::text[]))::int AS files,
+       (SELECT count(*) FROM rendition WHERE account_id <> ALL($1::text[]))::int AS sizes,
+       (SELECT count(*) FROM upload WHERE account_id <> ALL($1::text[])
           AND stage IN ('created', 'uploading', 'verifying', 'scanning'))::int AS uploads`,
-    [store.account],
+    [activeStores(store).map((s) => s.account)],
   )
   const l = left.rows[0]!
   report.left = { files: l.files, sizes: l.sizes, openUploads: l.uploads }

@@ -16,6 +16,8 @@ import { pruneReports } from './routes/moderation.ts'
 import { expireUploads } from './routes/uploads.ts'
 import { processMediaJobs, removeOrphanRenditions } from './renditions.ts'
 import { storeFromEnv } from './s3.ts'
+import { checkStores } from './store-health.ts'
+import { followRules } from './store-moves.ts'
 import { checkScanner, processScanJobs, queueUnscanned, releaseWaiting } from './safety.ts'
 import { clamd } from './scanner.ts'
 import { pruneEvents, relayWebhooks } from './webhooks.ts'
@@ -74,6 +76,9 @@ const jobs = [
   minutely('prune-picks', () => prunePicks(db)),
   minutely('prune-emails', () => pruneEmails(db)),
   minutely('prune-rate-limits', () => pruneRateLimits(db)),
+  // Moves files between stores and keeps second copies, while an operator has that switched on.
+  { name: 'follow-storage-rules', everyMs: 10_000, run: () => followRules(db, store) },
+  { name: 'check-storage', everyMs: 5 * 60_000, run: () => checkStores(db, store) },
   // With no scanner nothing may be left waiting for one.
   minutely('file-checks', () => (scanner ? queueUnscanned(db, config) : releaseWaiting(db))),
   ...(scanner ? [{ name: 'virus-scanner', everyMs: 600_000, run: () => checkScanner(scanner) }] : []),
