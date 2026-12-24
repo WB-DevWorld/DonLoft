@@ -2,7 +2,7 @@
 
 **Live copy: [on the working branch](https://github.com/WB-DevWorld/DonLoft/blob/claude/project-thread-95hy5z/docs/handoff/STATUS.md)**, updated every 15 minutes while work is under way. `main` gets a copy with each merge.
 
-**Updated: 24 December 2026, 19:32 UTC** · main `d4bb535`
+**Updated: 24 December 2026, 20:17 UTC** · main `d4bb535`
 
 **Not ready for real users.** Staging works and is healthy. A production launch waits for the owner's items below. Items marked *not checked* have no evidence yet.
 
@@ -14,7 +14,7 @@ The file workspace (private files, versions, sharing, links, galleries, file req
 
 | Environment | Running | Evidence |
 | --- | --- | --- |
-| Staging (`staging.donloft.com`, password gate, AccessLobby sign-in) | `main`, deployed by Dokploy on each merge | [Smoke test 24 December 16:19 UTC](https://github.com/WB-DevWorld/DonLoft/actions/runs/51623284741): the API and the site run the code of `d4bb535`; health, gate, security policy, sign-in and backups pass |
+| Staging (`staging.donloft.com`, password gate, AccessLobby sign-in) | `main`, deployed by Dokploy on each merge | [Smoke test 24 December 20:16 UTC](https://github.com/WB-DevWorld/DonLoft/actions/runs/51659847669): the API and the site run the code of `d4bb535`; health, gate, security policy, sign-in and backups pass |
 | Production | Nothing deployed | [Production kit](../ops/production.md) is prepared; none of its seven gates is closed |
 
 ## Completed
@@ -131,7 +131,7 @@ Older and technical decisions: [technical decisions](../knowledge/TECHNICAL_DECI
 
 ## Other teams
 
-Main branches read on 24 December, 19:32 UTC, with the Medusa, ERPNext and Tool Tracker live status files searched for DonLoft.
+Main branches read on 24 December, 20:17 UTC, with the Medusa, ERPNext and Tool Tracker live status files searched for DonLoft.
 
 | Team | Read at | What it means for DonLoft |
 | --- | --- | --- |
@@ -157,6 +157,7 @@ Main branches read on 24 December, 19:32 UTC, with the Medusa, ERPNext and Tool 
 
 ## Update log
 
+- 24 December, 20:17 UTC: the shared staging server's Docker crashed at 20:01 (another team's command) and 71 containers stopped, DonLoft's too. Nothing was deleted, by that team's record. DonLoft's containers run again since 20:13; all ten staging checks passed at 20:16. AccessLobby's staging still answers 404, so nobody can sign in. Merges and deployments are on hold. We also found that our staging check marked itself passed even when it failed; the fix is in PR 120. The logs of all earlier passed runs were read: only the one at 20:12, during the outage, was wrong.
 - 24 December, 19:32 UTC: other teams read again; no new request. The update of the staging server's deployment tool finished at 18:49. PR 120 stays ready and waits for the clean-up at 23:50 UTC and 10 GB free. All teams, DonLoft included, agree on the storage plan in AccessLobby issue 367. No news yet from the owner about access to DonLoft on AccessLobby staging.
 - 24 December, 18:49 UTC: every full check passed on PR 120 with "Use another account". The shared staging server is under its 10 GB floor (8.9 GB at 18:06), so merges stay on hold. The owner made AccessLobby's team responsible for that server, and each team moves its builds to GitHub after its launch. Other teams read again.
 - 24 December, 18:30 UTC: the owner's account was refused by AccessLobby staging; the steps that give it access are with the owner. PR 120 also lets a refused person use another account. No merge or deployment from 18:40 until AccessLobby has finished updating Dokploy.
@@ -166,7 +167,6 @@ Main branches read on 24 December, 19:32 UTC, with the Medusa, ERPNext and Tool 
 - 24 December, 16:25 UTC: the owner found the sign-in button dead on staging. Repeated, fixed and tested in a browser; the fix is in PR 120 and waits for its checks and for room on the staging server. Staging itself passed its check at 16:19.
 - 24 December, 15:35 UTC: CI on `main` passed for `d4bb535`. DonLoft works with AccessLobby's next version in the same 25 steps. The four open pull requests are stacked and wait for the clean-up at 23:50 UTC. Other teams read again; no new request.
 - 24 December, 14:53 UTC: staging passed with `d4bb535` (PRs 114 and 117). Merges stay on hold until after the clean-up at 23:50 UTC. PR 120 is open. The teams are agreeing one storage plan in AccessLobby issue 367.
-- 24 December, 14:31 UTC: PRs 117 and 114 merged; their staging check is running. All other merges are on hold: 9.5 GB free on the shared staging server. Other teams read again; no new request.
 
 ## How this file is updated
 
