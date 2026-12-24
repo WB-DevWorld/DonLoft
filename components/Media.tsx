@@ -542,7 +542,7 @@ export function Inspector({
     ...(owner
       ? [
           ['Retained content', bytes(occupied([x]))],
-          ['Offline', x.offline ? 'Marked for offline use' : 'Not pinned'],
+          ['Offline', x.offline ? 'Kept on this device' : 'Not kept offline'],
           ['Tags', x.tags?.join(', ') || 'None'],
           ['Notes', x.note || '—'],
         ]
