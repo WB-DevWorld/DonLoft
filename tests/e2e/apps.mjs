@@ -350,10 +350,12 @@ try {
   await page.waitForSelector('text=This request is not available')
 
   // The record shows on the Apps page, and before the file is deleted.
-  await go('home')
-  await page.reload()
-  await go('apps')
-  await page.waitForSelector('.ap-log a:has-text("Drill 12")')
+  await page.goto('about:blank')
+  await page.goto(WEB + '/#apps')
+  await page.waitForSelector('.ap-log a:has-text("Drill 12")').catch(async (e) => {
+    console.error(page.url(), await page.innerText('body'))
+    throw e
+  })
   assert.equal(
     await page.getAttribute('.ap-log a:has-text("Drill 12")', 'href'),
     SITE + '/tools/12',
