@@ -80,8 +80,9 @@ is "the throwaway server is gone" "$(find /tmp -maxdepth 1 -name 'donloft-restor
 cp -r "$BACKUP_DIR" /tmp/good
 reset() { rm -rf "$BACKUP_DIR"; cp -rp /tmp/good "$BACKUP_DIR"; }
 reseal() { (cd "$BACKUP_DIR" && sha256sum "$(basename "$first")" "$(basename "$first").tables" >"$first.sha256"); }
-printf 'x' | dd of="$first" bs=1 seek=3000 conv=notrunc 2>/dev/null
-refuses "a changed byte is caught" "checksum differs" backup.sh check
+# In the rows, near the end. The list of tables at the start grows with the schema, and damage there is caught as unreadable.
+printf 'damaged' | dd of="$first" bs=1 seek="$(($(wc -c <"$first") - 100))" conv=notrunc 2>/dev/null
+refuses "a changed row is caught" "checksum differs" backup.sh check
 refuses "and the container reports unhealthy" "" backup.sh fresh
 loop
 is "and the public status is failing" "$(state)" failing
@@ -140,6 +141,13 @@ backup.sh once >/dev/null
 sql -c "delete from webhook_endpoint"
 passes "a backup with a webhook deleted since" backup.sh verify
 says "withdrawn since: 1 webhook"
+# An app switched off since comes back too
+sql -c "insert into connected_app (scope_id, principal_id, issuer, accesslobby_id, created_by) values ('$S', '$B', 'i', '$C', '$A')"
+sleep 1
+backup.sh once >/dev/null
+sql -c "update connected_app set state = 'off'"
+passes "a backup with an app switched off since" backup.sh verify
+says "withdrawn since: 1 app"
 # A comparison that cannot run is a failed check, not an empty answer
 sql -c "alter table file_link rename column revoked_at to gone_at"
 refuses "access that cannot be compared fails the check" "revoked_at" backup.sh verify

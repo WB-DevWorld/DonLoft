@@ -1,0 +1,157 @@
+.tm {
+  max-width: 860px;
+  color: var(--text);
+  font-size: 0.925rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.tm h2 {
+  color: var(--ink);
+  font-size: 1.05rem;
+}
+.tm p {
+  margin: 4px 0 0;
+  max-width: 64ch;
+}
+.tm a:not(.btn) {
+  color: var(--blue);
+  text-decoration: underline;
+}
+.tm small {
+  display: block;
+}
+.tm-card,
+.tm-empty {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  padding: 18px 20px;
+  margin-bottom: 16px;
+}
+.tm-empty {
+  text-align: center;
+  padding: 40px 20px;
+}
+.tm-empty > svg {
+  color: var(--blue);
+}
+.tm-empty h2 {
+  margin-top: 8px;
+}
+.tm-empty p {
+  margin-inline: auto;
+}
+.tm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.tm-empty .tm-actions {
+  justify-content: center;
+  margin-top: 18px;
+}
+.tm-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+}
+.tm-head > div {
+  flex: 1 1 200px;
+}
+.tm-head p {
+  margin: 0;
+}
+.tm-mark,
+.tm-initial {
+  display: grid;
+  place-items: center;
+  flex: none;
+  color: var(--blue);
+  background: var(--accent);
+}
+.tm-mark {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+}
+.tm-initial {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  font-weight: 630;
+}
+.tm-waiting {
+  border-color: var(--blue);
+}
+.tm-card ul {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+}
+.tm-card li,
+.tm-card label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  padding: 11px 0;
+}
+.tm-card li + li,
+.tm-card label + label {
+  border-top: 1px solid var(--line);
+}
+.tm-person {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+  flex: 1 1 220px;
+}
+.tm-person > span:last-child {
+  min-width: 0;
+}
+.tm-person b,
+.tm-card label span {
+  color: var(--ink);
+  font-weight: 560;
+}
+.tm-card select {
+  min-height: 44px;
+  max-width: 100%;
+  padding: 7px 11px;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  font-size: 0.9rem;
+}
+.tm-card .btn,
+.tm-card .textbtn,
+.tm-empty .btn {
+  min-height: 44px;
+}
+.tm-note {
+  display: flex;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--soft);
+}
+.tm-note svg {
+  flex: none;
+  color: var(--blue);
+  margin-top: 2px;
+}
+.tm-note p {
+  margin: 0;
+}
+.tm-error {
+  color: var(--red);
+  margin-bottom: 12px;
+}
+.tm .tm-foot {
+  margin-top: 16px;
+}

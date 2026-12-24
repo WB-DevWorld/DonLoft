@@ -1063,3 +1063,27 @@
     font-size: 0.76rem;
   }
 }
+
+.test-name {
+  display: grid;
+  gap: 7px;
+  margin-bottom: 18px;
+  font-weight: 570;
+}
+.test-name input {
+  width: 100%;
+  min-height: 48px;
+  padding: 0 14px;
+  border: 1px solid #8a97ab;
+  border-radius: 12px;
+  background: #fff;
+  font: inherit;
+  font-weight: 430;
+}
+.test-name small {
+  font-weight: 420;
+}
+.entry-copy > form {
+  width: 100%;
+  max-width: 434px;
+}

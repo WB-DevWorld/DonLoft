@@ -14,6 +14,7 @@ import {
   revokeHandoff,
 } from '../lib/usage'
 import type { Peer } from '../lib/usage'
+import { connected } from '../lib/remote'
 import './access-v2.css'
 import { useEffect, useRef, useState } from 'react'
 import {
@@ -37,7 +38,7 @@ import {
 } from 'lucide-react'
 import { Modal, Choice, FolderArt, TypeIcon } from './Visual'
 import { Item, latest, uid, bytes, stamp, Grant } from '../lib/types'
-import { ancestry, colors, descendants, label } from '../lib/model'
+import { ancestry, colors, descendants, label, ownerOf } from '../lib/model'
 export type Action =
   'new' | 'rename' | 'move' | 'copy' | 'share' | 'publish' | 'peer' | 'purge' | 'details' | 'trash'
 type Props = {
@@ -291,8 +292,8 @@ export function Actions({
               </p>
             )}
             <p>
-              You can restore these items from Trash. Restored files stay private. You’ll need to
-              pin them again for offline access.
+              You can restore these items from Trash. Restored files are private until you share
+              them again. If you kept them offline, make them available offline again.
             </p>
           </div>,
           'Move to Trash',
@@ -309,7 +310,8 @@ export function Actions({
                   affectedVersions +
                   (affectedVersions === 1 ? ' saved version' : ' saved versions')
                 : ''}{' '}
-              from this browser, including any files inside selected folders. You cannot undo this.
+              {connected ? 'from DonLoft' : 'from this browser'}, including any files inside
+              selected folders. You cannot undo this.
             </p>
             <p>Separate copies and previous downloads remain.</p>
           </div>,
@@ -438,12 +440,13 @@ export function Actions({
                 ],
                 ['Modified', stamp(x.date)],
                 ['Size', v ? bytes(v.size) : descendants(all, [x.id]).length - 1 + ' items'],
-                ['Owner', x.from || (x.space === 'personal' ? 'You' : label(x.space))],
+                ['Owner', x.space === 'personal' && !x.from ? 'You' : ownerOf(x)],
                 ...(!x.folder && !x.from
                   ? [
                       [
                         'People',
-                        x.grants?.map((g) => g.email + ' · ' + g.role).join(', ') || 'Owner only',
+                        x.grants?.map((g) => g.email + ' · ' + g.role).join(', ') ||
+                          (x.space === 'personal' ? 'Owner only' : 'Workspace members only'),
                       ],
                       [
                         'Review link',
@@ -542,7 +545,7 @@ export function LocalLink({ token, published = false }: { token: string; publish
       </div>
       {state === 'manual' && (
         <label className="field dl-manual-link">
-          Select and copy the local link
+          Select and copy the{connected ? '' : ' local'} link
           <input readOnly autoFocus value={url} onFocus={(e) => e.target.select()} />
         </label>
       )}
@@ -641,7 +644,7 @@ function AccessInspector({
   }
   return (
     <div className="dl-access">
-      {people === undefined && (
+      {people === undefined && !connected && (
         <div className="dl-access-note">
           <ShieldCheck size={18} />
           <span>
@@ -872,7 +875,7 @@ function AccessInspector({
           pinned ? (
             <>
               <p>
-                <strong>Pinned to version {pinned}.</strong>{' '}
+                <strong>Shows version {pinned}.</strong>{' '}
                 {renamed && <span>Public name is “{x.publishedName}”.</span>}{' '}
                 {pinned === current
                   ? 'Future edits stay off this page until you publish them.'
@@ -885,7 +888,9 @@ function AccessInspector({
               <LocalLink key={x.publicId} published token={x.publicId} />
             </>
           ) : (
-            <p>The pinned version is missing. The page is unavailable.</p>
+            <p>
+              The published version is missing, so the page does not open. Publish again to fix it.
+            </p>
           )
         ) : (
           <p>
@@ -893,7 +898,7 @@ function AccessInspector({
               ? 'Publish version ' +
                 current +
                 ' to a fixed download page. Future edits stay off the page until you publish them.'
-              : 'Unpublished. Use Publish in the file menu to pin one version.'}
+              : 'Not published. Choose Publish in the file’s menu to put one version on a public page.'}
           </p>
         )}
         {publishOnly && !!x.publicId && (pinned !== current || renamed) && (

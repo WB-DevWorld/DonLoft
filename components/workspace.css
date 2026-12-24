@@ -850,3 +850,40 @@
     font-size: 0.815rem;
   }
 }
+
+/* The page list is taller than most screens: fade its lower edge so it reads as scrollable. */
+@media (min-height: 566px) {
+  .shell .sidebar nav {
+    padding-bottom: 22px;
+    mask-image: linear-gradient(#000 calc(100% - 26px), transparent);
+  }
+}
+.popup > .menu-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.empty {
+  max-width: 420px;
+}
+.empty p {
+  margin: 0;
+}
+.activitylog h2 {
+  margin: 26px 8px 4px;
+  font-size: 0.95rem;
+}
+.activitylog h2:first-child {
+  margin-top: 0;
+}
+/* A page brought into view stops above the faded edge. */
+.shell .sidebar nav button {
+  scroll-margin-bottom: 26px;
+}
+
+/* The narrowest phones have no room for this mark; every page says it is offline in words. */
+@media (max-width: 360px) {
+  .offline-mark {
+    display: none;
+  }
+}

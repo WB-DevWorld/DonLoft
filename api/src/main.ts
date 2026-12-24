@@ -1,6 +1,8 @@
 import { buildApp } from './app.ts'
 import { loadConfig } from './config.ts'
 import { embedded, migrate, postgres } from './db.ts'
+import { Meter } from './meter.ts'
+import { pruneEmails, relayEmails, smtpSender } from './email.ts'
 import { pruneReceipts } from './idempotency.ts'
 import { jobRunner, registerJobs, type Job } from './jobs.ts'
 import { pruneRateLimits } from './ratelimit.ts'
@@ -17,9 +19,16 @@ const url = process.env.DATABASE_URL
 const db = url || process.env.PGHOST ? postgres(url) : await embedded(process.env.DONLOFT_DATA_DIR ?? './.data/pg')
 if (process.env.DONLOFT_MIGRATE_ON_START !== '0') await migrate(db)
 const store = storeFromEnv()
+// Work under way outside a request, so that stopping can let it finish before the database closes.
+const underWay = new Set<Promise<unknown>>()
+const track = (work: Promise<unknown>) => {
+  const p = work.catch((e) => app.log.error(e)).finally(() => underWay.delete(p))
+  underWay.add(p)
+}
 // Sizes are made one image at a time, right after each upload and once a minute.
-const makeSizes = () => void processMediaJobs(db, store).catch((e) => app.log.error(e))
-const app = buildApp({ db, config, store, onMediaQueued: makeSizes }, { logger: true })
+const makeSizes = () => track(processMediaJobs(db, store))
+const meter = new Meter(db)
+const app = buildApp({ db, config, store, meter, onMediaQueued: makeSizes }, { logger: true })
 // Each of these runs in one copy of the API at a time, about once a minute (src/jobs.ts).
 const minutely = (name: string, run: Job['run']): Job => ({ name, everyMs: 60_000, run })
 const jobs = [
@@ -32,6 +41,7 @@ const jobs = [
   minutely('prune-logout-tokens', () => db.query(`DELETE FROM logout_token_seen WHERE expires_at < now()`)),
   minutely('prune-receipts', () => pruneReceipts(db)),
   minutely('prune-events', () => pruneEvents(db)),
+  minutely('prune-emails', () => pruneEmails(db)),
   minutely('prune-rate-limits', () => pruneRateLimits(db)),
 ]
 await registerJobs(db, jobs)
@@ -43,16 +53,35 @@ const sizes = setInterval(makeSizes, 60_000)
 sizes.unref()
 // Events reach connected apps within a few seconds of the change.
 const relay = setInterval(() => {
-  relayWebhooks(db, { allowLocal: config.webhooksAllowLocal })
-    .then((r) => r.failed && app.log.warn(r, 'webhook deliveries failed'))
-    .catch((e) => app.log.error(e))
+  track(
+    relayWebhooks(db, { allowLocal: config.webhooksAllowLocal }).then((r) => r.failed && app.log.warn(r, 'webhook deliveries failed')),
+  )
 }, 5_000)
 relay.unref()
+// Every copy writes out what it counted itself.
+const count = setInterval(() => track(meter.flush()), 10_000)
+count.unref()
+// Off until an email service is set (docs/ops/email.md). One round at a time in each copy.
+let mailing = false
+const sendMail = config.email && smtpSender(config.email)
+const mail = setInterval(() => {
+  if (!sendMail || mailing) return
+  mailing = true
+  relayEmails(db, sendMail, config.siteUrl, (err) => app.log.warn({ err }, 'email not sent'))
+    .catch((e) => app.log.error(e))
+    .finally(() => (mailing = false))
+}, 5_000)
+mail.unref()
 const close = async () => {
   clearInterval(sweep)
   clearInterval(sizes)
   clearInterval(relay)
+  clearInterval(count)
+  clearInterval(mail)
   await Promise.all([app.close(), runner.stop().catch((e) => app.log.error(e))])
+  // Another copy takes over what takes longer than this.
+  await Promise.race([Promise.all(underWay), new Promise((r) => setTimeout(r, 5_000))])
+  await meter.flush().catch((e) => app.log.error(e))
   await db.close()
   process.exit(0)
 }

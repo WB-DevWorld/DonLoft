@@ -11,6 +11,7 @@ import {
   WifiOff,
   X,
 } from 'lucide-react'
+import { label } from '../lib/model'
 import type { Space } from '../lib/types'
 import { Logo } from './Visual'
 
@@ -56,7 +57,7 @@ export function Topbar(p: {
         ) : (
           <span className="logo">
             <img src="/mark.svg" alt="DonLoft" />
-            CETECH
+            {label(p.space)}
           </span>
         )}
       </button>
@@ -97,7 +98,7 @@ export function Topbar(p: {
       </button>
       <div className="utilities">
         {!p.online && (
-          <span title="You are offline">
+          <span className="offline-mark" title="You are offline">
             <WifiOff />
           </span>
         )}

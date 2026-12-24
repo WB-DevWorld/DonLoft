@@ -1,6 +1,7 @@
 import { attention } from '../lib/views'
 import { appUses, hasActiveUse } from '../lib/usage'
 import { sharedByMe } from '../lib/access'
+import { connected } from '../lib/remote'
 import { useState } from 'react'
 import {
   ArrowDownToLine,
@@ -103,7 +104,11 @@ export function Overview({
             <FolderOpen />
           </div>
           <h2>Make this space yours</h2>
-          <p>Add a test file to Private or start with a folder.</p>
+          <p>
+            {connected
+              ? 'Upload your first files, or start with a folder. Only you can see them until you share them.'
+              : 'Add a test file to Private or start with a folder.'}
+          </p>
           <button className="btn primary" onClick={upload}>
             Upload files
           </button>
@@ -303,9 +308,15 @@ export function AppsHub({
   return (
     <div className="hub">
       <p>
-        Choose a file and approve one version for a specific task. This preview sends no data and
-        uses no credits.
+        Choose a file and approve one version for a specific task.{' '}
+        {connected ? 'This is practice: no file is sent' : 'This preview sends no data'} and no
+        credits are used.
       </p>
+      {connected && (
+        <button className="textbtn hub-real" onClick={() => go('developers')}>
+          Give a real app its own storage
+        </button>
+      )}
       <div className="peer-grid">
         {peers.map(({ icon: I, name, text }) => (
           <button

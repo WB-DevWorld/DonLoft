@@ -16,7 +16,7 @@
   margin: 0;
   font-size: 1.6rem;
 }
-.srv .note {
+.srvNote {
   color: var(--muted);
   max-width: 420px;
   margin: 0;

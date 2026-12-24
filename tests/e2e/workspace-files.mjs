@@ -2,6 +2,7 @@
 // Prerequisites: `npm run build` with NEXT_PUBLIC_API_URL=http://127.0.0.1:8797, `npm run build`
 // in api/, and Playwright with Chromium. CI runs this in the e2e job.
 import { spawn } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
 import { createReadStream, existsSync, mkdtempSync, statSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
@@ -60,6 +61,7 @@ const api = spawn(process.execPath, ['dist/main.js'], {
     DONLOFT_STORAGE_DIR: join(work, 'objects'),
     DATABASE_URL: process.env.E2E_DATABASE_URL ?? '',
     DONLOFT_WEBHOOKS_ALLOW_LOCAL: '1',
+    DONLOFT_APP_DEVELOPERS: '*',
     ...storage.env,
   },
   stdio: ['ignore', 'ignore', 'inherit'],
@@ -171,8 +173,11 @@ try {
   await page.click('button[aria-label="Version history"]')
   await page.click('.pv-versions button >> nth=1')
   await page.waitForSelector('text=Hello DonLoft v1')
+  // Shown at once; the version gets its real ID, and is read again, when the list has loaded.
+  const restored = page.waitForResponse((r) => r.url().includes('/versions?') && r.ok())
   await page.click('text=Restore this version')
   await page.waitForSelector('text=Restored as a new version')
+  await restored
   const [dl] = await Promise.all([
     page.waitForEvent('download'),
     page.click('button[aria-label="Download"]'),
@@ -201,14 +206,18 @@ try {
     .setInputFiles(join(work, 'note.txt'))
   await page.waitForSelector('text=Uploaded note.txt')
   await menu('note.txt', 'Copy')
+  // The copy is shown at once and gets its real ID when the list is read again.
+  const listed = page.waitForResponse((r) => r.url().includes('view=all') && r.ok())
   await page.click('dialog[open] button.primary')
+  await listed
   await until(async () => (await server()).some((x) => x.name === 'note (1).txt'), 'the copy')
   await menu('note (1).txt', 'Share')
-  await page.fill('dialog[open] input[aria-label="Who the link is for"]', 'Friend')
+  await page.click('dialog[open] >> text=Anyone with the link')
+  await page.fill('dialog[open] input[aria-label="Your own note for this link"]', 'Friend')
   await page.click('dialog[open] >> text=Create link')
   const link = await page.inputValue('dialog[open] input[aria-label="Invitation link"]')
   assert.match(link, /#invite\/[A-Za-z0-9_-]{30,}$/)
-  await page.waitForSelector('dialog[open] >> text=link not used yet')
+  await page.waitForSelector('dialog[open] >> text=anyone with the link, once')
   // A review link for this version with comments, readable without signing in.
   await page.check('dialog[open] section[aria-label="Review link"] input[type=checkbox]')
   await page.click('dialog[open] section[aria-label="Review link"] >> text=Create link')
@@ -265,6 +274,34 @@ try {
   await page.waitForSelector('text=Created file request “Campaign photos”')
   await page.waitForSelector('text=Published collection “Lookbook”')
   await page.waitForSelector('text=Deleted Clients forever')
+
+  // An app's storage, from the Developers page: connect, see its details, switch it off and on.
+  await page.goto(WEB + '/#developers')
+  await page.waitForSelector('text=No apps yet')
+  await page.click('button:has-text("Connect an app")')
+  await page.fill('dialog[open] input >> nth=0', 'Tool Tracker')
+  await page.fill('dialog[open] input >> nth=1', 'not an ID')
+  await page.click('dialog[open] button.primary')
+  await page.waitForSelector('text=Enter the app’s ID from AccessLobby')
+  const appId = randomUUID()
+  await page.fill('dialog[open] input >> nth=1', 'machine-' + appId)
+  await page.click('dialog[open] button.primary')
+  await page.waitForSelector('text=Waiting for the app')
+  await page.waitForSelector('dd:has-text("' + appId + '")')
+  const connectedApp = async () =>
+    (await (await fetch(API + '/v1/apps', { headers: H })).json()).items[0]
+  assert.equal((await connectedApp()).accessLobbyId, appId)
+  await page.click('button:has-text("Switch off")')
+  await page.click('dialog[open] button.danger')
+  await page.waitForSelector('text=Everything it stored is kept')
+  assert.equal((await connectedApp()).state, 'off')
+  await page.click('button:has-text("Switch on")')
+  await page.waitForSelector('text=Waiting for the app')
+  await page.click('section[aria-label="Tool Tracker"] >> button:has-text("Webhooks")')
+  await page.waitForSelector('text=No webhooks yet')
+  await page.click('summary:has-text("Practice a handoff")')
+  await page.waitForSelector('text=Request builder')
+  await page.goto(WEB + '/#home')
 
   // A webhook, from Settings: add, test, a real change, trouble and recovery, pause, remove.
   const hooked = []
@@ -454,7 +491,7 @@ try {
   storage.check()
   assert.deepEqual(errors, [])
   console.log(
-    'Workspace journey passed: sign in, folder, upload, star, rename, move, trash, restore, preview, versions, download, delete forever, copy, invitation link, review link, public page, review comments, gallery, file request, activity, webhook, offline, shared download, sign out, about a version.',
+    'Workspace journey passed: sign in, folder, upload, star, rename, move, trash, restore, preview, versions, download, delete forever, copy, invitation link, review link, public page, review comments, gallery, file request, activity, connected app, webhook, offline, shared download, sign out, about a version.',
   )
 } finally {
   await browser?.close()

@@ -1,17 +1,23 @@
 import type { FastifyPluginAsync } from 'fastify'
 import { actorOf, type Deps } from '../app.ts'
-import { requireRole } from '../auth.ts'
+import { CONFIRMED, requireRole } from '../auth.ts'
+import type { Meter } from '../meter.ts'
+import { readCookie, SESSION_COOKIE } from '../oidc.ts'
+import type { TeamCheck } from '../teams.ts'
+import { monthOf, transfersSince, uploadLimit, usageIn } from '../usage.ts'
 
 export const scopeRoutes =
-  ({ db, config }: Deps): FastifyPluginAsync =>
+  ({ db, config }: Deps, meter: Meter, checkTeam: TeamCheck): FastifyPluginAsync =>
   async (app) => {
     app.get('/scopes', async (req) => {
       const actor = actorOf(req)
-      const r = await db.query<{ id: string; label: string; kind: string }>(
-        `SELECT s.id, s.label, s.kind FROM storage_scope s
+      if (!actor.app) await checkTeam(readCookie(req, SESSION_COOKIE), actor)
+      const r = await db.query<{ id: string; label: string; kind: string; role: string }>(
+        `SELECT s.id, s.label, s.kind, b.role FROM storage_scope s
          JOIN scope_binding b ON b.scope_id = s.id AND b.principal_id = $1 AND b.status = 'active'
-         WHERE s.state = 'active' ORDER BY s.kind = 'personal' DESC, s.label, s.id`,
-        [actor.principalId],
+         -- An app sees its own storage. People reach an app's through /v1/apps, not among their own.
+         WHERE s.state = 'active' AND ${CONFIRMED} AND (s.kind = 'application') = $2 ORDER BY s.kind = 'personal' DESC, s.label, s.id`,
+        [actor.principalId, actor.app === true],
       )
       return r.rows
     })
@@ -20,8 +26,8 @@ export const scopeRoutes =
       const actor = actorOf(req)
       return db.tx(async (q) => {
         await requireRole(q, actor, req.params.scopeId, 'viewer')
-        const r = await q.query<{ committed_bytes: number; reserved_bytes: number; limit_bytes: number }>(
-          'SELECT committed_bytes, reserved_bytes, limit_bytes FROM quota WHERE scope_id = $1',
+        const r = await q.query<{ committed_bytes: number; reserved_bytes: number; limit_bytes: number; plan: string | null }>(
+          'SELECT q.committed_bytes, q.reserved_bytes, q.limit_bytes, p.name AS plan FROM quota q LEFT JOIN plan p ON p.id = q.plan_id WHERE q.scope_id = $1',
           [req.params.scopeId],
         )
         const u = r.rows[0]!
@@ -29,10 +35,35 @@ export const scopeRoutes =
           usedBytes: u.committed_bytes,
           reservedBytes: u.reserved_bytes,
           limitBytes: u.limit_bytes,
-          maxUploadBytes: config.maxUploadBytes,
+          maxUploadBytes: await uploadLimit(q, config, req.params.scopeId),
+          ...(u.plan ? { plan: u.plan } : {}),
           asOf: new Date().toISOString(),
         }
       })
+    })
+
+    // What the workspace stored and sent in each of the last six months, newest first.
+    app.get<{ Params: { scopeId: string } }>('/scopes/:scopeId/usage/months', async (req) => {
+      const actor = actorOf(req)
+      const { scopeId } = req.params
+      await requireRole(db, actor, scopeId, 'viewer')
+      await meter.flush()
+      const made = await db.query<{ created_at: Date | string }>('SELECT created_at FROM storage_scope WHERE id = $1', [scopeId])
+      const now = new Date()
+      const items = []
+      for (let back = 0; back < 6; back++) {
+        const m = monthOf(new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - back, 1)).toISOString().slice(0, 7), now)
+        if (back && m.to <= new Date(made.rows[0]!.created_at)) break
+        const u = (await usageIn(db, m, scopeId))[0]
+        items.push({
+          month: m.month,
+          complete: m.complete,
+          averageBytes: u?.averageBytes ?? 0,
+          addedBytes: u?.addedBytes ?? 0,
+          transfers: u?.transfers ?? [],
+        })
+      }
+      return { transfersSince: (await transfersSince(db)).toISOString(), items }
     })
 
     // The workspace's history, newest first: up to 300 entries, or older than `before`.

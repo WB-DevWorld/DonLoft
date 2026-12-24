@@ -1,8 +1,7 @@
-import { useState } from 'react'
-import { Activity as Event, Item, bytes, stamp } from '../lib/types'
-import { capacity, category, types, occupied } from '../lib/model'
-import { Info, History, LockKeyhole, Globe2, ChevronRight, CloudCheck } from 'lucide-react'
-import { Logo, TypeIcon, Modal } from './Visual'
+import { Fragment, useState } from 'react'
+import { Activity as Event, Item, stamp } from '../lib/types'
+import { ChevronRight, History, Settings2 } from 'lucide-react'
+import { TypeIcon } from './Visual'
 
 type SettingsProps = {
   modal: string
@@ -44,8 +43,8 @@ export function SettingsContent({
         <h3>Uploads</h3>
         {account !== undefined ? (
           <p>
-            Use Upload for files or entire folders. Each part is checked as it reaches DonLoft. Use
-            Transfers to retry interrupted work.
+            Use Upload for files or whole folders. Follow them in Transfers, and retry there if one
+            stops.
           </p>
         ) : (
           <p>
@@ -107,11 +106,18 @@ export function SettingsContent({
           <i />
         </button>
       </div>
+      <button className="textbtn" onClick={() => show('custom')}>
+        <Settings2 size={17} />
+        Customize Home and start page
+      </button>
       <hr />
-      <h3>{shell ? 'Offline shell ready' : 'Offline setup'}</h3>
+      <h3>{shell ? 'Ready to use offline' : 'Getting ready for offline use'}</h3>
       <p>
-        Keep a file in Offline for quick access. Browser storage can be cleared by your device.{' '}
-        {install ? '' : 'Use your browser’s install or Add to Home Screen option where available.'}
+        Choose Make available offline in a file’s menu to open it without a connection. Your device
+        can clear these copies when it runs low on space.
+        {install
+          ? ''
+          : ' To open DonLoft like an app, use your browser’s Install or Add to Home Screen option.'}
       </p>
       {install && (
         <button
@@ -166,36 +172,57 @@ export function ActivityPage({
   events,
   items,
   open,
+  go,
 }: {
   events: Event[]
   items: Item[]
+  go: (dest: string) => void
   open: (x: Item) => void
 }) {
   if (!events.length)
     return (
-      <div className="activitylog">
-        <p className="row">
+      <div className="empty">
+        <div>
           <History />
-          <span className="grow">
-            Nothing yet. Uploads, shares, links and other changes will appear here.
-          </span>
-        </p>
+        </div>
+        <h2>No activity yet</h2>
+        <p>Uploads, shares, links and other changes to your files appear here.</p>
+        <button className="btn" onClick={() => go('private')}>
+          Go to Private
+        </button>
       </div>
     )
+  const day = (date: number) =>
+    stamp(date) === stamp(Date.now())
+      ? 'Today'
+      : stamp(date) === stamp(Date.now() - 86400000)
+        ? 'Yesterday'
+        : stamp(date)
   return (
     <div className="activitylog">
       {events.map((e, i) => {
         const x = items.find((x) => x.id === e.fileId && !x.trash)
-        return (
-          <button key={i} className="row" disabled={!x} onClick={() => x && open(x)}>
+        const line = (
+          <>
             {x ? <TypeIcon x={x} /> : <History />}
             <span className="grow">{e.message}</span>
             <small>
-              {stamp(e.date)} ·{' '}
               {new Date(e.date).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
             </small>
-            {x && <ChevronRight />}
-          </button>
+          </>
+        )
+        return (
+          <Fragment key={i}>
+            {(!i || day(e.date) !== day(events[i - 1].date)) && <h2>{day(e.date)}</h2>}
+            {x ? (
+              <button className="row" onClick={() => open(x)}>
+                {line}
+                <ChevronRight />
+              </button>
+            ) : (
+              <div className="row">{line}</div>
+            )}
+          </Fragment>
         )
       })}
     </div>

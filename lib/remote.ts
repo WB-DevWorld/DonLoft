@@ -8,8 +8,11 @@ import {
   configuredApi,
   readContent,
   type Api,
+  type Author,
   type Entry,
   type Revision,
+  type Role,
+  type Scope,
   type ServerActivity,
   type ServerThread,
   type SharedItem,
@@ -28,7 +31,7 @@ import {
   verifyKept,
 } from './blobs'
 import type { About } from './about'
-import { latest, type Activity, type Item, type Model, type Version } from './types'
+import { latest, type Activity, type Item, type Model, type Space, type Version } from './types'
 import type { Collection } from './collections'
 import type { FileRequest } from './requests'
 import type { Anchor, Thread } from './annotations'
@@ -38,12 +41,30 @@ export const connected = Boolean(configuredApi)
 /** Test sign-in name on servers without AccessLobby (shared with the Server page). */
 export const DEV_PERSON_KEY = 'donloft.server.person'
 
+/** The workspace of the person's organization ('cetech' in the app's own names for spaces). */
+export type TeamSpace = { scope: string; name: string; role: Role }
 export type RemoteSession = {
   api: Api
+  /** The workspace that is open: the person's own, or their team's. */
   scope: string
+  space: Space
+  /** The person's own workspace, whichever one is open. */
+  home: string
+  team?: TeamSpace
+  /** The person, to say "You" for what they added to a team. */
+  me: string
   name: string
+  /** One of the people who run DonLoft. The server decides this again on every request. */
+  operator: boolean
+  /** Their AccessLobby ID (the test name with test sign-in). */
+  accountId: string
   mode: 'dev' | 'oidc'
   csrf?: string
+  /** The address AccessLobby verified at this sign-in, and where to verify one. */
+  email?: string
+  verifyEmailUrl?: string
+  /** Whether this server sends email. */
+  sendsEmail?: boolean
   /** This device's stay the session belongs to; nothing is saved here after it ends. */
   stay: string
 }
@@ -59,8 +80,31 @@ export const onSessionEnded = (f?: (api: Api) => void) => {
   sessionEnded = f
 }
 
+export function teamIn(scopes: Scope[]): TeamSpace | undefined {
+  const t = scopes.find((x) => x.kind === 'organization')
+  return t && { scope: t.id, name: t.label, role: t.role }
+}
+/** What the person may do in the workspace that is open. Their own workspace has no limits. */
+export const roleIn = (s: RemoteSession | null): Role =>
+  s?.space === 'cetech' ? (s.team?.role ?? 'viewer') : 'owner'
+/** The same sign-in with another workspace open. */
+export function sessionIn(s: RemoteSession, space: Space): RemoteSession {
+  const team = space === 'cetech' ? s.team : undefined
+  const next = {
+    ...s,
+    space: team ? space : ('personal' as const),
+    scope: team ? team.scope : s.home,
+  }
+  bindBlobs(next)
+  return next
+}
+/** Whether the server refused because the team's workspace is closed to this person now. */
+export const teamClosed = (e: unknown) =>
+  e instanceof ApiProblem &&
+  (e.status === 404 || e.code === 'team_sign_in' || e.code === 'team_unconfirmed')
+
 /** The signed-in session, or null when nobody is signed in on this browser. */
-export async function openSession(): Promise<RemoteSession | null> {
+export async function openSession(space: Space = 'personal'): Promise<RemoteSession | null> {
   const stay = deviceStay()
   const s = await authSession(configuredApi)
   let api: Api, csrf: string | undefined
@@ -76,14 +120,34 @@ export async function openSession(): Promise<RemoteSession | null> {
     if (!person) return null
     api = apiClient({ base: configuredApi, person })
   }
-  const [me, scopes] = await Promise.all([api.me(), api.scopes()])
-  const scope = scopes.find((x) => x.kind === 'personal') ?? scopes[0]
+  const [me, scopes, access] = await Promise.all([
+    api.me(),
+    api.scopes(),
+    api.operatorAccess().catch(() => ({ operator: false, accountId: '' })),
+  ])
+  const scope = scopes.find((x) => x.kind === 'personal')
   if (!scope) throw new ApiProblem(403, 'no_scope', 'This account has no storage yet.')
   // Signed out while this was loading.
   if (deviceStay() !== stay) return null
-  const session: RemoteSession = { api, scope: scope.id, name: me.name, mode: s.mode, csrf, stay }
-  bindBlobs(session)
-  return session
+  return sessionIn(
+    {
+      api,
+      scope: scope.id,
+      space: 'personal',
+      home: scope.id,
+      team: teamIn(scopes),
+      me: me.principalId,
+      name: me.name,
+      ...access,
+      mode: s.mode,
+      csrf,
+      email: me.email,
+      verifyEmailUrl: me.verifyEmailUrl,
+      sendsEmail: me.sendsEmail,
+      stay,
+    },
+    space,
+  )
 }
 
 // Version contents never change, so fetched bytes can be kept for this page's lifetime.
@@ -113,6 +177,82 @@ const anonBlob = (path: string, versionId?: string) =>
     if (!r.ok) throw new ApiProblem(r.status, 'link_unavailable', 'This link has ended.')
     return r
   })
+
+// Files shared with me stay in this page's memory only. The server remembers which browsers opened
+// them, by a random ID that says nothing about the person, so that after a withdrawal the owner
+// sees whether each of those browsers has let go.
+const DEVICE_KEY = 'donloft.deviceId'
+let device: string | undefined
+function deviceId(make: true): string
+function deviceId(make?: boolean): string | undefined
+function deviceId(make = false) {
+  try {
+    device = localStorage.getItem(DEVICE_KEY) ?? device
+  } catch {}
+  if (!device && make) {
+    device = crypto.randomUUID()
+    try {
+      localStorage.setItem(DEVICE_KEY, device)
+    } catch {}
+  }
+  return device
+}
+/** Remove shared files from this page's memory: these, or all of them. */
+function evict(accessIds?: string[]) {
+  const gone = accessIds?.map(sharedSrc) ?? [...cache.keys()].filter((k) => k.startsWith('shared:'))
+  for (const src of gone) {
+    const held = cache.get(src)
+    if (!held) continue
+    cache.delete(src)
+    held.then(
+      (b) => (cached = Math.max(0, cached - b.size)),
+      () => {},
+    )
+  }
+}
+// The other tabs of this browser hold their own copies. A tab the browser has put to sleep gets
+// the message before anyone can use it again.
+type Ended = { ids?: string[] }
+const tabs =
+  connected && typeof BroadcastChannel !== 'undefined'
+    ? new BroadcastChannel('donloft.shared')
+    : undefined
+let sharedEnded: ((itemIds?: string[]) => void) | undefined
+/** Called when shared files must leave the screen: these items, or all that were shared with me. */
+export const onSharedEnded = (f?: (itemIds?: string[]) => void) => {
+  sharedEnded = f
+}
+if (tabs)
+  tabs.onmessage = (e: MessageEvent<Ended>) => {
+    evict(e.data.ids)
+    sharedEnded?.(e.data.ids?.map((id) => sharedId + id))
+  }
+/** Let go of every shared file whose access has ended, in all tabs, and then tell the server. */
+export async function clearEndedCopies(s: RemoteSession) {
+  const id = deviceId()
+  if (!id) return
+  const ids = await s.api.endedCopies(id)
+  if (!ids.length || current !== s) return
+  evict(ids)
+  tabs?.postMessage({ ids } satisfies Ended)
+  sharedEnded?.(ids.map((x) => sharedId + x))
+  // Let the page and the other tabs take the files off the screen first.
+  await new Promise((r) => setTimeout(r, 500))
+  await s.api.cleared(id, ids)
+}
+/** Before signing out: nothing shared stays here, so no owner needs to wait for this browser. */
+export async function clearAllCopies(s: RemoteSession) {
+  const id = deviceId()
+  device = undefined
+  try {
+    localStorage.removeItem(DEVICE_KEY)
+  } catch {}
+  if (!id) return
+  evict()
+  tabs?.postMessage({} satisfies Ended)
+  await s.api.cleared(id)
+}
+
 let linkMoved: ((token: string) => void) | undefined
 /** Called when a link has moved to another version since it was opened, so it can be read again. */
 export function onLinkMoved(f: ((token: string) => void) | undefined) {
@@ -259,7 +399,7 @@ if (connected)
         const [fileId, versionId] = src.slice(4).split('/')
         p = session.api.download(session.scope, fileId!, versionId!)
       } else if (src.startsWith('shared:')) {
-        p = session.api.downloadShared(src.slice(7))
+        p = session.api.downloadShared(src.slice(7), deviceId(true))
       } else throw Error('Unknown content')
       cache.set(src, p)
       p.then(
@@ -295,11 +435,13 @@ async function patiently<T>(run: () => Promise<T>): Promise<T> {
  * Everything an export holds. The workspace lists only current versions and the top of Trash, so
  * the export asks the server for the rest: earlier versions and what is inside trashed folders.
  */
-export async function exportItems(s: Pick<RemoteSession, 'api' | 'scope'>): Promise<Item[]> {
+export async function exportItems(
+  s: Pick<RemoteSession, 'api' | 'scope'> & Partial<Whose>,
+): Promise<Item[]> {
   const entries = await s.api.exportList(s.scope)
   return entries.map((e) => {
     const sums = new Map(e.versions.map((r) => [r.id, r.sha256]))
-    const x = itemOf(e, e.versions)
+    const x = itemOf(e, e.versions, s)
     const versions = x.versions.map((v) => ({
       ...v,
       src: 'export:' + v.id,
@@ -365,7 +507,12 @@ export async function loadLink(token: string): Promise<Item> {
   }
 }
 
-export function versionOf(e: Entry): Version | undefined {
+/** Whose files these are: in a team, each version says who added it. */
+type Whose = Pick<RemoteSession, 'space' | 'me'>
+const authorIn = (s: Partial<Whose> | undefined, a?: Author) =>
+  s?.space !== 'cetech' || a?.id === s.me ? 'You' : a?.name || 'Someone'
+
+export function versionOf(e: Entry, whose?: Partial<Whose>): Version | undefined {
   if (e.kind !== 'file' || !e.versionId) return
   const src = fileSrc(e.id, e.versionId)
   sizes.set(src, e.bytes ?? 0)
@@ -375,12 +522,13 @@ export function versionOf(e: Entry): Version | undefined {
     mime: e.mediaType || 'application/octet-stream',
     size: e.bytes ?? 0,
     date: Date.parse(e.updatedAt),
-    by: 'You',
+    by: authorIn(whose, e.versionBy),
   }
 }
 
-export function itemOf(e: Entry, history?: Revision[]): Item {
-  const current = versionOf(e)
+export function itemOf(e: Entry, history?: Revision[], whose?: Partial<Whose>): Item {
+  const space = whose?.space ?? 'personal'
+  const current = versionOf(e, whose)
   const versions: Version[] = history?.length
     ? [...history]
         .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))
@@ -393,7 +541,7 @@ export function itemOf(e: Entry, history?: Revision[]): Item {
             mime: r.mediaType,
             size: r.bytes,
             date: Date.parse(r.createdAt),
-            by: 'You',
+            by: authorIn(whose, r.addedBy),
             about: r.about,
           }
         })
@@ -407,7 +555,8 @@ export function itemOf(e: Entry, history?: Revision[]): Item {
   }
   return {
     id: e.id,
-    space: 'personal',
+    space,
+    ...(space === 'cetech' ? { addedBy: authorIn(whose, e.addedBy) } : {}),
     parent: e.parentId,
     name: e.name,
     folder: e.kind === 'folder' || undefined,
@@ -487,7 +636,8 @@ export async function loadWorkspace(
   const [live, trashed, shared, cols, reqs, notes, log] = await Promise.all([
     s.api.list(s.scope, { view: 'all' }),
     s.api.list(s.scope, { view: 'trash' }),
-    sharedNow(s),
+    // Files other people shared belong to the person, so a team's workspace doesn't list them.
+    s.space === 'personal' ? sharedNow(s) : [],
     s.api.collections(s.scope),
     s.api.requests(s.scope),
     s.api.threads(s.scope).catch(() => [] as ServerThread[]),
@@ -495,18 +645,19 @@ export async function loadWorkspace(
   ])
   const collections: Collection[] = cols.map((c) => ({
     id: c.id,
-    space: 'personal',
+    space: s.space,
     updatedAt: Date.parse(c.updatedAt),
     ...(c.draft ? { draft: c.draft } : {}),
     ...(c.published ? { published: { ...c.published, date: Date.parse(c.published.date) } } : {}),
   }))
   const requests: FileRequest[] = reqs.map((r) => ({
     id: r.id,
-    space: 'personal',
+    space: s.space,
     title: r.title,
     folderId: r.folderId,
     expires: Date.parse(r.expiresAt),
     received: r.received,
+    ...(r.notify ? { notify: true } : {}),
     ...(r.token ? { token: r.token } : {}),
   }))
   const entries = new Map<string, Entry>()
@@ -519,19 +670,16 @@ export async function loadWorkspace(
   const received = shared
     ? shared.filter((x) => x.access.state === 'active').map(sharedItemOf)
     : await sharedBefore(s)
-  const items = await applyPins(
-    s,
-    [...[...entries.values()].map((e) => itemOf(e, history.get(e.id))), ...received],
-    !!shared,
-    kept,
-  )
-  const threads = notes.map((t) => threadOf(t, t.itemId!))
-  const events = log?.map(activityOf)
+  const listed = [...[...entries.values()].map((e) => itemOf(e, history.get(e.id), s)), ...received]
+  // Copies on this device are of the person's own files only: a team's stay with the team.
+  const items = s.space === 'personal' ? await applyPins(s, listed, kept) : listed
+  const threads = notes.map((t) => threadOf(t, t.itemId!, s.space))
+  const events = log?.map((a) => activityOf(a, s.space))
   return { items, entries, collections, requests, threads, events }
 }
 
 /** One line of the workspace history, in the words the Activity page shows. */
-export function activityOf(a: ServerActivity): Activity {
+export function activityOf(a: ServerActivity, space: Space = 'personal'): Activity {
   const name = a.itemName ?? 'an item'
   const quoted = '“' + name + '”'
   const who = a.by === 'you' ? '' : a.by === 'guest' ? 'Someone ' : a.by + ' '
@@ -563,9 +711,19 @@ export function activityOf(a: ServerActivity): Activity {
     'request.received':
       'Received ' + name + (a.detail.title ? ' through “' + a.detail.title + '”' : ''),
     'comment.added': 'A reviewer commented on ' + name,
+    'team.created': verb('opened the ' + name + ' workspace'),
+    'team.settings': verb('changed the workspace rules'),
+    'member.joined': name + ' joined the workspace',
+    'member.left':
+      a.by === 'guest' || a.by === name
+        ? name + ' left the workspace'
+        : verb('removed ' + name + ' from the workspace'),
+    'member.changed': verb(
+      'gave ' + name + (a.detail.access === 'editor' ? ' editing' : ' viewing') + ' access',
+    ),
   }
   return {
-    space: 'personal',
+    space,
     message: lines[a.action] ?? verb('changed ' + name),
     date: Date.parse(a.at),
     ...(a.itemId ? { fileId: a.itemId } : {}),
@@ -609,8 +767,20 @@ export function markKept(items: Item[], pins = readPins()): Item[] {
   })
 }
 
+/** Only a person's own files stay on a device. Earlier releases also kept shared ones. */
+async function dropSharedCopies() {
+  const pins = readPins()
+  const old = Object.keys(pins).filter((id) => id.startsWith(sharedId))
+  if (!old.length) return
+  const drops = old.map((id) => dropOffline(pins[id]!.src))
+  for (const id of old) delete pins[id]
+  writePins(pins)
+  await Promise.allSettled(drops)
+}
+
 /** Keep (or stop keeping) a copy of a file's current version on this device. */
 export async function pinOffline(x: Item, on: boolean) {
+  if (on && x.from) throw Error('Only your own files can be kept offline.')
   const stay = current?.stay ?? deviceStay()
   const v = newest(x)
   if (on) {
@@ -652,12 +822,8 @@ async function refreshPin(x: Item, stay: string) {
  * After a load: drop the copies of files that are gone, mark the rest, and fetch copies that are
  * missing or whose file has a newer version. `kept` is called as each of those is ready.
  */
-async function applyPins(
-  s: RemoteSession,
-  items: Item[],
-  sharedKnown: boolean,
-  kept?: () => void,
-): Promise<Item[]> {
+async function applyPins(s: RemoteSession, items: Item[], kept?: () => void): Promise<Item[]> {
+  await dropSharedCopies()
   await verifyKept().catch(() => {})
   if (deviceStay() !== s.stay) return items
   const pins = readPins()
@@ -666,8 +832,6 @@ async function applyPins(
   for (const [id, pin] of Object.entries(pins)) {
     const x = live.get(id)
     if (!x || x.trash) {
-      // Not listed because the list could not be read is not the same as gone.
-      if (!x && !sharedKnown && id.startsWith(sharedId)) continue
       dropOffline(pin.src).catch(() => {})
       delete pins[id]
       changed = true
@@ -685,7 +849,9 @@ async function applyPins(
 }
 
 type Snapshot = { name: string; scope: string; items: Item[]; at: number }
+/** Keep the person's own file list for opening without a connection. Never a team's. */
 export async function rememberWorkspace(s: RemoteSession, items: Item[]) {
+  if (s.space !== 'personal') return
   await saveSnapshot(
     { name: s.name, scope: s.scope, items, at: Date.now() } satisfies Snapshot,
     s.stay,
@@ -719,6 +885,7 @@ async function snapshot(): Promise<Snapshot | undefined> {
 export async function lastWorkspace(): Promise<Snapshot | undefined> {
   const s = await snapshot()
   if (!s) return
+  await dropSharedCopies()
   await verifyKept().catch(() => {})
   const pins = readPins()
   const items = s.items.map((x) => {
@@ -739,11 +906,11 @@ export async function forgetWorkspace() {
 }
 
 /** A comment thread as the workspace's review panel holds it. */
-function threadOf(t: ServerThread, itemId: string): Thread {
+function threadOf(t: ServerThread, itemId: string, space: Space = 'personal'): Thread {
   return {
     id: t.id,
     itemId,
-    space: 'personal',
+    space,
     versionId: t.versionId,
     ...(t.room ? { room: 'room-' + t.room } : {}),
     ...(t.anchor ? { anchor: t.anchor } : {}),
@@ -874,6 +1041,7 @@ export type Op =
       folder: string
       expires: number
       open: boolean
+      notify: boolean
     }
   | { kind: 'dropRequest'; id: string }
   | NoteOp
@@ -911,6 +1079,7 @@ export function planExtras(
       was.title !== r.title ||
       was.folderId !== r.folderId ||
       was.expires !== r.expires ||
+      !!was.notify !== !!r.notify ||
       !!was.token !== !!r.token
     )
       ops.push({
@@ -920,6 +1089,7 @@ export function planExtras(
         folder: r.folderId,
         expires: r.expires,
         open: !!r.token,
+        notify: !!r.notify,
       })
   }
   for (const r of pr.values()) if (!nr.has(r.id)) ops.push({ kind: 'dropRequest', id: r.id })
@@ -1149,6 +1319,7 @@ export async function run(s: RemoteSession, entries: Map<string, Entry>, ops: Op
           folderId: real(op.folder)!,
           expiresAt: new Date(op.expires).toISOString(),
           open: op.open,
+          notify: op.notify,
         })
         break
       case 'dropRequest':

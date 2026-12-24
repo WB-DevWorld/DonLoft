@@ -1,12 +1,14 @@
-/* global indexedDB, localStorage, location */
+/* global document, Event, indexedDB, localStorage, location, window */
 // The web app when things change or fail underneath it, against the built API in a real browser:
 // a link whose file gets a new version while it is open, and files kept offline through a
-// failed refresh, an unreadable shared list and a sign-out during the download.
+// failed refresh and a sign-out during the download, invitations by email, a withdrawal that waits
+// for the devices that opened the file, and a restore that shares nothing by itself.
 // Run with `node --import tsx tests/e2e/stability.mjs`. Prerequisites: as workspace-files.mjs.
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { createReadStream, existsSync, mkdtempSync, readFileSync, statSync } from 'node:fs'
 import { createServer } from 'node:http'
+import { createServer as createMailServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { extname, join, resolve } from 'node:path'
 import { strFromU8, unzipSync } from 'fflate'
@@ -32,6 +34,29 @@ const web = createServer((req, res) => {
   res.writeHead(200, { 'Content-Type': types[extname(p)] ?? 'application/octet-stream' })
   createReadStream(p).pipe(res)
 }).listen(WEB_PORT, '127.0.0.1')
+// A mail server that keeps what it is given.
+const letters = []
+const mail = createMailServer((c) => {
+  let letter
+  c.write('220 test\r\n')
+  c.on('error', () => {})
+  c.on('data', (b) => {
+    for (const line of b.toString().split('\r\n').slice(0, -1))
+      if (letter) {
+        if (line !== '.') {
+          letter.push(line)
+          continue
+        }
+        letters.push(letter.join('\n').replace(/=\n/g, '').replace(/=3D/g, '='))
+        letter = undefined
+        c.write('250 ok\r\n')
+      } else if (line === 'DATA') {
+        letter = []
+        c.write('354 go\r\n')
+      } else c.write('250 ok\r\n')
+  })
+})
+await new Promise((done) => mail.listen(0, '127.0.0.1', done))
 const server = spawn(process.execPath, ['dist/main.js'], {
   cwd: 'api',
   env: {
@@ -43,6 +68,11 @@ const server = spawn(process.execPath, ['dist/main.js'], {
     DONLOFT_DATA_DIR: join(work, 'pg'),
     DONLOFT_STORAGE_DIR: join(work, 'objects'),
     DATABASE_URL: process.env.E2E_DATABASE_URL ?? '',
+    DONLOFT_SITE_URL: WEB,
+    DONLOFT_SMTP_HOST: '127.0.0.1',
+    DONLOFT_SMTP_PORT: String(mail.address().port),
+    DONLOFT_SMTP_TLS: 'none',
+    DONLOFT_EMAIL_FROM: 'DonLoft <hello@donloft.test>',
   },
   stdio: ['ignore', 'ignore', 'inherit'],
 })
@@ -94,7 +124,8 @@ try {
     name: 'shared.txt',
     parentId: null,
   })
-  await friend.share(friendScope, (await friend.list(friendScope, { view: 'all' }))[0], 'owner')
+  const theirs = (await friend.list(friendScope, { view: 'all' }))[0]
+  const given = await friend.share(friendScope, theirs, 'owner')
   await upload('plan.txt', 'plan version one')
   const page = await visit()
   const toast = (text) => page.waitForSelector(`text=${text}`)
@@ -112,25 +143,33 @@ try {
   await show('private')
   await keep('plan.txt')
   await toast('Kept on this device')
+  // Files from others open, and are never kept.
   await show('shared')
-  await keep('shared.txt')
-  await toast('Kept on this device')
+  await page.click('button[aria-label="Open shared.txt"]')
+  await toast('from a friend')
+  await page.keyboard.press('Escape')
+  await page.click('button[aria-label="Actions for shared.txt"]')
+  await page.waitForSelector('.popup >> text="Download"')
+  assert.equal(await page.locator('.popup >> text="Make available offline"').count(), 0)
+  await page.keyboard.press('Escape')
 
   // The shared list can't be read for a moment, and the new version's copy fails to download.
   await edit('plan.txt', 'plan version two')
   const down = (r) => r.fulfill({ status: 503, body: '{}' })
   await page.route(API + '/v1/shared', down)
   await page.route(API + '/v1/**/content*', down)
-  await page.goto(WEB + '/#offline')
+  await page.goto(WEB + '/#shared')
   await page.reload()
   await shown('shared.txt')
+  await show('offline')
+  await page.waitForSelector('text=Files others share with you cannot be kept')
   assert.equal(await page.locator('button[aria-label="Open plan.txt"]').count(), 0, 'not current')
 
   // Without a connection both still open; the edited file as the older version this device has.
   await page.route(API + '/**', (r) => r.abort())
   await page.reload()
   await toast('Showing your files from your last visit')
-  await shown('shared.txt')
+  await show('private')
   await page.click('button[aria-label="Open plan.txt"]')
   await toast('plan version one')
   await page.keyboard.press('Escape')
@@ -139,6 +178,7 @@ try {
   await page.unroute(API + '/**')
   await page.unroute(API + '/v1/shared')
   await page.unroute(API + '/v1/**/content*')
+  await show('offline')
   await page.reload()
   await shown('plan.txt')
   await page.route(API + '/**', (r) => r.abort())
@@ -147,8 +187,120 @@ try {
   await toast('plan version two')
   await page.keyboard.press('Escape')
   await page.unroute(API + '/**')
+  await show('shared')
   await page.reload()
   await shown('shared.txt')
+
+  const until = async (what, check) => {
+    for (let i = 0; !(await check()); i++) {
+      if (i > 40) throw new Error('Never happened: ' + what)
+      await new Promise((r) => setTimeout(r, 250))
+    }
+  }
+  // The friend withdraws the file. Coming back to one tab clears the other one as well, and only
+  // then does the friend see that this browser let go.
+  const second = await page.context().newPage()
+  await second.goto(WEB + '/#shared')
+  await second.click('button[aria-label="Open shared.txt"]')
+  await second.waitForSelector('text=from a friend')
+  assert.equal((await friend.revoke(friendScope, theirs.id, given.id)).state, 'pending')
+  const waiting = async () =>
+    (await friend.access(friendScope, theirs.id)).find((x) => x.id === given.id).waitingDevices
+  assert.equal(await waiting(), 1)
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await until('the browser let go', async () => (await waiting()) === 0)
+  for (const tab of [page, second]) assert.equal(await tab.locator('text=shared.txt').count(), 0)
+  assert.equal(await second.locator('text=from a friend').count(), 0, 'the open preview closed')
+  await second.close()
+
+  // An invitation by email opens for its address only.
+  const shot = async (name) => {
+    const dir = process.env.E2E_SHOTS
+    if (!dir) return
+    const size = page.viewportSize()
+    await page.setViewportSize({ width: 1280, height: 1300 })
+    await page.screenshot({ path: join(dir, name + '.png') })
+    await page.setViewportSize({ width: 320, height: 1500 })
+    await page.screenshot({ path: join(dir, name + '-320.png') })
+    const wide = await page.evaluate(() => {
+      const d = document.querySelector('dialog[open]')
+      return d.scrollWidth - d.clientWidth
+    })
+    assert.ok(wide <= 0, name + ' scrolls sideways on a small phone')
+    await page.setViewportSize(size)
+  }
+  const plan = await entry('plan.txt')
+  const share = async () => {
+    await show('private')
+    await page.click('button[aria-label="Actions for plan.txt"]')
+    await page.click('.popup >> text=/^(Share|Manage access)$/')
+  }
+  await share()
+  await page.fill('dialog[open] input[aria-label="Email address to invite"]', 'friend@example.com')
+  await page.click('dialog[open] >> text=Send invitation')
+  await page.waitForSelector('dialog[open] >> text=only this email can open it')
+  await shot('invite')
+  await until('the invitation email', () => letters.length === 1)
+  assert.match(letters[0], /To: friend@example\.com/)
+  const invitation = /http:\/\/127\S+#invite\/[\w-]+/.exec(letters[0])[0]
+  assert.equal(
+    invitation,
+    await page.inputValue('dialog[open] input[aria-label="Invitation link"]'),
+  )
+  const follow = async (name) => {
+    const tab = await visit()
+    await tab.goto(invitation)
+    await tab.fill('input', name)
+    await tab.click('button:has-text("Continue")')
+    return tab
+  }
+  const stranger = await follow('stranger')
+  await stranger.waitForSelector('dialog[open] >> text=This invitation is for someone else')
+  await stranger.waitForSelector('dialog[open] >> text=stranger@example.com')
+  await stranger.close()
+  const reader = await follow('friend')
+  await reader.waitForSelector('text=The file shared with you is ready under Shared')
+  await reader.click('button[aria-label="Open plan.txt"]')
+  await reader.waitForSelector('text=plan version two')
+  await reader.keyboard.press('Escape')
+
+  // Removing the person waits for their browser, which answers when they sign out there.
+  await page.click('dialog[open] >> text=Done')
+  await share()
+  await page.click('dialog[open] button[aria-label="Remove friend"]')
+  await page.waitForSelector('dialog[open] >> text=withdrawn, waiting for 1 device')
+  await shot('withdrawn')
+  await reader.click('button[aria-label="Account menu"]')
+  await reader.click('.popup >> text=Sign out')
+  await reader.click('dialog[open] button.primary')
+  await until('the reader let go', async () =>
+    (await api.access(scope, plan.id)).every((x) => !x.waitingDevices),
+  )
+  await page.click('dialog[open] >> text=Check again')
+  await page.waitForSelector('dialog[open] section[aria-label="Withdrawn"]', { state: 'detached' })
+  await page.click('dialog[open] >> text=Done')
+
+  // Trash ends sharing for good; restoring offers it again and shares nothing by itself.
+  const { token: open } = await api.invite(scope, plan.id, plan.versionId, { anyone: true })
+  await friend.claimInvite(open)
+  const active = async () =>
+    (await api.access(scope, plan.id)).filter((x) => x.state === 'active').length
+  assert.equal(await active(), 1)
+  await api.trash(scope, await entry('plan.txt'))
+  await show('trash')
+  await page.reload()
+  await page.click('button[aria-label="Actions for plan.txt"]')
+  await page.click('.popup >> text=Restore')
+  await page.waitForSelector('dialog[open] >> text=Restored for you only')
+  await shot('restored')
+  assert.equal(await active(), 0)
+  await page.click('dialog[open] button[aria-label="Share again: friend, plan.txt"]')
+  await page.waitForSelector('text=Everything is shared again')
+  assert.equal(await active(), 1)
+  await page.click('dialog[open] >> text=Done')
+  await show('private')
+  await keep('plan.txt')
+  await toast('Kept on this device')
 
   // An export holds earlier versions and what is inside trashed folders, not just what is listed.
   const old = await api.createFolder(scope, 'Old', null)
@@ -234,17 +386,22 @@ try {
   await member.waitForSelector('button[aria-label="Open plan.txt"]')
   ended = true
   await member.click('button[aria-label="Actions for plan.txt"]')
+  // The whole menu fits on the screen, its last action included.
+  const lowest = await member.locator('.popup button').last().boundingBox()
+  assert.ok(lowest.y + lowest.height <= member.viewportSize().height, 'the menu fits')
   await member.click('.popup >> text=/star/i')
   await member.waitForSelector('button:has-text("Continue with AccessLobby")')
+  await member.waitForSelector('[role=status]:has-text("Your sign-in ended")')
   assert.equal(await member.locator('text=plan.txt').count(), 0, 'the files are hidden')
   await member.goto(WEB + '/?signin=setup#signin')
   await member.waitForSelector('[role=alert]:has-text("This is not about your account")')
 
   console.log(
-    'Stability journey passed: link moved on while open, failed copy refresh, unreadable shared list, export, sign-out during a copy, sign-in ended elsewhere.',
+    'Stability journey passed: link moved on while open, failed copy refresh, unreadable shared list, withdrawal across tabs, invitation by email, private restore, export, sign-out during a copy, sign-in ended elsewhere.',
   )
 } finally {
   await browser?.close()
   server.kill()
   web.close()
+  mail.close()
 }

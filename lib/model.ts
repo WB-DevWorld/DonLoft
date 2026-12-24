@@ -2,7 +2,15 @@ import { Item, Model, Space, Version, uid, latest } from './types'
 import sizes from './sizes.json'
 export const capacity = 1024 ** 3
 export const colors = ['#418bff', '#f5a635', '#8973ee', '#23b59e', '#ed7287']
-export const label = (s: Space) => (s === 'personal' ? 'Personal' : 'CETECH')
+let teamName = 'CETECH'
+/** Connected mode: call the team workspace by its organization's name. */
+export const nameTeam = (name: string) => {
+  teamName = name
+}
+export const label = (s: Space) => (s === 'personal' ? 'Personal' : teamName)
+/** Who a file belongs to. A team owns its files, whoever added them. */
+export const ownerOf = (x: Item) =>
+  (x.from || label(x.space)) + (x.addedBy ? ' · added by ' + x.addedBy : '')
 export const key = 'donloft.review.v33'
 export const types = ['Images', 'Documents', 'Video', 'Audio', 'Other']
 // Browsers may attach transport parameters such as charset to the same media type.

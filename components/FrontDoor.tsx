@@ -1,4 +1,5 @@
 import { SIGN_IN_REFUSALS } from '../lib/api'
+import { faqsFor } from '../lib/help'
 import { connected } from '../lib/remote'
 import type { AnnotationAccess } from '../lib/annotations'
 import { Scenic } from './Scenic'
@@ -49,6 +50,9 @@ export type DoorProps = {
   collect: (id: string, space: Space) => void
   pending?: string
   blocked?: boolean
+  /** A short message from the workspace, such as why the sign-in ended. */
+  message?: string
+  dismiss?: () => void
   /** Connected mode: sign in with AccessLobby, or with a test name on test servers. */
   signIn?: (dest: string, options: { join: boolean; testName?: string }) => Promise<void>
   /** Connected mode: how the server signs people in. */
@@ -218,57 +222,8 @@ const modes = [
     files: [0, 1, 2],
   },
 ] as const
-const faqs = [
-  [
-    'How can I request files without sharing a folder?',
-    'Open Requests, create a request with a deadline and open its upload page. A contributor can submit files without browsing your folder. This demonstration works in the same browser only.',
-  ],
-  [
-    'Which version will a reviewer see?',
-    'A new review link pins one version by default. Pick Follow edits for the newest revision or Follow published versions to show only deliberate releases. Turn on comments for a fixed link to discuss that revision. An expired or withdrawn link stops opening.',
-  ],
-  [
-    'Where can I see which apps use my file?',
-    'Choose Inspect file in the file menu. Under Usage you can compare each app, purpose, revision and destination. Manage access removes a single use.',
-  ],
-  [
-    'How can I make a public gallery?',
-    'Open Collections, name a collection, choose files and review it before publishing. Only the versions you publish appear on the local gallery page.',
-  ],
-  [
-    'Does restoring an old version cost extra space?',
-    'Restoring a revision reuses the retained content of that file. A separate copy counts towards your workspace allowance.',
-  ],
+const faqs = faqsFor(connected)
 
-  [
-    'Where do my files go?',
-    'Files added to this preview stay in the current browser profile. They have no cloud backup. Use sample files and export anything you want to keep before clearing site data.',
-  ],
-  [
-    'How do I take back a link?',
-    'Open Shared, choose By me and use Manage access on the file. Select Revoke link. For a published version, open Public and choose Manage publication, then Unpublish. Previously downloaded copies remain with the recipient.',
-  ],
-  [
-    'Why can’t I open a link?',
-    'This preview opens local links only in the browser profile that made them. A revoked or expired link also stops working. Ask the owner for a new link or try the example collection.',
-  ],
-  [
-    'Can I undo a change?',
-    'Open Versions from the file menu, preview an earlier version and restore it. It becomes a new version. Recover deleted files from Trash. Old shares are kept off after a restore.',
-  ],
-  [
-    'Can I work without a connection?',
-    'Visit Settings to check that the offline files are ready. Use Make available offline to pin a file. Reopen Offline in the same browser. Your device can still remove browser data.',
-  ],
-  [
-    'How can I take my files with me?',
-    'Open Storage and export a ZIP of your own files, versions and a manifest. Save it outside this browser. Files shared with you belong to their owners.',
-  ],
-  [
-    'What happens if an upload stops?',
-    'In Transfers, resume a paused upload. After a reload, choose the original file again to restart a transfer. If storage is full, export your files and free space before retrying.',
-  ],
-]
 function Reader({
   item,
   close,
@@ -443,7 +398,11 @@ function WalkThrough({
           className="plain-link"
           onClick={() => (stage.id === 'public' ? go('collection') : start(stage.id))}
         >
-          {stage.id === 'public' ? 'View public collection' : 'Try it in the workspace'}
+          {stage.id === 'public'
+            ? 'View public collection'
+            : connected
+              ? 'Open ' + stage.label
+              : 'Try it in the workspace'}
         </button>
       </div>
       <div className={'walk-scene w-' + stage.id}>
@@ -523,6 +482,8 @@ export default function FrontDoor({
   blocked,
   signIn,
   signInMode = '',
+  message,
+  dismiss,
 }: DoorProps) {
   const [page, sub] = route.split('/')
   const [drawer, toggle] = useState(false),
@@ -564,7 +525,9 @@ export default function FrontDoor({
     go(to)
   }
   const start = () => (signed ? jump('home') : jump('start'))
-  const demo = (dest = 'home') => (signed ? jump(dest) : enter('personal', dest))
+  // Connected DonLoft has accounts, not a sample workspace: lead to signing up, then back here.
+  const demo = (dest = 'home', to: Space = 'personal') =>
+    signed ? jump(dest) : connected ? jump('start/' + dest) : enter(to, dest)
   const auth = page === 'signin' || page === 'start'
   const title = page === 'start' ? 'Get started with DonLoft' : 'Welcome back'
   const signup = page === 'start'
@@ -786,9 +749,17 @@ export default function FrontDoor({
             <WalkThrough go={jump} open={read} mode={sub} start={demo} />
             <section className="front-inner outro">
               <h2>Ready to try it?</h2>
-              <p>Explore a sample workspace. Changes and test files stay in this browser.</p>
+              <p>
+                {connected
+                  ? 'Create a free account and add your first files.'
+                  : 'Explore a sample workspace. Changes and test files stay in this browser.'}
+              </p>
               <button className="fbtn" onClick={() => demo()}>
-                Open demo workspace
+                {!connected
+                  ? 'Open demo workspace'
+                  : signed
+                    ? 'Open workspace'
+                    : 'Get started free'}
               </button>
             </section>
           </>
@@ -862,8 +833,9 @@ export default function FrontDoor({
             <span className="kicker">Connected apps</span>
             <h1>Choose what each app can use.</h1>
             <p>
-              Try a handoff for a single version. Each example asks for your permission. No files
-              leave this browser or use credits.
+              {connected
+                ? 'You approve one version of a file for one task in one app. These are examples for now: they ask for your permission, but nothing is sent to the apps yet.'
+                : 'Try a handoff for a single version. Each example asks for your permission. No files leave this browser or use credits.'}
             </p>
             <div className="peer-grid">
               {peers.map(({ icon: I, name, text }) => (
@@ -906,10 +878,16 @@ export default function FrontDoor({
                   <button
                     className="fbtn"
                     onClick={() =>
-                      signed ? go('billing') : enter(i ? 'cetech' : 'personal', 'home')
+                      signed ? go('billing') : demo('home', i ? 'cetech' : 'personal')
                     }
                   >
-                    {signed ? 'View plan & billing' : i ? 'Try team demo' : 'Try personal demo'}
+                    {signed
+                      ? 'View plan & billing'
+                      : connected
+                        ? 'Get started free'
+                        : i
+                          ? 'Try team demo'
+                          : 'Try personal demo'}
                   </button>
                 </article>
               ))}
@@ -957,20 +935,22 @@ export default function FrontDoor({
               <button
                 className="fbtn"
                 onClick={() =>
-                  signed
-                    ? jump(history ? 'private' : page === 'privacy' ? 'shared' : 'home')
-                    : enter(
-                        team ? 'cetech' : 'personal',
-                        history ? 'private' : page === 'privacy' ? 'shared' : 'home',
-                      )
+                  demo(
+                    history ? 'private' : page === 'privacy' ? 'shared' : 'home',
+                    team ? 'cetech' : 'personal',
+                  )
                 }
               >
-                {signed ? 'Open workspace' : 'Try in the demo'}
+                {signed ? 'Open workspace' : connected ? 'Get started free' : 'Try in the demo'}
               </button>
               <small className="privacy-note">
-                {page === 'privacy'
-                  ? 'This demo stores test files in the current browser profile. Anyone using that profile could open them. Signing out keeps local data. No cloud backup, scanning or external invitations are enabled.'
-                  : 'The demo uses sample data and stores changes locally.'}
+                {connected
+                  ? page === 'privacy'
+                    ? 'Your files are kept on DonLoft’s servers. Files are not scanned for viruses yet. Copies that people already downloaded stay with them.'
+                    : 'Free during early access. No payment method needed.'
+                  : page === 'privacy'
+                    ? 'This demo stores test files in the current browser profile. Anyone using that profile could open them. Signing out keeps local data. No cloud backup, scanning or external invitations are enabled.'
+                    : 'The demo uses sample data and stores changes locally.'}
               </small>
             </div>
             <button
@@ -988,7 +968,7 @@ export default function FrontDoor({
           <button onClick={() => jump('welcome')}>
             <Logo />
           </button>
-          <span>Local preview · v0.3.3</span>
+          <span>{connected ? 'Early access' : 'Local preview'} · v0.3.3</span>
           <button onClick={() => jump('privacy')}>Privacy & access</button>
           <button onClick={() => jump('collection')}>Public collection</button>
           <button onClick={() => jump('help-center')}>Help center</button>
@@ -997,6 +977,14 @@ export default function FrontDoor({
         </footer>
       )}
       {preview && <Reader item={preview} close={() => read(undefined)} />}
+      {message && !notice && (
+        <div role="status" className="toast">
+          {message}
+          <button aria-label="Dismiss" onClick={dismiss}>
+            <X />
+          </button>
+        </div>
+      )}
       {notice && (
         <div role="status" className="toast">
           {notice}

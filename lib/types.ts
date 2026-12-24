@@ -48,6 +48,8 @@ export type Item = {
   publishedVersion?: string
   publishedName?: string
   from?: string
+  /** In a team workspace: who added it. The team owns it. */
+  addedBy?: string
   tags?: string[]
   apps?: string[]
   appUses?: AppUse[]

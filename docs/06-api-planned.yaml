@@ -30,7 +30,7 @@ x-planned-changes:
   revokeAccess: Also for handoffs, reviews and publications, with cleanup that can take time (readWithdrawal).
   replaceCollectionDraft: PUT on a collection changes only the draft, with If-Match, and publishCollection publishes it.
   sealUpload: Answers 202 at once and is polled with readUpload while the file is verified and scanned.
-  authentication: Short-lived DonLoft access tokens (bearer) for registered applications. Today only a browser session works.
+  authentication: Short-lived DonLoft access tokens. Today people use a browser session and apps send their AccessLobby token (docs/31-apps.md).
 servers:
 - url: https://api.donloft.invalid
   description: Reserved example origin. Nothing in this file is deployed.

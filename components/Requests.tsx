@@ -34,6 +34,8 @@ type Props = {
   save: RequestCommit
   /** Connected mode: send the files to the server instead of this browser. */
   send?: (files: File[], signal: AbortSignal) => Promise<void>
+  /** Connected mode, when the server sends email: the owner's verified address. */
+  email?: string
 }
 const date = (n: number) =>
   new Date(n).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })
@@ -53,13 +55,14 @@ function useClock(expiries: number[]) {
 export function Requests(props: Props) {
   return <Owner key={props.space} {...props} />
 }
-function Owner({ model, space, go, save }: Props) {
+function Owner({ model, space, go, save, email }: Props) {
   const now = useClock(
     model.requests?.filter((r) => r.token && r.space === space).map((r) => r.expires) ?? [],
   )
   const [creating, setCreating] = useState(false)
   const [title, setTitle] = useState('')
   const [days, setDays] = useState('7')
+  const [tell, setTell] = useState(true)
   const [error, fail] = useState('')
   const [copy, setCopy] = useState('')
   const [notice, setNotice] = useState('')
@@ -76,8 +79,8 @@ function Owner({ model, space, go, save }: Props) {
         <div>
           <h2>Collect files privately</h2>
           <p>
-            Each link saves uploads to a new folder in {label(space)}. The upload page hides the
-            folder and previous submissions.
+            Ask for files with a link. Whatever people send arrives in a new folder in your{' '}
+            {label(space)} files.
           </p>
         </div>
         <button
@@ -94,13 +97,13 @@ function Owner({ model, space, go, save }: Props) {
       <p className="dl-request-note">
         <LockKeyhole size={16} />{' '}
         {connected
-          ? 'Anyone with an upload-only link can send files into the folder you choose. They cannot see or download anything.'
+          ? 'Anyone with a request link can send files, without an account. They cannot see or download anything.'
           : 'Upload-only links work in this browser profile for the preview. Use test files.'}
       </p>
       {!requests.length ? (
         <div className="dl-request-empty">
           <h3>No requests yet</h3>
-          <p>Try collecting campaign photos, receipts or project drafts.</p>
+          <p>Use one to collect photos, receipts or drafts. You choose when it closes.</p>
         </div>
       ) : (
         requests.map((r) => {
@@ -125,6 +128,7 @@ function Owner({ model, space, go, save }: Props) {
                     · {active ? 'Expires' : 'Expired'} {date(r.expires)}
                   </>
                 )}
+                {active && r.notify && <> · Emails you when files arrive</>}
               </p>
               <div className="dl-request-actions">
                 {folder && (
@@ -198,7 +202,15 @@ function Owner({ model, space, go, save }: Props) {
             onSubmit={(e) => {
               e.preventDefault()
               try {
-                const next = createRequest(model.items, all, space, title, Number(days))
+                const next = createRequest(
+                  model.items,
+                  all,
+                  space,
+                  title,
+                  Number(days),
+                  Date.now(),
+                  !!email && tell,
+                )
                 if (!save(next.items, next.requests, 'Created a file request', space))
                   throw Error('Could not create this request. Reload and try again.')
                 setCreating(false)
@@ -232,6 +244,12 @@ function Owner({ model, space, go, save }: Props) {
                 <option value="30">30 days</option>
               </select>
             </label>
+            {email && (
+              <label className="dl-request-tell">
+                <input type="checkbox" checked={tell} onChange={(e) => setTell(e.target.checked)} />
+                <span>Email {email} when files arrive</span>
+              </label>
+            )}
             {error && (
               <p role="alert" className="red">
                 {error}
@@ -353,6 +371,9 @@ function SubmitFiles({ model, token, go, save, send }: Props) {
                 ? 'This request may be closed or expired. Ask the sender for a new link.'
                 : 'This request may be closed, expired or open in a different browser profile.'}
             </p>
+            <button className="btn" onClick={() => go('welcome')}>
+              Go to DonLoft
+            </button>
           </>
         ) : done ? (
           <>

@@ -13,6 +13,7 @@ permissions, and authentication alone never grants access to files.
 | Join | `GET /auth/login?intent=join` adds `prompt=create`, which opens AccessLobby's sign-up form. |
 | Callback | `GET /auth/callback` checks the ID token (signature, issuer, audience, expiry, nonce). It also checks that the access token is signed by the issuer, for `accesslobby-api`, with `azp` set to DonLoft's client and the same `sub`. |
 | Person | `GET /v1/me` with that token returns `person.id`. DonLoft links `(issuer, sub)` to `issuer#person.id` and never matches by email. A subject that is already linked cannot move to another person (409). |
+| Verified email | When the ID token has `email_verified: true`, the session remembers that address. It opens invitations sent to it and receives notices the person asked for. It never finds, links or merges accounts. Someone without a verified address is sent to `<DONLOFT_ACCESSLOBBY_WEB>/verify-email`; the change counts from their next sign-in. |
 | Entry | `GET /v1/application-entry` must answer `admitted: true` for DonLoft's client. |
 | Refusal | No DonLoft account or session is created. The browser goes back to the sign-in page it came from with `?signin=<reason>`: `denied`, `closed`, `suspended`, `retry`, `wait`, `unavailable`, `cancelled`, `expired`, `setup` or `refused`. The page explains it. A code DonLoft does not know is `refused`, a problem with this sign-in and never a decision about the person. |
 | Session | A random `__Host-` cookie (HttpOnly, Secure, SameSite=Lax) with CSRF protection on writes. Tokens never reach the browser. The session lasts `DONLOFT_SESSION_HOURS` (default 8), or until AccessLobby's receipt expires if that is sooner. |
@@ -23,6 +24,15 @@ permissions, and authentication alone never grants access to files.
 An AccessLobby without receipts (production on its 14 December release) still works: a session
 then lasts until it expires or a back-channel logout ends it. Sessions made before this change also
 have no receipt. Refresh tokens are not used.
+
+## Apps
+
+Apps that keep files in DonLoft sign in with AccessLobby too. A request with an `Authorization:
+Bearer` token is an app's: DonLoft checks the token's signature, audience and age, then asks
+`GET /v1/machine-entry?clientId=<DonLoft's client>` and keeps the answer for 30 seconds. An app that is
+stopped in AccessLobby, or whose access to DonLoft ends, is therefore out within half a minute.
+Setup, the calls an app may make and every refusal are in [apps](../31-apps.md).
+AccessLobby production on its 14 December release has no sign-in for apps yet.
 
 ## Register DonLoft on AccessLobby staging (owner and operator)
 
@@ -55,6 +65,33 @@ The values for staging:
 
 To undo, set `DONLOFT_AUTH_MODE=dev` and `DONLOFT_ALLOW_DEV_AUTH=1` again and redeploy.
 
+## Team workspaces
+
+A team workspace belongs to one AccessLobby organization. DonLoft keeps no organizations of its own.
+
+- A person chooses the organization they use with DonLoft on AccessLobby
+  (`/apps/connected/<client id>/organization`). DonLoft reads it from `GET /v1/my-organizations`
+  with the header `x-accesslobby-memberships-contract: accesslobby.memberships.v0.3`.
+- An owner or administrator of the organization opens its workspace on DonLoft's Team page. They
+  always manage it. Everyone else waits until a manager lets them in, unless the workspace's rule
+  says otherwise.
+- Membership is asked again after 30 seconds of use. If AccessLobby can't confirm it for 90 seconds,
+  team files close until it can. Personal workspaces stay open.
+- When AccessLobby says a person has left, their access ends, with the files shared with them, their
+  unused invitations and their review links. The files stay with the organization, and public pages
+  stay published. DonLoft learns this the next time that person uses it; until then their review
+  links still open, so a manager who needs them closed at once removes the person on the Team page.
+- Choosing another organization only pauses access. Choosing the first one again brings it back.
+- An organization never sees a member's personal workspace, and no role in a team opens one.
+- DonLoft reads no list of an organization's people: colleagues appear on the Team page after they
+  open DonLoft themselves.
+
+| Setting | Meaning |
+|---|---|
+| `DONLOFT_TEAM_QUOTA_BYTES` | Storage for a new team workspace. Default 2 GB. |
+| `DONLOFT_ACCESSLOBBY_WEB` | AccessLobby's website, for the choose-organization link. Worked out from `DONLOFT_ACCESSLOBBY_API` when empty. |
+| `DONLOFT_DEV_TEAMS` | Test sign-in only: teams as JSON, for example `[{"id":"cetech","name":"CETECH","members":{"ama":"owner"}}]`. |
+
 ## Register DonLoft on AccessLobby production
 
 **Status: prepared, not sent.** Only the production address (`SITE_HOST`) is missing. The owner sends
@@ -83,3 +120,6 @@ the request, because AccessLobby makes the person who asks the app's owner.
 AccessLobby's production still runs its 14 December release, without the newer session receipts.
 DonLoft works with it: a session then ends when it expires (8 hours) or when AccessLobby sends a
 back-channel logout.
+
+Team workspaces need the memberships contract v0.3, which is newer than that release. Until
+AccessLobby's production is updated, the Team page there cannot open team workspaces.

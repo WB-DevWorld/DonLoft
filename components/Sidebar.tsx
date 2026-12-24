@@ -1,6 +1,6 @@
 // The workspace sidebar: brand, workspace switcher, page groups, saved views and the storage meter.
 // Moved out of app/page.tsx unchanged.
-import type { MouseEvent } from 'react'
+import { useEffect, useRef, type MouseEvent } from 'react'
 import {
   Activity,
   Bookmark,
@@ -70,12 +70,19 @@ export function Sidebar(p: {
   used: number
   limit: number
   connected: boolean
+  /** Operations holds company figures: on the real server only DonLoft's operators get it. */
+  operator: boolean
   go: (dest: string) => void
   switchSpace: (e: MouseEvent<HTMLButtonElement>) => void
   openActivity: () => void
   openViews: () => void
   openSettings: () => void
 }) {
+  // The list is taller than most screens: bring the open page into view.
+  const list = useRef<HTMLElement>(null)
+  useEffect(() => {
+    list.current?.querySelector('[aria-current=page]')?.scrollIntoView({ block: 'nearest' })
+  }, [p.page, p.searching])
   return (
     <aside className="sidebar">
       <button className="brand" onClick={() => p.go('home')}>
@@ -90,7 +97,7 @@ export function Sidebar(p: {
         {label(p.space)}
         <ChevronsUpDown size={16} className="push" />
       </button>
-      <nav>
+      <nav ref={list}>
         {groups.map((g, i) => (
           <div key={i}>
             {i !== 0 && (
@@ -98,17 +105,21 @@ export function Sidebar(p: {
                 {i === 1 ? 'Library' : i === 2 ? 'Workspace' : 'Consoles'}
               </span>
             )}
-            {g.map(([name, Icon]) => (
-              <button
-                key={name}
-                aria-current={!p.searching && p.page === name ? 'page' : undefined}
-                onClick={() => (name === 'Activity' ? p.openActivity() : p.go(name.toLowerCase()))}
-              >
-                <Icon />
-                {name}
-                {name === 'Shared' && <span className="badge">{p.sharedCount || ''}</span>}
-              </button>
-            ))}
+            {g
+              .filter(([name]) => name !== 'Operations' || !p.connected || p.operator)
+              .map(([name, Icon]) => (
+                <button
+                  key={name}
+                  aria-current={!p.searching && p.page === name ? 'page' : undefined}
+                  onClick={() =>
+                    name === 'Activity' ? p.openActivity() : p.go(name.toLowerCase())
+                  }
+                >
+                  <Icon />
+                  {name}
+                  {name === 'Shared' && <span className="badge">{p.sharedCount || ''}</span>}
+                </button>
+              ))}
             {i === 1 && (
               <button onClick={p.openViews}>
                 <Bookmark />

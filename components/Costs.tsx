@@ -63,6 +63,8 @@ type Props = {
   space: Space
   go: (to: string) => void
   notify: (text: string) => void
+  /** Real server: this month's measured workload. The person is already known to be an operator. */
+  measured?: Work
 }
 type Role = 'Operator' | 'Administrator'
 type Saved = {
@@ -80,7 +82,6 @@ const num = (x: number) => x.toLocaleString('en-US', { maximumFractionDigits: 2 
 const rate = (p: Tariff, x: number) =>
   (p.currency === 'EUR' ? '€' : '$') + x.toLocaleString('en-US', { maximumFractionDigits: 12 })
 const today = () => new Date().toISOString().slice(0, 10)
-const first = Object.keys(examples)[0]
 function exportFile(name: string, value: string, type = 'text/csv') {
   const a = document.createElement('a')
   a.download = 'DonLoft-' + name
@@ -97,6 +98,8 @@ function reference(p: Tariff) {
 }
 export default function Costs(props: Props) {
   const [role, enter] = useState<Role>()
+  if (props.measured)
+    return <Desk {...props} role="Administrator" exit={() => props.go('operations')} />
   if (role) return <Desk {...props} role={role} exit={() => enter(undefined)} />
   return (
     <section className="co co-entry">
@@ -143,7 +146,19 @@ export default function Costs(props: Props) {
   )
 }
 type Edit = { rev: Revision; via?: string }
-function Desk({ view, space, go, notify, role, exit }: Props & { role: Role; exit: () => void }) {
+function Desk({
+  view,
+  space,
+  go,
+  notify,
+  role,
+  exit,
+  measured,
+}: Props & { role: Role; exit: () => void }) {
+  const scenarios: Record<string, Work> = measured
+    ? { 'DonLoft, measured this month': measured, ...examples }
+    : examples
+  const first = Object.keys(scenarios)[0]
   const admin = role === 'Administrator'
   const key = 'dl33-costs-' + space
   const original = useRef<string | null>(null)
@@ -163,7 +178,7 @@ function Desk({ view, space, go, notify, role, exit }: Props & { role: Role; exi
       return null
     }
   })
-  const [work, update] = useState(examples[first])
+  const [work, update] = useState(scenarios[first])
   const [preset, title] = useState(first)
   const [focus, select] = useState<Plan>('b2')
   const [filter, search] = useState('')
@@ -327,18 +342,22 @@ function Desk({ view, space, go, notify, role, exit }: Props & { role: Role; exi
       <div className="co-row">
         <span className="co-kicker">
           <ShieldCheck size={16} />
-          {role} · Local demo
+          {measured ? 'Planning estimates · Saved in this browser' : role + ' · Local demo'}
         </span>
-        <button className="textbtn" onClick={exit}>
-          Exit tools
-        </button>
+        {!measured && (
+          <button className="textbtn" onClick={exit}>
+            Exit tools
+          </button>
+        )}
       </div>
       <div className="co-row co-nav">
         <div className="co-tabs pf-nav">
-          <button aria-pressed={view === 'profit'} onClick={() => go('profit')}>
-            <ChartNoAxesCombined />
-            Profitability
-          </button>
+          {!measured && (
+            <button aria-pressed={view === 'profit'} onClick={() => go('profit')}>
+              <ChartNoAxesCombined />
+              Profitability
+            </button>
+          )}
           <button aria-pressed={view === 'providers'} onClick={() => go('providers')}>
             <Cable />
             Providers
@@ -404,6 +423,7 @@ function Desk({ view, space, go, notify, role, exit }: Props & { role: Role; exi
         <Profit
           key={view}
           {...{ view, space, notify, book, admin, exportFile }}
+          blank={!!measured}
           calculate={(id, w) => {
             select(id)
             if (w) {
@@ -427,7 +447,7 @@ function Desk({ view, space, go, notify, role, exit }: Props & { role: Role; exi
                   className="textbtn"
                   onClick={() => {
                     title(first)
-                    update(examples[first])
+                    update(scenarios[first])
                     warn('')
                   }}
                 >
@@ -435,17 +455,17 @@ function Desk({ view, space, go, notify, role, exit }: Props & { role: Role; exi
                 </button>
               </div>
               <label>
-                Example scenario
+                {measured ? 'Workload' : 'Example scenario'}
                 <select
                   value={preset}
                   onChange={(e) => {
                     title(e.target.value)
-                    update(examples[e.target.value])
+                    update(scenarios[e.target.value])
                     warn('')
                   }}
                 >
                   {preset === 'Custom' && <option disabled>Custom</option>}
-                  {Object.keys(examples).map((s) => (
+                  {Object.keys(scenarios).map((s) => (
                     <option key={s}>{s}</option>
                   ))}
                 </select>

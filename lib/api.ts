@@ -4,6 +4,7 @@
 import type { About } from './about'
 import { sha256Stream } from './sha256'
 
+export type Author = { id: string; name: string }
 export type Entry = {
   id: string
   parentId: string | null
@@ -12,6 +13,9 @@ export type Entry = {
   revision: number
   state: 'ready' | 'trashed' | 'purging'
   updatedAt: string
+  /** Who added it, and who added its current version. */
+  addedBy?: Author
+  versionBy?: Author
   versionId?: string
   bytes?: number
   mediaType?: string
@@ -62,6 +66,7 @@ export type Revision = {
   sha256: string
   mediaType: string
   createdAt: string
+  addedBy?: Author
   restoredFrom?: string
   about?: About
 }
@@ -75,6 +80,28 @@ export type Access = {
   role: 'viewer' | 'downloader'
   expiresAt?: string
   name?: string
+  /** Access that has ended: browsers that opened the file and have not confirmed removing it. */
+  waitingDevices?: number
+}
+/** Something that was shared until its file went to Trash. */
+export type EndedShare = {
+  id: string
+  fileId: string
+  fileName: string
+  kind: 'person' | 'invite' | 'review' | 'public' | 'collection' | 'request'
+  /** The person, the address or note of an invitation, or the title of a link. */
+  label: string
+  principalId?: string
+  versionId?: string
+  endedAt: string
+}
+export type Me = {
+  principalId: string
+  name: string
+  /** The address AccessLobby verified at this sign-in. */
+  email?: string
+  sendsEmail?: boolean
+  verifyEmailUrl?: string
 }
 export type SharedItem = {
   access: Access
@@ -91,6 +118,9 @@ export type Invite = {
   fileId: string
   versionId: string
   label: string
+  /** The only address that can use it; without one, the first person with the link can. */
+  email?: string
+  emailed?: 'waiting' | 'sent' | 'failed'
   role: string
   state: 'pending' | 'claimed' | 'expired' | 'revoked'
   createdAt: string
@@ -115,6 +145,7 @@ export type ServerRequest = {
   expiresAt: string
   received: number
   token?: string
+  notify?: boolean
 }
 export type ServerAnchor = { page: number; x: number; y: number; width: number; height: number }
 export type ServerThread = {
@@ -133,7 +164,7 @@ export type ServerActivity = {
   action: string
   itemId?: string
   itemName?: string
-  detail: { from?: string; title?: string; label?: string; days?: number }
+  detail: { from?: string; title?: string; label?: string; days?: number; access?: string }
   by: string
 }
 export type Webhook = {
@@ -159,13 +190,140 @@ export type WebhookDelivery = {
   lastError?: string
   deliveredAt?: string
 }
+/** An app that keeps its files here (docs/31-apps.md). Its id is also its storage scope's. */
+export type ConnectedApp = {
+  id: string
+  name: string
+  accessLobbyId: string
+  state: 'on' | 'off'
+  createdAt: string
+  usedBytes: number
+  limitBytes: number
+  lastSeenAt?: string
+  access?: 'read' | 'write'
+  identityEndsAt?: string
+}
+export type AppList = {
+  items: ConnectedApp[]
+  mayConnect: boolean
+  signIn?: { issuer: string; clientId: string }
+}
 export type Usage = {
   usedBytes: number
   reservedBytes: number
   limitBytes: number
   maxUploadBytes?: number
+  /** The plan's name; absent with the standard limits. */
+  plan?: string
 }
-export type Scope = { id: string; label: string; kind: string }
+export type TransferUsage = {
+  kind: 'files' | 'previews' | 'shared' | 'links' | 'export'
+  bytes: number
+  requests: number
+}
+export type MonthUsage = {
+  month: string
+  complete: boolean
+  averageBytes: number
+  addedBytes: number
+  transfers: TransferUsage[]
+}
+export type UsageHistory = { transfersSince: string; items: MonthUsage[] }
+export type Operations = {
+  asOf: string
+  people: number
+  workspaces: number
+  nearlyFull: number
+  storage: { usedBytes: number; reservedBytes: number; allowedBytes: number }
+  countMismatches: number
+  webhooksOff: number
+  accounts: {
+    id: string
+    adapter: string
+    use: 'new' | 'reading' | 'missing'
+    files: number
+    fileBytes: number
+    previewBytes: number
+    freeBytes?: number
+    totalBytes?: number
+  }[]
+  uploads: { stage: string; count: number }[]
+  queues: { name: string; waiting: number; failed: number; oldestSeconds: number }[]
+  jobs: { name: string; failures: number; finishedSecondsAgo?: number; lastError?: string }[]
+}
+export type WorkspaceUsage = {
+  scopeId: string
+  kind: string
+  label: string
+  owner: string | null
+  planId: string | null
+  usedBytes: number
+  limitBytes: number
+  averageBytes: number
+  addedBytes: number
+  sentBytes: number
+}
+export type OperatorUsage = {
+  month: string
+  from: string
+  to: string
+  complete: boolean
+  firstMonth: string
+  transfersSince: string
+  totals: {
+    averageBytes: number
+    addedBytes: number
+    endBytes: number
+    transfers: TransferUsage[]
+  }
+  workspaceCount: number
+  workspaces: WorkspaceUsage[]
+}
+export type PlanLimits = { name: string; storageBytes: number; maxUploadBytes: number | null }
+export type PlanRecord = PlanLimits & { id: string; workspaces: number }
+export type PlanList = {
+  standard: { storageBytes: number; maxUploadBytes: number }
+  items: PlanRecord[]
+}
+export type Bill = {
+  id: string
+  month: string
+  supplier: string
+  note: string
+  currency: 'USD' | 'EUR' | 'GBP' | 'GHS'
+  amountMinor: number
+}
+export type Role = 'owner' | 'editor' | 'viewer'
+export type Scope = { id: string; label: string; kind: string; role: Role }
+/** Where the person stands with the organization they use with DonLoft, from AccessLobby. */
+export type TeamStatus = {
+  state: 'not_chosen' | 'chosen' | 'none' | 'ended'
+  /** AccessLobby confirmed the membership just now. */
+  confirmed: boolean
+  problem?: 'sign_in' | 'unavailable' | 'unsupported'
+  /** The AccessLobby page for choosing an organization. */
+  chooseUrl?: string
+  organization?: {
+    name: string
+    status: 'active' | 'suspended'
+    role: 'owner' | 'administrator' | 'member'
+  }
+  canCreate?: boolean
+  workspace?: { scopeId: string; access: Role | 'pending' | 'declined' }
+}
+export type TeamSettings = {
+  newMembers: 'approve' | 'viewer' | 'editor'
+  outsideSharing: 'managers' | 'editors'
+}
+export type TeamMember = {
+  id: string
+  name: string
+  you: boolean
+  access: Role | 'pending' | 'declined'
+  organizationRole?: 'owner' | 'administrator' | 'member'
+  confirmedAt?: string
+}
+export type Team = { role: Role; settings: TeamSettings; members: TeamMember[] }
 type Upload = {
   id: string
   fileId: string
@@ -284,7 +442,32 @@ export function apiClient({ base, person, csrf, onEnded, fetch: f = fetch }: Api
 
   return {
     scopes: () => json<Scope[]>('GET', '/scopes'),
+    /** Your organization in AccessLobby and its workspace here, if any. */
+    teamStatus: () => json<TeamStatus>('GET', '/team'),
+    openTeam: () => json<TeamStatus>('POST', '/team/workspace'),
+    team: (s: string) => json<Team>('GET', `/scopes/${s}/team`),
+    teamSettings: (s: string, change: Partial<TeamSettings>) =>
+      json<TeamSettings>('PATCH', `/scopes/${s}/team`, { body: change }),
+    async teamMember(s: string, memberId: string, access: 'viewer' | 'editor' | 'none') {
+      await call('PUT', `/scopes/${s}/team/members/${memberId}`, { body: { access } })
+    },
     usage: (s: string) => json<Usage>('GET', `/scopes/${s}/usage`),
+    usageMonths: (s: string) => json<UsageHistory>('GET', `/scopes/${s}/usage/months`),
+    /** Whether this person runs DonLoft. Everything else under /operator is refused if not. */
+    operatorAccess: () => json<{ operator: boolean; accountId: string }>('GET', '/operator/access'),
+    operations: () => json<Operations>('GET', '/operator/overview'),
+    allUsage: (month?: string) =>
+      json<OperatorUsage>('GET', '/operator/usage' + (month ? '?month=' + month : '')),
+    plans: () => json<PlanList>('GET', '/operator/plans'),
+    savePlan: (id: string, body: PlanLimits) =>
+      json<PlanRecord>('PUT', `/operator/plans/${id}`, { body }),
+    deletePlan: (id: string) => call('DELETE', `/operator/plans/${id}`),
+    assignPlan: (s: string, planId: string | null) =>
+      json<{ limitBytes: number }>('PUT', `/operator/workspaces/${s}/plan`, { body: { planId } }),
+    bills: async (month: string) =>
+      (await json<{ items: Bill[] }>('GET', `/operator/costs?month=${month}`)).items,
+    saveBill: ({ id, ...body }: Bill) => json<Bill>('PUT', `/operator/costs/${id}`, { body }),
+    removeBill: (id: string) => call('DELETE', `/operator/costs/${id}`),
     async list(
       s: string,
       opts: {
@@ -315,9 +498,14 @@ export function apiClient({ base, person, csrf, onEnded, fetch: f = fetch }: Api
         body: { parentId, name },
         headers: cmd(),
       }),
-    invite: (s: string, fileId: string, versionId: string, label: string) =>
+    invite: (
+      s: string,
+      fileId: string,
+      versionId: string,
+      who: { email: string } | { anyone: true; label?: string },
+    ) =>
       json<Invite & { token: string }>('POST', `/scopes/${s}/items/${fileId}/invites`, {
-        body: { versionId, label },
+        body: { versionId, ...who },
         headers: cmd(),
       }),
     invites: async (s: string, fileId: string) =>
@@ -356,7 +544,7 @@ export function apiClient({ base, person, csrf, onEnded, fetch: f = fetch }: Api
     saveRequest: (
       s: string,
       id: string,
-      body: { title: string; folderId: string; expiresAt: string; open: boolean },
+      body: { title: string; folderId: string; expiresAt: string; open: boolean; notify: boolean },
     ) => json<ServerRequest>('PUT', `/scopes/${s}/requests/${id}`, { body }),
     deleteRequest: (s: string, id: string) => call('DELETE', `/scopes/${s}/requests/${id}`),
     threads: async (s: string) =>
@@ -406,7 +594,14 @@ export function apiClient({ base, person, csrf, onEnded, fetch: f = fetch }: Api
         .items,
     retryWebhook: (s: string, id: string, eventId: string) =>
       json<{ eventId: string }>('POST', `/scopes/${s}/webhooks/${id}/deliveries/${eventId}/retry`),
-    me: () => json<{ principalId: string; name: string }>('GET', '/me'),
+    apps: () => json<AppList>('GET', '/apps'),
+    connectApp: (body: { name: string; accessLobbyId: string }) =>
+      json<ConnectedApp>('POST', '/apps', { body }),
+    changeApp: (
+      id: string,
+      body: { name?: string; accessLobbyId?: string; state?: 'on' | 'off' },
+    ) => json<ConnectedApp>('PATCH', `/apps/${id}`, { body }),
+    me: () => json<Me>('GET', '/me'),
     marks: (s: string, id: string, marks: Marks) =>
       json<Entry>('PUT', `/scopes/${s}/items/${id}/marks`, { body: marks }),
     item: (s: string, id: string) => json<Entry>('GET', `/scopes/${s}/items/${id}`),
@@ -429,6 +624,11 @@ export function apiClient({ base, person, csrf, onEnded, fetch: f = fetch }: Api
         ...(name ? { body: { name } } : {}),
         headers: cmd(e.revision),
       }),
+    /** What an item, or anything in a folder, was shared as before it went to Trash. */
+    endedSharing: async (s: string, id: string) =>
+      (await json<{ items: EndedShare[] }>('GET', `/scopes/${s}/items/${id}/ended-sharing`)).items,
+    forgetEnded: (s: string, id: string) =>
+      call('DELETE', `/scopes/${s}/items/${id}/ended-sharing`),
     purge: (s: string, e: Entry) =>
       json<Entry>('DELETE', `/scopes/${s}/items/${e.id}`, { headers: cmd(e.revision) }),
     /** Every version of a file, newest first, read page by page. */
@@ -491,9 +691,11 @@ export function apiClient({ base, person, csrf, onEnded, fetch: f = fetch }: Api
     access: async (s: string, fileId: string) =>
       (await json<{ items: Access[] }>('GET', `/scopes/${s}/items/${fileId}/access`)).items,
     revoke: (s: string, fileId: string, accessId: string) =>
-      json<{ state: string }>('DELETE', `/scopes/${s}/items/${fileId}/access/${accessId}`, {
-        headers: cmd(),
-      }),
+      json<{ state: 'pending' | 'complete'; outstanding: { kind: string }[] }>(
+        'DELETE',
+        `/scopes/${s}/items/${fileId}/access/${accessId}`,
+        { headers: cmd() },
+      ),
     /**
      * Everything shared with me, or an error: never only some of it, since a file missing from
      * this list loses its offline copy.
@@ -516,8 +718,22 @@ export function apiClient({ base, person, csrf, onEnded, fetch: f = fetch }: Api
       } while (cursor)
       return items
     },
-    downloadShared: async (accessId: string) =>
-      readContent(base, (query) => call('GET', `/shared/${accessId}/content${query}`), f),
+    /** `deviceId` lets the owner see, after withdrawing a file this page keeps, that it let go. */
+    downloadShared: async (accessId: string, deviceId?: string) =>
+      readContent(
+        base,
+        (query) =>
+          call('GET', `/shared/${accessId}/content${query}`, {
+            headers: deviceId ? { 'X-Device-ID': deviceId } : {},
+          }),
+        f,
+      ),
+    /** Files this browser opened whose access has ended since. */
+    endedCopies: async (deviceId: string) =>
+      (await json<{ items: string[] }>('GET', `/shared/ended?deviceId=${deviceId}`)).items,
+    /** Say that this browser no longer holds these shared files, or without a list, any of them. */
+    cleared: (deviceId: string, accessIds?: string[]) =>
+      call('POST', '/shared/cleared', { body: { deviceId, ...(accessIds ? { accessIds } : {}) } }),
     /**
      * A served size by the URL the API listed: a small, ready-made copy instead of the whole
      * original. Every read is checked by the API and nothing is kept on the device.

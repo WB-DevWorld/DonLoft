@@ -7,6 +7,7 @@ import { requireRole } from '../auth.ts'
 import type { Queryable } from '../db.ts'
 import { decodeCursor, encodeCursor, liveEntry, lockTree } from '../entries.ts'
 import { ApiError, notFound } from '../errors.ts'
+import type { TransferKind } from '../meter.ts'
 import { attachment } from '../media.ts'
 import { PHOTO_PROFILE } from '../renditions.ts'
 import { storeOf, type BlobStore, type ByteRange } from '../storage.ts'
@@ -18,12 +19,14 @@ export interface VersionRow {
   sequence: number
   created_at: Date | string
   restored_from: string | null
+  added_by?: { id: string; name: string } | null
   byte_length: number
   sha256: Uint8Array
   media_type: string
   about?: About | null
 }
 export const VERSION_SELECT = `SELECT v.id, v.file_id, v.sequence, v.created_at, v.restored_from, c.byte_length, c.sha256, c.media_type,
+  (SELECT json_build_object('id', a.id, 'name', coalesce(a.display_name, '')) FROM principal a WHERE a.id = v.created_by) AS added_by,
   ${ABOUT}
   FROM file_version v JOIN content c ON c.scope_id = v.scope_id AND c.id = v.content_id`
 
@@ -34,6 +37,7 @@ export const toRevision = (v: VersionRow) => ({
   sha256: Buffer.from(v.sha256).toString('hex'),
   mediaType: v.media_type,
   createdAt: new Date(v.created_at).toISOString(),
+  ...(v.added_by ? { addedBy: v.added_by } : {}),
   ...(v.restored_from ? { restoredFrom: v.restored_from } : {}),
   ...withAbout(v.about),
 })
@@ -119,7 +123,7 @@ export const versionRoutes =
           await requireRole(q, actor, req.params.scopeId, 'viewer')
           return liveVersion(q, req.params.scopeId, req.params.itemId, req.params.versionId)
         })
-        return sendVersion(req, reply, store, version, file.display_name)
+        return sendVersion(req, reply, store, version, file.display_name, { scopeId: req.params.scopeId, kind: 'files' })
       },
     )
 
@@ -181,6 +185,7 @@ export const versionRoutes =
         reply.header('Cross-Origin-Resource-Policy', 'same-site')
         if (req.headers['if-none-match'] === etag) return reply.code(304).send()
         reply.header('Content-Length', String(r.byte_length))
+        req.transfer = { scopeId: req.params.scopeId, kind: 'previews', bytes: r.byte_length }
         return reply.send(await storeOf(store, r.account_id).read(r.locator))
       },
     )
@@ -201,6 +206,8 @@ export async function sendVersion(
   store: BlobStore,
   version: { byte_length: number; sha256: Uint8Array; media_type: string; account_id: string; locator: string },
   name: string,
+  /** Whose usage this is, and of which kind (src/meter.ts). */
+  usage: { scopeId: string; kind: TransferKind },
 ) {
   const size = version.byte_length
   const sha = Buffer.from(version.sha256)
@@ -211,6 +218,8 @@ export async function sendVersion(
       mediaType: version.media_type,
       seconds: READ_ADDRESS_SECONDS,
     })
+    // The storage does not say what was read, so an address counts as one whole download.
+    req.transfer = { ...usage, bytes: size }
     return reply
       .header('Content-Type', ADDRESS_TYPE)
       .send(JSON.stringify({ url: a.url, expiresAt: a.expiresAt.toISOString(), mediaType: version.media_type }))
@@ -230,6 +239,7 @@ export async function sendVersion(
     reply.header('Content-Range', `bytes ${range.start}-${range.end}/${size}`)
     reply.header('Content-Length', String(range.end - range.start + 1))
   } else reply.header('Content-Length', String(size))
+  req.transfer = { ...usage, bytes: range ? range.end - range.start + 1 : size }
   if (size === 0) return reply.send(Buffer.alloc(0))
   return reply.send(await from.read(version.locator, range ?? undefined))
 }

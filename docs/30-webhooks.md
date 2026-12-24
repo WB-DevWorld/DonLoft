@@ -1,6 +1,6 @@
 # Webhooks: telling connected apps what changed
 
-When something changes in a storage scope, DonLoft can send a signed message to a web address the owner chose. This page is the contract for a receiving app and records what the code does. No peer app is connected yet.
+When something changes in a storage scope, DonLoft can send a signed message to a web address the owner chose. This page is the contract for a receiving app and records what the code does. No peer app is connected yet. A connected app's webhooks are set by the person who connected it, on its card on the Developers page ([apps](31-apps.md)).
 
 ## What arrives
 
@@ -36,7 +36,7 @@ webhook-signature: v1,K5oZ…=   one or more signatures, separated by spaces
 
 - A new file sends `version.created` with `newFile: true`, not `entry.created`.
 - Trashing, restoring or purging a folder is **one** event. `itemIds` lists everything it covers, up to 1,000; when `complete` is false, list the scope again.
-- Trashing also ends the review links and public pages of everything it covers, without separate events. Treat `entry.trashed` as a withdrawal.
+- Trashing also ends all sharing of everything it covers (people, invitations, review links, public pages, galleries and file requests), without separate events. Restoring does not bring any of it back. Treat `entry.trashed` as a withdrawal.
 - A link or access that reaches its own expiry date sends nothing. Gallery (collection) changes are not reported yet.
 - New types and fields can be added. Ignore what you do not know.
 
@@ -86,4 +86,4 @@ Owners can do all of this in DonLoft under Settings, Webhooks (`components/Webho
 
 ## Not built yet
 
-Webhooks owned by a registered app instead of a scope owner, and an event feed to read by cursor (`listEvents` in the contract).
+Webhooks that an app sets for itself instead of the person who connected it, and an event feed to read by cursor (`listEvents` in the contract).

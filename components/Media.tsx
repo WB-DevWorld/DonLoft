@@ -17,11 +17,12 @@ import {
   Download,
   LockKeyhole,
   ScanLine,
+  Upload,
 } from 'lucide-react'
 import { appUses, pinnedNumber } from '../lib/usage'
 import { liveReview, reviewLabel, sharedByMe } from '../lib/access'
 import { collectionUses, type Collection } from '../lib/collections'
-import { ancestry, category, label, mediaType, occupied } from '../lib/model'
+import { ancestry, category, label, mediaType, occupied, ownerOf } from '../lib/model'
 import {
   advanceTrial,
   fitImage,
@@ -59,9 +60,9 @@ export function Media({
   collections,
   open,
   inspect,
-  go,
   mediaOrder,
-}: Props & { mediaOrder?: { current: string[] } }) {
+  upload,
+}: Props & { mediaOrder?: { current: string[] }; upload: () => void }) {
   const [view, layout] = useState('Gallery')
   const [query, search] = useState('')
   const [kind, filter] = useState(mediaKinds[0])
@@ -96,6 +97,21 @@ export function Media({
   useEffect(() => {
     if (mediaOrder) mediaOrder.current = rows.map(({ file }) => file.id)
   }, [mediaOrder, rows])
+  // Nothing to filter yet: one clear next step instead of controls that do nothing.
+  if (!items.some((x) => !x.folder && !x.trash && !x.from && mediaKinds.includes(category(x))))
+    return (
+      <div className="empty">
+        <div>
+          <Photo />
+        </div>
+        <h2>No photos, video or audio yet</h2>
+        <p>Media you add to Private or its folders appears here.</p>
+        <button className="btn primary" onClick={upload}>
+          <Upload />
+          Upload files
+        </button>
+      </div>
+    )
   return (
     <section className="dlm" aria-label="Media library">
       <div className="dlm-controls">
@@ -162,10 +178,7 @@ export function Media({
         <div className="dlm-empty">
           <Photo />
           <h2>No matching media</h2>
-          <p>Try another filter or upload an image, video or audio file to Private.</p>
-          <button className="textbtn" onClick={() => go('private')}>
-            Open Private
-          </button>
+          <p>Try another word or clear the filters.</p>
         </div>
       )}
       <div className={'dlm-grid dlm-' + view}>
@@ -279,7 +292,7 @@ function Processing({ x }: { x: Item }) {
       setError(
         e instanceof Error && e.message.includes('25 MB')
           ? e.message
-          : 'Unable to decode the original. Check that the file is available in this browser.',
+          : 'Could not open the original. Check your connection and try again.',
       )
     } finally {
       wait(false)
@@ -519,7 +532,7 @@ export function Inspector({
     ],
     ['Type', v ? mediaType(v.mime) : 'Folder'],
     ['Modified', stamp(x.date)],
-    ['Owner', x.from || label(x.space)],
+    ['Owner', ownerOf(x)],
     ...(v
       ? [
           ['Current version', 'v' + x.versions.length + ' · ' + bytes(v.size)],
@@ -529,7 +542,7 @@ export function Inspector({
     ...(owner
       ? [
           ['Retained content', bytes(occupied([x]))],
-          ['Offline', x.offline ? 'Marked for offline use' : 'Not pinned'],
+          ['Offline', x.offline ? 'Kept on this device' : 'Not kept offline'],
           ['Tags', x.tags?.join(', ') || 'None'],
           ['Notes', x.note || '—'],
         ]

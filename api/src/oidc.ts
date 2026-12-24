@@ -2,12 +2,15 @@ import { createHash, randomBytes } from 'node:crypto'
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import { createRemoteJWKSet, jwtVerify } from 'jose'
 import * as client from 'openid-client'
-import { checkEntry, resolvePerson, SignInRefused, type Refusal } from './accesslobby.ts'
+import { checkEntry, chosenOrganization, resolvePerson, SignInRefused, type Refusal } from './accesslobby.ts'
 import type { Actor } from './auth.ts'
 import type { Config, OidcConfig } from './config.ts'
 import type { Db } from './db.ts'
+import { normalizeEmail } from './email.ts'
 import { ApiError, unauthenticated } from './errors.ts'
+import { discoverer } from './provider.ts'
 import { RECEIPT_COLUMNS, sealReceipt, type ReceiptCheck, type ReceiptState } from './receipts.ts'
+import { recordMembership, sealTokens, tokensOf } from './teams.ts'
 
 /** __Host- cookies must be Secure, host-only and on path /, which suits one staging host. */
 export const SESSION_COOKIE = '__Host-donloft_session'
@@ -38,11 +41,11 @@ const UNSAFE = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
 export async function sessionActor(req: FastifyRequest, db: Db, check: ReceiptCheck): Promise<Actor> {
   const raw = readCookie(req, SESSION_COOKIE)
   if (!raw) throw unauthenticated()
-  const r = await db.query<{ principal_id: string; person_ref: string; csrf_token: string } & ReceiptState>(
+  const r = await db.query<{ principal_id: string; person_ref: string; csrf_token: string; verified_email: string | null } & ReceiptState>(
     `UPDATE browser_session s SET last_seen_at = now()
      FROM principal p
      WHERE s.token_digest = $1 AND s.expires_at > now() AND p.id = s.principal_id AND p.status = 'active'
-     RETURNING s.principal_id, p.person_ref, s.csrf_token, ${RECEIPT_COLUMNS}`,
+     RETURNING s.principal_id, p.person_ref, s.csrf_token, s.verified_email, ${RECEIPT_COLUMNS}`,
     [digest(raw)],
   )
   const row = r.rows[0]
@@ -50,7 +53,7 @@ export async function sessionActor(req: FastifyRequest, db: Db, check: ReceiptCh
   await check(raw, row)
   if (UNSAFE.has(req.method) && req.headers['x-csrf-token'] !== row.csrf_token)
     throw new ApiError(403, 'csrf', 'Reload the page and try again.')
-  return { principalId: row.principal_id, personRef: row.person_ref }
+  return { principalId: row.principal_id, personRef: row.person_ref, ...(row.verified_email ? { verifiedEmail: row.verified_email } : {}) }
 }
 
 /** The sign-in page a person came from, with the reason it did not work. */
@@ -67,22 +70,7 @@ const FAILURES: Record<string, Refusal> = {
 /** Sign-in routes: /auth/login, /auth/callback, /auth/session, /auth/logout. */
 export async function oidcRoutes(app: FastifyInstance, db: Db, config: Config, check: ReceiptCheck) {
   const o = config.oidc
-  let discovered: Promise<client.Configuration> | null = null
-  const provider = (cfg: OidcConfig) =>
-    (discovered ??= client
-      .discovery(
-        new URL(cfg.issuer),
-        cfg.clientId,
-        cfg.clientSecret || undefined,
-        cfg.clientSecret ? undefined : client.None(),
-        {
-          ...(cfg.allowHttp ? { execute: [client.allowInsecureRequests] } : {}),
-        },
-      )
-      .catch((e) => {
-        discovered = null
-        throw e
-      }))
+  const provider = discoverer()
   let keys: ReturnType<typeof createRemoteJWKSet> | null = null
   const jwks = async (cfg: OidcConfig) => {
     if (keys) return keys
@@ -222,15 +210,40 @@ export async function oidcRoutes(app: FastifyInstance, db: Db, config: Config, c
     }
     const principalId = await linkIdentity(db, config, claims.iss, claims.sub, person, name ?? '')
 
+    // Only an address AccessLobby says it verified. It is read again at every sign-in.
+    const email = claims.email_verified === true ? normalizeEmail(claims.email) : null
     const raw = token()
     const csrf = token()
     // Never longer than AccessLobby's own sign-in.
     const seconds = Math.min(o.sessionHours * 3600, receipt ? Math.max(1, receipt.expiresAt - Math.floor(Date.now() / 1000)) : Infinity)
     await db.query(
-      `INSERT INTO browser_session (token_digest, principal_id, issuer, subject, csrf_token, expires_at, sid, id_token, receipt, receipt_checked_at)
-       VALUES ($1, $2, $3, $4, $5, now() + make_interval(secs => $6), $7, $8, $9::bytea, CASE WHEN $9::bytea IS NOT NULL THEN now() END)`,
-      [digest(raw), principalId, claims.iss, claims.sub, csrf, seconds, sid, tokens.id_token ?? null, receipt && sealReceipt(raw, receipt.value)],
+      `INSERT INTO browser_session (token_digest, principal_id, issuer, subject, csrf_token, expires_at, sid, id_token, receipt, receipt_checked_at, tokens, verified_email)
+       VALUES ($1, $2, $3, $4, $5, now() + make_interval(secs => $6), $7, $8, $9::bytea, CASE WHEN $9::bytea IS NOT NULL THEN now() END, $10, $11)`,
+      [
+        digest(raw),
+        principalId,
+        claims.iss,
+        claims.sub,
+        csrf,
+        seconds,
+        sid,
+        tokens.id_token ?? null,
+        receipt && sealReceipt(raw, receipt.value),
+        o.accessLobbyApi ? sealTokens(raw, tokensOf(tokens)) : null,
+        email,
+      ],
     )
+    if (o.accessLobbyApi) {
+      // Their team, while the token is new. A sign-in never fails over it: it is asked again later.
+      const started = performance.now()
+      try {
+        const answer = await chosenOrganization(o.accessLobbyApi, tokens.access_token, o.clientId)
+        if (typeof answer !== 'string' && answer.personId === person)
+          await recordMembership(db, principalId, o.issuer, answer, performance.now() - started)
+      } catch (e) {
+        req.log.warn({ err: (e as Error).message }, 'team membership not read')
+      }
+    }
     setSessionCookie(reply, raw, seconds)
     return reply.redirect(a.return_to, 302)
   })

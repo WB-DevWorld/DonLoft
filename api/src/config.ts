@@ -2,6 +2,10 @@ export interface Config {
   /** 'dev' trusts an X-Dev-Person header and must never face the public internet. */
   authMode: 'dev' | 'oidc'
   defaultQuotaBytes: number
+  /** Storage a new team workspace starts with. */
+  teamQuotaBytes: number
+  /** With test sign-in only: organizations and their members, in place of AccessLobby's. */
+  devTeams: DevTeam[]
   maxUploadBytes: number
   partSize: number
   uploadTtlSeconds: number
@@ -19,12 +23,41 @@ export interface Config {
   clientIpHeader: string
   /** Let webhooks go to http:// and private addresses. For local tests only; refused in production. */
   webhooksAllowLocal: boolean
+  /** Who may connect apps (docs/31-apps.md): their principal IDs, or '*' for everyone who can sign in. */
+  appDevelopers: string[] | '*'
   /** Answer GET /metrics, which asks for no sign-in. Only where a password or private network stands in front. */
   metrics: boolean
+  /** Who may see DonLoft's own figures and set plans: AccessLobby person IDs (GET /v1/operator/access). */
+  operators: string[]
   /** Web origins allowed to call the API from a browser, e.g. https://donloft.example. */
   corsOrigins: string[]
+  /** Where people open DonLoft, for links in emails, e.g. https://donloft.example. */
+  siteUrl: string
+  /** AccessLobby's website, where people verify their email address; empty leaves the link out. */
+  accessLobbyWeb: string
+  /** The SMTP service that sends DonLoft's email, or null while there is none. */
+  email: EmailConfig | null
   /** AccessLobby (or any OpenID Connect provider) settings, required in oidc mode. */
   oidc: OidcConfig | null
+}
+
+export interface DevTeam {
+  id: string
+  name: string
+  status?: 'active' | 'suspended'
+  /** Test sign-in name to role in the organization. */
+  members: Record<string, 'owner' | 'administrator' | 'member'>
+}
+
+export interface EmailConfig {
+  host: string
+  port: number
+  /** 'none' is only for local tests; refused in production. */
+  tls: 'implicit' | 'starttls' | 'none'
+  user: string
+  password: string
+  /** The sender, e.g. DonLoft <hello@donloft.example>. */
+  from: string
 }
 
 export interface OidcConfig {
@@ -43,6 +76,8 @@ export interface OidcConfig {
    * must be for apiAudience and this client. When empty, personClaim from the ID token is used.
    */
   accessLobbyApi: string
+  /** AccessLobby's website, where people choose the organization DonLoft may see. */
+  accessLobbyWeb: string
   apiAudience: string
   /** Claim that holds the durable person ID when no AccessLobby API is configured. */
   personClaim: string
@@ -58,10 +93,31 @@ const int = (v: string | undefined, fallback: number) => {
   return n
 }
 
-function need(env: NodeJS.ProcessEnv, name: string) {
+function list(v = ''): string[] | '*' {
+  const ids = v.split(',').map((x) => x.trim().toLowerCase()).filter(Boolean)
+  return ids.includes('*') ? '*' : ids
+}
+
+function need(env: NodeJS.ProcessEnv, name: string, because = 'DONLOFT_OIDC_ISSUER') {
   const v = env[name]
-  if (!v) throw new Error(`${name} is required when DONLOFT_OIDC_ISSUER is set`)
+  if (!v) throw new Error(`${name} is required when ${because} is set`)
   return v
+}
+
+/** https://stagingapi.accesslobby.com is behind https://staging.accesslobby.com; https://api. is behind https://app. */
+export const websiteOf = (api: string) => api.replace(/^(https?:\/\/)(\w+)api\./, '$1$2.').replace(/^(https?:\/\/)api\./, '$1app.')
+
+/** Email is off until DONLOFT_SMTP_HOST is set. */
+function emailConfig(env: NodeJS.ProcessEnv): EmailConfig | null {
+  const host = env.DONLOFT_SMTP_HOST
+  if (!host) return null
+  const port = int(env.DONLOFT_SMTP_PORT, 587)
+  const tls = (env.DONLOFT_SMTP_TLS || (port === 465 || port === 2465 ? 'implicit' : 'starttls')) as EmailConfig['tls']
+  if (!['implicit', 'starttls', 'none'].includes(tls)) throw new Error('DONLOFT_SMTP_TLS must be implicit or starttls')
+  if (tls === 'none' && env.NODE_ENV === 'production') throw new Error('Email must be sent encrypted: DONLOFT_SMTP_TLS=none is for local tests')
+  const from = need(env, 'DONLOFT_EMAIL_FROM', 'DONLOFT_SMTP_HOST')
+  if (!/^[^<>\r\n]*<?[^\s<>@]+@[^\s<>@]+>?$/.test(from)) throw new Error('DONLOFT_EMAIL_FROM must be an address, such as DonLoft <hello@donloft.example>')
+  return { host, port, tls, user: env.DONLOFT_SMTP_USER ?? '', password: env.DONLOFT_SMTP_PASSWORD ?? '', from }
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
@@ -69,9 +125,17 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   if (authMode !== 'dev' && authMode !== 'oidc') throw new Error('DONLOFT_AUTH_MODE must be dev or oidc')
   if (authMode === 'dev' && env.NODE_ENV === 'production' && env.DONLOFT_ALLOW_DEV_AUTH !== '1')
     throw new Error('Dev sign-in is off in production. Set DONLOFT_ALLOW_DEV_AUTH=1 only on a closed staging host.')
+  const email = emailConfig(env)
+  const siteUrl = (env.DONLOFT_SITE_URL || (env.DONLOFT_OIDC_REDIRECT_URI ? new URL(env.DONLOFT_OIDC_REDIRECT_URI).origin : '')).replace(/\/+$/, '')
+  if (email && !siteUrl) throw new Error('DONLOFT_SITE_URL is required when DONLOFT_SMTP_HOST is set')
   return {
     authMode,
+    siteUrl,
+    accessLobbyWeb: (env.DONLOFT_ACCESSLOBBY_WEB ?? '').replace(/\/+$/, ''),
+    email,
     defaultQuotaBytes: int(env.DONLOFT_DEFAULT_QUOTA_BYTES, 2 * 1024 ** 3),
+    teamQuotaBytes: int(env.DONLOFT_TEAM_QUOTA_BYTES, 2 * 1024 ** 3),
+    devTeams: authMode === 'dev' && env.DONLOFT_DEV_TEAMS ? (JSON.parse(env.DONLOFT_DEV_TEAMS) as DevTeam[]) : [],
     maxUploadBytes: int(env.DONLOFT_MAX_UPLOAD_BYTES, 5 * 1024 ** 3),
     partSize: int(env.DONLOFT_PART_SIZE, 8 * 1024 ** 2),
     uploadTtlSeconds: int(env.DONLOFT_UPLOAD_TTL_SECONDS, 24 * 3600),
@@ -82,7 +146,12 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     maxOpenUploads: int(env.DONLOFT_MAX_OPEN_UPLOADS, 20),
     clientIpHeader: (env.DONLOFT_CLIENT_IP_HEADER ?? '').trim().toLowerCase(),
     webhooksAllowLocal: env.DONLOFT_WEBHOOKS_ALLOW_LOCAL === '1' && env.NODE_ENV !== 'production',
+    appDevelopers: list(env.DONLOFT_APP_DEVELOPERS),
     metrics: env.DONLOFT_METRICS === '1',
+    operators: (env.DONLOFT_OPERATORS ?? '')
+      .split(',')
+      .map((o) => o.trim())
+      .filter(Boolean),
     corsOrigins: (env.DONLOFT_CORS_ORIGINS ?? '')
       .split(',')
       .map((o) => o.trim().replace(/\/+$/, ''))
@@ -96,6 +165,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
           postLogoutRedirectUri:
             env.DONLOFT_OIDC_POST_LOGOUT_URI || new URL('/server/', need(env, 'DONLOFT_OIDC_REDIRECT_URI')).href,
           accessLobbyApi: (env.DONLOFT_ACCESSLOBBY_API ?? '').replace(/\/+$/, ''),
+          accessLobbyWeb: (env.DONLOFT_ACCESSLOBBY_WEB || websiteOf(env.DONLOFT_ACCESSLOBBY_API ?? '')).replace(/\/+$/, ''),
           apiAudience: env.DONLOFT_ACCESSLOBBY_AUDIENCE || 'accesslobby-api',
           scope: env.DONLOFT_OIDC_SCOPE ?? 'openid profile email',
           personClaim: env.DONLOFT_OIDC_PERSON_CLAIM ?? 'sub',
