@@ -12,6 +12,7 @@ import { Meter, meterTransfers } from './meter.ts'
 import { createMetrics, logOptions, metricsRoute, observeRequests } from './observe.ts'
 import { oidcRoutes, readCookie, SESSION_COOKIE } from './oidc.ts'
 import { operatorRoutes } from './routes/operator.ts'
+import { moderationRoutes, reportRoutes } from './routes/moderation.ts'
 import { itemRoutes } from './routes/items.ts'
 import { lifecycleRoutes } from './routes/lifecycle.ts'
 import { appRoutes } from './routes/apps.ts'
@@ -190,6 +191,8 @@ export function buildApp(deps: Deps, opts: AppOptions = {}): FastifyInstance {
       await v1.register(commentRoutes(deps))
       await v1.register(webhookRoutes(deps))
       await v1.register(operatorRoutes(deps, meter))
+      await v1.register(reportRoutes(deps))
+      await v1.register(moderationRoutes(deps))
       await v1.register(appRoutes(deps))
       await v1.register(handoffRoutes(deps))
     },
