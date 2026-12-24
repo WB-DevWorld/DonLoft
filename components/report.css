@@ -1,0 +1,88 @@
+.report-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 6px 10px;
+  color: #536078;
+  font-size: 0.86rem;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.report-form {
+  display: grid;
+  gap: 16px;
+  text-align: left;
+}
+.report-form p {
+  margin: 0;
+}
+.report-form fieldset {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.report-form label,
+.report-form legend {
+  display: grid;
+  gap: 6px;
+  color: var(--ink);
+  font-weight: 560;
+}
+.report-form legend {
+  margin-bottom: 6px;
+}
+.report-form .report-choice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  font-weight: 400;
+}
+.report-form .report-choice input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+}
+.report-form select,
+.report-form textarea,
+.report-form input[type='email'] {
+  width: 100%;
+  min-height: 42px;
+  padding: 9px 11px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  color: var(--ink);
+  background: var(--surface);
+  font: inherit;
+  font-weight: 400;
+}
+.staff-notice {
+  margin: 0 0 16px;
+  padding: 14px 16px;
+  border: 1px solid var(--red);
+  border-radius: 14px;
+  color: var(--text);
+  background: var(--surface);
+  line-height: 1.5;
+}
+.staff-notice h2 {
+  margin: 0 0 4px;
+  color: var(--ink);
+  font-size: 1rem;
+}
+.staff-notice p {
+  margin: 0;
+  max-width: 68ch;
+}
+.staff-notice ul {
+  margin: 6px 0 0;
+  padding-left: 20px;
+}
+.staff-notice b {
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}

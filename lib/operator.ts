@@ -19,6 +19,9 @@ export const storageName = (a: { id: string; adapter: string }) =>
 /** Addresses of the operator pages. The last three are planning tools with public prices. */
 export const operatorViews = [
   'operations',
+  'reports',
+  'support',
+  'records',
   'limits',
   'costs',
   'profit',
@@ -140,6 +143,8 @@ const daily = new Set(['storage-report'])
 /** What an operator should look at now, most serious first. Empty when nothing is wrong. */
 export function attention(o: Operations): string[] {
   const out: string[] = []
+  if (o.openReports)
+    out.push(plural(o.openReports, 'abuse report waits', 'abuse reports wait') + ' for a decision.')
   for (const a of o.accounts) {
     if (a.use === 'missing' && a.files)
       out.push(

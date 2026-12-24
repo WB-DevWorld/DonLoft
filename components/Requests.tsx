@@ -23,6 +23,7 @@ import {
   type RequestCommit,
 } from '../lib/requests'
 import { Logo, Modal } from './Visual'
+import { ReportLink } from './Report'
 import { connected } from '../lib/remote'
 import './requests.css'
 
@@ -458,6 +459,7 @@ function SubmitFiles({ model, token, go, save, send }: Props) {
                 ? 'Upload only. You will not see other people’s files.'
                 : 'Upload-only preview. Use test files. Nothing leaves this browser.'}
             </p>
+            {connected && <ReportLink what="file request" path={'drop/' + token} hidden />}
           </>
         )}
       </section>

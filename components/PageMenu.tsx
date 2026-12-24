@@ -14,6 +14,7 @@ import {
   Copy,
   Download,
   FilePlus2,
+  Flag,
   FolderInput,
   FolderPlus,
   FolderUp,
@@ -33,6 +34,7 @@ import {
   ArrowDown,
 } from 'lucide-react'
 import type { Item, Space } from '../lib/types'
+import { accessOf } from '../lib/remote'
 import { label } from '../lib/model'
 import { sorts } from '../lib/useFilters'
 import { Popup } from './Popup'
@@ -68,6 +70,8 @@ export function PageMenu(p: {
   star: () => void
   offline: () => void
   inspect: () => void
+  /** Tell DonLoft about a file someone shared with this person. */
+  report: () => void
   /** Open the file with its versions, or with two of them side by side. */
   view: (what: 'versions' | 'compare') => void
   ask: (a: Action, ids: string[]) => void
@@ -224,6 +228,9 @@ export function PageMenu(p: {
                   cur.offline ? 'Remove from Offline' : 'Make available offline',
                   p.offline,
                 )}
+              {connected &&
+                accessOf(cur) &&
+                menuBtn(<Flag />, 'Report to DonLoft', () => p.report())}
               {!cur.from &&
                 publicView &&
                 menuBtn(<Globe2 />, 'Manage publication', () => p.ask('publish', [cur.id]))}

@@ -293,3 +293,19 @@ test('what reporters wrote is forgotten half a year after the case closed', asyn
   const open = (await s.db.query<{ n: number }>(`SELECT count(*)::int AS n FROM abuse_report WHERE state = 'open' AND (contact IS NOT NULL OR token IS NOT NULL)`)).rows[0]!.n
   assert.equal(await kept(), open)
 })
+
+test('a blocked file is kept as evidence until the block is lifted', async () => {
+  const f = await addFile('abena', 'evidence')
+  const made = await block(f)
+  assert.equal(made.statusCode, 201, made.body)
+  const trashed = await send('abena', 'POST', `${f.item}/trash`, undefined, { 'if-match': `"${await revision('abena', f)}"` })
+  assert.ok(trashed.statusCode < 300, trashed.body)
+  const purge = () => send('abena', 'DELETE', f.item, undefined, { 'if-match': `"${trashed.json().revision}"`, 'idempotency-key': randomUUID() })
+  const refused = await purge()
+  assert.deepEqual([refused.statusCode, refused.json().code], [409, 'file_held'], refused.body)
+  assert.equal((await staff('POST', `takedowns/${made.json().id}/lift`, { note: '' })).statusCode, 204)
+  const gone = await purge()
+  assert.ok(gone.statusCode < 300, gone.body)
+  const seen = await actions(f.scope)
+  assert.ok(seen.includes('hold.place') && seen.includes('hold.release'))
+})
