@@ -58,7 +58,7 @@ How to register and test: [AccessLobby runbook](../ops/accesslobby.md).
 | `DONLOFT_UPLOAD_TTL_SECONDS` | 1 day | How long an unfinished upload keeps its space |
 | `DONLOFT_MAX_OPEN_UPLOADS` | `20` | Per workspace |
 | `DONLOFT_TRASH_RETENTION_DAYS` | `30` | `0` keeps Trash until emptied by hand. A plan can have its own ([rules](../32-keeping-files.md)) |
-| `DONLOFT_PUBLIC_DAILY_BYTES` | `53687091200` (50 GB) | What one workspace's links and public pages may send in a day, UTC. `0`: no limit |
+| `DONLOFT_PUBLIC_DAILY_BYTES` | `53687091200` (50 GB) | What one workspace's links and public pages may send in a day, UTC. `0`: no limit. Used until an operator saves a limit in Operations ([rules](../31-usage-and-plans.md#the-daily-limit-on-links-and-public-pages)) |
 | `DONLOFT_RATE_LIMIT_PER_PERSON` | `600` | Requests a minute. `0`: no limit |
 | `DONLOFT_RATE_LIMIT_PER_IP` | `6000` | Requests a minute from one address |
 | `DONLOFT_SIGN_IN_LIMIT_PER_IP` | `120` | Sign-ins started a minute from one address |

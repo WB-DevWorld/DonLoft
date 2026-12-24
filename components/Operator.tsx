@@ -311,6 +311,7 @@ function Workspaces({ api, notify }: PageProps) {
   const { data, error, reload } = useServer<{ usage: OperatorUsage; plans: PlanList }>(read)
   const [term, find] = useState('')
   const [editing, edit] = useState<PlanRecord | 'new'>()
+  const [limiting, limit] = useState(false)
   const [busy, setBusy] = useState('')
   if (!data) return <Waiting {...{ error, reload }} />
   const { usage, plans } = data
@@ -373,6 +374,32 @@ function Workspaces({ api, notify }: PageProps) {
               </dd>
             </div>
           ))}
+        </dl>
+      </section>
+      <section className="op-card">
+        <h2>Links and public pages</h2>
+        <p>
+          Everyone can download through these without signing in, so each workspace has a daily
+          limit that keeps costs in hand. At the limit its links and pages pause until midnight UTC.
+          Signed-in members are not affected.
+        </p>
+        <dl className="op-list">
+          <div>
+            <dt>
+              Daily limit
+              <small>The same for every workspace.</small>
+            </dt>
+            <dd>
+              {plans.publicDailyBytes ? bytes(plans.publicDailyBytes) + ' a day' : 'No limit'}{' '}
+              <button
+                className="textbtn"
+                aria-label="Change the daily limit"
+                onClick={() => limit(true)}
+              >
+                Change
+              </button>
+            </dd>
+          </div>
         </dl>
       </section>
       <section className="op-card">
@@ -448,7 +475,89 @@ function Workspaces({ api, notify }: PageProps) {
           }}
         />
       )}
+      {limiting && (
+        <PublicLimitEditor
+          api={api}
+          now={plans.publicDailyBytes}
+          close={() => limit(false)}
+          saved={async () => {
+            limit(false)
+            notify('Daily limit saved')
+            await reload()
+          }}
+        />
+      )}
     </>
+  )
+}
+
+function PublicLimitEditor({
+  api,
+  now,
+  close,
+  saved,
+}: {
+  api: Api
+  now: number
+  close: () => void
+  saved: () => Promise<void>
+}) {
+  const [amount, setAmount] = useState(now ? inGB(now) : '')
+  const [none, setNone] = useState(!now)
+  const [error, fail] = useState('')
+  const [busy, setBusy] = useState(false)
+  async function submit(e: FormEvent) {
+    e.preventDefault()
+    const dailyBytes = none ? 0 : parseGB(amount)
+    if (dailyBytes === undefined || (!none && !dailyBytes))
+      return fail('Give the limit in GB, such as 50, or choose No limit.')
+    setBusy(true)
+    fail('')
+    try {
+      await api.savePublicLimit(dailyBytes)
+      await saved()
+    } catch (e) {
+      fail((e as Error).message)
+      setBusy(false)
+    }
+  }
+  return (
+    <Modal title="Change the daily limit" close={close}>
+      <form className="op-form" onSubmit={submit}>
+        <label>
+          GB a day for each workspace
+          <input
+            autoFocus
+            inputMode="decimal"
+            disabled={none}
+            value={none ? '' : amount}
+            onChange={(e) => setAmount(e.target.value)}
+          />
+        </label>
+        <label className="op-check">
+          <input type="checkbox" checked={none} onChange={(e) => setNone(e.target.checked)} />
+          No limit
+        </label>
+        <p>
+          {none
+            ? 'Without a limit, one popular or attacked link can cost any amount.'
+            : 'It applies at once. What was already sent today counts.'}
+        </p>
+        {error && (
+          <p role="alert" className="op-problem">
+            {error}
+          </p>
+        )}
+        <footer>
+          <button type="button" className="btn" onClick={close}>
+            Cancel
+          </button>
+          <button className="btn primary" disabled={busy}>
+            Save limit
+          </button>
+        </footer>
+      </form>
+    </Modal>
   )
 }
 
