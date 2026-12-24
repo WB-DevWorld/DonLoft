@@ -117,6 +117,8 @@ session~browser_session~encode(token_digest, 'hex')~''~expires_at > now()~delete
 webhook~webhook_endpoint~id~md5(url)~state = 'active'~deleted~update public.webhook_endpoint set state = 'paused' where id::text in (CLOSING)
 app~connected_app~scope_id~accesslobby_id~state = 'on'~kept~update public.connected_app set state = 'off' where scope_id::text in (CLOSING)
 handoff~file_handoff~id~''~ended_at is null and expires_at > now()~kept~update public.file_handoff set ended_at = now() where id::text in (CLOSING)
+media-key~media_key~kid~''~revoked_at is null~kept~update public.media_key set revoked_at = now() where kid in (CLOSING); insert into public.media_withdrawal (key) select 'kr:' || kid from public.media_key where kid in (CLOSING) on conflict do nothing
+public-size~media_public~name~''~withdrawn_at is null~kept~update public.media_public set withdrawn_at = now() where name::text in (CLOSING); insert into public.media_withdrawal (key) select 'w:p/' || name from public.media_public where name::text in (CLOSING) on conflict do nothing
 KINDS
 )
 put() { printf '%s\n' "$1"; } # echo would read the backslashes

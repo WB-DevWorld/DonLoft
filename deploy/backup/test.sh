@@ -41,7 +41,7 @@ sql -c "create table schema_migration (name text primary key, applied_at timesta
 last=$(find /migrations -name '*.sql' | sort | tail -n 1)
 for m in $(find /migrations -name '*.sql' | sort); do [ "$m" = "$last" ] || migrate "$m"; done
 A=00000000-0000-4000-8000-00000000000a B=00000000-0000-4000-8000-00000000000b
-S=00000000-0000-4000-8000-000000000001 F=00000000-0000-4000-8000-000000000002
+S=00000000-0000-4000-8000-000000000001 F=00000000-0000-4000-8000-000000000002 W0=00000000-0000-4000-8000-0000000000a0
 V=00000000-0000-4000-8000-000000000003 C=00000000-0000-4000-8000-000000000004 D=00000000-0000-4000-8000-00000000000d
 sql <<SQL
 insert into principal (id, kind, person_ref) values ('$A', 'person', 'ama'), ('$B', 'person', 'kofi'), ('$D', 'person', 'esi');
@@ -167,6 +167,17 @@ sql -c "update file_handoff set ended_at = now()"
 passes "a restore after a file given to an app was stopped" backup.sh restore "$(newest)"
 says "since this backup: 1 handoff"
 is "the app does not get the file again" "$(sql -c "select count(*) from file_handoff where ended_at is null")" 0
+# An app's media key ended since, and a public photo size withdrawn since, stay ended, here and on the edge
+sql -c "insert into provider_account (id, adapter) values ('test', 'disk') on conflict do nothing" \
+  -c "insert into media_key (kid, app_scope) values ('app.$S.1', '$S')" \
+  -c "insert into media_public (name, scope_id, file_id, rendition_id, variant, media_type, ext, byte_length, sha256, account_id, locator) values ('$W0', '$S', '$F', '$V', 'w320', 'image/webp', 'webp', 1, sha256('x'), 'test', 'public/$W0.webp')"
+sleep 1
+backup.sh once >/dev/null
+sql -c "update media_key set revoked_at = now()" -c "update media_public set withdrawn_at = now()" -c "delete from media_withdrawal"
+passes "a restore after a media key ended and a public size was withdrawn" backup.sh restore "$(newest)"
+says "since this backup: 1 media-key, 1 public-size"
+is "neither works again" "$(sql -F ' ' -c "select (select count(*) from media_key where revoked_at is null), (select count(*) from media_public where withdrawn_at is null)")" "0 0"
+is "and the edge is told" "$(sql -c "select string_agg(key, ' ' order by key) from media_withdrawal")" "kr:app.$S.1 w:p/$W0"
 
 # Restores where something changed without being withdrawn altogether
 E=00000000-0000-4000-8000-00000000000e W=00000000-0000-4000-8000-00000000000f
