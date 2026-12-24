@@ -50,8 +50,12 @@ A **scope** is a workspace. An **entry** is a file or folder. A **version** poin
 | `file_version` | 0001, 0063 | One saved state of a file. `removed_at` when an earlier version was cleaned up; the row stays |
 | `content` | 0001, 0012, 0034 | The bytes' length and SHA-256, how the digest was checked, and whether the file is safe to open |
 | `file_content_ref` | 0001 | Counts the same contents once for each file when charging space |
-| `placement` | 0001 | Where the bytes are, and which copy is read |
+| `placement` | 0001, 0038 | Where the bytes are, and which copy is read. `retire_after` when the file has moved and this copy may go |
 | `provider_account` | 0001 | A storage account. Holds the name of a secret, never the secret |
+| `storage_rule` | 0037 | Operators' ordered rules: which files belong in which storage, and where a second copy goes |
+| `storage_setting` | 0037 | One row: whether files already stored are being moved to follow the rules |
+| `preview_old_copy` | 0038 | Old copies of picture sizes that have moved, and when they may go |
+| `storage_problem` | 0038 | Files that could not be moved or copied, why, and when to try again |
 | `version_about` | 0015 | Source, credit, licence, description and transcript of one version |
 | `entry_mark` | 0005 | Each person's own stars, colours and tags |
 | `version_rule` | 0063 | How many earlier versions a workspace keeps, if its owner set a limit |
@@ -104,6 +108,7 @@ A **scope** is a workspace. An **entry** is a file or folder. A **version** poin
 | `command_receipt` | 0001, 0011 | Answers to repeated requests, kept 24 hours |
 | `rate_limit` | 0014 | Counts for a minute. Unlogged: not in backups, emptied by a crash |
 | `storage_report` | 0031 | The last comparison of storage with the records |
+| `storage_health` | 0061 | The last check of each storage: a small file written, read and deleted |
 
 ## Rules the database enforces itself
 

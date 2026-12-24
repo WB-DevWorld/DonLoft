@@ -115,6 +115,10 @@ sequenceDiagram
 
 With a bucket and a public storage address, parts go from the browser to storage directly through signed addresses, and the whole-file digest comes from the uploader. The database marks such files (`content.digest_basis = 'parts'`). Neither is in use on staging.
 
+### Where files are kept
+
+There is one main storage, and there can be more. Operators' rules decide where a new file goes (`api/src/store-rules.ts`). Stored files follow only after an operator starts the move: each copy is read back and compared before it is used, and the old one stays 15 days (`store-moves.ts`). If a storage does not answer, a second copy is read, where a rule asked for one. An entry's ID and links never change. VERIFIED with a stand-in only; staging has one storage, its disk. See the [runbook](../ops/storage.md#several-storages-at-once).
+
 ### Signing in
 
 The browser goes to AccessLobby and comes back with a code. The API exchanges it, checks the tokens, asks AccessLobby who the person is and whether they may enter, and sets one cookie. Tokens stay on the server, encrypted with a key made from that cookie. While the person works, the API asks AccessLobby every 30 seconds whether the sign-in still stands. Without an answer it trusts the last one for 90 seconds, then refuses. Every step and refusal is in the [AccessLobby runbook](../ops/accesslobby.md).

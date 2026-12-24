@@ -20,7 +20,7 @@ The audiences there are hypotheses. No user interviews were done (VERIFIED, the 
 | A member of a team | Works in files the organization owns | `viewer`, `editor` or `owner` of an `organization` scope |
 | A recipient | Opens a file shared with them, or a link without an account | An access grant, or the token in the link |
 | Another app | Stores its own files; opens versions people gave it | A `workload` principal with an `application` scope |
-| DonLoft's operators | Usage, costs, reports, support | Listed in `DONLOFT_OPERATORS` |
+| DonLoft's operators | Usage, costs, reports, support, where files are kept | Listed in `DONLOFT_OPERATORS` |
 
 ## What is in scope
 
