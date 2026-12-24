@@ -15,8 +15,9 @@ minutes. Every refusal is a bare 404.
 ## Signature (contract v1)
 
 - `key(kid) = HMAC-SHA256(MEDIA_SIGNING_SECRET, "donloft-media-key\n" + kid)` (32 raw bytes).
-  `donloft.N` is DonLoft's own key ID; an app gets `app.{id}.{N}` and its derived key, so it can
-  mint addresses without calling DonLoft.
+  `donloft.N` is DonLoft's own key ID. An app gets `app.{scope}.{N}`, where `{scope}` is its own
+  workspace ID, and its derived key, so it can mint addresses without calling DonLoft. That key
+  signs only addresses inside that workspace; the Worker refuses it anywhere else.
 - `s = base64url(HMAC-SHA256(key(kid), path + "\n" + e))` without padding, where `path` is
   `/s/{scope}/{name}.{ext}` and `e` the end time in unix seconds.
 - Reference code: [sign.mjs](sign.mjs). The API mints with the same steps.
@@ -41,7 +42,7 @@ Cache Purge, DNS edit). Then:
 1. Create the R2 bucket (`donloft-media-staging`) and a KV namespace (`donloft-media-withdrawn-staging`).
 2. Uncomment `r2_buckets`, `kv_namespaces` (with the namespace ID) and the staging `routes` line in
    `wrangler.jsonc`.
-3. `npx wrangler secret put MEDIA_SIGNING_SECRET` with the same value the API uses.
+3. `npx wrangler secret put MEDIA_SIGNING_SECRET` with the same value the API uses: `DONLOFT_MEDIA_SIGNING_SECRET` if it is set, otherwise the one the API made for itself (`SELECT convert_from(secret, 'UTF8') FROM media_secret` on the API's database). Never paste it anywhere else.
 4. `npx wrangler deploy` from this folder.
 5. Point the API at it (its media base setting) and check a signed address and a published size.
 

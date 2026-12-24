@@ -3,6 +3,7 @@ import { lockTree } from './entries.ts'
 import { ApiError, conflict } from './errors.ts'
 import { emit, endHandoffs } from './events.ts'
 import { heldFile } from './holds.ts'
+import { mediaTakedown, revokeAppKey } from './media-addresses.ts'
 import { purgeEntries, removeRetired } from './routes/lifecycle.ts'
 import type { BlobStore } from './storage.ts'
 import { endMembership } from './teams.ts'
@@ -31,6 +32,19 @@ const audit = (q: Queryable, principalId: string, action: string, actorId: strin
 /** One change of one person's account at a time. */
 const lockPerson = (q: Queryable, principalId: string) =>
   q.query<{ status: string }>('SELECT status FROM principal WHERE id = $1 FOR NO KEY UPDATE', [principalId])
+
+/**
+ * Media addresses of these workspaces stop, at the media edge too, which does not ask the database. The
+ * public ones end for good; publishing again makes new ones (docs/29-media.md).
+ */
+async function endMedia(q: Queryable, scopeIds: string[]) {
+  for (const s of scopeIds) await mediaTakedown(q, s, 'workspace', s)
+  const keys = await q.query<{ kid: string; app_scope: string }>(
+    'SELECT kid, app_scope FROM media_key WHERE app_scope = ANY($1::uuid[]) AND revoked_at IS NULL',
+    [scopeIds],
+  )
+  for (const k of keys.rows) await revokeAppKey(q, k.app_scope, k.kid)
+}
 
 /** What closing would end, and whether it is under way. */
 export async function describeAccount(q: Queryable, principalId: string, waitDays: number) {
@@ -71,10 +85,11 @@ export async function startClosing(q: Queryable, principalId: string, waitDays: 
     [principalId, waitDays],
   )
   if (!made.rowCount) return
-  await q.query(
-    `UPDATE storage_scope SET state = 'closing', policy_generation = policy_generation + 1 WHERE state = 'active' AND id IN (${OWN})`,
+  const own = await q.query<{ id: string }>(
+    `UPDATE storage_scope SET state = 'closing', policy_generation = policy_generation + 1 WHERE state = 'active' AND id IN (${OWN}) RETURNING id`,
     [principalId],
   )
+  await endMedia(q, own.rows.map((s) => s.id))
   await audit(q, principalId, 'account.close', by.actorId, by.requestId)
 }
 
@@ -83,10 +98,11 @@ export async function keepAccount(q: Queryable, principalId: string, by: { actor
   await lockPerson(q, principalId)
   const r = await q.query('DELETE FROM account_closing WHERE principal_id = $1 AND closed_at IS NULL', [principalId])
   if (!r.rowCount) return
-  await q.query(
-    `UPDATE storage_scope SET state = 'active', policy_generation = policy_generation + 1 WHERE state = 'closing' AND id IN (${OWN})`,
+  const own = await q.query<{ id: string }>(
+    `UPDATE storage_scope SET state = 'active', policy_generation = policy_generation + 1 WHERE state = 'closing' AND id IN (${OWN}) RETURNING id`,
     [principalId],
   )
+  for (const s of own.rows) await mediaTakedown(q, s.id, 'workspace', s.id, true)
   await audit(q, principalId, 'account.keep', by.actorId, by.requestId)
 }
 
@@ -96,8 +112,8 @@ export async function refuseWhileClosing(q: Queryable, principalId: string) {
   if (r.rowCount) throw new ApiError(403, 'account_closing', 'Your account is closing. Keep your account to go on.')
 }
 
-/** Staff lifted a suspension: the workspace opens again, unless its owner is closing their account. */
-export async function liftSuspension(q: Queryable, scopeId: string) {
+/** Staff lifted a suspension: the workspace opens again, unless its owner is closing their account. Answers whether it is open. */
+export async function liftSuspension(q: Queryable, scopeId: string): Promise<boolean> {
   await q.query(
     `UPDATE storage_scope s SET state = CASE WHEN s.kind <> 'organization' AND EXISTS (
          SELECT 1 FROM scope_binding b JOIN account_closing c ON c.principal_id = b.principal_id WHERE b.scope_id = s.id AND b.role = 'owner'
@@ -105,6 +121,8 @@ export async function liftSuspension(q: Queryable, scopeId: string) {
      WHERE s.id = $1 AND s.state = 'suspended'`,
     [scopeId],
   )
+  const r = await q.query<{ state: string }>('SELECT state FROM storage_scope WHERE id = $1', [scopeId])
+  return r.rows[0]?.state === 'active'
 }
 
 /** A copy to the person's own storage that is still running finishes first; it asks for new keys after 7 days. */
@@ -185,6 +203,7 @@ async function shut(q: Queryable, id: string): Promise<boolean> {
     `UPDATE principal SET display_name = NULL, status = 'disabled' WHERE id IN (SELECT principal_id FROM connected_app WHERE scope_id IN (${OWN}))`,
     [id],
   )
+  await endMedia(q, (await q.query<{ id: string }>(OWN, [id])).rows.map((s) => s.id))
   await q.query(
     `UPDATE storage_scope SET state = 'closed', label = 'Closed', owner_ref = 'closed:' || $1::text, policy_generation = policy_generation + 1
      WHERE id IN (${OWN})`,
@@ -254,9 +273,14 @@ async function erase(q: Queryable, scopeId: string): Promise<boolean> {
        AND u.stage NOT IN ('created', 'uploading', 'verifying')`,
     [scopeId],
   )
+  // Copies in storage and photo sizes go first, by their own jobs; then what is written about them.
+  await q.query('DELETE FROM media_public WHERE scope_id = $1 AND removed_at IS NOT NULL', [scopeId])
+  await q.query('DELETE FROM media_profile p WHERE p.owner_scope = $1 AND NOT EXISTS (SELECT 1 FROM rendition r WHERE r.profile = p.name)', [scopeId])
   const left = await q.query(
     `SELECT 1 FROM entry WHERE scope_id = $1 AND state <> 'purged'
-     UNION ALL SELECT 1 FROM upload WHERE scope_id = $1 AND stage IN ('created', 'uploading', 'verifying') LIMIT 1`,
+     UNION ALL SELECT 1 FROM upload WHERE scope_id = $1 AND stage IN ('created', 'uploading', 'verifying')
+     UNION ALL SELECT 1 FROM media_public WHERE scope_id = $1
+     UNION ALL SELECT 1 FROM media_profile WHERE owner_scope = $1 LIMIT 1`,
     [scopeId],
   )
   return !left.rowCount

@@ -6,6 +6,7 @@ import { CLOSING_DAYS } from '../../app/legal/details.ts'
 import { closeDueAccounts } from '../src/account.ts'
 import { ACCOUNT_CLOSING_DAYS } from '../src/config.ts'
 import { placeHold, releaseHold } from '../src/holds.ts'
+import { removeWithdrawnPublic } from '../src/media-addresses.ts'
 import { expireUploads } from '../src/routes/uploads.ts'
 import { setup, type MemoryStore } from './helpers.ts'
 
@@ -232,17 +233,50 @@ test('an app must be off first; then its storage goes with the account', async (
     const refused = await go('PUT', '/account/closing')
     assert.deepEqual([refused.statusCode, refused.json().code], [409, 'apps_on'])
     await go('PATCH', `/apps/${app.id}`, { state: 'off' })
+    const appScope = (await dev.db.query<{ id: string }>(`SELECT id FROM storage_scope WHERE label = 'Tools-app'`)).rows[0]!.id
+    await dev.db.query(`INSERT INTO media_key (kid, app_scope) VALUES ('app.' || $1::text || '.1', $1::uuid)`, [appScope])
+    await dev.db.query(`INSERT INTO media_profile (name, kind, owner_scope) VALUES ('tools', 'clip', $1)`, [appScope])
     assert.equal((await go('PUT', '/account/closing')).json().apps[0].name, 'Tools-app')
     assert.equal((await go('POST', '/apps', { name: 'More', accessLobbyId: randomUUID() })).json().code, 'account_closing')
     assert.equal((await go('PATCH', `/apps/${app.id}`, { state: 'on' })).json().code, 'account_closing')
     await dev.db.query(`UPDATE account_closing SET closes_at = now()`)
     assert.equal(await closeDueAccounts(dev.db, dev.store), 1)
     assert.equal((await dev.db.query(`SELECT 1 FROM storage_scope WHERE label = 'Tools-app' OR state <> 'closed'`)).rowCount, 0)
+    assert.equal((await dev.db.query(`SELECT 1 FROM media_key WHERE revoked_at IS NULL`)).rowCount, 0)
+    assert.equal((await dev.db.query(`SELECT 1 FROM media_profile WHERE name = 'tools'`)).rowCount, 0)
     // The new account may connect the same app.
     assert.equal((await go('POST', '/apps', { name: 'Again', accessLobbyId })).statusCode, 201)
   } finally {
     await dev.close()
   }
+})
+
+test('media addresses stop at once, come back unless they were public, and leave nothing behind', async () => {
+  const f = await addFile('adwoa', 'photo')
+  const id = await idOf('adwoa')
+  const name = randomUUID()
+  await s.db.query(
+    `INSERT INTO media_public (name, scope_id, file_id, rendition_id, variant, media_type, ext, byte_length, sha256, account_id, locator)
+     SELECT $1, $2, $3, gen_random_uuid(), 'w360', 'image/webp', 'webp', 4, '\\x00', id, 'public/x.webp' FROM provider_account LIMIT 1`,
+    [name, f.scope, f.id],
+  )
+  const refused = async () =>
+    (await s.db.query<{ key: string }>('SELECT key FROM media_withdrawal WHERE key = ANY($1) ORDER BY key', [[`w:${f.scope}`, `w:p/${name}`]])).rows.map((r) => r.key)
+  await close('adwoa')
+  assert.equal((await refused()).length, 2)
+  await send('adwoa', 'DELETE', '/account/closing')
+  assert.deepEqual(await refused(), [`w:p/${name}`])
+
+  await close('adwoa')
+  // Staff blocking and letting go in between does not open the addresses again.
+  const block = (await send('jane', 'POST', '/operator/takedowns', { kind: 'workspace', workspaceId: f.scope, targetId: f.scope, reason: 'scam', message: 'Scam.' })).json().id
+  await send('jane', 'POST', `/operator/takedowns/${block}/lift`, {})
+  assert.equal((await refused()).length, 2)
+  await timePasses(id)
+  assert.equal(await closeDueAccounts(s.db, s.store), 0, 'the public copy goes first')
+  await removeWithdrawnPublic(s.db, s.store)
+  assert.equal(await closeDueAccounts(s.db, s.store), 1)
+  assert.equal((await s.db.query('SELECT 1 FROM media_public WHERE scope_id = $1', [f.scope])).rowCount, 0)
 })
 
 /** Tables that closing an account leaves alone, and why. */
@@ -269,7 +303,7 @@ test('the draft terms name the same number of days as the server', () => {
 test('every table that belongs to a person or a workspace is known to closing an account', async () => {
   const r = await s.db.query<{ t: string }>(
     `SELECT DISTINCT table_name AS t FROM information_schema.columns WHERE table_schema = current_schema()
-       AND (column_name ~ '(scope_id|principal_id|actor_id|created_by|added_by|owner_id|_by)$') ORDER BY 1`,
+       AND (column_name ~ '(scope_id|_scope|principal_id|actor_id|created_by|added_by|owner_id|_by)$') ORDER BY 1`,
   )
   const code = (await Promise.all(['account', 'teams', 'routes/lifecycle', 'routes/uploads', 'cleanup'].map((f) => readFile(new URL(`../src/${f}.ts`, import.meta.url), 'utf8')))).join('\n')
   const unknown = r.rows.map((x) => x.t).filter((t) => !new RegExp(`\\b${t}\\b`).test(code) && !(t in STAYS))

@@ -8,6 +8,7 @@ What changed for people, newest first. DonLoft has **no public release**: everyt
 
 **Added**
 - Close your DonLoft account in Settings, with 30 days to change your mind and your files to take along first
+- Operators can keep files in several storages by rule, move them, and keep second copies ([110](https://github.com/WB-DevWorld/DonLoft/pull/110))
 - Files are checked before anyone can open them: real type, disguised programs, archive bombs, and viruses once the scanner is switched on ([108](https://github.com/WB-DevWorld/DonLoft/pull/108))
 - An app kit, a file picker, record links and a list of events for other apps ([102](https://github.com/WB-DevWorld/DonLoft/pull/102))
 - Limits on earlier versions, days in Trash for each plan, temporary files for apps ([104](https://github.com/WB-DevWorld/DonLoft/pull/104))

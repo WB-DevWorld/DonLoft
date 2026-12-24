@@ -17,6 +17,7 @@ import { emptyExpiredTrash, removeExpiredFiles, removeRetired } from './routes/l
 import { pruneReports } from './routes/moderation.ts'
 import { expireUploads } from './routes/uploads.ts'
 import { processMediaJobs, removeOrphanRenditions } from './renditions.ts'
+import { pruneWithdrawals, removeWithdrawnPublic } from './media-addresses.ts'
 import { storeFromEnv } from './s3.ts'
 import { checkStores } from './store-health.ts'
 import { followRules } from './store-moves.ts'
@@ -70,6 +71,8 @@ const jobs = [
   // Only in workspaces whose owner chose a rule. Bytes go with remove-retired-files.
   { name: 'remove-old-versions', everyMs: 10 * 60_000, run: () => applyVersionRules(db) },
   minutely('remove-orphan-renditions', () => removeOrphanRenditions(db, store)),
+  minutely('remove-withdrawn-public-sizes', () => removeWithdrawnPublic(db, store)),
+  minutely('prune-media-withdrawals', () => pruneWithdrawals(db)),
   minutely('prune-sessions', () => db.query(`DELETE FROM browser_session WHERE expires_at < now() - interval '1 day'`)),
   minutely('prune-sign-ins', () => db.query(`DELETE FROM auth_attempt WHERE expires_at < now()`)),
   minutely('prune-logout-tokens', () => db.query(`DELETE FROM logout_token_seen WHERE expires_at < now()`)),

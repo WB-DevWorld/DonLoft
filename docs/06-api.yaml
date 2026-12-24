@@ -55,6 +55,8 @@ tags:
   description: The people who run DonLoft, named on the server by AccessLobby ID. See 31-usage-and-plans.md and 32-moderation.md.
 - name: Apps
   description: Apps that keep their own files in DonLoft (31-apps.md).
+- name: Media
+  description: Sizes of photos, clips and audio, and their signed and public addresses (29-media.md).
 paths:
   /health:
     get:
@@ -1244,6 +1246,151 @@ paths:
             image/*: {}
         '304': {description: Not changed}
         default: {$ref: '#/components/responses/Error'}
+  /v1/scopes/{scopeId}/items/{itemId}/versions/{versionId}/renditions/{profile}/{variant}:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
+    - $ref: '#/components/parameters/itemId'
+    - $ref: '#/components/parameters/versionId'
+    - name: profile
+      in: path
+      required: true
+      schema: {type: string, pattern: '^[a-z0-9-]{1,32}$'}
+    - name: variant
+      in: path
+      required: true
+      schema: {type: string, pattern: '^[a-z0-9]{1,16}$'}
+    get:
+      operationId: readProfileRendition
+      tags: [Media]
+      summary: One size of another profile (clip, audio, page preview, or one an app registered)
+      description: Viewer. Answers a single byte range.
+      security: [{session: []}, {testPerson: []}, {appToken: []}]
+      parameters:
+      - name: If-None-Match
+        in: header
+        schema: {type: string}
+      - name: Range
+        in: header
+        schema: {type: string}
+      responses:
+        '200':
+          description: The size
+          headers:
+            ETag: {$ref: '#/components/headers/ContentTag'}
+          content:
+            '*/*': {}
+        '206':
+          description: Part of it
+          content:
+            '*/*': {}
+        '304': {description: Not changed}
+        default: {$ref: '#/components/responses/Error'}
+    put:
+      operationId: registerRendition
+      tags: [Media]
+      summary: Add a size an app made elsewhere
+      description: |
+        Only the connected app that declared the profile, for a file in its own workspace. The body
+        is the size itself: WebP or JPEG for photo, poster and document profiles, MP4 for clips,
+        M4A (audio/mp4) for audio. Images are read to check their type, width and height. A size
+        with the same profile and name is replaced, and its old addresses stop working.
+      security: [{appToken: []}]
+      parameters:
+      - name: width
+        in: query
+        required: true
+        schema: {type: integer, minimum: 1, maximum: 16384}
+      - name: height
+        in: query
+        required: true
+        schema: {type: integer, minimum: 1, maximum: 16384}
+      - name: durationMs
+        in: query
+        schema: {type: integer, minimum: 0}
+      requestBody:
+        required: true
+        content:
+          image/webp: {}
+          image/jpeg: {}
+          video/mp4: {}
+          audio/mp4: {}
+      responses:
+        '200':
+          description: Replaced an earlier size
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [profile, name, mediaType, width, height, bytes, path]
+                properties:
+                  profile: {type: string}
+                  name: {type: string}
+                  mediaType: {type: string}
+                  width: {type: integer}
+                  height: {type: integer}
+                  bytes: {$ref: '#/components/schemas/Bytes'}
+                  durationMs: {type: integer}
+                  path: {type: string, description: 'Path to sign, after the media base (see the media key).'}
+        '201':
+          description: Added
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [profile, name, mediaType, width, height, bytes, path]
+                properties:
+                  profile: {type: string}
+                  name: {type: string}
+                  mediaType: {type: string}
+                  width: {type: integer}
+                  height: {type: integer}
+                  bytes: {$ref: '#/components/schemas/Bytes'}
+                  durationMs: {type: integer}
+                  path: {type: string, description: 'Path to sign, after the media base (see the media key).'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/scopes/{scopeId}/items/{itemId}/versions/{versionId}/media-links:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
+    - $ref: '#/components/parameters/itemId'
+    - $ref: '#/components/parameters/versionId'
+    get:
+      operationId: listMediaLinks
+      tags: [Media]
+      summary: Short signed addresses for every size of a version
+      description: |
+        Viewer. Each address works for five minutes without signing in, from any site, and is never
+        kept on the device. Refused with 409 not_checked while the file is still being checked.
+      security: [{session: []}, {testPerson: []}, {appToken: []}]
+      responses:
+        '200':
+          description: One address per size
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [sizes]
+                properties:
+                  expiresAt: {type: string, format: date-time}
+                  sizes:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [profile, name, mediaType, width, height, bytes, url, path]
+                      properties:
+                        profile: {type: string}
+                        name: {type: string}
+                        mediaType: {type: string}
+                        width: {type: integer, minimum: 1}
+                        height: {type: integer, minimum: 1}
+                        bytes: {$ref: '#/components/schemas/Bytes'}
+                        durationMs: {type: integer, minimum: 0}
+                        url: {type: string}
+                        path: {type: string}
+        default: {$ref: '#/components/responses/Error'}
   /v1/scopes/{scopeId}/items/{itemId}/versions/{versionId}/restore:
     parameters:
     - $ref: '#/components/parameters/scopeId'
@@ -1754,6 +1901,160 @@ paths:
       responses:
         '204': {description: Withdrawn}
         default: {$ref: '#/components/responses/Error'}
+  /v1/scopes/{scopeId}/media-key:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
+    post:
+      operationId: getMediaKey
+      tags: [Media]
+      summary: The app's own key for making media addresses
+      description: |
+        Only a connected app, for its own workspace. The same key comes back until it is ended. With
+        it the app signs addresses for sizes in its own workspace (29-media.md), for at most an hour each.
+      security: [{appToken: []}]
+      responses:
+        '200':
+          description: The key. Keep it secret, like a password.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [kid, key, base, maxSeconds]
+                properties:
+                  kid: {type: string}
+                  key: {type: string, description: '32 bytes, base64url.'}
+                  base: {type: string, description: Where addresses point.}
+                  maxSeconds: {type: integer}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/scopes/{scopeId}/media-key/{kid}:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
+    - name: kid
+      in: path
+      required: true
+      schema: {type: string}
+    delete:
+      operationId: endMediaKey
+      tags: [Media]
+      summary: End the app's key; every address it signed stops working
+      security: [{appToken: []}]
+      responses:
+        '204': {description: Ended}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/media-profiles:
+    get:
+      operationId: listMediaProfiles
+      tags: [Media]
+      summary: The size recipes DonLoft and connected apps have declared
+      security: [{session: []}, {testPerson: []}, {appToken: []}]
+      responses:
+        '200':
+          description: Every profile
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: {$ref: '#/components/schemas/MediaProfile'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/media-profiles/{name}:
+    parameters:
+    - name: name
+      in: path
+      required: true
+      schema: {type: string}
+    put:
+      operationId: declareMediaProfile
+      tags: [Media]
+      summary: Declare a size recipe an app makes itself
+      description: Only a connected app. A name belongs to the first app that declares it; its kind never changes.
+      security: [{appToken: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [kind]
+              properties:
+                kind: {enum: [photo, clip, audio, document, poster]}
+                description: {type: string, maxLength: 200}
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MediaProfile'}
+        '201':
+          description: Declared
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MediaProfile'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/media/s/{scopeId}/{file}:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
+    - name: file
+      in: path
+      required: true
+      schema: {type: string}
+    get:
+      operationId: readSignedMedia
+      tags: [Media]
+      summary: A size by its signed address
+      description: |
+        No sign-in: the address carries its own signature (e, k, s). Used until the media edge is
+        switched on; the edge answers the same addresses. Any refusal is a plain 404.
+      security: []
+      parameters:
+      - {name: e, in: query, required: true, schema: {type: string}}
+      - {name: k, in: query, required: true, schema: {type: string}}
+      - {name: s, in: query, required: true, schema: {type: string}}
+      - {name: If-None-Match, in: header, schema: {type: string}}
+      - {name: Range, in: header, schema: {type: string}}
+      responses:
+        '200':
+          description: The size, never kept on the device
+          content:
+            '*/*': {}
+        '206':
+          description: Part of it
+          content:
+            '*/*': {}
+        '304': {description: Not changed}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/media/p/{file}:
+    parameters:
+    - name: file
+      in: path
+      required: true
+      schema: {type: string}
+    get:
+      operationId: readPublicMedia
+      tags: [Media]
+      summary: A published size
+      description: No sign-in. A device may keep it for a day.
+      security: []
+      parameters:
+      - {name: If-None-Match, in: header, schema: {type: string}}
+      - {name: Range, in: header, schema: {type: string}}
+      responses:
+        '200':
+          description: The size
+          content:
+            '*/*': {}
+        '206':
+          description: Part of it
+          content:
+            '*/*': {}
+        '304': {description: Not changed}
+        default: {$ref: '#/components/responses/Error'}
   /v1/scopes/{scopeId}/pages/{token}:
     parameters:
     - $ref: '#/components/parameters/scopeId'
@@ -1905,6 +2206,10 @@ paths:
                 required: [kind, mode, name, comments, version]
                 properties:
                   kind: {enum: [review, public]}
+                  sizes:
+                    type: array
+                    description: A public page's photo sizes, to show instead of the original.
+                    items: {$ref: '#/components/schemas/PublicSize'}
                   mode: {$ref: '#/components/schemas/ReviewMode'}
                   name: {type: string}
                   comments: {type: boolean}
@@ -4589,6 +4894,40 @@ components:
               bytes: {$ref: '#/components/schemas/Bytes'}
               url: {type: string, description: A path on this server (readRendition).}
         srcset: {type: string, description: Ready for an img srcset attribute.}
+        others:
+          type: array
+          description: Sizes of other profiles (clips, audio, page previews, sizes an app registered). url is a path on this server (readProfileRendition).
+          items:
+            type: object
+            additionalProperties: false
+            required: [profile, name, mediaType, width, height, bytes, url]
+            properties:
+              profile: {type: string}
+              name: {type: string}
+              mediaType: {type: string}
+              width: {type: integer, minimum: 1}
+              height: {type: integer, minimum: 1}
+              bytes: {$ref: '#/components/schemas/Bytes'}
+              durationMs: {type: integer, minimum: 0}
+              url: {type: string}
+    PublicSize:
+      type: object
+      additionalProperties: false
+      required: [name, mediaType, url]
+      properties:
+        name: {type: string, description: As in the media block's variants.}
+        mediaType: {type: string}
+        url: {type: string, description: 'A public address (readPublicMedia, or the media edge when it is switched on).'}
+    MediaProfile:
+      type: object
+      additionalProperties: false
+      required: [name, kind, owner, description]
+      properties:
+        name: {type: string, pattern: '^[a-z0-9-]{1,32}$'}
+        kind: {enum: [photo, clip, audio, document, poster]}
+        owner: {enum: [donloft, app]}
+        appScopeId: {type: string, format: uuid, description: The workspace of the app that declared it.}
+        description: {type: string, maxLength: 200}
     NewFolder:
       type: object
       additionalProperties: false
@@ -5073,6 +5412,10 @@ components:
         id: {type: string, description: The token in the page's address.}
         versionId: {type: string, format: uuid}
         name: {type: string}
+        sizes:
+          type: array
+          description: Public sizes of a published photo. Fresh addresses every time it is published.
+          items: {$ref: '#/components/schemas/PublicSize'}
     Edition:
       type: object
       additionalProperties: false

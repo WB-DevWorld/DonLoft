@@ -10,6 +10,7 @@ How a person ends their DonLoft account, what is deleted, and what stays. This d
 | --- | --- | --- |
 | Their own files | They can open, download, export and copy them out. Nothing can be changed (403 `account_closing`) | Deleted for good, with earlier versions, Trash and everything about them |
 | Links, public pages, files shared with others | Closed to everyone else | Gone |
+| [Media addresses](29-media.md) | Stop, also at the media edge. Signed ones work again if they keep the account. Public photo sizes and an app's signing key end for good: publishing again, or the app, makes new ones | Gone |
 | Storage of apps they connected | Same as their own files | Deleted |
 | Files others shared with them | Open as before | They lose access |
 | Teams | As before | They leave. Files stay with the organization, without the person's name |

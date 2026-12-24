@@ -59,6 +59,7 @@ How to register and test: [AccessLobby runbook](../ops/accesslobby.md).
 | `DONLOFT_MAX_OPEN_UPLOADS` | `20` | Per workspace |
 | `DONLOFT_TRASH_RETENTION_DAYS` | `30` | `0` keeps Trash until emptied by hand. A plan can have its own ([rules](../32-keeping-files.md)) |
 | `DONLOFT_ACCOUNT_CLOSING_DAYS` | `30` | Days in which a person can change their mind after [closing their account](../closing-an-account.md). At least 1. The terms name the same number: change both |
+| `DONLOFT_PUBLIC_DAILY_BYTES` | `53687091200` (50 GB) | What one workspace's links and public pages may send in a day, UTC. `0`: no limit |
 | `DONLOFT_RATE_LIMIT_PER_PERSON` | `600` | Requests a minute. `0`: no limit |
 | `DONLOFT_RATE_LIMIT_PER_IP` | `6000` | Requests a minute from one address |
 | `DONLOFT_SIGN_IN_LIMIT_PER_IP` | `120` | Sign-ins started a minute from one address |
@@ -76,6 +77,8 @@ How to register and test: [AccessLobby runbook](../ops/accesslobby.md).
 | `DONLOFT_S3_PATH_STYLE` | off | `1` for providers that need the bucket in the path |
 | `DONLOFT_S3_ACCOUNT` | `s3-primary` | The name kept in the database. Do not change it once files exist |
 | `DONLOFT_S3_PUBLIC_ENDPOINT` | | DonLoft's own storage address. Files then skip the API |
+| `DONLOFT_EXTRA_STORES` 🔑 | none | More storages, as a JSON list on one line. It holds their keys. `account` is kept in the database: never change or reuse one ([several storages](../ops/storage.md#several-storages-at-once)) |
+| `DONLOFT_EXTRA_ADDRESSES` | none | Read by the deploy kits, not the API: public addresses of those storages, separated by spaces, for the site's security policy |
 | `DONLOFT_SCANNER` | off | `host:port` of the virus scanner. In the deploy kits `COMPOSE_PROFILES=scanner` starts one and sets this ([file safety](../33-file-safety.md)) |
 | `DONLOFT_SCAN_MAX_BYTES` | 512 MB | Largest file sent to the scanner. Raise the scanner's own limits with it |
 | `DONLOFT_SECRETS_KEY` 🔑 | new at each start | At least 32 characters. Seals keys customers lend while their files are copied out. Without it a copy pauses at each deploy |
