@@ -1,6 +1,6 @@
 // Apps signed in by AccessLobby (docs/31-apps.md), against a small stand-in for it.
 import assert from 'node:assert/strict'
-import { createPublicKey, generateKeyPairSync, randomUUID, sign, verify } from 'node:crypto'
+import { createHash, createPublicKey, generateKeyPairSync, randomUUID, sign, verify } from 'node:crypto'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { after, before, beforeEach, test } from 'node:test'
@@ -8,6 +8,8 @@ import { after, before, beforeEach, test } from 'node:test'
 import { donloft } from '../../docs/examples/donloft-app.mjs'
 import { APP_ROUTES, appSignIn } from '../src/apps.ts'
 import { loadConfig } from '../src/config.ts'
+import { removeExpiredFiles } from '../src/routes/lifecycle.ts'
+import { placeHold, releaseHold } from '../src/holds.ts'
 import { built, operations, routeKey } from './contract.ts'
 import { setup } from './helpers.ts'
 
@@ -132,6 +134,75 @@ test('the example client signs in with its key, stores a file, reads that versio
 
   await app.remove(file.fileId)
   await assert.rejects(app.get(file.fileId, file.versionId), { status: 404 })
+})
+
+test('a temporary file goes when its time is over, unless it is kept or shared', async () => {
+  const own = await connect()
+  const app = donloft({
+    url: base,
+    issuer,
+    appId: own.accessLobbyId,
+    privateKey: appKey.privateKey.export({ type: 'pkcs8', format: 'pem' }) as string,
+    // The stand-in signs in one app only, so this one brings its own tokens.
+    fetch: (url: string, init: RequestInit) => {
+      const headers = new Headers(init?.headers)
+      if (headers.has('authorization')) headers.set('authorization', `Bearer ${token(own.accessLobbyId)}`)
+      if (url.endsWith('/token')) return Promise.resolve(Response.json({ access_token: 'x', expires_in: 300 }))
+      return fetch(url, { ...init, headers })
+    },
+  })
+  const temp = await app.put('export.zip', 'zip', { keepHours: 24 })
+  const kept = await app.put('kept.zip', 'kept', { keepHours: 24 })
+  const linked = await app.put('linked.zip', 'linked', { keepHours: 24 })
+  const plain = await app.put('plain.zip', 'plain')
+  const item = async (f: { fileId: string }) => (await asApp(own.accessLobbyId, `/v1/scopes/${own.id}/items/${f.fileId}`)).json()
+  assert.ok(Math.abs(Date.parse((await item(temp)).expiresAt) - Date.now() - 86400_000) < 60_000)
+  assert.equal((await item(plain)).expiresAt, undefined)
+  await app.keep(kept.fileId)
+  assert.equal((await item(kept)).expiresAt, undefined)
+  const link = await t.app.inject({
+    method: 'PUT',
+    url: `/v1/scopes/${own.id}/items/${linked.fileId}/review-link`,
+    payload: { mode: 'latest', days: 7, comments: false },
+    headers: { 'x-dev-person': 'jane' },
+  })
+  assert.equal(link.statusCode, 200, link.body)
+
+  assert.equal(await removeExpiredFiles(t.db, t.store), 0, 'not yet')
+  await t.db.query(`UPDATE entry SET expires_at = now() - interval '1 minute' WHERE scope_id = $1 AND expires_at IS NOT NULL`, [own.id])
+  const { rows } = await t.db.query<{ id: string }>('SELECT principal_id AS id FROM scope_binding WHERE scope_id = $1', [own.id])
+  const actorId = rows[0]!.id
+  const hold = await t.db.tx((q) => placeHold(q, { scopeId: own.id, fileId: temp.fileId, kind: 'legal_hold', reason: 'Court order', actorId }))
+  assert.equal(await removeExpiredFiles(t.db, t.store), 0, 'a hold wins')
+  await t.db.tx((q) => releaseHold(q, own.id, hold.id, actorId, 'Withdrawn'))
+  assert.equal(await removeExpiredFiles(t.db, t.store), 1)
+  assert.equal((await item(temp)).code, 'not_found')
+  for (const f of [kept, linked, plain]) assert.equal((await item(f)).state, 'ready')
+  assert.equal((await jane().get(`/v1/scopes/${own.id}/usage`)).json().usedBytes, 15)
+  assert.equal((await jane().get(`/v1/scopes/${own.id}/cleanup`)).json().temporary.files, 1)
+
+  // Brought back from Trash after its time: someone wants it.
+  await app.remove(linked.fileId)
+  assert.equal(await removeExpiredFiles(t.db, t.store), 0, 'Trash has its own time')
+  const back = await asApp(own.accessLobbyId, `/v1/scopes/${own.id}/items/${linked.fileId}/restore`, { method: 'POST', payload: {}, headers: { 'if-match': '"2"' } })
+  assert.equal(back.statusCode, 200, back.body)
+  assert.equal(await removeExpiredFiles(t.db, t.store), 0)
+})
+
+test('people’s own files are never temporary, and an app cannot make a stored file so', async () => {
+  const s = await jane().scope()
+  const r = await jane().post(`/v1/scopes/${s}/uploads`, { name: 'x', parentId: null, bytes: 1, keepHours: 1 })
+  assert.equal(r.json().code, 'temporary_apps_only')
+  const own = await connect()
+  const f = (await asApp(own.accessLobbyId, `/v1/scopes/${own.id}/folders`, { method: 'POST', payload: { name: 'F', parentId: null } })).json()
+  const soon = await t.app.inject({
+    method: 'PATCH',
+    url: `/v1/scopes/${own.id}/items/${f.id}`,
+    payload: { expiresAt: new Date().toISOString() },
+    headers: { authorization: `Bearer ${token(own.accessLobbyId)}`, 'idempotency-key': randomUUID(), 'if-match': '"1"' },
+  })
+  assert.equal(soon.statusCode, 400)
+  assert.ok(!Object.keys(APP_ROUTES).some((k) => /cleanup|versions\/remove/.test(k)), 'cleaning up is for people')
 })
 
 test('a wrong key gets no token', async () => {
@@ -275,4 +346,219 @@ test('only chosen people connect apps, each AccessLobby ID once', async () => {
     t.config.appDevelopers = allowed
   }
   assert.deepEqual(loadConfig({ DONLOFT_AUTH_MODE: 'dev' }).appDevelopers, [], 'nobody, unless the server names them')
+})
+
+/** A connected app that has signed in, and a file of one of these people. */
+async function signedIn(access: 'read' | 'write' = 'read') {
+  const app = await connect(access)
+  assert.equal((await asApp(app.accessLobbyId, '/v1/scopes')).statusCode, 200)
+  return app
+}
+async function fileOf(person: string, text = 'Hello app') {
+  const p = t.as(person)
+  const scope = await p.scope()
+  const bytes = Buffer.from(text)
+  const u = (await p.post(`/v1/scopes/${scope}/uploads`, { name: `f-${randomUUID()}.txt`, parentId: null, bytes: bytes.length })).json()
+  const parts = []
+  for (let i = 1; i <= u.partCount; i++) {
+    const part = bytes.subarray((i - 1) * u.partSize, i * u.partSize)
+    const sha256 = createHash('sha256').update(part).digest('hex')
+    const r = await t.app.inject({
+      method: 'PUT',
+      url: `/v1/scopes/${scope}/uploads/${u.id}/parts/${i}`,
+      payload: part,
+      headers: { 'x-dev-person': person, 'x-part-sha256': sha256, 'content-type': 'application/octet-stream' },
+    })
+    assert.ok(r.statusCode < 300, r.body)
+    parts.push({ index: i, bytes: part.length, sha256 })
+  }
+  const done = (await p.post(`/v1/scopes/${scope}/uploads/${u.id}/complete`, { parts })).json()
+  return { scope, fileId: done.fileId as string, versionId: done.versionId as string }
+}
+type File = Awaited<ReturnType<typeof fileOf>>
+const hand = (person: string, f: File, appId: string, more: object = {}) =>
+  t.as(person).post(`/v1/scopes/${f.scope}/items/${f.fileId}/handoffs`, { appId, versionId: f.versionId, days: 7, ...more })
+const stop = (person: string, scope: string, id: string) =>
+  t.app.inject({ method: 'DELETE', url: `/v1/scopes/${scope}/handoffs/${id}`, headers: { 'x-dev-person': person } })
+const received = async (app: { id: string; accessLobbyId: string }) =>
+  (await asApp(app.accessLobbyId, `/v1/scopes/${app.id}/received`)).json().items as { id: string; name: string; note?: string; from: string; fetched: boolean }[]
+const content = (app: { id: string; accessLobbyId: string }, id: string) => asApp(app.accessLobbyId, `/v1/scopes/${app.id}/received/${id}/content`)
+const list = async (person: string, scope: string) => (await t.as(person).get(`/v1/scopes/${scope}/handoffs`)).json().items
+
+test('a file handed to an app is that version only, and the person sees when it was downloaded', async () => {
+  const appId = (await jane().get('/v1/apps')).json().items.find((a: { accessLobbyId: string }) => a.accessLobbyId === TRACKER).id
+  const f = await fileOf('jane', 'Paid in full')
+  const made = await hand('jane', f, appId, { note: ' Receipt for the drill ' })
+  assert.equal(made.statusCode, 201, made.body)
+  assert.equal(made.json().note, 'Receipt for the drill')
+  assert.equal(made.json().versionNumber, 1)
+  assert.equal(made.json().fetchedAt, undefined)
+
+  const app = donloft({ url: base, issuer, appId: TRACKER, privateKey: appKey.privateKey.export({ type: 'pkcs8', format: 'pem' }) as string })
+  const [file] = await app.received()
+  assert.equal(file.id, made.json().id)
+  assert.deepEqual([file.note, file.from, file.fetched], ['Receipt for the drill', 'jane', false])
+  const bytes = await (await app.receive(file.id)).text()
+  assert.equal(bytes, 'Paid in full')
+  assert.equal(createHash('sha256').update(bytes).digest('hex'), file.sha256)
+  assert.ok((await list('jane', f.scope))[0].fetchedAt)
+  assert.equal((await app.received())[0].fetched, true)
+
+  // Nothing else of this person opened up.
+  assert.equal((await asApp(TRACKER, `/v1/scopes/${f.scope}/items/${f.fileId}`)).statusCode, 404)
+  // The listing says who can get the file, and the history says what happened.
+  const entry = (await jane().get(`/v1/scopes/${f.scope}/items/${f.fileId}`)).json()
+  assert.equal(entry.handoffs[0].appName, 'Tool Tracker')
+  const history = (await jane().get(`/v1/scopes/${f.scope}/activity`)).json().items
+  assert.deepEqual([history[0].action, history[0].detail], ['handoff.created', { app: 'Tool Tracker' }])
+})
+
+test('stopping, Trash, the end date and switching the app off each end the download', async () => {
+  const app = await signedIn()
+  const f = await fileOf('jane')
+  const give = async () => (await hand('jane', f, app.id)).json().id as string
+
+  const first = await give()
+  assert.equal((await content(app, first)).body, 'Hello app')
+  assert.equal((await stop('jane', f.scope, first)).statusCode, 204)
+  assert.equal((await stop('jane', f.scope, first)).statusCode, 204, 'stopping twice is fine')
+  assert.equal((await content(app, first)).statusCode, 404)
+  assert.deepEqual(await received(app), [])
+
+  const second = await give()
+  const third = await give()
+  assert.equal((await content(app, second)).statusCode, 404, 'the same version again replaces the earlier one')
+  assert.deepEqual((await received(app)).map((x) => x.id), [third])
+
+  await change('jane', app.id, { state: 'off' })
+  assert.equal((await content(app, third)).json().code, 'app_off')
+  assert.equal((await list('jane', f.scope))[0].app.state, 'off')
+  assert.equal((await hand('jane', f, app.id)).json().code, 'app_not_ready')
+  await change('jane', app.id, { state: 'on' })
+
+  await t.db.query(`UPDATE file_handoff SET expires_at = now() - interval '1 second' WHERE id = $1`, [third])
+  assert.equal((await content(app, third)).statusCode, 404)
+  assert.equal((await list('jane', f.scope))[0].state, 'expired')
+
+  const fourth = await give()
+  const entry = (await jane().get(`/v1/scopes/${f.scope}/items/${f.fileId}`)).json()
+  const headers = { 'if-match': `"${entry.revision}"`, 'idempotency-key': randomUUID() }
+  const trashed = await jane().post(`/v1/scopes/${f.scope}/items/${f.fileId}/trash`, undefined, headers)
+  assert.equal(trashed.statusCode, 200, trashed.body)
+  assert.equal((await content(app, fourth)).statusCode, 404)
+  await jane().post(`/v1/scopes/${f.scope}/items/${f.fileId}/restore`, undefined, {
+    'if-match': `"${trashed.json().revision}"`,
+    'idempotency-key': randomUUID(),
+  })
+  assert.equal((await content(app, fourth)).statusCode, 404, 'restoring does not hand it over again')
+})
+
+test('only a real, signed-in app that the person may use gets a file', async () => {
+  const waiting = await connect()
+  const app = await signedIn()
+  const other = await signedIn()
+  const f = await fileOf('jane')
+  const mine = (await jane().get('/v1/handoff-apps')).json().items as { id: string; state: string }[]
+  assert.equal(mine.find((a) => a.id === waiting.id)!.state, 'waiting')
+  assert.equal(mine.find((a) => a.id === app.id)!.state, 'ready')
+  assert.equal((await hand('jane', f, waiting.id)).json().code, 'app_not_ready')
+  assert.equal((await hand('jane', f, randomUUID())).statusCode, 404)
+  assert.equal((await hand('jane', { ...f, versionId: randomUUID() }, app.id)).statusCode, 404)
+
+  // Another app, another person and even the app's own owner cannot use the app's side.
+  const id = (await hand('jane', f, app.id)).json().id as string
+  assert.equal((await content(other, id)).statusCode, 404)
+  assert.equal((await asApp(other.accessLobbyId, `/v1/scopes/${app.id}/received`)).statusCode, 404)
+  assert.equal((await jane().get(`/v1/scopes/${app.id}/received`)).statusCode, 404)
+  assert.equal((await stop('kofi', f.scope, id)).statusCode, 404)
+  assert.equal((await t.as('kofi').get(`/v1/scopes/${f.scope}/handoffs`)).statusCode, 404)
+
+  // Someone else's app is not offered, until the server names it for everyone.
+  const k = await fileOf('kofi')
+  assert.deepEqual((await t.as('kofi').get('/v1/handoff-apps')).json().items, [])
+  assert.equal((await hand('kofi', k, app.id)).statusCode, 404)
+  try {
+    t.config.sharedApps = [app.accessLobbyId]
+    assert.deepEqual((await t.as('kofi').get('/v1/handoff-apps')).json().items.map((a: { id: string }) => a.id), [app.id])
+    const theirs = (await hand('kofi', k, app.id)).json().id as string
+    assert.equal((await content(app, theirs)).statusCode, 200)
+    // jane connected the app, but kofi's file was given to the app and not to jane.
+    assert.equal((await jane().get(`/v1/scopes/${k.scope}/items/${k.fileId}`)).statusCode, 404)
+    t.config.sharedApps = []
+    assert.equal((await content(app, theirs)).statusCode, 404, 'taking the name off the list stops it')
+    assert.equal((await list('kofi', k.scope))[0].app.state, 'off')
+  } finally {
+    t.config.sharedApps = []
+  }
+  assert.deepEqual(loadConfig({ DONLOFT_AUTH_MODE: 'dev' }).sharedApps, [], 'no app is for everyone by default')
+  assert.throws(() => loadConfig({ DONLOFT_AUTH_MODE: 'dev', DONLOFT_SHARED_APPS: '*' }), /AccessLobby app IDs/)
+})
+
+test('both lists come in pages', async () => {
+  const app = await signedIn()
+  const files = [await fileOf('ama'), await fileOf('ama'), await fileOf('ama')]
+  try {
+    t.config.sharedApps = [app.accessLobbyId]
+    const ids: string[] = []
+    for (const f of files) ids.push((await hand('ama', f, app.id)).json().id)
+    const walk = async (get: (query: string) => Promise<{ json: () => any }>) => {
+      const seen: string[] = []
+      for (let query = '?limit=2'; query; ) {
+        const page = (await get(query)).json()
+        seen.push(...page.items.map((x: { id: string }) => x.id))
+        query = page.nextCursor ? `?limit=2&cursor=${page.nextCursor}` : ''
+      }
+      return seen
+    }
+    assert.deepEqual(await walk((query) => t.as('ama').get(`/v1/scopes/${files[0]!.scope}/handoffs${query}`)), [...ids].reverse())
+    assert.deepEqual(await walk((query) => asApp(app.accessLobbyId, `/v1/scopes/${app.id}/received${query}`)), ids)
+  } finally {
+    t.config.sharedApps = []
+  }
+})
+
+test('an app keeps its own files as evidence, and cannot end what DonLoft placed', async () => {
+  const a = await connect()
+  const scope = `/v1/scopes/${a.id}`
+  const put = async (name: string) => {
+    const body = Buffer.from('proof')
+    const sha256 = createHash('sha256').update(body).digest('hex')
+    const u = (await asApp(a.accessLobbyId, `${scope}/uploads`, { method: 'POST', payload: { name, parentId: null, bytes: 5 } })).json()
+    await t.app.inject({
+      method: 'PUT',
+      url: `${scope}/uploads/${u.id}/parts/1`,
+      headers: { authorization: `Bearer ${token(a.accessLobbyId)}`, 'x-part-sha256': sha256, 'content-type': 'application/octet-stream' },
+      payload: body,
+    })
+    await asApp(a.accessLobbyId, `${scope}/uploads/${u.id}/complete`, { method: 'POST', payload: { parts: [{ index: 1, bytes: 5, sha256 }] } })
+    return u.fileId as string
+  }
+  const id = await put('delivery.txt')
+  const until = new Date(Date.now() + 86400_000).toISOString()
+  const key = { 'idempotency-key': 'hold-1' }
+  const place = () =>
+    asApp(a.accessLobbyId, `${scope}/items/${id}/holds`, { method: 'POST', headers: key, payload: { kind: 'retention', until, reason: 'Proof', reference: 'TRIP-1' } })
+  const made = await place()
+  assert.equal(made.statusCode, 201, made.body)
+  assert.equal(made.json().mode, 'governance')
+  assert.deepEqual((await place()).json(), made.json(), 'a repeated request makes one hold')
+  assert.equal((await asApp(a.accessLobbyId, `${scope}/items/${id}`)).json().kept.until, until)
+
+  const later = new Date(Date.now() + 5 * 86400_000).toISOString()
+  const moved = await t.app.inject({
+    method: 'PATCH',
+    url: `${scope}/holds/${made.json().id}`,
+    headers: { authorization: `Bearer ${token(a.accessLobbyId)}` },
+    payload: { until: later },
+  })
+  assert.equal(moved.json().until, later, moved.body)
+  const release = (hold: string) => asApp(a.accessLobbyId, `${scope}/holds/${hold}/release`, { method: 'POST', payload: { reason: 'Done' } })
+  assert.equal((await release(made.json().id)).statusCode, 200)
+  assert.equal((await release(made.json().id)).statusCode, 404)
+
+  const owner = await t.db.query<{ id: string }>('SELECT principal_id AS id FROM scope_binding WHERE scope_id = $1 LIMIT 1', [a.id])
+  const ours = await t.db.tx((q) => placeHold(q, { scopeId: a.id, fileId: id, kind: 'legal_hold', reason: 'x', actorId: owner.rows[0]!.id }))
+  assert.equal((await release(ours.id)).statusCode, 404)
+  // The person who owns the app's storage cannot place or end holds either.
+  assert.equal((await jane().post(`${scope}/items/${id}/holds`, { kind: 'legal_hold', reason: 'x' })).json().code, 'apps_only')
 })

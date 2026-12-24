@@ -140,12 +140,9 @@ export function Overview({
           <div className="quick-grid">
             {quick.map((x) => (
               <article key={x.id} className="quick-item">
-                <button
-                  className="quick-main"
-                  aria-label={'Open ' + x.name}
-                  onClick={() => open(x)}
-                >
-                  <span className="quick-art">
+                <button className="quick-main" onClick={() => open(x)}>
+                  <span className="sr-only">Open </span>
+                  <span className="quick-art" aria-hidden="true">
                     <Thumb x={x} />
                   </span>
                   <span className="quick-line">
@@ -284,6 +281,7 @@ export function Overview({
   )
 }
 
+/** The browser-only preview's Apps page. On a real server it is components/AppsPage.tsx. */
 export function AppsHub({
   items,
   space,
@@ -308,15 +306,9 @@ export function AppsHub({
   return (
     <div className="hub">
       <p>
-        Choose a file and approve one version for a specific task.{' '}
-        {connected ? 'This is practice: no file is sent' : 'This preview sends no data'} and no
+        Choose a file and approve one version for a specific task. This preview sends no data and no
         credits are used.
       </p>
-      {connected && (
-        <button className="textbtn hub-real" onClick={() => go('developers')}>
-          Give a real app its own storage
-        </button>
-      )}
       <div className="peer-grid">
         {peers.map(({ icon: I, name, text }) => (
           <button

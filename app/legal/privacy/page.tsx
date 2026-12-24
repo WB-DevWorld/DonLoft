@@ -31,6 +31,7 @@ const sections: Section[] = [
         'Storage usage, so we can apply your storage limit.',
         'Security and service records: sign-in sessions, the IP address and browser of each request, errors and an audit trail of important actions, such as deleting a file or changing access.',
         'What you tell us when you contact support.',
+        'Reports of harmful or unlawful content: what was reported and why, anything you add, and an email address if you give one. The owner is not told who reported it.',
       ],
       'We do not sell your data, show advertising or use third-party analytics or tracking.',
     ],
@@ -39,7 +40,7 @@ const sections: Section[] = [
     id: 'files',
     heading: 'Your files',
     body: [
-      'Your files belong to you. We store them to keep them available to you and to the people you share them with. We do not look at their contents, except where you ask us to (for example in a support request), where automated checks need to process them to keep the service safe (for example scanning for malware or making a preview you asked for), or where the law requires it.',
+      'Your files belong to you. We store them to keep them available to you and to the people you share them with. We do not look at their contents, except where you ask us to (for example in a support request), where automated checks need to process them to keep the service safe (for example scanning for malware or making a preview you asked for), where someone reports a file that you made public or shared with them, or where the law requires it. Support staff can see the type, size and state of a file, not its name or contents; a report also shows its name.',
       'People you share files with can see and download them within the access you give, and can keep copies they downloaded. Withdrawing access stops new access; it cannot recall earlier downloads.',
     ],
   },
@@ -60,6 +61,7 @@ const sections: Section[] = [
     heading: 'Cookies and storage in your browser',
     body: [
       'DonLoft uses one essential cookie to keep you signed in, plus a matching anti-forgery check. They are needed for the service to work, so they do not require consent. The sign-in cookie ends when you sign out or after a few hours without use.',
+      'When you open a file through a link, DonLoft may keep one or two small cookies for that link only: that you gave its password (12 hours) and that your download was counted (1 hour). They do not say who you are.',
       'The DonLoft app also keeps a local copy of the app itself in your browser so it opens quickly and offline. The local preview stores sample files in your browser only; clearing your browser data removes them.',
     ],
   },
@@ -90,9 +92,12 @@ const sections: Section[] = [
     heading: 'How long we keep data',
     body: [
       [
-        'Files and their versions: until you delete them. Items in Trash are deleted for good 30 days after you trash them, or sooner if you empty Trash.',
+        'Files and their versions: until you delete them. The owner of a workspace can also set a limit on how long earlier versions stay.',
+        'Items in Trash: deleted for good 30 days after you trash them, unless the Storage page shows another time, or sooner if you empty Trash.',
+        'Temporary files an app stores in its own space: until the time the app set.',
         'Database backups: up to 14 days, then they are overwritten.',
         'Sign-in sessions: until you sign out or they expire.',
+        'Reports of harmful content: the details, contact address and link until 180 days after we decide. We keep the reason and the decision.',
         'Security logs: up to [90] days, longer only while we investigate an incident.',
         'Account records: while your account is open, then up to [90] days so you can export your files, unless the law requires us to keep something longer.',
       ],

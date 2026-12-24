@@ -1,7 +1,8 @@
-import { Item, latest, uid, type AppUse } from './types'
+import { Item, latest, uid, versionNumber, type AppUse } from './types'
 import { endReview, liveReview } from './access'
 
-// Local app use records model explicit consent. Nothing leaves this browser.
+// In the browser-only preview, app use records model explicit consent and nothing leaves this browser.
+// On a real server they are the handoffs it lists (lib/remote.ts).
 export const purposes = {
   MindMesh: 'Draft a file summary',
   ResearchFlow: 'Add a source to a study',
@@ -31,7 +32,7 @@ export function appUses(
   return (x.apps || []).map((entry) => {
     const data = x.appUses?.find((use) => use.entry === entry)
     if (data) {
-      const available = x.versions.some((v) => v.id === data.versionId)
+      const available = data.live || x.versions.some((v) => v.id === data.versionId)
       return {
         ...data,
         status: !available ? 'Unavailable' : data.expires > now ? 'Active' : 'Expired',
@@ -85,7 +86,7 @@ export function handoffPatch(
     throw Error('Choose a destination and an expiry.')
   if (hasHandoff(x, app, label, now))
     throw Error('This destination already has access to this version.')
-  const revision = x.versions.length
+  const revision = versionNumber(x)
   const entry = app + ' v' + revision + ' · ' + purposes[app] + ' · ' + label
   const record: AppUse = {
     id: uid(),
@@ -114,7 +115,7 @@ export function revokeHandoff(x: Item, idOrEntry: string): Partial<Item> {
 
 export function pinnedNumber(x: Item) {
   if (!x.publicId || !x.publishedVersion || x.trash) return 0
-  return x.versions.findIndex((y) => y.id === x.publishedVersion) + 1
+  return versionNumber(x, x.publishedVersion)
 }
 
 export function clearAccess(): Partial<Item> {

@@ -16,9 +16,10 @@ x-built-differently:
   starItem, unstarItem: setMarks sets the star, with colour and tags.
   listRenditions: The media block on every item lists a photo's sizes. Renditions with their own IDs, and safe previews of other kinds of file, are not built.
   createReview: setReviewLink makes a review link for 1, 7 or 30 days.
+  readWithdrawal for handoffs: endHandoff stops an app at once. Waiting until the app says it removed its copy is not built.
   createPublication: publish makes a file's public page from a whole version. Publishing a rendition, or for a peer application, is not built.
   createCollection, publishCollection, withdrawCollection: saveCollection does all of these in one call, without a revision check.
-  startExport and the other export jobs: listExport and readExportBytes let the owner take everything away. An archive made by the server is not built.
+  downloadExport: listExport and readExportBytes let the owner take everything away, and startExport copies it to the owner's own storage. An archive made by the server is not built.
   listEvents: Webhooks send the same events (30-webhooks.md). A feed to read them from is not built.
 x-planned-changes:
   # Planned additions to operations that exist in 06-api.yaml.
@@ -189,34 +190,6 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/NewPublication'
-  /v1/scopes/{scopeId}/items/{itemId}/handoffs:
-    post:
-      operationId: createHandoff
-      summary: Grant one registered application one version for one external use
-      description: Authorize the named application, scoped target, pinned revision, purpose, action and expiry.
-        Reject conflicting active references. Repeat an identical command with its original key for retry.
-        Reuse of the same bytes in a second post requires a different external reference and grant.
-      parameters:
-      - $ref: '#/components/parameters/scopeId'
-      - $ref: '#/components/parameters/itemId'
-      - $ref: '#/components/parameters/Request'
-      - $ref: '#/components/parameters/Key'
-      - $ref: '#/components/parameters/Revision'
-      responses:
-        '201':
-          description: Grant a registered application a scoped reference
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Access'
-        default:
-          $ref: '#/components/responses/Error'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/NewHandoff'
   /v1/scopes/{scopeId}/collections:
     post:
       operationId: createCollection
@@ -305,97 +278,6 @@ paths:
               schema: {$ref: '#/components/schemas/Withdrawal'}
         default:
           $ref: '#/components/responses/Error'
-  /v1/scopes/{scopeId}/exports:
-    post:
-      operationId: startExport
-      summary: Queue an authorized archive snapshot
-      parameters:
-      - $ref: '#/components/parameters/scopeId'
-      - $ref: '#/components/parameters/Request'
-      - $ref: '#/components/parameters/Key'
-      responses:
-        '202':
-          description: Queue an authorized archive snapshot
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ExportJob'
-        default:
-          $ref: '#/components/responses/Error'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/ExportIntent'
-  /v1/scopes/{scopeId}/exports/{exportId}:
-    get:
-      operationId: readExport
-      summary: Read export status and totals
-      parameters:
-      - $ref: '#/components/parameters/scopeId'
-      - $ref: '#/components/parameters/exportId'
-      - $ref: '#/components/parameters/Request'
-      responses:
-        '200':
-          description: Read export status and totals
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ExportJob'
-        default:
-          $ref: '#/components/responses/Error'
-    delete:
-      operationId: cancelExport
-      summary: Cancel export or expire its download
-      parameters:
-      - $ref: '#/components/parameters/scopeId'
-      - $ref: '#/components/parameters/exportId'
-      - $ref: '#/components/parameters/Request'
-      - $ref: '#/components/parameters/Key'
-      responses:
-        '204':
-          description: Cancel export or expire its download
-        default:
-          $ref: '#/components/responses/Error'
-  /v1/scopes/{scopeId}/exports/{exportId}/content:
-    get:
-      operationId: downloadExport
-      summary: Download verified archive with manifest and exceptions
-      parameters:
-      - $ref: '#/components/parameters/scopeId'
-      - $ref: '#/components/parameters/exportId'
-      - $ref: '#/components/parameters/Request'
-      - $ref: '#/components/parameters/Range'
-      responses:
-        '200':
-          description: Download verified archive with manifest and exceptions
-          content:
-            application/octet-stream:
-              schema:
-                type: string
-                format: binary
-        default:
-          $ref: '#/components/responses/Error'
-        '206':
-          description: Authorized byte range
-          headers:
-            Content-Range:
-              schema:
-                type: string
-          content:
-            application/octet-stream:
-              schema:
-                type: string
-                format: binary
-        '416':
-          description: Requested range unavailable
-          headers:
-            Content-Range:
-              schema:
-                type: string
-      description: Recheck every selected right before delivery. Ready or explicitly partial archives only.
-        Rebuild if the selected permissions changed.
   /v1/scopes/{scopeId}/events:
     get:
       operationId: listEvents
@@ -448,13 +330,6 @@ components:
         format: uuid
     versionId:
       name: versionId
-      in: path
-      required: true
-      schema:
-        type: string
-        format: uuid
-    exportId:
-      name: exportId
       in: path
       required: true
       schema:
@@ -756,41 +631,6 @@ components:
       - purpose
       - bytes
       - mediaType
-    NewHandoff:
-      type: object
-      additionalProperties: false
-      properties:
-        applicationId:
-          type: string
-          format: uuid
-        externalRef:
-          type: string
-          minLength: 1
-          maxLength: 160
-          description: Opaque stable identifier of the use within the application. No titles, user data or credentials.
-        purpose:
-          type: string
-          minLength: 1
-          maxLength: 256
-        versionId:
-          type: string
-          format: uuid
-        expiresAt:
-          type: string
-          format: date-time
-        action:
-          type: string
-          enum:
-          - preview
-          - download
-          - process
-      required:
-      - applicationId
-      - externalRef
-      - purpose
-      - versionId
-      - expiresAt
-      - action
     ReviewMode:
       type: string
       enum: [pinned, latest, approved]
@@ -940,75 +780,6 @@ components:
       required:
       - access
       - reviewUrl
-    ExportIntent:
-      type: object
-      additionalProperties: false
-      properties:
-        selection:
-          oneOf:
-          - type: string
-            enum:
-            - entireScope
-          - type: array
-            items:
-              type: string
-              format: uuid
-            minItems: 1
-            maxItems: 500
-            uniqueItems: true
-        versions:
-          type: string
-          enum:
-          - current
-          - allRetained
-        includePermissions:
-          description: Requires separate owner authorization. Produce inert permission mappings and exceptions only. Never emit credentials or bearer links.
-          type: boolean
-        includeAudit:
-          type: boolean
-      required:
-      - selection
-      - versions
-      - includePermissions
-    ExportJob:
-      type: object
-      additionalProperties: false
-      properties:
-        id:
-          type: string
-          format: uuid
-        state:
-          type: string
-          enum:
-          - queued
-          - writing
-          - verifying
-          - ready
-          - partial
-          - failed
-          - cancelled
-          - expired
-        verified:
-          type: integer
-          minimum: 0
-          format: int64
-        failed:
-          type: integer
-          minimum: 0
-          format: int64
-        excluded:
-          type: integer
-          minimum: 0
-          format: int64
-        expiresAt:
-          type: string
-          format: date-time
-      required:
-      - id
-      - state
-      - verified
-      - failed
-      - excluded
     Fact:
       type: object
       additionalProperties: false

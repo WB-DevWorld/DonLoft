@@ -5,6 +5,24 @@ import type { About } from './about'
 import { sha256Stream } from './sha256'
 
 export type Author = { id: string; name: string }
+export interface ReviewLink {
+  id: string
+  token: string
+  mode: 'pinned' | 'latest' | 'approved'
+  name: string
+  comments: boolean
+  expiresAt: string
+  versionId?: string
+  /** The owner's own note. */
+  label?: string
+  hasPassword: boolean
+  downloads: number
+  maxDownloads?: number
+}
+export interface ManagedLink extends ReviewLink {
+  createdAt: string
+  lastDownloadAt?: string
+}
 export type Entry = {
   id: string
   parentId: string | null
@@ -24,16 +42,27 @@ export type Entry = {
   tags?: string[]
   color?: string
   trashedAt?: string
+  /** In the trash list: when it will be deleted for good. */
+  deletesAt?: string
+  /** Set while the file may not be deleted for good; without `until`, no end is known. */
+  kept?: { until?: string }
   sharedWith?: string[]
-  review?: {
-    token: string
-    mode: 'pinned' | 'latest' | 'approved'
-    name: string
-    comments: boolean
-    expiresAt: string
-    versionId?: string
-  }
+  /** One of its live review links: the newest with comments, or else the newest. */
+  review?: ReviewLink
+  /** Every live review link that allows comments. */
+  reviewRooms?: { token: string; versionId: string }[]
   publication?: { id: string; versionId: string; name: string }
+  /** Set while DonLoft's staff block it from being shared. */
+  takenDown?: Blocked
+  /** Apps that can download it now. */
+  handoffs?: {
+    id: string
+    appName: string
+    versionId: string
+    versionNumber: number
+    note?: string
+    expiresAt: string
+  }[]
   /** Served sizes made by the API; variant URLs start with /v1. */
   media?: Media
 }
@@ -62,6 +91,7 @@ export type Marks = { starred?: boolean; color?: string | null; tags?: string[] 
 export type Revision = {
   id: string
   fileId: string
+  number: number
   bytes: number
   sha256: string
   mediaType: string
@@ -82,6 +112,9 @@ export type Access = {
   name?: string
   /** Access that has ended: browsers that opened the file and have not confirmed removing it. */
   waitingDevices?: number
+  /** Access that has ended: browsers known to have opened the file, those included. */
+  openedDevices?: number
+  endedAt?: string
 }
 /** Something that was shared until its file went to Trash. */
 export type EndedShare = {
@@ -134,12 +167,14 @@ type Edition = {
 }
 export type ServerCollection = {
   id: string
+  takenDown?: Blocked
   updatedAt: string
   draft?: Edition
   published?: Edition & { token: string; date: string }
 }
 export type ServerRequest = {
   id: string
+  takenDown?: Blocked
   title: string
   folderId: string
   expiresAt: string
@@ -164,7 +199,20 @@ export type ServerActivity = {
   action: string
   itemId?: string
   itemName?: string
-  detail: { from?: string; title?: string; label?: string; days?: number; access?: string }
+  detail: {
+    from?: string
+    title?: string
+    label?: string
+    days?: number
+    access?: string
+    app?: string
+    off?: boolean
+    keepLatest?: number
+    keepDays?: number
+    /** What DonLoft's staff blocked, and what they told the owner. */
+    kind?: string
+    message?: string
+  }
   by: string
 }
 export type Webhook = {
@@ -177,6 +225,38 @@ export type Webhook = {
   failures: number
   lastSuccessAt?: string
   createdAt: string
+}
+/** A copy of the workspace to its owner's own storage (docs/32-moving-out.md). */
+export type MoveOut = {
+  id: string
+  state: 'running' | 'paused' | 'done' | 'cancelled'
+  reason?: string
+  /** The other storage did not answer; the server tries again by itself. */
+  waiting?: boolean
+  target: { endpoint: string; region: string; bucket: string; folder: string }
+  createdAt: string
+  finishedAt?: string
+  versions: number
+  files: number
+  folders: number
+  bytes: number
+  copied: number
+  copiedBytes: number
+  failed: number
+  skipped: number
+  problems?: { path: string; state: string; reason: string }[]
+}
+export type MoveOutStart = {
+  endpoint: string
+  region: string
+  bucket: string
+  prefix: string
+  accessKeyId: string
+  secretAccessKey: string
+  versions: 'all' | 'current'
+  trash: boolean
+  folderIds: string[] | null
+  kinds: string[] | null
 }
 export type WebhookDelivery = {
   eventId: string
@@ -203,6 +283,30 @@ export type ConnectedApp = {
   access?: 'read' | 'write'
   identityEndsAt?: string
 }
+/** An app this person can give files to. Only 'ready' has signed in and still can. */
+export type HandoffApp = {
+  id: string
+  name: string
+  state: 'ready' | 'waiting' | 'off' | 'ended'
+  lastSeenAt?: string
+}
+/** One version of a file given to one app. */
+export type Handoff = {
+  id: string
+  fileId: string
+  fileName: string
+  versionId: string
+  versionNumber: number
+  app: HandoffApp
+  note?: string
+  state: 'active' | 'expired' | 'ended'
+  by: Author
+  createdAt: string
+  expiresAt: string
+  endedAt?: string
+  /** When the app first downloaded it. */
+  fetchedAt?: string
+}
 export type AppList = {
   items: ConnectedApp[]
   mayConnect: boolean
@@ -213,8 +317,34 @@ export type Usage = {
   reservedBytes: number
   limitBytes: number
   maxUploadBytes?: number
+  /** Days an item trashed now stays in Trash; null until it is deleted by hand. */
+  trashDays: number | null
   /** The plan's name; absent with the standard limits. */
   plan?: string
+}
+/** What keeping fewer earlier versions would remove. */
+export type VersionPreview = {
+  versions: number
+  bytes: number
+  files: number
+  /** Old enough to go, but shared, published, discussed or protected. */
+  keptVersions: number
+  largest: { fileId: string; name: string; versions: number; bytes: number }[]
+}
+export type VersionRule = {
+  keepLatest: number
+  keepDays: number
+  setAt: string
+  /** Nothing is removed before this. */
+  startsAt: string
+  setBy?: string
+}
+export type Cleanup = {
+  trashDays: number | null
+  rule: VersionRule | null
+  ruleWaitDays: number
+  earlierVersions: VersionPreview
+  temporary: { files: number; bytes: number }
 }
 export type TransferUsage = {
   kind: 'files' | 'previews' | 'shared' | 'links' | 'export'
@@ -237,6 +367,7 @@ export type Operations = {
   storage: { usedBytes: number; reservedBytes: number; allowedBytes: number }
   countMismatches: number
   webhooksOff: number
+  openReports: number
   accounts: {
     id: string
     adapter: string
@@ -246,6 +377,13 @@ export type Operations = {
     previewBytes: number
     freeBytes?: number
     totalBytes?: number
+    check?: {
+      at: string
+      leftovers: number
+      leftoverBytes: number
+      missing: number
+      wrongSize: number
+    }
   }[]
   uploads: { stage: string; count: number }[]
   queues: { name: string; waiting: number; failed: number; oldestSeconds: number }[]
@@ -279,10 +417,16 @@ export type OperatorUsage = {
   workspaceCount: number
   workspaces: WorkspaceUsage[]
 }
-export type PlanLimits = { name: string; storageBytes: number; maxUploadBytes: number | null }
+export type PlanLimits = {
+  name: string
+  storageBytes: number
+  maxUploadBytes: number | null
+  /** Days in Trash; null means the server's own number. */
+  trashDays: number | null
+}
 export type PlanRecord = PlanLimits & { id: string; workspaces: number }
 export type PlanList = {
-  standard: { storageBytes: number; maxUploadBytes: number }
+  standard: { storageBytes: number; maxUploadBytes: number; trashDays: number | null }
   items: PlanRecord[]
 }
 export type Bill = {
@@ -294,7 +438,117 @@ export type Bill = {
   amountMinor: number
 }
 export type Role = 'owner' | 'editor' | 'viewer'
-export type Scope = { id: string; label: string; kind: string; role: Role }
+/** Why DonLoft's staff blocked something, as its owner is told (docs/32-moderation.md). */
+export type Blocked = { reason: ReportReason; message: string; at: string }
+export type Scope = {
+  id: string
+  label: string
+  kind: string
+  role: Role
+  /** Members can read and download, and change nothing. */
+  suspended?: Blocked
+}
+export type ReportReason =
+  'malware' | 'scam' | 'child_safety' | 'violence' | 'privacy' | 'copyright' | 'other'
+export type ReportBody = {
+  reason: ReportReason
+  details?: string
+  contact?: string
+  versionId?: string
+  allowOpen?: boolean
+}
+export type TargetKind = 'file' | 'collection' | 'request'
+export type Report = {
+  id: string
+  workspaceId: string
+  kind: TargetKind
+  via: 'public' | 'review' | 'gallery' | 'request' | 'shared'
+  reason: ReportReason
+  state: 'open' | 'closed'
+  outcome?: 'taken_down' | 'no_action'
+  createdAt: string
+  closedAt?: string
+  openReports: number
+}
+export type SupportWorkspace = {
+  id: string
+  kind: string
+  label: string
+  state: 'active' | 'suspended' | 'closed'
+  createdAt: string
+  usedBytes: number
+  limitBytes: number
+  owner?: Author
+}
+export type SupportFile = {
+  id: string
+  kind: 'file' | 'folder'
+  state: 'active' | 'trashed' | 'purged'
+  createdAt: string
+  updatedAt: string
+  trashedAt?: string
+  mediaType?: string
+  bytes?: number
+  readable?: boolean
+  versions?: number
+  openTo?: { people: number; links: number; apps: number }
+}
+export type Takedown = {
+  id: string
+  kind: TargetKind | 'workspace'
+  workspaceId: string
+  targetId: string
+  reason: ReportReason
+  message: string
+  createdAt: string
+  by: Author
+}
+export type NewTakedown = Pick<
+  Takedown,
+  'kind' | 'workspaceId' | 'targetId' | 'reason' | 'message'
+> & { note?: string; reportId?: string }
+export type ReportDetail = Report & {
+  name: string
+  targetId: string
+  versionId?: string
+  details?: string
+  contact?: string
+  link?: string
+  workspace: SupportWorkspace
+  file?: SupportFile
+  takedowns: Takedown[]
+}
+export type AuditRecord = {
+  id: string
+  at: string
+  action: string
+  decision: 'allowed' | 'denied'
+  workspace?: { id: string; label: string }
+  by?: Author
+  targetId?: string
+  requestId?: string
+  detail: Record<string, unknown>
+}
+export type Lookup = {
+  workspace: SupportWorkspace
+  file?: SupportFile
+  place?: { kind: 'collection' | 'request'; id: string }
+  uploads: {
+    id: string
+    fileId: string
+    newFile: boolean
+    stage: string
+    reason?: string
+    extension?: string
+    bytes: number
+    parts: number
+    partsReceived: number
+    createdAt: string
+    expiresAt: string
+  }[]
+  takedowns: Takedown[]
+  records: AuditRecord[]
+}
 /** Where the person stands with the organization they use with DonLoft, from AccessLobby. */
 export type TeamStatus = {
   state: 'not_chosen' | 'chosen' | 'none' | 'ended'
@@ -349,6 +603,15 @@ export class ApiProblem extends Error {
   }
 }
 
+/** No answer at all: no connection, or nothing within the time limit. The change may have arrived. */
+export const noAnswer = (e: unknown) => e instanceof ApiProblem && e.status === 0
+export const unanswered = () =>
+  new ApiProblem(0, 'no_answer', 'DonLoft did not answer. Check your connection and try again.')
+/** How long a list or a change to sharing may take. File contents and long jobs have no limit. */
+export const ANSWER_MS = 45_000
+const SHARING =
+  /\/(access|invites|grants|review-links?|publication|handoffs|collections|requests|marks)(\/|$)/
+
 /** The API address baked in at build time; empty means the Server page shows setup help. */
 export const configuredApi = (process.env.NEXT_PUBLIC_API_URL ?? '').replace(/\/+$/, '')
 
@@ -392,6 +655,26 @@ export async function readContent(
   return (await get('')).blob()
 }
 
+/**
+ * An address the browser can download a file from by itself, straight to disk and without the page
+ * holding it. Asking for one byte first means a refusal is still an answer the page can explain.
+ */
+export async function contentAddress(base: string, path: string, f: typeof fetch = fetch) {
+  const direct = storageBlocked.has(base) ? '' : (path.includes('?') ? '&' : '?') + 'address=1'
+  const r = await f(base + '/v1' + path + direct, {
+    credentials: 'include',
+    headers: { Range: 'bytes=0-0' },
+  })
+  if (!r.ok) {
+    const p = (await r.json().catch(() => ({}))) as { code?: string; message?: string }
+    throw new ApiProblem(r.status, p.code ?? 'error', p.message ?? 'Could not open this file.')
+  }
+  if (r.headers.get('content-type')?.startsWith(ADDRESS_TYPE))
+    return ((await r.json()) as { url: string }).url
+  await r.body?.cancel()
+  return base + '/v1' + path
+}
+
 export interface ApiOptions {
   base: string
   /** Test sign-in name, sent as X-Dev-Person on servers that use test sign-in. */
@@ -408,18 +691,26 @@ export function apiClient({ base, person, csrf, onEnded, fetch: f = fetch }: Api
   async function call(
     method: string,
     path: string,
-    init: { body?: unknown; headers?: Record<string, string>; raw?: BodyInit } = {},
+    init: {
+      body?: unknown
+      headers?: Record<string, string>
+      raw?: BodyInit
+      /** Give up after a while. Only for answers that are quick to make. */
+      limited?: boolean
+    } = {},
   ) {
     const headers: Record<string, string> = { ...(init.headers ?? {}) }
     if (person) headers['X-Dev-Person'] = person
     if (csrf && method !== 'GET') headers['X-CSRF-Token'] = csrf
     if (init.body !== undefined) headers['Content-Type'] = 'application/json'
+    const limited = init.limited || (method !== 'GET' && SHARING.test(path))
     const r = await f(base + '/v1' + path, {
       method,
       headers,
       body: init.raw ?? (init.body === undefined ? undefined : JSON.stringify(init.body)),
       credentials: 'include',
-    })
+      ...(limited ? { signal: AbortSignal.timeout(ANSWER_MS) } : {}),
+    }).catch(() => Promise.reject(unanswered()))
     if (!r.ok) {
       let code = 'error',
         message = `The server answered ${r.status}.`
@@ -434,7 +725,12 @@ export function apiClient({ base, person, csrf, onEnded, fetch: f = fetch }: Api
     return r
   }
   const json = async <T>(method: string, path: string, init?: Parameters<typeof call>[2]) =>
-    (await (await call(method, path, init)).json()) as T
+    (await (
+      await call(method, path, { limited: method === 'GET', ...init })
+    )
+      .json()
+      // The connection can also be lost, or the time run out, halfway through an answer.
+      .catch((e) => Promise.reject(e instanceof SyntaxError ? e : unanswered()))) as T
   const cmd = (revision?: number) => ({
     'Idempotency-Key': key(),
     ...(revision ? { 'If-Match': `"${revision}"` } : {}),
@@ -453,6 +749,28 @@ export function apiClient({ base, person, csrf, onEnded, fetch: f = fetch }: Api
     },
     usage: (s: string) => json<Usage>('GET', `/scopes/${s}/usage`),
     usageMonths: (s: string) => json<UsageHistory>('GET', `/scopes/${s}/usage/months`),
+    cleanup: (s: string) => json<Cleanup>('GET', `/scopes/${s}/cleanup`),
+    previewVersions: (s: string, keepLatest: number, keepDays: number, fileId?: string) =>
+      json<VersionPreview>(
+        'GET',
+        `/scopes/${s}/cleanup/versions?keepLatest=${keepLatest}&keepDays=${keepDays}` +
+          (fileId ? '&fileId=' + fileId : ''),
+      ),
+    /** `expected` is the number of versions the person was told would go. */
+    limitVersions: (s: string, keepLatest: number, keepDays: number, expected: number) =>
+      json<VersionRule>('PUT', `/scopes/${s}/cleanup/rule`, {
+        body: { keepLatest, keepDays, expectedVersions: expected },
+      }),
+    keepAllVersions: (s: string) => call('DELETE', `/scopes/${s}/cleanup/rule`),
+    removeVersions: (s: string, fileId: string, expected: number) =>
+      json<{ versions: number; bytes: number }>(
+        'POST',
+        `/scopes/${s}/items/${fileId}/versions/remove`,
+        {
+          body: { keepLatest: 1, expectedVersions: expected },
+          headers: cmd(),
+        },
+      ),
     /** Whether this person runs DonLoft. Everything else under /operator is refused if not. */
     operatorAccess: () => json<{ operator: boolean; accountId: string }>('GET', '/operator/access'),
     operations: () => json<Operations>('GET', '/operator/overview'),
@@ -467,6 +785,26 @@ export function apiClient({ base, person, csrf, onEnded, fetch: f = fetch }: Api
     bills: async (month: string) =>
       (await json<{ items: Bill[] }>('GET', `/operator/costs?month=${month}`)).items,
     saveBill: ({ id, ...body }: Bill) => json<Bill>('PUT', `/operator/costs/${id}`, { body }),
+    reports: (state: 'open' | 'closed', cursor?: string) =>
+      json<{ open: number; items: Report[]; nextCursor?: string }>(
+        'GET',
+        '/operator/reports?' + new URLSearchParams({ state, ...(cursor ? { cursor } : {}) }),
+      ),
+    report: (id: string) => json<ReportDetail>('GET', `/operator/reports/${id}`),
+    dismissReport: (id: string, note: string) =>
+      call('POST', `/operator/reports/${id}/dismiss`, { body: { note } }),
+    takedowns: async () => (await json<{ items: Takedown[] }>('GET', '/operator/takedowns')).items,
+    takeDown: (body: NewTakedown) => json<Takedown>('POST', '/operator/takedowns', { body }),
+    liftTakedown: (id: string, note: string) =>
+      call('POST', `/operator/takedowns/${id}/lift`, { body: { note } }),
+    lookUp: (id: string) => json<Lookup>('GET', '/operator/lookup?' + new URLSearchParams({ id })),
+    auditRecords: (query: Record<string, string>) =>
+      json<{ items: AuditRecord[]; nextCursor?: string }>(
+        'GET',
+        '/operator/audit?' + new URLSearchParams(query),
+      ),
+    reportShared: (accessId: string, body: ReportBody) =>
+      call('POST', `/shared/${accessId}/report`, { body }),
     removeBill: (id: string) => call('DELETE', `/operator/costs/${id}`),
     async list(
       s: string,
@@ -525,6 +863,30 @@ export function apiClient({ base, person, csrf, onEnded, fetch: f = fetch }: Api
       id: string,
       body: { mode: string; days: number; versionId?: string; comments: boolean },
     ) => json<Entry['review']>('PUT', `/scopes/${s}/items/${id}/review-link`, { body }),
+    reviewLinks: async (s: string, id: string) =>
+      (await json<{ items: ManagedLink[] }>('GET', `/scopes/${s}/items/${id}/review-links`)).items,
+    addReviewLink: (
+      s: string,
+      id: string,
+      body: {
+        mode: ReviewLink['mode']
+        days: number
+        comments?: boolean
+        label?: string
+        password?: string
+        maxDownloads?: number
+      },
+    ) => json<ManagedLink>('POST', `/scopes/${s}/items/${id}/review-links`, { body }),
+    /** Null removes the password or the limit; what is left out stays. */
+    changeReviewLink: (
+      s: string,
+      id: string,
+      linkId: string,
+      body: { label?: string; password?: string | null; maxDownloads?: number | null },
+    ) => json<ManagedLink>('PATCH', `/scopes/${s}/items/${id}/review-links/${linkId}`, { body }),
+    endReviewLink: (s: string, id: string, linkId: string) =>
+      call('DELETE', `/scopes/${s}/items/${id}/review-links/${linkId}`),
+    /** End every review link of the file. */
     endReview: (s: string, id: string) => call('DELETE', `/scopes/${s}/items/${id}/review-link`),
     publish: (s: string, id: string, versionId: string, name?: string) =>
       json<Entry['publication']>('PUT', `/scopes/${s}/items/${id}/publication`, {
@@ -569,6 +931,18 @@ export function apiClient({ base, person, csrf, onEnded, fetch: f = fetch }: Api
       json<{ id: string }>('PUT', `/scopes/${s}/threads/${thread}`, { body: { resolved } }),
     activity: async (s: string) =>
       (await json<{ items: ServerActivity[] }>('GET', `/scopes/${s}/activity`)).items,
+    moveOuts: async (s: string) =>
+      (await json<{ items: MoveOut[] }>('GET', `/scopes/${s}/exports`)).items,
+    moveOut: (s: string, id: string) => json<MoveOut>('GET', `/scopes/${s}/exports/${id}`),
+    startMoveOut: (s: string, body: MoveOutStart) =>
+      json<MoveOut>('POST', `/scopes/${s}/exports`, { body, headers: cmd() }),
+    resumeMoveOut: (
+      s: string,
+      id: string,
+      body: { accessKeyId: string; secretAccessKey: string },
+    ) => json<MoveOut>('POST', `/scopes/${s}/exports/${id}/resume`, { body }),
+    stopMoveOut: (s: string, id: string) =>
+      json<MoveOut>('POST', `/scopes/${s}/exports/${id}/cancel`),
     webhooks: async (s: string) =>
       (await json<{ items: Webhook[] }>('GET', `/scopes/${s}/webhooks`)).items,
     addWebhook: (s: string, body: { url: string; events: string[] }) =>
@@ -601,6 +975,18 @@ export function apiClient({ base, person, csrf, onEnded, fetch: f = fetch }: Api
       id: string,
       body: { name?: string; accessLobbyId?: string; state?: 'on' | 'off' },
     ) => json<ConnectedApp>('PATCH', `/apps/${id}`, { body }),
+    handoffApps: async () => (await json<{ items: HandoffApp[] }>('GET', '/handoff-apps')).items,
+    handoffs: (s: string, cursor?: string) =>
+      json<{ items: Handoff[]; nextCursor?: string }>(
+        'GET',
+        `/scopes/${s}/handoffs${cursor ? '?' + new URLSearchParams({ cursor }) : ''}`,
+      ),
+    handOver: (
+      s: string,
+      id: string,
+      body: { appId: string; versionId: string; note?: string; days: 1 | 7 | 30 | 90 },
+    ) => json<Handoff>('POST', `/scopes/${s}/items/${id}/handoffs`, { body, headers: cmd() }),
+    endHandoff: (s: string, id: string) => call('DELETE', `/scopes/${s}/handoffs/${id}`),
     me: () => json<Me>('GET', '/me'),
     marks: (s: string, id: string, marks: Marks) =>
       json<Entry>('PUT', `/scopes/${s}/items/${id}/marks`, { body: marks }),
@@ -881,9 +1267,6 @@ export async function signOut(
   const body = (await r.json().catch(() => ({}))) as { redirect?: string | null }
   return body.redirect ?? null
 }
-
-/** Days before the server empties trash on its own (DONLOFT_TRASH_RETENTION_DAYS, default 30). */
-export const TRASH_RETENTION_DAYS = 30
 
 /** Why a sign-in did not work (the API opens the sign-in page with ?signin=<reason>). */
 export const SIGN_IN_REFUSALS: Record<string, string> = {

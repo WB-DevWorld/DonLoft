@@ -15,6 +15,7 @@ import {
   X,
 } from 'lucide-react'
 import {
+  isOpen,
   type Anchor,
   type AnnotationAccess,
   type AnnotationChange,
@@ -22,7 +23,7 @@ import {
   maxComment,
   visualType,
 } from '../lib/annotations'
-import { type Item, type Version } from '../lib/types'
+import { versionNumber, type Item, type Version } from '../lib/types'
 import ReviewArt from './ReviewArt'
 
 type Props = {
@@ -33,7 +34,7 @@ type Props = {
   children: ReactNode
   backTo: string
 }
-const date = new Intl.DateTimeFormat('en-GB', {
+const date = new Intl.DateTimeFormat(undefined, {
   day: 'numeric',
   month: 'short',
   hour: '2-digit',
@@ -45,7 +46,7 @@ const where = (a?: Anchor) =>
 export default function Annotations({ access, item, version, close, children, backTo }: Props) {
   const { reviewer } = access
   const versionId = version.id
-  const number = item.versions.findIndex((v) => v.id === versionId) + 1
+  const number = versionNumber(item, versionId)
   const room = access.reviewVersion === versionId ? access.room : undefined
   const threads = access.threads.filter((t) => t.versionId === versionId)
   const [page, turn] = useState(1)
@@ -233,7 +234,7 @@ export default function Annotations({ access, item, version, close, children, ba
             )}
             {visible.map((t) => {
               const n = threads.indexOf(t) + 1
-              const archived = !!t.room && t.room !== room
+              const archived = !isOpen(access, t)
               return (
                 <article
                   key={t.id}

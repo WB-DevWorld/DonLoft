@@ -172,6 +172,8 @@ export const JOBS = `
   SELECT name AS job, failures, last_error, extract(epoch FROM now() - last_finished_at)::float8 AS since
   FROM scheduled_job`
 
+const STORED = `SELECT account_id AS account, extract(epoch FROM now() - at)::float8 AS since, counts FROM storage_report`
+
 /**
  * GET /metrics in Prometheus text format. It asks for no sign-in, so it exists only when
  * DONLOFT_METRICS=1, and that belongs only where a password or private network stands in front.
@@ -193,26 +195,43 @@ export function metricsRoute(app: FastifyInstance, metrics: Metrics, db: Db) {
   })
   const jobSince = new Gauge({
     name: 'donloft_job_since_finished_seconds',
-    help: 'Time since a timed job last ended; jobs run about once a minute',
+    help: 'Time since a timed job last ended; most jobs run about once a minute',
     labelNames: ['job'],
+    registers,
+  })
+  const stored = new Gauge({
+    name: 'donloft_storage_report',
+    help: 'What the daily comparison of storage with the records counted (docs/ops/storage.md)',
+    labelNames: ['account', 'count'],
+    registers,
+  })
+  const storedSince = new Gauge({
+    name: 'donloft_storage_report_age_seconds',
+    help: 'Time since that comparison',
+    labelNames: ['account'],
     registers,
   })
 
   app.get('/metrics', async (_req, reply) => {
-    for (const g of [waiting, failed, oldest, jobFailures, jobSince]) g.reset()
+    for (const g of [waiting, failed, oldest, jobFailures, jobSince, stored, storedSince]) g.reset()
     let timer: NodeJS.Timeout | undefined
     try {
       const late = new Promise<never>((_, no) => (timer = setTimeout(() => no(new Error('The database did not answer in time')), 2000)))
-      const [queues, jobs] = await Promise.race([
+      const [queues, jobs, reports] = await Promise.race([
         Promise.all([
           db.query<{ queue: string; waiting: number; failed: number; oldest: number | null }>(QUEUES),
           db.query<{ job: string; failures: number; since: number | null }>(JOBS),
+          db.query<{ account: string; since: number; counts: Record<string, number> }>(STORED),
         ]),
         late,
       ])
       for (const { job, failures, since } of jobs.rows) {
         jobFailures.set({ job }, failures)
         if (since !== null) jobSince.set({ job }, since)
+      }
+      for (const { account, since, counts } of reports.rows) {
+        storedSince.set({ account }, since)
+        for (const [count, n] of Object.entries(counts)) stored.set({ account, count }, n)
       }
       for (const { queue, ...q } of queues.rows) {
         waiting.set({ queue }, q.waiting)

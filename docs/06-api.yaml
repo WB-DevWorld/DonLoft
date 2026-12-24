@@ -46,9 +46,11 @@ tags:
 - name: Collections and requests
 - name: Comments
 - name: Export
+- name: Evidence
+  description: Files that must be kept (32-evidence.md).
 - name: Webhooks
 - name: Operators
-  description: The people who run DonLoft, named on the server by AccessLobby ID. See 31-usage-and-plans.md.
+  description: The people who run DonLoft, named on the server by AccessLobby ID. See 31-usage-and-plans.md and 32-moderation.md.
 - name: Apps
   description: Apps that keep their own files in DonLoft (31-apps.md).
 paths:
@@ -419,6 +421,136 @@ paths:
             application/json:
               schema: {type: object, additionalProperties: false, required: [transfersSince, items], properties: {transfersSince: {type: string, format: date-time, description: Transfers were not counted before this.}, items: {type: array, items: {$ref: '#/components/schemas/MonthUsage'}}}}
         default: {$ref: '#/components/responses/Error'}
+  /v1/scopes/{scopeId}/cleanup:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
+    get:
+      operationId: readCleanup
+      tags: [Files]
+      summary: What takes up room, and what is deleted automatically
+      description: >-
+        Viewer. earlierVersions is every version that is not a file's current one and that nothing needs: not
+        shared, published, given to an app, in a gallery or discussed, and not protected.
+      responses:
+        '200':
+          description: Clean-up
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [trashDays, rule, ruleWaitDays, earlierVersions, temporary]
+                properties:
+                  trashDays: {$ref: '#/components/schemas/TrashDays'}
+                  rule:
+                    oneOf:
+                    - {$ref: '#/components/schemas/VersionRule'}
+                    - {type: 'null'}
+                    description: null keeps every version, which is how each workspace starts.
+                  ruleWaitDays: {type: integer, minimum: 0, description: Days between choosing a rule and the first removal.}
+                  earlierVersions: {$ref: '#/components/schemas/VersionPreview'}
+                  temporary:
+                    type: object
+                    description: Files a connected app stored for a limited time.
+                    additionalProperties: false
+                    required: [files, bytes]
+                    properties:
+                      files: {type: integer, minimum: 0}
+                      bytes: {$ref: '#/components/schemas/Bytes'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/scopes/{scopeId}/cleanup/versions:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
+    get:
+      operationId: previewVersions
+      tags: [Files]
+      summary: What keeping fewer earlier versions would remove now
+      description: Owner. Changes nothing.
+      parameters:
+      - {name: keepLatest, in: query, required: true, description: 'The newest versions of each file that stay, the current one included.', schema: {type: integer, minimum: 1, maximum: 1000}}
+      - {name: keepDays, in: query, description: Versions replaced in the last so many days stay too., schema: {type: integer, minimum: 0, maximum: 3650, default: 0}}
+      - {name: fileId, in: query, description: Only this file., schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: What would go
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/VersionPreview'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/scopes/{scopeId}/cleanup/rule:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
+    put:
+      operationId: saveVersionRule
+      tags: [Files]
+      summary: Limit how long earlier versions stay
+      description: >-
+        Owner. A version goes only when it is not among the newest keepLatest and was replaced more than keepDays
+        ago. The current version, and any that is shared, published, given to an app, in a gallery, discussed or
+        protected, always stays. Removal starts at startsAt, and cannot be undone. A rule that keeps at least as
+        much as the one before does not wait again. Answers 409 preview_changed when more would go than
+        expectedVersions.
+      security: [{session: [], csrf: []}, {testPerson: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [keepLatest, keepDays, expectedVersions]
+              properties:
+                keepLatest: {type: integer, minimum: 1, maximum: 1000}
+                keepDays: {type: integer, minimum: 1, maximum: 3650}
+                expectedVersions: {type: integer, minimum: 0, description: versions from previewVersions.}
+      responses:
+        '200':
+          description: The rule
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/VersionRule'}
+        default: {$ref: '#/components/responses/Error'}
+    delete:
+      operationId: endVersionRule
+      tags: [Files]
+      summary: Keep every version again
+      description: Owner. Versions already removed do not come back.
+      security: [{session: [], csrf: []}, {testPerson: []}]
+      responses:
+        '204': {description: Done}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/scopes/{scopeId}/items/{itemId}/versions/remove:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
+    - $ref: '#/components/parameters/itemId'
+    post:
+      operationId: removeVersions
+      tags: [Files]
+      summary: Remove one file's earlier versions now
+      description: >-
+        Owner. It cannot be undone. Versions that something still needs stay. Answers 409 preview_changed when more
+        would go than expectedVersions.
+      security: [{session: [], csrf: []}, {testPerson: []}]
+      parameters:
+      - $ref: '#/components/parameters/Key'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [keepLatest, expectedVersions]
+              properties:
+                keepLatest: {type: integer, minimum: 1, maximum: 1000, description: The current version counts as one.}
+                expectedVersions: {type: integer, minimum: 0, description: versions from previewVersions for this file.}
+      responses:
+        '200':
+          description: What was removed
+          content:
+            application/json:
+              schema: {type: object, additionalProperties: false, required: [versions, bytes], properties: {versions: {type: integer, minimum: 0}, bytes: {$ref: '#/components/schemas/Bytes'}}}
+        default: {$ref: '#/components/responses/Error'}
   /v1/scopes/{scopeId}/activity:
     parameters:
     - $ref: '#/components/parameters/scopeId'
@@ -565,8 +697,8 @@ paths:
       tags: [Files]
       summary: Move an item to Trash, with everything inside it
       description: >-
-        Editor. Its review links and public pages end and do not come back on restore. Trash is emptied
-        automatically after the server's retention period, 30 days unless set otherwise.
+        Editor. Its review links and public pages end and do not come back on restore. It is deleted
+        for good after trashDays (readUsage), 30 days unless the workspace's plan says otherwise.
       security: [{session: [], csrf: []}, {testPerson: []}, {appToken: []}]
       parameters:
       - $ref: '#/components/parameters/Key'
@@ -600,6 +732,92 @@ paths:
                 name: {$ref: '#/components/schemas/Name'}
       responses:
         '200': {$ref: '#/components/responses/Entry'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/scopes/{scopeId}/items/{itemId}/holds:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
+    - $ref: '#/components/parameters/itemId'
+    get:
+      operationId: listHolds
+      tags: [Evidence]
+      summary: Why a file cannot be deleted for good, newest first
+      description: >-
+        Viewer. Ended holds are included. For a hold placed by DonLoft itself the reason is left out.
+      security: [{session: []}, {testPerson: []}, {appToken: []}]
+      responses:
+        '200':
+          description: The newest 200 holds
+          content:
+            application/json:
+              schema: {type: object, additionalProperties: false, required: [items], properties: {items: {type: array, items: {$ref: '#/components/schemas/Hold'}}}}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: placeHold
+      tags: [Evidence]
+      summary: Keep a file from being deleted for good
+      description: >-
+        For apps only, on files in their own storage; people get 403 apps_only. Covers every version, now and
+        later, and works for a file in Trash. Several holds can be open at once; the file is free when all have ended.
+      security: [{appToken: []}]
+      parameters:
+      - $ref: '#/components/parameters/Key'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/NewHold'}
+      responses:
+        '201':
+          description: Held
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Hold'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/scopes/{scopeId}/holds/{holdId}:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
+    - {name: holdId, in: path, required: true, schema: {type: string, format: uuid}}
+    patch:
+      operationId: moveHold
+      tags: [Evidence]
+      summary: Change the date a retention ends
+      description: For apps only. A compliance date only moves later; otherwise 409 compliance_hold.
+      security: [{appToken: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, additionalProperties: false, required: [until], properties: {until: {type: string, format: date-time}}}
+      responses:
+        '200':
+          description: The hold
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Hold'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/scopes/{scopeId}/holds/{holdId}/release:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
+    - {name: holdId, in: path, required: true, schema: {type: string, format: uuid}}
+    post:
+      operationId: releaseHold
+      tags: [Evidence]
+      summary: End a hold early
+      description: >-
+        For apps only, and only holds an app placed. A compliance retention cannot be ended before its date
+        (409 compliance_hold). An ended hold answers 404.
+      security: [{appToken: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/HoldEnd'}
+      responses:
+        '200':
+          description: The hold, ended
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Hold'}
         default: {$ref: '#/components/responses/Error'}
   /v1/scopes/{scopeId}/items/{itemId}/ended-sharing:
     parameters:
@@ -1281,6 +1499,29 @@ paths:
       responses:
         '204': {description: Noted}
         default: {$ref: '#/components/responses/Error'}
+  /v1/shared/{accessId}/report:
+    parameters:
+    - name: accessId
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    post:
+      operationId: reportShared
+      tags: [Sharing]
+      summary: Report a file shared with you
+      description: At most 20 an hour from one address.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ReportBody'}
+      responses:
+        '201':
+          description: Received. Staff decide; nothing changes by itself.
+          content:
+            application/json:
+              schema: {type: object, additionalProperties: false, required: [received], properties: {received: {const: true}}}
+        default: {$ref: '#/components/responses/Error'}
   /v1/shared/{accessId}/content:
     parameters:
     - name: accessId
@@ -1306,15 +1547,64 @@ paths:
         '416': {$ref: '#/components/responses/BadRange'}
         default: {$ref: '#/components/responses/Error'}
 
-  /v1/scopes/{scopeId}/items/{itemId}/review-link:
+  /v1/scopes/{scopeId}/items/{itemId}/review-links:
     parameters:
     - $ref: '#/components/parameters/scopeId'
     - $ref: '#/components/parameters/itemId'
-    put:
-      operationId: setReviewLink
+    get:
+      operationId: listReviewLinks
       tags: [Links]
-      summary: Make the file's review link, replacing the one it had
-      description: Editor. Anyone with the token can open it. A file has one review link at a time.
+      summary: The file's live review links, newest first
+      description: Editor.
+      responses:
+        '200':
+          description: Review links
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: {$ref: '#/components/schemas/ManagedReviewLink'}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: addReviewLink
+      tags: [Links]
+      summary: Add a review link next to the others
+      description: >-
+        Editor. Anyone with the token can open it, with the password if it has one. A file can have 50 at once;
+        past that it answers 409 too_many_links.
+      security: *change
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/NewReviewLink'}
+      responses:
+        '201':
+          description: The new link
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ManagedReviewLink'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/scopes/{scopeId}/items/{itemId}/review-links/{linkId}:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
+    - $ref: '#/components/parameters/itemId'
+    - name: linkId
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    patch:
+      operationId: changeReviewLink
+      tags: [Links]
+      summary: Change the note, password or download limit of a live link
+      description: >-
+        Editor. What is left out stays. Changing or removing the password asks everyone who had opened the link
+        again. Downloads already counted stay counted.
       security: *change
       requestBody:
         required: true
@@ -1323,18 +1613,41 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [mode, days]
               properties:
-                mode: {$ref: '#/components/schemas/ReviewMode'}
-                days: {enum: [1, 7, 30]}
-                versionId:
-                  type: string
-                  format: uuid
-                  description: For pinned. The current version when left out.
-                comments:
-                  type: boolean
-                  default: false
-                  description: Let reviewers comment. Only for pinned.
+                label: {type: string, maxLength: 80, description: Empty removes the note.}
+                password: {type: [string, 'null'], minLength: 6, maxLength: 128, description: Null removes it.}
+                maxDownloads: {type: [integer, 'null'], minimum: 1, maximum: 100000, description: Null removes it.}
+      responses:
+        '200':
+          description: The link now
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ManagedReviewLink'}
+        default: {$ref: '#/components/responses/Error'}
+    delete:
+      operationId: endOneReviewLink
+      tags: [Links]
+      summary: End one review link
+      description: Editor. The file's other links stay. Ending a link that has ended already changes nothing.
+      security: *change
+      responses:
+        '204': {description: Ended}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/scopes/{scopeId}/items/{itemId}/review-link:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
+    - $ref: '#/components/parameters/itemId'
+    put:
+      operationId: setReviewLink
+      tags: [Links]
+      summary: Make one review link in place of all the file's review links
+      description: Editor. The older form of addReviewLink. Every other review link of the file ends.
+      security: *change
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/NewReviewLink'}
       responses:
         '200':
           description: The review link
@@ -1397,6 +1710,9 @@ paths:
       operationId: readLink
       tags: [Links]
       summary: What a review link or public page shows
+      description: >-
+        Answers 403 password_required until the password was given (unlockLink), and 403 download_limit once the
+        link's downloads are used up.
       security: []
       responses:
         '200':
@@ -1412,6 +1728,9 @@ paths:
                   mode: {$ref: '#/components/schemas/ReviewMode'}
                   name: {type: string}
                   comments: {type: boolean}
+                  limited:
+                    type: boolean
+                    description: The link has a download limit, so read the contents only when the visitor asks for them.
                   expiresAt: {type: string, format: date-time}
                   version:
                     type: object
@@ -1424,6 +1743,51 @@ paths:
                       createdAt: {type: string, format: date-time}
                       about: {$ref: '#/components/schemas/About'}
         default: {$ref: '#/components/responses/Error'}
+  /v1/links/{token}/unlock:
+    parameters:
+    - $ref: '#/components/parameters/token'
+    post:
+      operationId: unlockLink
+      tags: [Links]
+      summary: Give a link's password
+      description: >-
+        The right password sets a cookie for this link only, which lasts 12 hours. A wrong one answers 403
+        password_wrong. After 10 tries in 10 minutes from one address, or 200 in an hour for one link, it answers 429.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [password]
+              properties:
+                password: {type: string, minLength: 1, maxLength: 128}
+      responses:
+        '204': {description: The link can be opened now}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/links/{token}/report:
+    parameters:
+    - $ref: '#/components/parameters/token'
+    post:
+      operationId: reportLink
+      tags: [Links]
+      summary: Report what a review link or public page shows
+      description: At most 20 an hour from one address.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ReportBody'}
+      responses:
+        '201':
+          description: Received. Staff decide; nothing changes by itself.
+          content:
+            application/json:
+              schema: {type: object, additionalProperties: false, required: [received], properties: {received: {const: true}}}
+        default: {$ref: '#/components/responses/Error'}
   /v1/links/{token}/content:
     parameters:
     - $ref: '#/components/parameters/token'
@@ -1431,6 +1795,10 @@ paths:
       operationId: readLinkContent
       tags: [Links]
       summary: Download the version a link shows
+      description: >-
+        Counts as one download of a review link. Reading the same version again within an hour, or in parts, is not
+        counted again for a browser that kept the cookie from the first answer; without it, every request counts.
+        Answers 403 download_limit when the link's downloads are used up.
       security: []
       parameters:
       - name: version
@@ -1515,6 +1883,27 @@ paths:
       security: *change
       responses:
         '204': {description: Deleted}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/links/gallery/{token}/report:
+    parameters:
+    - $ref: '#/components/parameters/token'
+    post:
+      operationId: reportGallery
+      tags: [Links]
+      summary: Report a published collection, or one file in it
+      description: At most 20 an hour from one address. versionId names the file.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ReportBody'}
+      responses:
+        '201':
+          description: Received. Staff decide; nothing changes by itself.
+          content:
+            application/json:
+              schema: {type: object, additionalProperties: false, required: [received], properties: {received: {const: true}}}
         default: {$ref: '#/components/responses/Error'}
   /v1/links/gallery/{token}:
     parameters:
@@ -1639,6 +2028,27 @@ paths:
       security: *change
       responses:
         '204': {description: Removed}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/links/drop/{token}/report:
+    parameters:
+    - $ref: '#/components/parameters/token'
+    post:
+      operationId: reportDrop
+      tags: [Links]
+      summary: Report a file request
+      description: At most 20 an hour from one address.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ReportBody'}
+      responses:
+        '201':
+          description: Received. Staff decide; nothing changes by itself.
+          content:
+            application/json:
+              schema: {type: object, additionalProperties: false, required: [received], properties: {received: {const: true}}}
         default: {$ref: '#/components/responses/Error'}
   /v1/links/drop/{token}:
     parameters:
@@ -1917,6 +2327,148 @@ paths:
         '416': {$ref: '#/components/responses/BadRange'}
         default: {$ref: '#/components/responses/Error'}
 
+  /v1/scopes/{scopeId}/exports:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
+    get:
+      operationId: listExports
+      tags: [Export]
+      summary: The last 10 copies to the owner's own storage, newest first (see 32-moving-out.md)
+      description: Owner.
+      responses:
+        '200':
+          description: Copies
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [items]
+                properties: {items: {type: array, items: {$ref: '#/components/schemas/Export'}}}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: startExport
+      tags: [Export]
+      summary: Copy the workspace into S3-compatible storage the owner controls
+      description: |
+        Owner. DonLoft first writes and reads back one small file there. If that fails nothing is started, and the
+        answer is 422 with target_refused, target_bucket, target_blocked, target_unreachable or target_mismatch.
+        The address must be public HTTPS on port 443. The keys are kept encrypted while the copy runs and deleted when
+        it ends, pauses or is stopped. One copy runs at a time in a workspace; another answers 409 export_active.
+      security: *change
+      parameters:
+      - $ref: '#/components/parameters/Key'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [endpoint, bucket, accessKeyId, secretAccessKey]
+              properties:
+                endpoint: {type: string, minLength: 1, maxLength: 300, description: 'The storage address, without a bucket or path.'}
+                region: {type: string, maxLength: 64, default: '', description: Empty means us-east-1.}
+                bucket: {type: string, minLength: 3, maxLength: 63}
+                prefix: {type: string, maxLength: 200, default: '', description: Folder in the bucket. DonLoft always makes a new folder inside it.}
+                accessKeyId: {type: string, minLength: 1, maxLength: 256}
+                secretAccessKey: {type: string, minLength: 1, maxLength: 512, writeOnly: true}
+                folderIds:
+                  type: [array, 'null']
+                  default: null
+                  description: Only these folders and what is in them. null means everything.
+                  minItems: 1
+                  maxItems: 500
+                  items: {type: string, format: uuid}
+                kinds:
+                  type: [array, 'null']
+                  default: null
+                  minItems: 1
+                  items: {enum: [images, video, audio, other]}
+                versions: {enum: [all, current], default: all}
+                trash: {type: boolean, default: false}
+      responses:
+        '201':
+          description: Started
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Export'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/scopes/{scopeId}/exports/{exportId}:
+    parameters: &export
+    - $ref: '#/components/parameters/scopeId'
+    - $ref: '#/components/parameters/exportId'
+    get:
+      operationId: readExport
+      tags: [Export]
+      summary: Progress and result of one copy, with up to 100 files that did not arrive
+      description: Owner. The full list is in manifests/report.json in the copy itself.
+      responses:
+        '200':
+          description: The copy
+          content:
+            application/json:
+              schema:
+                type: object
+                unevaluatedProperties: false
+                allOf: [{$ref: '#/components/schemas/ExportFields'}]
+                required: [problems]
+                properties:
+                  problems:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [path, state, reason]
+                      properties:
+                        path: {type: string}
+                        state: {enum: [failed, skipped]}
+                        reason:
+                          enum: [damaged, unreadable, mismatch, deleted]
+                          description: 'damaged: DonLoft''s own copy no longer matches its record. unreadable: it is missing. mismatch: the other storage returned something else. deleted: deleted for good meanwhile.'
+        default: {$ref: '#/components/responses/Error'}
+  /v1/scopes/{scopeId}/exports/{exportId}/resume:
+    parameters: *export
+    post:
+      operationId: resumeExport
+      tags: [Export]
+      summary: Go on with a paused copy, or try its failed files again
+      description: Owner. The keys were deleted, so they are needed again. Answers like startExport when they do not work, and 409 when nothing is left to do.
+      security: *change
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [accessKeyId, secretAccessKey]
+              properties:
+                accessKeyId: {type: string, minLength: 1, maxLength: 256}
+                secretAccessKey: {type: string, minLength: 1, maxLength: 512, writeOnly: true}
+      responses:
+        '200':
+          description: Running again
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Export'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/scopes/{scopeId}/exports/{exportId}/cancel:
+    parameters: *export
+    post:
+      operationId: cancelExport
+      tags: [Export]
+      summary: Stop a copy and delete its keys
+      description: Owner. What was already copied stays in the other storage. Safe to repeat.
+      security: *change
+      responses:
+        '200':
+          description: Stopped, or as it was when it had already ended
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Export'}
+        default: {$ref: '#/components/responses/Error'}
+
   /v1/scopes/{scopeId}/webhooks:
     parameters:
     - $ref: '#/components/parameters/scopeId'
@@ -2181,6 +2733,141 @@ paths:
               schema: {$ref: '#/components/schemas/App'}
         default: {$ref: '#/components/responses/Error'}
 
+  /v1/handoff-apps:
+    get:
+      operationId: listHandoffApps
+      tags: [Apps]
+      summary: The apps you can hand files to
+      description: The apps you connected and those this server names for everyone (DONLOFT_SHARED_APPS).
+      responses:
+        '200':
+          description: Apps, by name
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [items]
+                properties:
+                  items: {type: array, items: {$ref: '#/components/schemas/HandoffApp'}}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/scopes/{scopeId}/items/{itemId}/handoffs:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
+    - $ref: '#/components/parameters/itemId'
+    post:
+      operationId: createHandoff
+      tags: [Apps]
+      summary: Let an app download one version of a file until a date
+      description: >-
+        Editor. The app must be one of listHandoffApps and ready, or the answer is 409 app_not_ready. Handing the same
+        version to the same app again ends the earlier handoff. Moving the file to Trash ends it for good.
+      security: *change
+      parameters:
+      - $ref: '#/components/parameters/Key'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [appId, versionId, days]
+              properties:
+                appId: {type: string, format: uuid}
+                versionId: {type: string, format: uuid}
+                note: {type: string, minLength: 1, maxLength: 160, description: What it is for. The app sees it.}
+                days: {enum: [1, 7, 30, 90]}
+      responses:
+        '201':
+          description: The handoff
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Handoff'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/scopes/{scopeId}/handoffs:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
+    get:
+      operationId: listHandoffs
+      tags: [Apps]
+      summary: What this workspace handed to apps, newest first, ended ones included
+      description: Editor.
+      parameters:
+      - $ref: '#/components/parameters/Cursor'
+      - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: One page
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [items]
+                properties:
+                  items: {type: array, items: {$ref: '#/components/schemas/Handoff'}}
+                  nextCursor: {$ref: '#/components/schemas/NextCursor'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/scopes/{scopeId}/handoffs/{handoffId}:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
+    - $ref: '#/components/parameters/handoffId'
+    delete:
+      operationId: endHandoff
+      tags: [Apps]
+      summary: Stop an app from downloading a file handed to it
+      description: Editor. It counts from the app's next request. A copy the app already took stays with the app.
+      security: *change
+      responses:
+        '204': {description: Ended}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/scopes/{scopeId}/received:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
+    get:
+      operationId: listReceived
+      tags: [Apps]
+      summary: Files people handed to this app, oldest first
+      description: >-
+        For apps only, with the app's own scope; people get 404. Lists what can be downloaded now. A page can hold fewer
+        items than the limit and still have a nextCursor.
+      security: [{appToken: []}]
+      parameters:
+      - $ref: '#/components/parameters/Cursor'
+      - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: One page
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [items]
+                properties:
+                  items: {type: array, items: {$ref: '#/components/schemas/ReceivedFile'}}
+                  nextCursor: {$ref: '#/components/schemas/NextCursor'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/scopes/{scopeId}/received/{handoffId}/content:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
+    - $ref: '#/components/parameters/handoffId'
+    get:
+      operationId: readReceivedBytes
+      tags: [Apps]
+      summary: Download a file handed to this app
+      description: For apps only. The person sees when the app first did this.
+      security: [{appToken: []}]
+      parameters:
+      - $ref: '#/components/parameters/Range'
+      - $ref: '#/components/parameters/Address'
+      responses:
+        '200': {$ref: '#/components/responses/File'}
+        '206': {$ref: '#/components/responses/FilePart'}
+        '416': {$ref: '#/components/responses/BadRange'}
+        default: {$ref: '#/components/responses/Error'}
+
   /v1/operator/access:
     get:
       operationId: readOperatorAccess
@@ -2206,6 +2893,140 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Operations'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/operator/reports:
+    get:
+      operationId: listReports
+      tags: [Operators]
+      summary: Abuse reports, newest first
+      description: Operator. Holds nothing a reporter or a customer wrote.
+      parameters:
+      - {name: state, in: query, schema: {enum: [open, closed], default: open}}
+      - $ref: '#/components/parameters/Cursor'
+      - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: One page
+          content:
+            application/json:
+              schema: {type: object, additionalProperties: false, required: [open, items], properties: {open: {type: integer, description: All open reports.}, items: {type: array, items: {$ref: '#/components/schemas/Report'}}, nextCursor: {$ref: '#/components/schemas/NextCursor'}}}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/operator/reports/{id}:
+    parameters:
+    - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      operationId: readReport
+      tags: [Operators]
+      summary: One report, with what the reporter wrote and saw
+      description: Operator. Leaves an audit record.
+      responses:
+        '200':
+          description: The report
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ReportDetail'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/operator/reports/{id}/dismiss:
+    parameters:
+    - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    post:
+      operationId: dismissReport
+      tags: [Operators]
+      summary: Close every open report about the same thing without blocking it
+      description: Operator. 409 already_closed when it was closed before.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, additionalProperties: false, properties: {note: {type: string, maxLength: 1000, description: 'For staff, kept in the audit record.'}}}
+      responses:
+        '204': {description: Done}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/operator/takedowns:
+    get:
+      operationId: listTakedowns
+      tags: [Operators]
+      summary: Everything blocked now, newest first
+      description: Operator. At most 500.
+      responses:
+        '200':
+          description: Blocks
+          content:
+            application/json:
+              schema: {type: object, additionalProperties: false, required: [items], properties: {items: {type: array, items: {$ref: '#/components/schemas/Takedown'}}}}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: createTakedown
+      tags: [Operators]
+      summary: Block a file, collection, file request or workspace
+      description: >-
+        Operator. A blocked file, collection or request stays in its workspace and is closed to everyone outside it, also
+        as a copy in the same workspace. A blocked workspace is suspended, so members can read and download and change
+        nothing. Open reports about it are closed. 409 already_taken_down when it is blocked already.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/NewTakedown'}
+      responses:
+        '201':
+          description: Blocked
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Takedown'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/operator/takedowns/{id}/lift:
+    parameters:
+    - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    post:
+      operationId: liftTakedown
+      tags: [Operators]
+      summary: End a block
+      description: Operator. What was shared before opens again.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, additionalProperties: false, properties: {note: {type: string, maxLength: 1000, description: 'For staff, kept in the audit record.'}}}
+      responses:
+        '204': {description: Done}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/operator/lookup:
+    get:
+      operationId: lookUp
+      tags: [Operators]
+      summary: Find what a customer asks about
+      description: >-
+        Operator. Takes the ID of a workspace, file, version, upload or share, the request ID of an error, or one of their
+        links. Answers with states, sizes, types and times, never file names or contents. Leaves an audit record.
+      parameters:
+      - {name: id, in: query, required: true, description: 'The ID, or a link.', schema: {type: string, minLength: 1, maxLength: 500}}
+      responses:
+        '200':
+          description: What was found
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Lookup'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/operator/audit:
+    get:
+      operationId: readAudit
+      tags: [Operators]
+      summary: Audit records, newest first
+      description: Operator. The first page leaves an audit record itself.
+      parameters:
+      - {name: workspaceId, in: query, schema: {type: string, format: uuid}}
+      - {name: targetId, in: query, schema: {type: string, format: uuid}}
+      - {name: actorId, in: query, schema: {type: string, format: uuid}}
+      - {name: action, in: query, description: 'An action, or its first part: takedown finds takedown.create and takedown.lift.', schema: {type: string, pattern: '^[a-z._-]{1,60}$'}}
+      - $ref: '#/components/parameters/Cursor'
+      - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: One page
+          content:
+            application/json:
+              schema: {type: object, additionalProperties: false, required: [items], properties: {items: {type: array, items: {$ref: '#/components/schemas/AuditRecord'}}, nextCursor: {$ref: '#/components/schemas/NextCursor'}}}
         default: {$ref: '#/components/responses/Error'}
   /v1/operator/usage:
     get:
@@ -2233,7 +3054,62 @@ paths:
           description: Plans, and what a workspace without a plan gets
           content:
             application/json:
-              schema: {type: object, additionalProperties: false, required: [standard, items], properties: {standard: {type: object, additionalProperties: false, required: [storageBytes, maxUploadBytes], properties: {storageBytes: {$ref: '#/components/schemas/Bytes'}, maxUploadBytes: {$ref: '#/components/schemas/Bytes'}}}, items: {type: array, items: {$ref: '#/components/schemas/Plan'}}}}
+              schema: {type: object, additionalProperties: false, required: [standard, items], properties: {standard: {type: object, additionalProperties: false, required: [storageBytes, maxUploadBytes, trashDays], properties: {storageBytes: {$ref: '#/components/schemas/Bytes'}, maxUploadBytes: {$ref: '#/components/schemas/Bytes'}, trashDays: {$ref: '#/components/schemas/TrashDays'}}}, items: {type: array, items: {$ref: '#/components/schemas/Plan'}}}}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/operator/holds:
+    get:
+      operationId: listOperatorHolds
+      tags: [Operators]
+      summary: Files DonLoft itself keeps from being deleted, open ones first
+      description: Operator. At most 500. Never holds file names.
+      responses:
+        '200':
+          description: The holds
+          content:
+            application/json:
+              schema: {type: object, additionalProperties: false, required: [items], properties: {items: {type: array, items: {$ref: '#/components/schemas/OperatorHold'}}}}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/operator/workspaces/{scopeId}/files/{fileId}/holds:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
+    - {name: fileId, in: path, required: true, schema: {type: string, format: uuid}}
+    post:
+      operationId: placeOperatorHold
+      tags: [Operators]
+      summary: Keep any file from being deleted for good, such as for a legal demand
+      description: Operator. The workspace sees that the file is kept, not why.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/NewHold'}
+      responses:
+        '201':
+          description: Held
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/OperatorHold'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/operator/workspaces/{scopeId}/holds/{holdId}/release:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
+    - {name: holdId, in: path, required: true, schema: {type: string, format: uuid}}
+    post:
+      operationId: releaseOperatorHold
+      tags: [Operators]
+      summary: End any hold early
+      description: Operator. A compliance retention cannot be ended before its date (409 compliance_hold).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/HoldEnd'}
+      responses:
+        '200':
+          description: The hold, ended
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/OperatorHold'}
         default: {$ref: '#/components/responses/Error'}
   /v1/operator/plans/{id}:
     parameters:
@@ -2363,6 +3239,11 @@ components:
       in: path
       required: true
       schema: {type: string, format: uuid}
+    handoffId:
+      name: handoffId
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
     versionId:
       name: versionId
       in: path
@@ -2375,6 +3256,11 @@ components:
       schema: {type: string, format: uuid}
     threadId:
       name: threadId
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    exportId:
+      name: exportId
       in: path
       required: true
       schema: {type: string, format: uuid}
@@ -2583,6 +3469,9 @@ components:
             personal is one person's own. organization is a team workspace, owned by an AccessLobby organization.
             An app sees its own application scope. People see the others here and their apps under /v1/apps.
         role: {$ref: '#/components/schemas/ScopeRole'}
+        suspended:
+          $ref: '#/components/schemas/Blocked'
+          description: DonLoft's staff suspended it. Members can read and download, and changes answer 403 workspace_suspended.
     ScopeRole:
       enum: [owner, editor, viewer]
       description: Your role there. In a team, owner is a manager; the organization owns the files.
@@ -2674,10 +3563,47 @@ components:
         lastSeenAt: {type: string, format: date-time, description: 'The last time AccessLobby let it in, to about a minute.'}
         access: {enum: [read, write], description: What AccessLobby allowed then.}
         identityEndsAt: {type: string, format: date-time, description: When its registration in AccessLobby ends.}
+    TrashDays:
+      type: [integer, 'null']
+      minimum: 1
+      description: >-
+        Days an item trashed now stays in Trash. null: until someone deletes it. Items already there keep at least
+        the days they had when they were trashed.
+    VersionRule:
+      type: object
+      additionalProperties: false
+      required: [keepLatest, keepDays, setAt, startsAt]
+      properties:
+        keepLatest: {type: integer, minimum: 1}
+        keepDays: {type: integer, minimum: 1}
+        setAt: {type: string, format: date-time}
+        startsAt: {type: string, format: date-time, description: Nothing is removed before this.}
+        setBy: {type: string, description: The person's name.}
+    VersionPreview:
+      type: object
+      additionalProperties: false
+      required: [versions, bytes, files, keptVersions, largest]
+      properties:
+        versions: {type: integer, minimum: 0}
+        bytes: {$ref: '#/components/schemas/Bytes', description: Room this would free.}
+        files: {type: integer, minimum: 0}
+        keptVersions: {type: integer, minimum: 0, description: 'Old enough to go, but shared, published, discussed or protected.'}
+        largest:
+          type: array
+          maxItems: 10
+          items:
+            type: object
+            additionalProperties: false
+            required: [fileId, name, versions, bytes]
+            properties:
+              fileId: {type: string, format: uuid}
+              name: {type: string}
+              versions: {type: integer, minimum: 1}
+              bytes: {$ref: '#/components/schemas/Bytes'}
     Usage:
       type: object
       additionalProperties: false
-      required: [usedBytes, reservedBytes, limitBytes, maxUploadBytes, asOf]
+      required: [usedBytes, reservedBytes, limitBytes, maxUploadBytes, trashDays, asOf]
       properties:
         usedBytes:
           $ref: '#/components/schemas/Bytes'
@@ -2687,6 +3613,7 @@ components:
         maxUploadBytes:
           $ref: '#/components/schemas/Bytes'
           description: The largest single file this workspace may add.
+        trashDays: {$ref: '#/components/schemas/TrashDays'}
         plan: {type: string, description: Its plan's name. Absent with the standard limits.}
         asOf: {type: string, format: date-time}
     Month:
@@ -2720,15 +3647,17 @@ components:
         name: {type: string, minLength: 1, maxLength: 60}
         storageBytes: {$ref: '#/components/schemas/Bytes'}
         maxUploadBytes: {type: [integer, 'null'], minimum: 1, description: 'Largest single file. null, or anything higher, means the server''s own limit.'}
+        trashDays: {type: [integer, 'null'], minimum: 1, maximum: 3650, description: 'Days in Trash. null means the server''s own number. Left out, it stays as it was.'}
     Plan:
       type: object
       additionalProperties: false
-      required: [id, name, storageBytes, maxUploadBytes, workspaces]
+      required: [id, name, storageBytes, maxUploadBytes, trashDays, workspaces]
       properties:
         id: {type: string, format: uuid}
         name: {type: string}
         storageBytes: {$ref: '#/components/schemas/Bytes'}
         maxUploadBytes: {type: [integer, 'null'], minimum: 1}
+        trashDays: {type: [integer, 'null'], minimum: 1}
         workspaces: {type: integer, minimum: 0}
     CostBody:
       type: object
@@ -2751,10 +3680,175 @@ components:
         note: {type: string}
         currency: {enum: [USD, EUR, GBP, GHS]}
         amountMinor: {type: integer, minimum: 1}
+    ReportReason:
+      enum: [malware, scam, child_safety, violence, privacy, copyright, other]
+    ReportBody:
+      type: object
+      additionalProperties: false
+      required: [reason]
+      properties:
+        reason: {$ref: '#/components/schemas/ReportReason'}
+        details: {type: string, maxLength: 2000}
+        contact: {type: string, maxLength: 254, description: How staff can reach the reporter. Never shown to the owner.}
+        versionId: {type: string, format: uuid, description: One file of a gallery. Without it the report is about the gallery.}
+        allowOpen: {type: boolean, default: false, description: Let staff open this private link to check. They can always open public pages and galleries.}
+    Blocked:
+      type: object
+      additionalProperties: false
+      required: [reason, message, at]
+      properties:
+        reason: {$ref: '#/components/schemas/ReportReason'}
+        message: {type: string, description: What staff tell the owner.}
+        at: {type: string, format: date-time}
+    Report:
+      type: object
+      additionalProperties: false
+      required: [id, workspaceId, kind, via, reason, state, createdAt, openReports]
+      properties:
+        id: {type: string, format: uuid}
+        workspaceId: {type: string, format: uuid}
+        kind: {enum: [file, collection, request]}
+        via: {enum: [public, review, gallery, request, shared], description: Where the reporter saw it.}
+        reason: {$ref: '#/components/schemas/ReportReason'}
+        state: {enum: [open, closed]}
+        outcome: {enum: [taken_down, no_action]}
+        createdAt: {type: string, format: date-time}
+        closedAt: {type: string, format: date-time}
+        openReports: {type: integer, description: Open reports about the same thing.}
+    ReportDetail:
+      type: object
+      additionalProperties: false
+      required: [id, workspaceId, kind, via, reason, state, createdAt, openReports, name, targetId, workspace, takedowns]
+      properties:
+        id: {type: string, format: uuid}
+        workspaceId: {type: string, format: uuid}
+        kind: {enum: [file, collection, request]}
+        via: {enum: [public, review, gallery, request, shared], description: Where the reporter saw it.}
+        reason: {$ref: '#/components/schemas/ReportReason'}
+        state: {enum: [open, closed]}
+        outcome: {enum: [taken_down, no_action]}
+        createdAt: {type: string, format: date-time}
+        closedAt: {type: string, format: date-time}
+        openReports: {type: integer, description: Open reports about the same thing.}
+        name: {type: string, description: The name the reporter saw.}
+        targetId: {type: string, format: uuid}
+        versionId: {type: string, format: uuid}
+        details: {type: string}
+        contact: {type: string}
+        link: {type: string, description: 'The page that shows it, after the # of the web address. Only when it is public or the reporter allowed it.'}
+        workspace: {$ref: '#/components/schemas/SupportWorkspace'}
+        file: {$ref: '#/components/schemas/SupportFile'}
+        takedowns: {type: array, items: {$ref: '#/components/schemas/Takedown'}, description: Everything blocked in this workspace now.}
+    NewTakedown:
+      type: object
+      additionalProperties: false
+      required: [kind, workspaceId, targetId, reason, message]
+      properties:
+        kind: {enum: [file, collection, request, workspace]}
+        workspaceId: {type: string, format: uuid}
+        targetId: {type: string, format: uuid, description: The workspace's own ID for a workspace.}
+        reason: {$ref: '#/components/schemas/ReportReason'}
+        message: {type: string, minLength: 1, maxLength: 1000, description: Shown to the owner.}
+        note: {type: string, maxLength: 1000, description: 'For staff, kept in the audit record.'}
+        reportId: {type: string, format: uuid, description: The report that led to it.}
+    Takedown:
+      type: object
+      additionalProperties: false
+      required: [id, kind, workspaceId, targetId, reason, message, createdAt, by]
+      properties:
+        id: {type: string, format: uuid}
+        kind: {enum: [file, collection, request, workspace]}
+        workspaceId: {type: string, format: uuid}
+        targetId: {type: string, format: uuid}
+        reason: {$ref: '#/components/schemas/ReportReason'}
+        message: {type: string}
+        createdAt: {type: string, format: date-time}
+        by: {type: object, additionalProperties: false, required: [id, name], properties: {id: {type: string, format: uuid}, name: {type: string}}}
+    SupportWorkspace:
+      type: object
+      additionalProperties: false
+      required: [id, kind, label, state, createdAt, usedBytes, limitBytes]
+      properties:
+        id: {type: string, format: uuid}
+        kind: {enum: [personal, organization, application]}
+        label: {type: string}
+        state: {enum: [active, suspended, closed]}
+        createdAt: {type: string, format: date-time}
+        usedBytes: {$ref: '#/components/schemas/Bytes'}
+        limitBytes: {$ref: '#/components/schemas/Bytes'}
+        owner: {type: object, additionalProperties: false, required: [id, name], properties: {id: {type: string, format: uuid}, name: {type: string}}}
+    SupportFile:
+      type: object
+      additionalProperties: false
+      description: A file or folder without its name.
+      required: [id, kind, state, createdAt, updatedAt]
+      properties:
+        id: {type: string, format: uuid}
+        kind: {enum: [file, folder]}
+        state: {enum: [active, trashed, purged]}
+        createdAt: {type: string, format: date-time}
+        updatedAt: {type: string, format: date-time}
+        trashedAt: {type: string, format: date-time}
+        mediaType: {type: string}
+        bytes: {$ref: '#/components/schemas/Bytes'}
+        readable: {type: boolean, description: Whether its current version was checked and is in storage.}
+        versions: {type: integer}
+        openTo:
+          type: object
+          additionalProperties: false
+          description: Who outside the workspace can open it now.
+          required: [people, links, apps]
+          properties: {people: {type: integer}, links: {type: integer}, apps: {type: integer}}
+    SupportUpload:
+      type: object
+      additionalProperties: false
+      required: [id, fileId, newFile, stage, bytes, parts, partsReceived, createdAt, expiresAt]
+      properties:
+        id: {type: string, format: uuid}
+        fileId: {type: string, format: uuid}
+        newFile: {type: boolean}
+        stage: {type: string}
+        reason: {type: string, description: Why it stopped.}
+        extension: {type: string, description: 'The end of the file name, such as jpg.'}
+        bytes: {$ref: '#/components/schemas/Bytes'}
+        parts: {type: integer}
+        partsReceived: {type: integer}
+        createdAt: {type: string, format: date-time}
+        expiresAt: {type: string, format: date-time}
+    Lookup:
+      type: object
+      additionalProperties: false
+      required: [workspace, uploads, takedowns, records]
+      properties:
+        workspace: {$ref: '#/components/schemas/SupportWorkspace'}
+        file: {$ref: '#/components/schemas/SupportFile'}
+        place:
+          type: object
+          additionalProperties: false
+          description: The collection or file request the link belongs to.
+          required: [kind, id]
+          properties: {kind: {enum: [collection, request]}, id: {type: string, format: uuid}}
+        uploads: {type: array, items: {$ref: '#/components/schemas/SupportUpload'}, description: 'The upload asked for, all uploads of the file, or the unfinished ones of the workspace. At most 50.'}
+        takedowns: {type: array, items: {$ref: '#/components/schemas/Takedown'}}
+        records: {type: array, items: {$ref: '#/components/schemas/AuditRecord'}, description: The latest 20 about it.}
+    AuditRecord:
+      type: object
+      additionalProperties: false
+      required: [id, at, action, decision, detail]
+      properties:
+        id: {type: string, format: uuid}
+        at: {type: string, format: date-time}
+        action: {type: string}
+        decision: {enum: [allowed, denied]}
+        workspace: {type: object, additionalProperties: false, required: [id, label], properties: {id: {type: string, format: uuid}, label: {type: string}}}
+        by: {type: object, additionalProperties: false, required: [id, name], properties: {id: {type: string, format: uuid}, name: {type: string}}}
+        targetId: {type: string, format: uuid}
+        requestId: {type: string, format: uuid}
+        detail: {type: object, description: 'What the action needs to make sense later. Never file names or links.'}
     Operations:
       type: object
       additionalProperties: false
-      required: [asOf, people, workspaces, nearlyFull, storage, countMismatches, webhooksOff, accounts, uploads, queues, jobs]
+      required: [asOf, people, workspaces, nearlyFull, storage, countMismatches, webhooksOff, openReports, accounts, uploads, queues, jobs]
       properties:
         asOf: {type: string, format: date-time}
         people: {type: integer}
@@ -2770,6 +3864,7 @@ components:
             allowedBytes: {$ref: '#/components/schemas/Bytes'}
         countMismatches: {type: integer, description: Workspaces whose storage counter differs from its history. It should be 0.}
         webhooksOff: {type: integer, description: Webhooks switched off after failures.}
+        openReports: {type: integer, description: Abuse reports nobody has decided yet.}
         accounts:
           type: array
           items:
@@ -2785,6 +3880,17 @@ components:
               previewBytes: {$ref: '#/components/schemas/Bytes'}
               freeBytes: {$ref: '#/components/schemas/Bytes'}
               totalBytes: {$ref: '#/components/schemas/Bytes'}
+              check:
+                type: object
+                description: The last daily comparison of this storage with DonLoft's records. Absent until the first one.
+                additionalProperties: false
+                required: [at, leftovers, leftoverBytes, missing, wrongSize]
+                properties:
+                  at: {type: string, format: date-time}
+                  leftovers: {type: integer, description: Stored objects older than two days that no record points to. Nothing deletes them.}
+                  leftoverBytes: {$ref: '#/components/schemas/Bytes'}
+                  missing: {type: integer, description: 'Records whose stored object is gone, counted up to 1000. It should be 0.'}
+                  wrongSize: {type: integer, description: Stored objects of another size than recorded. It should be 0.}
         uploads:
           type: array
           description: Uploads begun in the last 7 days.
@@ -2863,6 +3969,13 @@ components:
         versionBy:
           $ref: '#/components/schemas/AddedBy'
         trashedAt: {type: string, format: date-time}
+        deletesAt: {type: string, format: date-time, description: 'In the trash list: when it will be deleted for good. Absent when that is not planned.'}
+        expiresAt: {type: string, format: date-time, description: When a temporary file of an app will be deleted for good.}
+        kept:
+          type: object
+          additionalProperties: false
+          description: Present while the file may not be deleted for good. Without until, no end is known.
+          properties: {until: {type: string, format: date-time}}
         starred: {type: boolean, description: Your own star.}
         color: {type: string, description: Your own colour.}
         tags:
@@ -2873,8 +3986,27 @@ components:
           type: array
           description: The names of people with access now.
           items: {type: string}
-        review: {$ref: '#/components/schemas/ReviewLink'}
+        review:
+          $ref: '#/components/schemas/ReviewLink'
+          description: One of the file's live review links. The newest that allows comments, or else the newest.
+        reviewRooms:
+          type: array
+          description: The live review links that allow comments.
+          items:
+            type: object
+            additionalProperties: false
+            required: [token, versionId]
+            properties:
+              token: {type: string}
+              versionId: {type: string, format: uuid}
         publication: {$ref: '#/components/schemas/Publication'}
+        handoffs:
+          type: array
+          description: Apps that can download the file now.
+          items: {$ref: '#/components/schemas/LiveHandoff'}
+        takenDown:
+          $ref: '#/components/schemas/Blocked'
+          description: DonLoft's staff blocked it. Nobody outside the workspace can open it, and sharing it answers 403 taken_down.
         versionId: {type: string, format: uuid, description: The current version of a file.}
         bytes: {$ref: '#/components/schemas/Bytes'}
         mediaType: {type: string}
@@ -2935,6 +4067,7 @@ components:
       properties:
         name: {$ref: '#/components/schemas/Name'}
         parentId: {$ref: '#/components/schemas/ParentId'}
+        expiresAt: {type: 'null', description: Keep a temporary file of an app. A date cannot be set here.}
     UploadIntent:
       oneOf:
       - type: object
@@ -2948,6 +4081,13 @@ components:
           sha256:
             $ref: '#/components/schemas/Sha256'
             description: Of the whole file.
+          keepHours:
+            type: integer
+            minimum: 1
+            maximum: 8760
+            description: >-
+              Only in a connected app's own storage. The file is deleted for good, without going to Trash, this many
+              hours after it is stored, unless someone shares it or the app keeps it (updateItem with expiresAt null).
       - type: object
         title: New version
         additionalProperties: false
@@ -2992,10 +4132,11 @@ components:
       type: object
       additionalProperties: false
       description: One version of a file.
-      required: [id, fileId, bytes, sha256, mediaType, createdAt]
+      required: [id, fileId, number, bytes, sha256, mediaType, createdAt]
       properties:
         id: {type: string, format: uuid}
         fileId: {type: string, format: uuid}
+        number: {type: integer, minimum: 1, description: 'Stays the same when earlier versions are removed, so there can be gaps.'}
         bytes: {$ref: '#/components/schemas/Bytes'}
         sha256: {$ref: '#/components/schemas/Sha256'}
         mediaType: {type: string}
@@ -3043,6 +4184,13 @@ components:
           type: integer
           minimum: 0
           description: In listAccess, once ended. Browsers that opened the file and have not yet said they removed it.
+        openedDevices:
+          type: integer
+          minimum: 0
+          description: >-
+            In listAccess, once ended. Browsers known to have opened the file in DonLoft. A file the person saved
+            themselves is not counted and cannot be taken back.
+        endedAt: {type: string, format: date-time, description: 'In listAccess, once ended. When reading stopped.'}
     Withdrawal:
       type: object
       additionalProperties: false
@@ -3063,6 +4211,66 @@ components:
             properties:
               kind: {const: device}
               openedAt: {type: string, format: date-time}
+    HandoffAppState:
+      enum: [ready, waiting, 'off', ended]
+      description: >-
+        ready has signed in and still can. waiting has never signed in. off is switched off, or no longer offered to the
+        person. ended is an AccessLobby registration that ran out.
+    HandoffApp:
+      type: object
+      additionalProperties: false
+      required: [id, name, state]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+        state: {$ref: '#/components/schemas/HandoffAppState'}
+        lastSeenAt: {type: string, format: date-time}
+    Handoff:
+      type: object
+      additionalProperties: false
+      description: One version of a file handed to one app.
+      required: [id, fileId, fileName, versionId, versionNumber, app, state, by, createdAt, expiresAt]
+      properties:
+        id: {type: string, format: uuid}
+        fileId: {type: string, format: uuid}
+        fileName: {type: string}
+        versionId: {type: string, format: uuid}
+        versionNumber: {type: integer, minimum: 1}
+        app: {$ref: '#/components/schemas/HandoffApp'}
+        note: {type: string}
+        state: {enum: [active, expired, ended]}
+        by: {$ref: '#/components/schemas/AddedBy'}
+        createdAt: {type: string, format: date-time}
+        expiresAt: {type: string, format: date-time}
+        endedAt: {type: string, format: date-time}
+        fetchedAt: {type: string, format: date-time, description: When the app first downloaded it.}
+    LiveHandoff:
+      type: object
+      additionalProperties: false
+      description: An app that can download the file now.
+      required: [id, appName, versionId, versionNumber, expiresAt]
+      properties:
+        id: {type: string, format: uuid}
+        appName: {type: string}
+        versionId: {type: string, format: uuid}
+        versionNumber: {type: integer, minimum: 1}
+        note: {type: string}
+        expiresAt: {type: string, format: date-time}
+    ReceivedFile:
+      type: object
+      additionalProperties: false
+      required: [id, name, bytes, sha256, mediaType, from, createdAt, expiresAt, fetched]
+      properties:
+        id: {type: string, format: uuid, description: The handoff's ID.}
+        name: {type: string}
+        bytes: {$ref: '#/components/schemas/Bytes'}
+        sha256: {type: string, pattern: '^[0-9a-f]{64}$'}
+        mediaType: {type: string}
+        note: {type: string, description: What the person said it is for.}
+        from: {type: string, description: The person's name.}
+        createdAt: {type: string, format: date-time}
+        expiresAt: {type: string, format: date-time}
+        fetched: {type: boolean, description: The app downloaded it before.}
     EndedShare:
       type: object
       additionalProperties: false
@@ -3097,17 +4305,112 @@ components:
     ReviewMode:
       enum: [pinned, latest, approved]
       description: pinned shows one version, latest the current one, approved the published one.
-    ReviewLink:
+    Hold:
       type: object
       additionalProperties: false
-      required: [token, mode, name, comments, expiresAt]
+      description: Keeps a file, with every version, from being deleted for good.
+      required: [id, fileId, kind, placedBy, placedAt]
       properties:
+        id: {type: string, format: uuid}
+        fileId: {type: string, format: uuid}
+        kind: {enum: [retention, legal_hold], description: 'retention ends on its date, legal_hold when someone ends it.'}
+        placedBy: {enum: [app, operator], description: operator is DonLoft itself.}
+        placedAt: {type: string, format: date-time}
+        mode: {enum: [governance, compliance], description: Nobody can end or shorten compliance.}
+        until: {type: string, format: date-time}
+        reason: {type: string}
+        reference: {type: string}
+        endedAt: {type: string, format: date-time, description: Set when it was ended early.}
+        endReason: {type: string}
+    OperatorHold:
+      type: object
+      additionalProperties: false
+      required: [id, fileId, scopeId, kind, placedBy, placedAt, reason]
+      properties:
+        scopeId: {type: string, format: uuid}
+        id: {type: string, format: uuid}
+        fileId: {type: string, format: uuid}
+        kind: {enum: [retention, legal_hold], description: 'retention ends on its date, legal_hold when someone ends it.'}
+        placedBy: {enum: [app, operator], description: operator is DonLoft itself.}
+        placedAt: {type: string, format: date-time}
+        mode: {enum: [governance, compliance], description: Nobody can end or shorten compliance.}
+        until: {type: string, format: date-time}
+        reason: {type: string}
+        reference: {type: string}
+        endedAt: {type: string, format: date-time, description: Set when it was ended early.}
+        endReason: {type: string}
+    NewHold:
+      oneOf:
+      - type: object
+        title: Retention
+        additionalProperties: false
+        required: [kind, until, reason]
+        properties:
+          kind: {const: retention}
+          until: {type: string, format: date-time, description: At most 30 years ahead.}
+          mode: {enum: [governance, compliance], default: governance}
+          reason: {type: string, minLength: 1, maxLength: 500}
+          reference: {type: string, minLength: 1, maxLength: 200, description: 'Your own number for it, such as a case.'}
+      - type: object
+        title: Legal hold
+        additionalProperties: false
+        required: [kind, reason]
+        properties:
+          kind: {const: legal_hold}
+          reason: {type: string, minLength: 1, maxLength: 500}
+          reference: {type: string, minLength: 1, maxLength: 200}
+    HoldEnd:
+      type: object
+      additionalProperties: false
+      required: [reason]
+      properties:
+        reason: {type: string, minLength: 1, maxLength: 500}
+    NewReviewLink:
+      type: object
+      additionalProperties: false
+      required: [mode, days]
+      properties:
+        mode: {$ref: '#/components/schemas/ReviewMode'}
+        days: {enum: [1, 7, 30]}
+        versionId:
+          type: string
+          format: uuid
+          description: For pinned. The current version when left out.
+        comments:
+          type: boolean
+          default: false
+          description: Let reviewers comment. Only for pinned.
+        label:
+          type: string
+          maxLength: 80
+          description: Your own note, such as who the link is for. Visitors never see it.
+        password: {type: string, minLength: 6, maxLength: 128}
+        maxDownloads: {type: integer, minimum: 1, maximum: 100000}
+    ReviewLinkFields:
+      type: object
+      required: [id, token, mode, name, comments, expiresAt, hasPassword, downloads]
+      properties:
+        id: {type: string, format: uuid}
         token: {type: string}
         mode: {$ref: '#/components/schemas/ReviewMode'}
         name: {type: string}
         comments: {type: boolean}
         expiresAt: {type: string, format: date-time}
         versionId: {type: string, format: uuid, description: For pinned.}
+        label: {type: string}
+        hasPassword: {type: boolean}
+        downloads: {type: integer, minimum: 0, description: Counted since the link was made.}
+        maxDownloads: {type: integer, minimum: 1}
+    ReviewLink:
+      $ref: '#/components/schemas/ReviewLinkFields'
+      unevaluatedProperties: false
+    ManagedReviewLink:
+      $ref: '#/components/schemas/ReviewLinkFields'
+      unevaluatedProperties: false
+      required: [createdAt]
+      properties:
+        createdAt: {type: string, format: date-time}
+        lastDownloadAt: {type: string, format: date-time}
     Publication:
       type: object
       additionalProperties: false
@@ -3141,6 +4444,7 @@ components:
       required: [id, updatedAt]
       properties:
         id: {type: string, format: uuid}
+        takenDown: {$ref: '#/components/schemas/Blocked'}
         updatedAt: {type: string, format: date-time}
         draft: {$ref: '#/components/schemas/Edition'}
         published:
@@ -3161,6 +4465,7 @@ components:
       required: [id, title, folderId, expiresAt, received]
       properties:
         id: {type: string, format: uuid}
+        takenDown: {$ref: '#/components/schemas/Blocked'}
         title: {type: string}
         folderId: {type: string, format: uuid}
         expiresAt: {type: string, format: date-time}
@@ -3224,6 +4529,7 @@ components:
       - entry.purged
       - version.created
       - version.restored
+      - version.removed
       - grant.created
       - grant.revoked
       - review.created
@@ -3235,6 +4541,7 @@ components:
       - upload.rejected
       - upload.conflict
       - upload.failed
+      - retention.changed
     WebhookFields:
       type: object
       required: [id, url, events, state, failures, createdAt]
@@ -3253,6 +4560,44 @@ components:
     Webhook:
       $ref: '#/components/schemas/WebhookFields'
       unevaluatedProperties: false
+    Export:
+      type: object
+      unevaluatedProperties: false
+      allOf: [{$ref: '#/components/schemas/ExportFields'}]
+    ExportFields:
+      type: object
+      required: [id, state, target, selection, createdAt, versions, files, folders, bytes, copied, copiedBytes, failed, skipped]
+      properties:
+        id: {type: string, format: uuid}
+        state: {enum: [running, paused, done, cancelled], description: 'paused: it needs new keys (resumeExport). done: ended, perhaps with failed files.'}
+        reason:
+          enum: [refused, bucket, blocked, unreachable, keys_gone, asked, no_access]
+          description: 'Why it is paused or was cancelled. keys_gone: they were kept for 7 days or lost in a restart. no_access: whoever started it no longer owns the workspace.'
+        waiting: {type: boolean, description: The other storage did not answer. DonLoft tries again by itself for about a day.}
+        target:
+          type: object
+          additionalProperties: false
+          required: [endpoint, region, bucket, folder]
+          properties: {endpoint: {type: string}, region: {type: string}, bucket: {type: string}, folder: {type: string}}
+        selection:
+          type: object
+          additionalProperties: false
+          required: [folderIds, kinds, versions, trash]
+          properties:
+            folderIds: {type: [array, 'null'], items: {type: string, format: uuid}}
+            kinds: {type: [array, 'null'], items: {type: string}}
+            versions: {enum: [all, current]}
+            trash: {type: boolean}
+        createdAt: {type: string, format: date-time, description: Files added or changed after this are not in the copy.}
+        finishedAt: {type: string, format: date-time}
+        versions: {type: integer, description: File versions chosen.}
+        files: {type: integer}
+        folders: {type: integer}
+        bytes: {$ref: '#/components/schemas/Bytes'}
+        copied: {type: integer, description: Versions copied and read back with the right SHA-256.}
+        copiedBytes: {$ref: '#/components/schemas/Bytes'}
+        failed: {type: integer}
+        skipped: {type: integer}
     WebhookWithSecret:
       $ref: '#/components/schemas/WebhookFields'
       required: [secret]

@@ -14,6 +14,16 @@ export const EVENT_GROUPS: { label: string; detail: string; types: string[] }[] 
     types: ['entry.trashed', 'entry.restored', 'entry.purged'],
   },
   {
+    label: 'Clean-up',
+    detail: 'Earlier versions deleted for good',
+    types: ['version.removed'],
+  },
+  {
+    label: 'Files that must be kept',
+    detail: 'An app or DonLoft started or stopped keeping a file as evidence',
+    types: ['retention.changed'],
+  },
+  {
     label: 'Sharing',
     detail: 'Access, review links and public pages, given or ended',
     types: [
@@ -65,6 +75,7 @@ const EVENT_WORDS: Record<string, string> = {
   'entry.purged': 'Item deleted for good',
   'version.created': 'File uploaded',
   'version.restored': 'Earlier version restored',
+  'version.removed': 'Earlier versions deleted for good',
   'grant.created': 'Access given',
   'grant.revoked': 'Access removed',
   'review.created': 'Review link created',
@@ -76,6 +87,7 @@ const EVENT_WORDS: Record<string, string> = {
   'upload.rejected': 'Upload refused',
   'upload.conflict': 'Upload conflicted',
   'upload.failed': 'Upload failed',
+  'retention.changed': 'Rule for keeping a file changed',
   'webhook.test': 'Test message',
 }
 export const eventWords = (type: string) => EVENT_WORDS[type] ?? type

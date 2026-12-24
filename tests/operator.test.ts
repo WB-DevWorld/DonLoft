@@ -22,6 +22,7 @@ const quiet: Operations = {
   storage: { usedBytes: 0, reservedBytes: 0, allowedBytes: 1 },
   countMismatches: 0,
   webhooksOff: 0,
+  openReports: 0,
   accounts: [
     {
       id: 'local-disk',
@@ -43,13 +44,26 @@ test('operators are told what is wrong, and nothing when all is well', () => {
   assert.deepEqual(attention(quiet), [])
   const bad = attention({
     ...quiet,
-    accounts: [{ ...quiet.accounts[0], freeBytes: 5 }],
+    accounts: [
+      {
+        ...quiet.accounts[0],
+        freeBytes: 5,
+        check: { at: quiet.asOf, leftovers: 3, leftoverBytes: 9, missing: 1, wrongSize: 1 },
+      },
+    ],
     jobs: [{ name: 'expire-uploads', failures: 1 }],
     countMismatches: 2,
   })
-  assert.equal(bad.length, 3)
-  assert.match(bad[0], /only 5 B free/)
-  assert.match(bad[2], /^Expire uploads failed 1 time in a row/)
+  assert.equal(bad.length, 4)
+  assert.match(bad[0], /^2 stored files or previews are missing or damaged/)
+  assert.match(bad[1], /only 5 B free/)
+  assert.match(bad[3], /^Expire uploads failed 1 time in a row/)
+  // The daily job is not late after 15 minutes, nor are objects without a record an alarm.
+  const job = { name: 'storage-report', failures: 0, finishedSecondsAgo: 80_000 }
+  const check = { at: quiet.asOf, leftovers: 3, leftoverBytes: 9, missing: 0, wrongSize: 0 }
+  const fine = { ...quiet, jobs: [job], accounts: [{ ...quiet.accounts[0], check }] }
+  assert.deepEqual(attention(fine), [])
+  assert.equal(attention({ ...fine, jobs: [{ ...job, finishedSecondsAgo: 200_000 }] }).length, 1)
 })
 
 test('bills in different currencies are never added together', () => {

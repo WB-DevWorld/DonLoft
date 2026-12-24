@@ -23,6 +23,9 @@ Documents 01 to 28 are mostly designs, research and reviews of the prototype. Re
 | A new kind of sharing | It must end in Trash, on withdrawal and on expiry: [`api/src/ended.ts`](../../api/src/ended.ts) |
 | A new way to send file contents | Count it: [`api/src/meter.ts`](../../api/src/meter.ts) |
 | What an action sends | [`lib/intents.ts`](../../lib/intents.ts), then [`lib/remote.ts`](../../lib/remote.ts) |
+| The open workspace: loading, saving, uploads | [`lib/useWorkspace.ts`](../../lib/useWorkspace.ts). Change files only through `save` or `patch`, with a named command |
+| Links visitors open, search and saved views | [`lib/useLinks.ts`](../../lib/useLinks.ts), [`lib/useFilters.ts`](../../lib/useFilters.ts) |
+| Menus and the file list | [`components/PageMenu.tsx`](../../components/PageMenu.tsx), [`components/FileList.tsx`](../../components/FileList.tsx) |
 | What the browser keeps | [`lib/store.ts`](../../lib/store.ts). Never a real file list in local storage |
 | Text on pages | Both builds, demo and connected ([`lib/help.ts`](../../lib/help.ts), [`lib/guides.ts`](../../lib/guides.ts)) |
 
@@ -43,6 +46,8 @@ cd api && npm ci && npm run verify                # server, with an embedded dat
 - Every merge to `main` rebuilds staging on a shared server. Merge finished pieces, and look for a hold in the other teams' status first.
 - Reserve migration numbers before you start. Gaps are fine.
 - Conflicts in `api/src/app.ts`, `docs/06-api.yaml` and `tests/e2e/accessibility.mjs` usually mean both sides added lines. Keep both, then run the tests.
+- A new way to share, publish or refer to one version of a file must be added to `inUse` in `api/src/cleanup.ts`, or clean-up can delete a version somebody still uses.
+- Anything that deletes for good without a person must respect the holds in `api/src/holds.ts`.
 - If a shared check breaks, find out who is fixing it before you do.
 - Other teams' repositories are theirs. Read them; do not write to them unless the owner asks for exactly that.
 
@@ -53,6 +58,8 @@ cd api && npm ci && npm run verify                # server, with an embedded dat
 | "Deployed" | The staging check has compared the version |
 | "Works with AccessLobby" | A real signed-in person or app did it. A stand-in is "tested against a stand-in" |
 | "Backed up" | It was restored |
+| "Withdrawn", "saved" or "sent", on a screen | The server has answered ([standard](../quality/EXPERIENCE-STANDARD.md)) |
+| "Accessible" | A person used it with a screen reader. A passing scan is "no known failures" |
 | "All" | You read past the first page of the list |
 | "Nobody needs anything from us" | You searched the other teams' status files |
 | "The owner must do X" | You checked that X is not already done, and copied the exact value from the code |

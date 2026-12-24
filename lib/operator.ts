@@ -12,9 +12,16 @@ import { examples, type Work } from './costs'
 import { researchDate } from './prices'
 import { bytes } from './types'
 
+/** What people call a storage account. */
+export const storageName = (a: { id: string; adapter: string }) =>
+  a.adapter === 'disk' ? 'this server’s disk' : a.id
+
 /** Addresses of the operator pages. The last three are planning tools with public prices. */
 export const operatorViews = [
   'operations',
+  'reports',
+  'support',
+  'records',
   'limits',
   'costs',
   'profit',
@@ -130,9 +137,14 @@ const plural = (n: number, one: string, many = one + 's') =>
 export const jobWords = (name: string) =>
   name.replaceAll('-', ' ').replace(/^./, (c) => c.toUpperCase())
 
+/** Timed jobs that run once a day; the others run about once a minute. */
+const daily = new Set(['storage-report'])
+
 /** What an operator should look at now, most serious first. Empty when nothing is wrong. */
 export function attention(o: Operations): string[] {
   const out: string[] = []
+  if (o.openReports)
+    out.push(plural(o.openReports, 'abuse report waits', 'abuse reports wait') + ' for a decision.')
   for (const a of o.accounts) {
     if (a.use === 'missing' && a.files)
       out.push(
@@ -140,6 +152,14 @@ export function attention(o: Operations): string[] {
           ' in “' +
           a.id +
           '” cannot be opened: that storage is not set up.',
+      )
+    const damaged = (a.check?.missing ?? 0) + (a.check?.wrongSize ?? 0)
+    if (damaged)
+      out.push(
+        plural(damaged, 'stored file or preview is', 'stored files or previews are') +
+          ' missing or damaged on ' +
+          storageName(a) +
+          '.',
       )
     if (a.freeBytes !== undefined && a.totalBytes && a.freeBytes < a.totalBytes * 0.1)
       out.push('The disk holding “' + a.id + '” has only ' + bytes(a.freeBytes) + ' free.')
@@ -152,7 +172,7 @@ export function attention(o: Operations): string[] {
   for (const j of o.jobs) {
     if (j.failures)
       out.push(jobWords(j.name) + ' failed ' + plural(j.failures, 'time') + ' in a row.')
-    else if ((j.finishedSecondsAgo ?? 0) > 900)
+    else if ((j.finishedSecondsAgo ?? 0) > (daily.has(j.name) ? 2 * 86400 : 900))
       out.push(jobWords(j.name) + ' last ran ' + ago(j.finishedSecondsAgo!) + '.')
   }
   const sizes = o.queues.find((q) => q.name === 'photo_sizes')

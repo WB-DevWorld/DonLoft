@@ -1,5 +1,7 @@
 # Page checks
 
+> New findings go in the [experience audit](quality/EXPERIENCE-AUDIT.md). This page is the record of the 23 December round.
+
 **23 December 2026.** Every page was opened at 390 and 1280 pixels wide against a real DonLoft server, once with no files and once with files. The checks come from ten that the Matlao team found useful. They have not been tried with first-time users.
 
 | Check | Page | What was wrong | Result |
@@ -13,7 +15,7 @@
 | One main button | Collections | Two buttons did the same thing on an empty page | One |
 | One name per thing | Browser tabs, Settings | "Drop", "Billing", "Offline shell" | The names used on the pages |
 | No dead ends | Developers | Someone who may not connect apps was not told what to do next | Says who to ask |
-| No dead ends | Apps | The practice page had no way to the real app connections | Links to Developers and says it is practice |
+| No dead ends | Apps | The practice page had no way to the real app connections | Links to Developers. Since 24 December the page is real: it lists only apps that are connected, and says so when there are none |
 | Plain words, and true ones | Developers, an app's webhooks | Said "your files", but an app has files of its own | Says "this app’s files" |
 | Plain words, and true ones | Shared | Said that files you share appear there, but an invitation nobody has opened does not | Says when a shared file appears |
 | One name per thing | Offline, Trash, Publish, file details | "Pinned", "offline shell" and "unpublished" for things the menus call something else | The words in the menus |
@@ -27,5 +29,7 @@
 | Small and large screens | Server files | Notes were shown in giant letters on wide screens | Normal text |
 | Small and large screens | Sidebar | Half the list was hidden with no sign of it, and the open page could be out of view | Fades at the edge and brings the open page into view |
 | Small and large screens | Top bar at 320 pixels, offline | Pushed the page sideways | Fits |
+| No dead ends | Storage | A full workspace could only be emptied through Trash; earlier versions could not be deleted (24 December) | A Clean up section shows what could go, and an owner can delete earlier versions or limit them after seeing what that removes |
+| Plain words, and true ones | Trash | Said 30 days for everything | Says the workspace's own number, and each item says how long it has left |
 
 The company details in Terms and Privacy are still missing.

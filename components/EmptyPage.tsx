@@ -35,7 +35,7 @@ export function emptyWords(page: Page, tab = 'All', inFolder = false, team = fal
             : tab === 'With apps'
               ? {
                   title: 'No app is using your files',
-                  text: 'Open a file’s menu in Private and choose Use in app.',
+                  text: `Open a file’s menu in Private and choose ${connected ? 'Give to an app' : 'Use in app'}.`,
                 }
               : {
                   title: 'Nothing shared yet',

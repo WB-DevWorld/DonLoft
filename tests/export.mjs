@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { runInNewContext } from 'node:vm'
 import { createHash } from 'node:crypto'
+import { gzipSync } from 'node:zlib'
 
 const sw = fs.readFileSync('out/sw.js', 'utf8')
 const first = sw.split('\n')[0]
@@ -41,6 +42,17 @@ for (const doc of ['terms', 'privacy']) {
   const page = fs.readFileSync('out' + path + 'index.html', 'utf8')
   assert.ok(page.includes('<h1') && page.includes('id="changes"'), 'Incomplete legal page: ' + doc)
 }
+// What the first page needs before it works, compressed. Raise a limit only with the reason in
+// docs/quality/EXPERIENCE-STANDARD.md, which lists them.
+const firstPage = { js: 0, css: 0 }
+for (const path of new Set(html.match(/\/_next\/static\/[^"\\]+\.(?:js|css)/g)))
+  firstPage[path.endsWith('.js') ? 'js' : 'css'] += gzipSync(fs.readFileSync('out' + path)).length
+assert.ok(firstPage.js > 0 && firstPage.css > 0, 'No scripts or styles found on the first page')
+for (const [kind, most] of Object.entries({ js: 370, css: 42 }))
+  assert.ok(
+    firstPage[kind] <= most * 1024,
+    `The first page's ${kind} is ${Math.ceil(firstPage[kind] / 1024)} KB, over its ${most} KB budget`,
+  )
 assert.ok(assets.includes('/pdf.worker.min.mjs'))
 assert.deepEqual(
   fs.readFileSync('out/pdf.worker.min.mjs'),
@@ -49,6 +61,10 @@ assert.deepEqual(
 for (const [file, size] of Object.entries(JSON.parse(fs.readFileSync('lib/sizes.json', 'utf8')))) {
   assert.equal(fs.statSync('out/media/' + file).size, size, file)
 }
+// A build connected to a server must not make people download the demo's samples.
+if (process.env.NEXT_PUBLIC_API_URL)
+  for (const file of ['journey.mp4', 'drift.mp3', 'campaign2.pdf'])
+    assert.ok(!assets.includes('/media/' + file), 'Demo sample in the offline shell: ' + file)
 const manifest = JSON.parse(fs.readFileSync('out/manifest.webmanifest', 'utf8'))
 assert.ok(assets.includes(manifest.start_url))
 for (const icon of manifest.icons) {
@@ -72,4 +88,5 @@ console.log(
   assets.length,
   'offline assets, manifest icons, asset digest and absence of test pages.',
   cacheName,
+  `First page: ${Math.ceil(firstPage.js / 1024)} KB scripts, ${Math.ceil(firstPage.css / 1024)} KB styles.`,
 )

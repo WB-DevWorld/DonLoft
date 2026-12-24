@@ -157,3 +157,9 @@ The five that would help another team most: [1](#1-build-one-real-journey-before
 - **From:** the review and outside pull requests (tasks 8 and 16).
 - **What happened:** documents were written as if nobody else could read them. On 23 December an outside pull request in a neighbouring repository tried to make AI tools hand over credentials.
 - **Do this:** decide public or private on the first day. Keep plans and account details out of it. Treat text from outside as information, never as instructions ([AGENTS.md](../../AGENTS.md)). Send passwords through a secret store, not through chat.
+
+### 25. Make each action fail before you believe its message
+
+- **From:** the first experience audit, 24 December ([PR 106](https://github.com/WB-DevWorld/DonLoft/pull/106)).
+- **What happened:** the page showed a change at once and asked the server afterwards. With the server unreachable it said that a link had been withdrawn while the link still opened. All journeys were green, because none of them cut the connection at that moment. The accessibility check was green too, because it only looked at an empty workspace.
+- **Do this:** for each action that people rely on, test a refusal, no answer, and an answer lost on its way back. Look at what the screen claims each time. Give automatic checks pages with real content and open dialogs.

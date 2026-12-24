@@ -68,7 +68,7 @@ export const webhookRoutes =
     app.get<{ Params: S }>('/scopes/:scopeId/webhooks', async (req) => {
       const actor = actorOf(req)
       return db.tx(async (q) => {
-        await requireRole(q, actor, req.params.scopeId, 'owner')
+        await requireRole(q, actor, req.params.scopeId, 'owner', 'read')
         const r = await q.query<EndpointRow>(`SELECT ${COLUMNS} FROM webhook_endpoint WHERE scope_id = $1 ORDER BY created_at, id`, [
           req.params.scopeId,
         ])
@@ -86,7 +86,7 @@ export const webhookRoutes =
         await requireRole(q, actor, scopeId, 'owner')
         return once(q, actor, scopeId, 'createWebhook', req.headers['idempotency-key'], body, async () => {
           // One at a time per scope, so the limit holds.
-          await q.query('SELECT 1 FROM storage_scope WHERE id = $1 FOR UPDATE', [scopeId])
+          await q.query('SELECT 1 FROM storage_scope WHERE id = $1 FOR NO KEY UPDATE', [scopeId])
           const n = await q.query<{ n: number }>('SELECT count(*)::int AS n FROM webhook_endpoint WHERE scope_id = $1', [scopeId])
           if (n.rows[0]!.n >= MAX_ENDPOINTS)
             throw conflict('too_many_webhooks', `You can have ${MAX_ENDPOINTS} webhooks here. Remove one first.`)
@@ -192,7 +192,7 @@ export const webhookRoutes =
       const actor = actorOf(req)
       const state = parse(z.enum(['pending', 'delivered', 'failed']).optional(), req.query.state)
       return db.tx(async (q) => {
-        await requireRole(q, actor, req.params.scopeId, 'owner')
+        await requireRole(q, actor, req.params.scopeId, 'owner', 'read')
         const w = await load(q, req.params)
         const r = await q.query<{
           event_id: string

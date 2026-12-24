@@ -2,7 +2,7 @@ import type { Queryable } from './db.ts'
 
 /**
  * Moving something to Trash withdraws it from everyone, for good: people, invitations, review
- * links, public pages, galleries and file requests. Restoring brings it back to its workspace
+ * links, apps, public pages, galleries and file requests. Restoring brings it back to its workspace
  * only. What was shared is written to ended_share, so the owner can choose to share it again.
  * Call with the tree locked.
  */
@@ -37,9 +37,10 @@ export async function endSharing(q: Queryable, scopeId: string, ids: string[]) {
       kind,
       'version_id, label',
       `'', x.version_id, x.name`,
-      `SELECT file_id, version_id, name FROM file_link
+      `SELECT DISTINCT ON (file_id) file_id, version_id, name FROM file_link
        WHERE scope_id = $1 AND file_id = ANY($2::uuid[]) AND kind = '${kind}' AND revoked_at IS NULL
-         AND (expires_at IS NULL OR expires_at > now())`,
+         AND (expires_at IS NULL OR expires_at > now())
+       ORDER BY file_id, created_at DESC`,
     )
   await note(
     'request',
@@ -61,6 +62,8 @@ export async function endSharing(q: Queryable, scopeId: string, ids: string[]) {
   await q.query(`UPDATE access_grant SET revoked_at = now() ${live}`, args)
   await q.query(`UPDATE access_invite SET revoked_at = now() ${live} AND claimed_at IS NULL`, args)
   await q.query(`UPDATE file_link SET revoked_at = now() ${live}`, args)
+  // Not in ended_share: the Apps page lists what was handed to apps, ended ones included.
+  await q.query(`UPDATE file_handoff SET ended_at = now() WHERE scope_id = $1 AND file_id = ANY($2::uuid[]) AND ended_at IS NULL`, args)
   await q.query(`UPDATE file_request SET token = NULL WHERE scope_id = $1 AND folder_id = ANY($2::uuid[])`, args)
   // Drop the files from every collection. A gallery with nothing left is withdrawn.
   const pins = (edition: string) =>

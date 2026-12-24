@@ -10,7 +10,7 @@ DonLoft is a file workspace (drive), storage service for other apps and media se
 - **The API** (`api/`): Fastify 5 and PostgreSQL. It covers files, folders, resumable uploads, versions, trash (emptied after 30 days), quota, download sharing, invitation links, review links and public pages, collections, file requests, review comments, activity, photo sizes, and AccessLobby sign-in. It stores objects on local disk or in S3-compatible storage. See [api/README.md](api/README.md).
 - **Deployment** (`deploy/`): staging runs as a Dokploy Compose service ([docs/ops/deploy.md](docs/ops/deploy.md)). The production kit is prepared but not deployed ([docs/ops/production.md](docs/ops/production.md)).
 
-**What is real and what is simulated.** On the real server, team workspaces, connected apps, Operations, Costs and Profit work with real data. App handoffs are still a practice page, and DonLoft takes no payments. The demo build simulates everything in the browser. Current status is in [docs/handoff/IMPLEMENTATION_STATUS.md](docs/handoff/IMPLEMENTATION_STATUS.md).
+**What is real and what is simulated.** On the real server, team workspaces, connected apps, Operations, Costs and Profit work with real data. Files can be given to connected apps, though no real app is connected yet. DonLoft takes no payments. The demo build simulates everything in the browser. Current status is in [docs/handoff/IMPLEMENTATION_STATUS.md](docs/handoff/IMPLEMENTATION_STATUS.md).
 
 ## Demo and cost tools (0.3.3)
 
@@ -43,6 +43,7 @@ Use Node 24 and npm. Run `npm ci` and `npm run verify` for type checks, tests, t
 | [Product](docs/01-product.md) | Intelligence report, evidence limits, decisions, vision, requirements, roadmap |
 | [Competition](docs/02-competition.md) | Research on six products and opportunities for DonLoft |
 | [Ecosystem](docs/03-ecosystem.md) | Ownership and evidence for possible integrations |
+| [Experience quality](docs/quality/README.md) | What DonLoft promises people, one list of what went wrong for them, and what is proven |
 | [Experience](docs/04-experience.md) | 0.2 navigation and design baseline |
 | [Technical architecture](docs/05-architecture.md) | Backend boundaries and connected workflows (partly built: see the status page) |
 | [OpenAPI](docs/06-api.yaml) | What the server answers today; tests keep it in step |

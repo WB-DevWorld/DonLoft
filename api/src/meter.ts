@@ -3,7 +3,8 @@ import type { Db } from './db.ts'
 
 /**
  * What left DonLoft, counted for the workspace that owns the file (docs/31-usage-and-plans.md):
- * files: a member's own reads; previews: smaller photo sizes; shared: people it was shared with;
+ * files: a member's own reads; previews: smaller photo sizes; shared: people it was shared with
+ * and apps it was handed to;
  * links: review links, public pages and galleries; export: workspace exports.
  */
 export const TRANSFER_KINDS = ['files', 'previews', 'shared', 'links', 'export'] as const

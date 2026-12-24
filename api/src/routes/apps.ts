@@ -88,7 +88,7 @@ export const appRoutes =
       if (!mayConnect(actor)) throw new ApiError(403, 'apps_closed', 'Connecting apps is open to chosen people only.')
       const made = await db.tx(async (q) => {
         // One at a time per person, so the limit holds.
-        await q.query('SELECT 1 FROM principal WHERE id = $1 FOR UPDATE', [actor.principalId])
+        await q.query('SELECT 1 FROM principal WHERE id = $1 FOR NO KEY UPDATE', [actor.principalId])
         const n = await q.query<{ n: number }>(`SELECT count(*)::int AS n FROM connected_app WHERE created_by = $1`, [actor.principalId])
         if (n.rows[0]!.n >= MAX_APPS) throw conflict('too_many_apps', `One person can connect up to ${MAX_APPS} apps.`)
         await assertFree(q, body.accessLobbyId, null)

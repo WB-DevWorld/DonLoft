@@ -9,6 +9,7 @@ import { decodeCursor, encodeCursor, liveEntry, lockTree } from '../entries.ts'
 import { ApiError, badRequest, conflict, notFound } from '../errors.ts'
 import { emit } from '../events.ts'
 import { once } from '../idempotency.ts'
+import { NOT_TAKEN_DOWN, outsideVersion, refuseIfTakenDown } from '../takedown.ts'
 import { liveVersion, sendVersion } from './versions.ts'
 
 const NewGrant = z
@@ -133,6 +134,7 @@ export const sharingRoutes =
           if (file.kind !== 'file') throw badRequest('not_a_file', 'Only files can be shared for now.')
           if (file.revision !== expected) throw new ApiError(412, 'stale_revision', 'This file changed since you opened it.')
           await liveVersion(q, scopeId, file.id, body.versionId)
+          await refuseIfTakenDown(q, scopeId, body.versionId)
           if (body.principalId === actor.principalId) throw badRequest('self_share', 'You already have this file.')
           const person = await q.query(`SELECT 1 FROM principal WHERE id = $1 AND status = 'active' AND kind = 'person'`, [body.principalId])
           if (person.rowCount === 0) throw notFound()
@@ -167,10 +169,11 @@ export const sharingRoutes =
       const actor = actorOf(req)
       const { scopeId, itemId } = req.params
       return db.tx(async (q) => {
-        await requireRole(q, actor, scopeId, 'editor')
+        await requireRole(q, actor, scopeId, 'editor', 'read')
         const file = await liveEntry(q, scopeId, itemId)
-        const r = await q.query<GrantRow & { name: string | null; waiting: number }>(
-          `SELECT ${GRANT_COLUMNS}, p.display_name AS name, (SELECT count(*)::int ${COPIES}) AS waiting FROM access_grant g JOIN principal p ON p.id = g.principal_id
+        const r = await q.query<GrantRow & { name: string | null; waiting: number; opened: number }>(
+          `SELECT ${GRANT_COLUMNS}, p.display_name AS name, (SELECT count(*)::int ${COPIES}) AS waiting,
+             (SELECT count(*)::int FROM shared_copy s WHERE s.scope_id = g.scope_id AND s.grant_id = g.id) AS opened FROM access_grant g JOIN principal p ON p.id = g.principal_id
            WHERE g.scope_id = $1 AND g.file_id = $2 ORDER BY g.created_at DESC LIMIT 200`,
           [scopeId, file.id],
         )
@@ -178,7 +181,9 @@ export const sharingRoutes =
           items: r.rows.map((g) => ({
             ...toAccess(g),
             ...(g.name ? { name: g.name } : {}),
-            ...(grantState(g) === 'active' ? {} : { waitingDevices: g.waiting }),
+            ...(grantState(g) === 'active'
+              ? {}
+              : { waitingDevices: g.waiting, openedDevices: g.opened, endedAt: iso(g.revoked_at ?? g.expires_at!) }),
           })),
         }
       })
@@ -253,6 +258,7 @@ export const sharingRoutes =
          JOIN content c ON c.scope_id = v.scope_id AND c.id = v.content_id AND c.verified_at IS NOT NULL
          JOIN principal o ON o.id = g.created_by
          WHERE g.principal_id = $1 AND g.revoked_at IS NULL AND (g.expires_at IS NULL OR g.expires_at > now())
+           AND ${NOT_TAKEN_DOWN}
            AND ($2::timestamptz IS NULL OR (g.created_at, g.id) < ($2::timestamptz, $3::uuid))
          ORDER BY g.created_at DESC, g.id DESC LIMIT $4`,
         [actor.principalId, after?.data[0] ?? null, after?.data[1] ?? null, p.limit + 1],
@@ -337,7 +343,7 @@ export const sharingRoutes =
         const g = r.rows[0]
         if (!g || grantState(g) !== 'active') throw notFound()
         if (g.role !== 'downloader') throw conflict('preview_unavailable', 'Only a preview was shared, and previews are not ready yet.')
-        const found = await liveVersion(q, g.scope_id, g.file_id, g.version_id)
+        const found = await outsideVersion(q, g.scope_id, g.file_id, g.version_id)
         // Remembered in the same step as the check, so a withdrawal never misses a copy.
         if (device)
           await q.query(

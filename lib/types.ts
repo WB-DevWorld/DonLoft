@@ -6,6 +6,8 @@ export type Version = {
   size: number
   date: number
   by: string
+  /** The server's number for it, which stays when earlier versions are removed. */
+  n?: number
   /** The server's checksum of the contents, where it has one. */
   sha256?: string
   /** Where it came from and what it shows, in the owner's words. */
@@ -22,6 +24,8 @@ export type AppUse = {
   revision: number
   versionId: string
   expires: number
+  /** From the server: a real app's access, whether or not that version is loaded here. */
+  live?: true
 }
 export type Item = {
   id: string
@@ -35,9 +39,17 @@ export type Item = {
   star?: boolean
   offline?: boolean
   trash?: number
+  /** In Trash: when the server deletes it for good. */
+  deletes?: number
+  /** The file must be kept until this time, or until further notice. It cannot be deleted for good. */
+  kept?: number | 'open'
   grants?: Grant[]
   link?: string
   reviewRoom?: string
+  /** From the server: every open discussion on a review link, and the version it is about. */
+  reviewRooms?: Record<string, string>
+  /** Seen through a link with a download limit: read the contents only when asked to. */
+  limited?: boolean
   reviewMode?: ReviewMode
   reviewVersion?: string
   reviewName?: string
@@ -54,6 +66,8 @@ export type Item = {
   apps?: string[]
   appUses?: AppUse[]
   note?: string
+  /** What DonLoft's staff say about blocking it from being shared. */
+  takenDown?: import('./api').Blocked
 }
 export type Activity = { space: Space; message: string; date: number; fileId?: string }
 export type Model = {
@@ -85,6 +99,16 @@ export type Page =
   | 'Webhooks'
   | 'Apps'
 export const latest = (x: Item) => x.versions.at(-1)
+/** The number people see for one version of a file. 0 when it is not there. */
+export function versionNumber(x: Pick<Item, 'versions'>, id = x.versions.at(-1)?.id) {
+  const at = x.versions.findIndex((v) => v.id === id)
+  for (let i = at; i >= 0; i--) {
+    const n = x.versions[i]!.n
+    // One added here a moment ago counts on from the last the server numbered.
+    if (n) return n + at - i
+  }
+  return at + 1
+}
 export const bytes = (n: number) =>
   n < 1024
     ? n + ' B'
@@ -94,5 +118,5 @@ export const bytes = (n: number) =>
         ? +(n / 1048576).toFixed(1) + ' MB'
         : +(n / 1073741824).toFixed(2) + ' GB'
 export const stamp = (t: number) =>
-  new Date(t).toLocaleDateString('en-GB', { month: 'short', day: 'numeric', year: 'numeric' })
+  new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
 export const uid = () => crypto.randomUUID()

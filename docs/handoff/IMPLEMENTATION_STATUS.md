@@ -9,23 +9,27 @@
 | Sign-in | `api/src/oidc.ts`, `api/src/accesslobby.ts`, [runbook](../ops/accesslobby.md) | AccessLobby OIDC (server-side session, PKCE, back-channel logout, session receipts in `api/src/receipts.ts`). The `donloft-staging` client is active. Dev sign-in for tests only. |
 | Files, folders, uploads, versions | `api/src/routes/items.ts`, `uploads.ts`, `versions.ts` | Resumable uploads with SHA-256 checks, version history and restore, quota reserve and commit. |
 | About this version | `api/src/about.ts`, `lib/about.ts`, `components/About.tsx` | The owner's source, credit, licence, description and transcript for one version, with a "Made with AI" note. Shown on links, public pages, galleries and shared files, and kept in the export. |
-| Trash | `api/src/routes/lifecycle.ts` | Emptied automatically after 30 days. Moving to Trash ends all sharing for good; a restore is private, and lists what was shared so it can be shared again (`api/src/ended.ts`, `components/EndedSharing.tsx`). |
-| Sharing | `api/src/routes/sharing.ts`, `invites.ts`, `links.ts` | Download grants for named people, invitations for one verified email or for anyone with the link, review links, public pages. A withdrawal waits for each browser that opened the file to confirm. |
+| Trash | `api/src/routes/lifecycle.ts` | Emptied automatically after 30 days, or after the days in the workspace's plan. Moving to Trash ends all sharing for good; a restore is private, and lists what was shared so it can be shared again (`api/src/ended.ts`, `components/EndedSharing.tsx`). |
+| Clean-up | `api/src/cleanup.ts`, `api/src/routes/cleanup.ts`, `components/CleanUp.tsx`, [guide](../32-keeping-files.md) | An owner can delete a file's earlier versions, or set a limit on them after seeing what it removes. Off by default. Apps can store temporary files in their own storage. |
+| Sharing | `api/src/routes/sharing.ts`, `invites.ts`, `links.ts` | Download grants for named people, invitations for one verified email or for anyone with the link, public pages, and several review links per file, each with an optional password and download limit (`linkpass.ts`). A withdrawal waits for each browser that opened the file to confirm. |
 | Team workspaces | `api/src/teams.ts`, `api/src/routes/teams.ts`, `components/Team.tsx` | Owned by an AccessLobby organization. New members wait for a manager; only managers share outside, delete forever, export or set webhooks. Tested with test sign-in; no real person has chosen an organization yet. |
 | Email | `api/src/email.ts`, [runbook](../ops/email.md) | Invitations and file-request notices over any SMTP service. Off until a provider is set; not yet tried with a real one. |
+| Copy to the owner's own storage | `api/src/moving-out.ts`, `api/src/target.ts`, `components/MoveOut.tsx`, [guide](../32-moving-out.md) | An owner copies the whole workspace, or chosen kinds of files, to their own S3-compatible bucket, with checksums, manifests and a report. Tested with an S3 stand-in; no real provider tried yet. |
 | Collections, file requests, comments, activity | `api/src/routes/collections.ts`, `comments.ts`, `api/src/activity.ts` | Working end to end. |
 | Usage, plan limits, costs | `api/src/meter.ts`, `usage.ts`, `routes/operator.ts`, [guide](../31-usage-and-plans.md) | Measured storage and downloads per workspace, plan limits, recorded bills. Operations, Costs and Profit (`components/Operator.tsx`) are for named operators only. No prices, payments or income. |
 | Webhooks | `api/src/webhooks.ts`, `api/src/routes/webhooks.ts`, [contract](../30-webhooks.md) | Signed change messages with retries, set by the owner under Settings, Webhooks (`components/Webhooks.tsx`). No app connected yet. |
 | Connected apps | `api/src/apps.ts`, `api/src/routes/apps.ts`, `components/Developers.tsx`, [guide](../31-apps.md) | Apps sign in with AccessLobby and get storage of their own, managed on the Developers page. Tested against a stand-in for AccessLobby; no real app has connected yet. |
+| Files given to apps | `api/src/routes/handoffs.ts`, `components/AppsPage.tsx`, [guide](../31-apps.md#files-people-give-to-the-app) | A person lets a connected app download one version until a date, sees whether it did, and can stop it. Tested against a stand-in for AccessLobby; no real app has used it. |
+| Files that must be kept | `api/src/holds.ts`, `api/src/routes/holds.ts`, [guide](../32-evidence.md) | A connected app or an operator can keep a file, with its versions, from being deleted for good: until a date, or until the hold is ended. The database refuses too. No lock at the storage provider. No real app has used it. |
 | Photo sizes | `api/src/renditions.ts` | WebP sizes made in the API process; private, never cached. |
 | Offline copies | `lib/remote.ts`, `lib/blobs.ts` | A person's own pinned files (never files shared with them) and a read-only file list on the device; wiped on sign-out. |
 | Storage | `api/src/s3.ts`, `deploy/storage-edge`, [runbook](../ops/storage.md) | Disk on staging. With a bucket, parts go into the final object without read-back; with a storage address too, files skip the API. Tested on a local S3 server, waiting for the B2 keys and the address. |
-| Limits and backups | `api/src/ratelimit.ts`, `deploy/backup` | Per-person and per-address limits; nightly database dumps on the same host (stored files are not yet backed up). |
+| Limits and backups | `api/src/ratelimit.ts`, `deploy/backup` | Per-person and per-address limits; nightly database dumps on the same host (stored files are not yet backed up). A restore keeps access withdrawn since the backup closed. A daily report compares storage with the records (`api/src/inventory.ts`); it deletes nothing. [Load test](../ops/load.md) of 24 December. |
 | Staging | `deploy/dokploy`, [deploy runbook](../ops/deploy.md) | Live at staging.donloft.com behind a password gate, deployed by Dokploy from `main`. |
 
 ## Still demo simulations
 
-On the real server: app handoffs (the Apps page says that it is practice) and preview-only sharing. The demo build, without an API, still simulates everything, including the CETECH team and the Operations, Costs and Profit pages. The simulations run on browser data in `app/page.tsx` and `components/`.
+On the real server: preview-only sharing. The demo build, without an API, still simulates everything, including the CETECH team and the Operations, Costs and Profit pages. The simulations run on browser data in `app/page.tsx` and `components/`.
 
 ## Not built yet
 
@@ -44,7 +48,7 @@ Payments and prices, a live S3/B2 bucket, media delivery for video, sound and do
 | Files and media | `lib/model.ts`, `lib/media.ts`, `lib/blobs.ts`, `components/Transfers.tsx` | Browser catalogue and IndexedDB, local transfers only |
 | Sharing and usage | `components/Actions.tsx`, `lib/access.ts`, `lib/usage.ts` | Per-use consent and expiry are simulated. No third party receives a file. |
 | Collections | `components/Collections.tsx`, `lib/collections.ts` | Editable drafts and pinned local editions. Check reconciliation after revocation. |
-| Export and quota | `lib/download.ts`, `lib/export.ts`, `components/StoragePlan.tsx` | Portable archive, optional inert access report and local quota estimates. No automatic migration. |
+| Export and quota | `lib/download.ts`, `lib/export.ts`, `components/StoragePlan.tsx` | Portable archive, optional inert access report and local quota estimates. Copying to another storage service needs the real server. |
 | Consoles | `components/Console.tsx`, `lib/console.ts` | Policy, event and availability simulations. No credentials, team changes or authenticated provider traffic. |
 
 

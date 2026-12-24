@@ -5,11 +5,13 @@ import { carryAbout } from '../about.ts'
 import { noteActivity } from '../activity.ts'
 import { actorOf, parse, type Deps } from '../app.ts'
 import { requireRole, type Actor, type Role } from '../auth.ts'
+import { EXPIRED, TRASH_PLAN, trashDays, trashDaysNow } from '../cleanup.ts'
 import type { Db, Queryable } from '../db.ts'
 import { ENTRY_COLUMNS, ENTRY_FROM, liveEntry, lockTree, requireFolder, toEntry, type EntryRow } from '../entries.ts'
 import { endedSharing, endSharing, forgetEnded } from '../ended.ts'
 import { ApiError, badRequest, conflict, notFound } from '../errors.ts'
 import { affected, emit } from '../events.ts'
+import { assertNotHeld, heldBelow } from '../holds.ts'
 import { once, type Outcome } from '../idempotency.ts'
 import { cleanName } from '../names.ts'
 import { commit } from '../quota.ts'
@@ -18,7 +20,7 @@ import { assertNameFree } from './items.ts'
 import { toRevision, VERSION_SELECT, type VersionRow } from './versions.ts'
 
 const Change = z
-  .object({ name: z.string().min(1).max(255).optional(), parentId: z.uuid().nullable().optional(), tags: z.array(z.string()).optional() })
+  .object({ name: z.string().min(1).max(255).optional(), parentId: z.uuid().nullable().optional(), tags: z.array(z.string()).optional(), expiresAt: z.null().optional() })
   .strict()
   .refine((c) => Object.keys(c).length > 0, 'Send at least one change.')
 
@@ -91,7 +93,7 @@ async function freeName(q: Queryable, scopeId: string, parentId: string | null, 
 }
 
 export const lifecycleRoutes =
-  ({ db, store }: Deps): FastifyPluginAsync =>
+  ({ db, config, store }: Deps): FastifyPluginAsync =>
   async (app) => {
     /** Shared shape of the revision-checked commands below. */
     const command = (
@@ -143,9 +145,10 @@ export const lifecycleRoutes =
         if (name.normalized !== item.normalized_name || parentId !== item.parent_id)
           await assertNameFree(q, scopeId, parentId, name.normalized, item.id)
         await q.query(
-          `UPDATE entry SET display_name = $3, normalized_name = $4, parent_id = $5, revision = revision + 1, modified_at = now()
+          `UPDATE entry SET display_name = $3, normalized_name = $4, parent_id = $5,
+             expires_at = CASE WHEN $6 THEN NULL ELSE expires_at END, revision = revision + 1, modified_at = now()
            WHERE scope_id = $1 AND id = $2`,
-          [scopeId, item.id, name.display, name.normalized, parentId],
+          [scopeId, item.id, name.display, name.normalized, parentId, change.expiresAt === null],
         )
         const e = await reload(q, scopeId, item.id)
         if (name.display !== item.display_name)
@@ -167,9 +170,9 @@ export const lifecycleRoutes =
         const below = await activeBelow(q, scopeId, item.id)
         await endSharing(q, scopeId, below)
         await q.query(
-          `UPDATE entry SET state = 'trashed', trashed_at = now(), revision = revision + 1, modified_at = now()
+          `UPDATE entry SET state = 'trashed', trashed_at = now(), trash_days = $3, revision = revision + 1, modified_at = now()
            WHERE scope_id = $1 AND id = $2`,
-          [scopeId, item.id],
+          [scopeId, item.id, await trashDaysNow(q, config, scopeId)],
         )
         await q.query('UPDATE storage_scope SET policy_generation = policy_generation + 1 WHERE id = $1', [scopeId])
         const e = await reload(q, scopeId, item.id)
@@ -197,7 +200,9 @@ export const lifecycleRoutes =
           throw conflict('name_taken', `An item with this name is already here. Restore it with another name, such as "${suggestion}".`)
         }
         await q.query(
-          `UPDATE entry SET state = 'active', trashed_at = NULL, display_name = $3, normalized_name = $4,
+          `UPDATE entry SET state = 'active', trashed_at = NULL, trash_days = NULL,
+             -- Bringing back a temporary file whose time is over means keeping it.
+             expires_at = CASE WHEN expires_at <= now() THEN NULL ELSE expires_at END, display_name = $3, normalized_name = $4,
              revision = revision + 1, modified_at = now()
            WHERE scope_id = $1 AND id = $2`,
           [scopeId, item.id, name.display, name.normalized],
@@ -214,7 +219,7 @@ export const lifecycleRoutes =
       const actor = actorOf(req)
       const { scopeId, itemId } = req.params
       return db.tx(async (q) => {
-        await requireRole(q, actor, scopeId, 'editor')
+        await requireRole(q, actor, scopeId, 'editor', 'read')
         await liveEntry(q, scopeId, itemId)
         return { items: await endedSharing(q, scopeId, itemId) }
       })
@@ -240,6 +245,7 @@ export const lifecycleRoutes =
           await lockTree(q, scopeId)
           const item = await trashedRoot(q, scopeId, itemId)
           checkRevision(item, expected)
+          await assertNotHeld(q, scopeId, item.id)
           await noteActivity(q, scopeId, actor.principalId, 'item.purged', item.id)
           await purgeTree(q, scopeId, item.id, 'owner')
           return { status: 202, body: toEntry(await reload(q, scopeId, item.id), 'owner') }
@@ -266,7 +272,7 @@ export const lifecycleRoutes =
             checkRevision(file, expected)
             const old = await q.query<{ content_id: string; byte_length: number }>(
               `SELECT v.content_id, c.byte_length FROM file_version v JOIN content c ON c.scope_id = v.scope_id AND c.id = v.content_id
-               WHERE v.scope_id = $1 AND v.file_id = $2 AND v.id = $3`,
+               WHERE v.scope_id = $1 AND v.file_id = $2 AND v.id = $3 AND v.removed_at IS NULL`,
               [scopeId, file.id, versionId],
             )
             if (!old.rows[0]) throw notFound()
@@ -296,13 +302,12 @@ export const lifecycleRoutes =
     )
   }
 
-/** Delete the bytes of retired placements in a scope. Safe to repeat. */
 /**
  * Purge a trashed root and everything below it, inside the caller's transaction (tree locked):
  * free its space once per retained content, retire its placements and mark the entries purged.
  * The bytes go after commit (removeRetired).
  */
-async function purgeTree(q: Queryable, scopeId: string, rootId: string, reason: 'owner' | 'retention') {
+async function purgeTree(q: Queryable, scopeId: string, rootId: string, reason: 'owner' | 'retention' | 'expired') {
   const opId = randomUUID()
   // Everything below the trashed root goes with it.
   const subtree = (
@@ -354,23 +359,24 @@ async function purgeTree(q: Queryable, scopeId: string, rootId: string, reason: 
   await emit(q, scopeId, 'entry.purged', rootId, { ...affected(subtree), bytes, reason })
 }
 
+/** For entry e: a row when a folder above it is in Trash or gone. */
+const DEAD_ABOVE = `WITH RECURSIVE up AS (
+    SELECT p.scope_id, p.parent_id, p.state FROM entry p WHERE p.scope_id = e.scope_id AND p.id = e.parent_id
+    UNION ALL
+    SELECT p.scope_id, p.parent_id, p.state FROM entry p JOIN up ON p.scope_id = up.scope_id AND p.id = up.parent_id
+  ) SELECT 1 FROM up WHERE up.state <> 'active'`
+
 /**
- * Empty trash automatically: purge trashed roots (items trashed directly, under live folders)
- * that have been in trash longer than `days`. Each runs in its own transaction and rechecks
- * the item under the tree lock, so a restore that wins the race keeps the item.
+ * Empty trash automatically: purge trashed roots (items trashed directly, under live folders) whose
+ * time is over: `days`, unless their plan or the day they were trashed says otherwise (trashDays).
+ * Each runs in its own transaction and rechecks the item under the tree lock, so a restore or a
+ * hold that wins the race keeps the item.
  */
 export async function emptyExpiredTrash(db: Db, store: BlobStore, days: number, limit = 50) {
-  if (days <= 0) return 0
+  const DUE = `e.state = 'trashed' AND e.trashed_at < now() - make_interval(days => ${trashDays('$1')})
+       AND NOT EXISTS (${DEAD_ABOVE}) AND NOT ${heldBelow('e.scope_id', 'e.id')}`
   const due = await db.query<{ scope_id: string; id: string }>(
-    `SELECT e.scope_id, e.id FROM entry e
-     WHERE e.state = 'trashed' AND e.trashed_at < now() - $1::int * interval '1 day'
-       AND NOT EXISTS (
-         WITH RECURSIVE up AS (
-           SELECT p.scope_id, p.parent_id, p.state FROM entry p WHERE p.scope_id = e.scope_id AND p.id = e.parent_id
-           UNION ALL
-           SELECT p.scope_id, p.parent_id, p.state FROM entry p JOIN up ON p.scope_id = up.scope_id AND p.id = up.parent_id
-         ) SELECT 1 FROM up WHERE up.state <> 'active')
-     ORDER BY e.trashed_at LIMIT $2`,
+    `SELECT e.scope_id, e.id FROM entry e ${TRASH_PLAN} WHERE ${DUE} ORDER BY e.trashed_at LIMIT $2`,
     [days, limit],
   )
   let purged = 0
@@ -378,15 +384,10 @@ export async function emptyExpiredTrash(db: Db, store: BlobStore, days: number, 
     const done = await db.tx(async (q) => {
       await lockTree(q, scopeId)
       const still = await q.query(
-        `SELECT 1 FROM entry WHERE scope_id = $1 AND id = $2 AND state = 'trashed' AND trashed_at < now() - $3::int * interval '1 day'`,
-        [scopeId, id, days],
+        `SELECT 1 FROM entry e ${TRASH_PLAN} WHERE e.scope_id = $2 AND e.id = $3 AND ${DUE}`,
+        [days, scopeId, id],
       )
       if (still.rowCount === 0) return false
-      try {
-        await trashedRoot(q, scopeId, id)
-      } catch {
-        return false
-      }
       await purgeTree(q, scopeId, id, 'retention')
       return true
     })
@@ -396,6 +397,35 @@ export async function emptyExpiredTrash(db: Db, store: BlobStore, days: number, 
   return purged
 }
 
+/**
+ * Delete the temporary files of apps whose time is over (docs/31-apps.md). The app that stored them
+ * said how long they stay, so they skip Trash.
+ */
+export async function removeExpiredFiles(db: Db, store: BlobStore, limit = 100) {
+  // Inside a trashed folder a file waits for that folder.
+  const due = await db.query<{ scope_id: string; id: string }>(
+    `SELECT e.scope_id, e.id FROM entry e WHERE ${EXPIRED} AND NOT EXISTS (${DEAD_ABOVE}) ORDER BY e.expires_at LIMIT $1`,
+    [limit],
+  )
+  let removed = 0
+  for (const { scope_id: scopeId, id } of due.rows)
+    removed += await db.tx(async (q) => {
+      await lockTree(q, scopeId)
+      const still = await q.query(`SELECT 1 FROM entry e WHERE e.scope_id = $1 AND e.id = $2 AND ${EXPIRED} AND NOT EXISTS (${DEAD_ABOVE})`, [
+        scopeId,
+        id,
+      ])
+      if (!still.rowCount) return 0
+      // Nothing live is left to end, but unfinished galleries may name the file.
+      await endSharing(q, scopeId, [id])
+      await purgeTree(q, scopeId, id, 'expired')
+      return 1
+    })
+  if (removed) await removeRetired(db, store)
+  return removed
+}
+
+/** Delete the bytes of retired placements in a scope. Safe to repeat. */
 export async function removeRetired(db: Db, store: BlobStore, scopeId?: string) {
   const r = await db.query<{ scope_id: string; id: string; account_id: string; locator: string }>(
     `SELECT scope_id, id, account_id, locator FROM placement WHERE status = 'retired' AND account_id = ANY($1::text[]) AND ($2::uuid IS NULL OR scope_id = $2::uuid)

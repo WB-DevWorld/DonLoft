@@ -23,8 +23,14 @@ export interface Config {
   clientIpHeader: string
   /** Let webhooks go to http:// and private addresses. For local tests only; refused in production. */
   webhooksAllowLocal: boolean
+  /** The same for storage that customers move their files to. */
+  exportsAllowLocal: boolean
+  /** Seals the storage keys customers lend for moving out (src/sealed.ts). Empty: a new key at each start. */
+  secretsKey: string
   /** Who may connect apps (docs/31-apps.md): their principal IDs, or '*' for everyone who can sign in. */
   appDevelopers: string[] | '*'
+  /** Apps that everyone who can sign in may hand files to, by AccessLobby ID. Others only by who connected them. */
+  sharedApps: string[]
   /** Answer GET /metrics, which asks for no sign-in. Only where a password or private network stands in front. */
   metrics: boolean
   /** Who may see DonLoft's own figures and set plans: AccessLobby person IDs (GET /v1/operator/access). */
@@ -98,6 +104,14 @@ function list(v = ''): string[] | '*' {
   return ids.includes('*') ? '*' : ids
 }
 
+/** AccessLobby IDs, as they are written on the app's page there. */
+function appIds(v = ''): string[] {
+  const ids = v.split(',').map((x) => x.trim().toLowerCase().replace(/^machine-/, '')).filter(Boolean)
+  const bad = ids.find((x) => !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(x))
+  if (bad) throw new Error('DONLOFT_SHARED_APPS must hold AccessLobby app IDs separated by commas')
+  return ids
+}
+
 function need(env: NodeJS.ProcessEnv, name: string, because = 'DONLOFT_OIDC_ISSUER') {
   const v = env[name]
   if (!v) throw new Error(`${name} is required when ${because} is set`)
@@ -125,6 +139,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   if (authMode !== 'dev' && authMode !== 'oidc') throw new Error('DONLOFT_AUTH_MODE must be dev or oidc')
   if (authMode === 'dev' && env.NODE_ENV === 'production' && env.DONLOFT_ALLOW_DEV_AUTH !== '1')
     throw new Error('Dev sign-in is off in production. Set DONLOFT_ALLOW_DEV_AUTH=1 only on a closed staging host.')
+  const secretsKey = env.DONLOFT_SECRETS_KEY ?? ''
+  if (secretsKey && secretsKey.length < 32) throw new Error('DONLOFT_SECRETS_KEY must have at least 32 characters')
   const email = emailConfig(env)
   const siteUrl = (env.DONLOFT_SITE_URL || (env.DONLOFT_OIDC_REDIRECT_URI ? new URL(env.DONLOFT_OIDC_REDIRECT_URI).origin : '')).replace(/\/+$/, '')
   if (email && !siteUrl) throw new Error('DONLOFT_SITE_URL is required when DONLOFT_SMTP_HOST is set')
@@ -141,12 +157,17 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     uploadTtlSeconds: int(env.DONLOFT_UPLOAD_TTL_SECONDS, 24 * 3600),
     trashRetentionDays: int(env.DONLOFT_TRASH_RETENTION_DAYS, 30),
     rateLimitPerPerson: int(env.DONLOFT_RATE_LIMIT_PER_PERSON, 600),
-    rateLimitPerIp: int(env.DONLOFT_RATE_LIMIT_PER_IP, 1200),
-    signInLimitPerIp: int(env.DONLOFT_SIGN_IN_LIMIT_PER_IP, 30),
+    // An address can be a whole office or thousands of phones on one mobile network. Opening DonLoft
+    // takes 14 requests, so this is about 400 openings a minute (docs/ops/load.md).
+    rateLimitPerIp: int(env.DONLOFT_RATE_LIMIT_PER_IP, 6000),
+    signInLimitPerIp: int(env.DONLOFT_SIGN_IN_LIMIT_PER_IP, 120),
     maxOpenUploads: int(env.DONLOFT_MAX_OPEN_UPLOADS, 20),
     clientIpHeader: (env.DONLOFT_CLIENT_IP_HEADER ?? '').trim().toLowerCase(),
     webhooksAllowLocal: env.DONLOFT_WEBHOOKS_ALLOW_LOCAL === '1' && env.NODE_ENV !== 'production',
+    exportsAllowLocal: env.DONLOFT_EXPORTS_ALLOW_LOCAL === '1' && env.NODE_ENV !== 'production',
+    secretsKey,
     appDevelopers: list(env.DONLOFT_APP_DEVELOPERS),
+    sharedApps: appIds(env.DONLOFT_SHARED_APPS),
     metrics: env.DONLOFT_METRICS === '1',
     operators: (env.DONLOFT_OPERATORS ?? '')
       .split(',')

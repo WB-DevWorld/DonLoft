@@ -64,14 +64,15 @@ Each gate needs evidence, not a promise.
 ## If the server is lost
 
 On a new server: deploy as above with the same environment, stop `api`, then in the `backup` container
-run `offsite.sh fetch` and `backup.sh restore /backups/<the file it names>`. Review the access it lists
-as open again and start `api`. People's files are in object storage and are not on the server. CI
+run `offsite.sh fetch` and `backup.sh restore /backups/<the file it names>`. A new server
+has no record of what was withdrawn after that copy was made: everyone is signed out, and the log lists
+the access that is open. Review it, then start `api`. People's files are in object storage and are not on the server. CI
 tests this order with an empty server.
 
 ## Rollback
 
 - App: redeploy the previous commit in Dokploy. Migrations so far add tables and columns and loosen one rule, so the previous API runs on
   the newer schema. Migration 0023 also ends sharing on files already in Trash, and going back does not bring that sharing back.
-- Data: stop `api`, `backup.sh restore /backups/<file>`, review the access it reports as open again
+- Data: stop `api`, `backup.sh restore /backups/<file>`, read what the log says about access
   (see [Database backups](../../deploy/staging/README.md#database-backups)), start `api`. Files in object storage are
   not touched by a database restore; purged files are gone unless the bucket keeps versions.

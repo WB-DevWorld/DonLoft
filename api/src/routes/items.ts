@@ -4,6 +4,7 @@ import { carryAbout } from '../about.ts'
 import { noteActivity } from '../activity.ts'
 import { actorOf, parse, type Deps } from '../app.ts'
 import { requireRole } from '../auth.ts'
+import { TRASH_PLAN, trashDays } from '../cleanup.ts'
 import type { Queryable } from '../db.ts'
 import {
   decodeCursor,
@@ -20,17 +21,24 @@ import {
 import { conflict } from '../errors.ts'
 import { emit } from '../events.ts'
 import { once } from '../idempotency.ts'
+import { heldBelow } from '../holds.ts'
 import { cleanName } from '../names.ts'
 import { mediaFor } from '../renditions.ts'
+import { handoffsFor } from './handoffs.ts'
 import { linksFor } from './links.ts'
+import { blockedIn } from '../takedown.ts'
 import { commit, reserve } from '../quota.ts'
 import { randomUUID } from 'node:crypto'
 
-/** The caller's marks plus each file's live links, by entry id. */
+/** The caller's marks plus each file's live links and handoffs to apps, by entry id. */
 export async function decorate(q: Queryable, scopeId: string, principalId: string, ids: string[]) {
   const marks = await marksFor(q, scopeId, principalId, ids)
   for (const [id, l] of await linksFor(q, scopeId, ids))
     marks.set(id, { ...(marks.get(id) ?? { starred: false, color: null, tags: [] }), ...l })
+  for (const [id, handoffs] of await handoffsFor(q, scopeId, ids))
+    marks.set(id, { ...(marks.get(id) ?? { starred: false, color: null, tags: [] }), handoffs })
+  for (const [id, takenDown] of await blockedIn(q, scopeId, 'file', ids))
+    marks.set(id, { ...(marks.get(id) ?? { starred: false, color: null, tags: [] }), takenDown })
   return marks
 }
 
@@ -59,7 +67,7 @@ type ItemParams = { scopeId: string; itemId: string }
 const likeText = (s: string) => s.replace(/[\\%_]/g, (m) => `\\${m}`)
 
 export const itemRoutes =
-  ({ db }: Deps): FastifyPluginAsync =>
+  ({ db, config }: Deps): FastifyPluginAsync =>
   async (app) => {
     app.get<{ Params: ScopeParams; Querystring: Record<string, string> }>('/scopes/:scopeId/items', async (req) => {
       const actor = actorOf(req)
@@ -72,19 +80,25 @@ export const itemRoutes =
         const params: unknown[] = [req.params.scopeId]
         const where: string[] = []
         let from: string
+        let columns = ENTRY_COLUMNS
         if (p.view === 'trash') {
           // Trash lists the items that were trashed directly, not their hidden descendants.
-          from = ENTRY_FROM
+          from = `${ENTRY_FROM} ${TRASH_PLAN}`
+          params.push(config.trashRetentionDays)
+          columns += `, CASE WHEN ${heldBelow('e.scope_id', 'e.id')} THEN NULL
+            ELSE e.trashed_at + make_interval(days => ${trashDays('$2')}) END AS deletes_at`
           where.push('e.scope_id = $1', `e.state = 'trashed'`)
         } else if (live) {
-          // Every live item (all, starred, or a search): walk down from the root through active entries only.
-          from = `(WITH RECURSIVE live AS (
-              SELECT scope_id, id FROM entry WHERE scope_id = $1 AND parent_id IS NULL AND state = 'active'
-              UNION ALL
-              SELECT c.scope_id, c.id FROM entry c JOIN live ON c.scope_id = live.scope_id AND c.parent_id = live.id
-              WHERE c.state = 'active'
-            ) SELECT * FROM live) l JOIN ${ENTRY_FROM} ON e.scope_id = l.scope_id AND e.id = l.id`
-          where.push('TRUE')
+          // Every live item (all, starred, or a search): active, and not under a folder that is in Trash
+          // or gone. The hidden folders are few, so they are what gets walked; the page itself comes
+          // off entry_live_in_order (0032), so the last page of a large workspace costs what the first does.
+          from = ENTRY_FROM
+          where.push('e.scope_id = $1', `e.state = 'active'`)
+          where.push(`(e.parent_id IS NULL OR e.parent_id NOT IN (WITH RECURSIVE hidden AS (
+              SELECT id FROM entry WHERE scope_id = $1 AND kind = 'folder' AND state <> 'active'
+              UNION
+              SELECT c.id FROM hidden h JOIN entry c ON c.scope_id = $1 AND c.parent_id = h.id AND c.kind = 'folder'
+            ) SELECT id FROM hidden))`)
           if (p.query) {
             params.push(`%${likeText(p.query.trim().normalize('NFC').toLowerCase())}%`)
             where.push(`e.normalized_name LIKE $${params.length}`)
@@ -116,7 +130,7 @@ export const itemRoutes =
         }
         params.push(p.limit + 1)
         const r = await q.query<EntryRow>(
-          `SELECT ${ENTRY_COLUMNS} FROM ${from} WHERE ${where.join(' AND ')}
+          `SELECT ${columns} FROM ${from} WHERE ${where.join(' AND ')}
            ORDER BY (e.kind = 'file')::int, e.normalized_name, e.id LIMIT $${params.length}`,
           params,
         )

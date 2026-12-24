@@ -9,6 +9,7 @@ export type Collection = {
   updatedAt: number
   draft?: Edition
   published?: Edition & { token: string; date: number }
+  takenDown?: import('./api').Blocked
 }
 
 export function eligible(x: Item, space: Space) {

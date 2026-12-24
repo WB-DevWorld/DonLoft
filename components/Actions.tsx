@@ -14,7 +14,15 @@ import {
   revokeHandoff,
 } from '../lib/usage'
 import type { Peer } from '../lib/usage'
-import { connected } from '../lib/remote'
+import { connected, type Op } from '../lib/remote'
+import {
+  clearAccessIntent,
+  endHandoffIntent,
+  endReviewIntent,
+  publishIntent,
+  reviewIntent,
+  unpublishIntent,
+} from '../lib/intents'
 import './access-v2.css'
 import { useEffect, useRef, useState } from 'react'
 import {
@@ -37,7 +45,7 @@ import {
   Layers3,
 } from 'lucide-react'
 import { Modal, Choice, FolderArt, TypeIcon } from './Visual'
-import { Item, latest, uid, bytes, stamp, Grant } from '../lib/types'
+import { Item, latest, uid, bytes, stamp, versionNumber, Grant } from '../lib/types'
 import { ancestry, colors, descendants, label, ownerOf } from '../lib/model'
 export type Action =
   'new' | 'rename' | 'move' | 'copy' | 'share' | 'publish' | 'peer' | 'purge' | 'details' | 'trash'
@@ -47,11 +55,18 @@ type Props = {
   chosen: Item[]
   close: () => void
   apply: (value: string, extra?: string) => void
-  patch: (props: Partial<Item>, msg: string) => boolean | void
+  /** Save a change to the file. `intents` names the server commands it means. */
+  patch: (props: Partial<Item>, msg: string, intents?: Op[]) => boolean | void
+  /** A change is on its way to the server. */
+  saving: boolean
+  /** What went wrong with the latest change once the server has answered, or ''. */
+  settled: () => Promise<string>
   preferredApp?: string
   collections?: Collection[]
   /** Connected mode: the server's people panel, in place of the local one. */
   people?: React.ReactNode
+  /** Connected mode: the file's review links on the server, in place of the local one. */
+  links?: React.ReactNode
 }
 const icons = {
   MindMesh: ScanText,
@@ -73,9 +88,12 @@ export function Actions({
   close,
   apply,
   patch,
+  saving,
+  settled,
   preferredApp,
   collections = [],
   people,
+  links,
 }: Props) {
   const x = chosen[0],
     v = x && latest(x)
@@ -100,7 +118,7 @@ export function Actions({
     move: 'Move to',
     copy: 'Copy to',
     share: 'Manage access',
-    publish: 'Public access',
+    publish: x?.publicId ? 'Manage publication' : 'Publish',
     peer: 'Use in another app',
     purge: 'Delete forever?',
     details: 'Details',
@@ -174,6 +192,7 @@ export function Actions({
           chosen.map((item) => item.id),
         )
       : []
+  const kept = affected.filter((item) => item.kept)
   const affectedVersions = affected.reduce((sum, item) => sum + item.versions.length, 0)
   const affectedAccess = affected.filter(
     (item) => audience(item).length > 0 || collectionUses(collections, item.id).length > 0,
@@ -196,7 +215,7 @@ export function Actions({
           <div>
             <strong>{x.name}</strong>
             <small>
-              {label(x.space)} · Version {x.versions.length} · {bytes(v!.size)}
+              {label(x.space)} · Version {versionNumber(x)} · {bytes(v!.size)}
             </small>
           </div>
         </div>
@@ -314,9 +333,23 @@ export function Actions({
               selected folders. You cannot undo this.
             </p>
             <p>Separate copies and previous downloads remain.</p>
+            {kept.length > 0 && (
+              <p>
+                <strong>
+                  {kept.length === 1
+                    ? '“' + kept[0].name + '” must be kept'
+                    : kept.length + ' of these files must be kept'}
+                  {kept.length === 1 && typeof kept[0].kept === 'number'
+                    ? ' until ' + dateTime(kept[0].kept)
+                    : ''}
+                  .
+                </strong>{' '}
+                Until then it can stay in Trash, but it can’t be deleted forever.
+              </p>
+            )}
           </div>,
           'Delete forever',
-          false,
+          kept.length > 0,
           true,
         )}
       {(mode === 'share' || mode === 'publish') && (
@@ -326,8 +359,11 @@ export function Actions({
           collections={collections}
           publishOnly={mode === 'publish'}
           patch={patch}
+          saving={saving}
+          settled={settled}
           close={close}
           people={people}
+          links={links}
         />
       )}
       {mode === 'peer' &&
@@ -397,7 +433,7 @@ export function Actions({
             {alreadyUsed ? (
               <p role="status">
                 This destination already uses version {x.versions.length}. Choose another
-                destination or revoke the current use in Manage access.
+                destination or stop the current use in Manage access.
               </p>
             ) : (
               isPeer(app) && (
@@ -408,8 +444,8 @@ export function Actions({
                     </strong>
                     <p>
                       {target.trim() || 'Enter a destination'} · {label(x.space)} · v
-                      {x.versions.length} only · {term}. Future edits are excluded. Revoke in Manage
-                      access.
+                      {x.versions.length} only · {term}. Future edits are excluded. Stop it in
+                      Manage access.
                     </p>
                   </div>
                   <label className="confirm">
@@ -441,6 +477,14 @@ export function Actions({
                 ['Modified', stamp(x.date)],
                 ['Size', v ? bytes(v.size) : descendants(all, [x.id]).length - 1 + ' items'],
                 ['Owner', x.space === 'personal' && !x.from ? 'You' : ownerOf(x)],
+                ...(x.kept
+                  ? [
+                      [
+                        'Must be kept',
+                        x.kept === 'open' ? 'Until further notice' : 'Until ' + dateTime(x.kept),
+                      ],
+                    ]
+                  : []),
                 ...(!x.folder && !x.from
                   ? [
                       [
@@ -461,15 +505,18 @@ export function Actions({
                       [
                         'Publication',
                         pinnedNumber(x)
-                          ? 'Pinned to v' + pinnedNumber(x) + ' · Latest v' + x.versions.length
+                          ? 'Pinned to v' + pinnedNumber(x) + ' · Latest v' + versionNumber(x)
                           : x.publicId
                             ? 'Unavailable'
                             : 'Off',
                       ],
                       [
-                        'App previews',
+                        'App access',
                         appUses(x)
-                          .map((a) => a.entry + ' · ' + a.status)
+                          .map(
+                            (a) =>
+                              (a.live ? `${a.app} v${a.revision}` : a.entry) + ' · ' + a.status,
+                          )
                           .join(' / ') || 'None',
                       ],
                       [
@@ -502,8 +549,8 @@ export function Actions({
     </Modal>
   )
 }
-function dateTime(t: number) {
-  return new Date(t).toLocaleString('en-GB', {
+export function dateTime(t: number) {
+  return new Date(t).toLocaleString(undefined, {
     day: 'numeric',
     month: 'short',
     year: 'numeric',
@@ -553,7 +600,7 @@ export function LocalLink({ token, published = false }: { token: string; publish
   )
 }
 
-const reviewChoices = {
+export const reviewChoices = {
   'Only this version': 'pinned',
   'Follow edits': 'latest',
   'Follow published versions': 'approved',
@@ -564,15 +611,18 @@ function AccessInspector({
   item: x,
   publishOnly,
   patch,
+  saving,
+  settled,
   close,
   people,
-}: Pick<Props, 'patch' | 'close' | 'people'> & {
+  links,
+}: Pick<Props, 'patch' | 'saving' | 'settled' | 'close' | 'people' | 'links'> & {
   item: Item
   publishOnly: boolean
   collections: Collection[]
 }) {
   const shared = x.grants || []
-  const current = x.versions.length
+  const current = versionNumber(x)
   const pinned = pinnedNumber(x)
   const renamed = Boolean(x.publicId && x.publishedName && x.publishedName !== x.name)
   const [address, setAddress] = useState('')
@@ -586,7 +636,7 @@ function AccessInspector({
     x.id,
   )
   const grants = appUses(x)
-  const pinnedReview = x.versions.findIndex((v) => v.id === x.reviewVersion) + 1
+  const pinnedReview = versionNumber(x, x.reviewVersion ?? '')
   const [error, fail] = useState('')
   const [feedback, say] = useState('')
   const [confirm, setConfirm] = useState('')
@@ -612,14 +662,19 @@ function AccessInspector({
   useEffect(() => {
     if (openCheck) cancel.current?.focus()
   }, [openCheck])
-  function update(next: Partial<Item>, message: string) {
+  function update(next: Partial<Item>, message: string, intents?: Op[]) {
     setConfirm('')
     fail('')
-    if (patch(next, message) === false) {
+    if (patch(next, message, intents) === false) {
       say('Unable to save. Reopen the file and try again.')
       return false
     }
-    say(message)
+    // On a server the change is only true once the server has agreed. The message at the bottom of
+    // the dialog then says so, or says why not.
+    if (connected) {
+      say('Saving…')
+      void settled().then(() => say(''))
+    } else say(message)
     // Revocation and publication can remove the control the keyboard user just activated.
     requestAnimationFrame(() => {
       if (done.current && !done.current.closest('dialog')?.contains(document.activeElement))
@@ -733,110 +788,120 @@ function AccessInspector({
             </section>
           )}
 
-          <section aria-label="Review link">
-            <div className="dl-access-row">
-              <h3>
-                <Link2 /> Review link
-              </h3>
-              {!!x.link && (
-                <button
-                  className="dl-revoke"
-                  onClick={() => update(endReview(), 'Revoked review link')}
-                >
-                  {review ? 'Revoke link' : 'Clear link'}
-                </button>
-              )}
-            </div>
-            {review ? (
-              <>
-                <p>
-                  <strong>{reviewLabel(x)}</strong> ·{' '}
-                  {x.reviewMode === 'pinned'
-                    ? 'Version ' + pinnedReview + ' only. Future edits stay private.'
-                    : x.reviewMode === 'approved'
-                      ? 'Currently v' +
-                        pinned +
-                        '. Changes when you update the publication. Unpublishing ends this review.'
-                      : 'Currently v' +
-                        current +
-                        '. All future edits, including drafts, are visible.'}
-                </p>
-                {x.reviewMode !== 'approved' && x.reviewName && x.reviewName !== x.name && (
-                  <p>Reviewers see “{x.reviewName}”.</p>
+          {links}
+          {links === undefined && (
+            <section aria-label="Review link">
+              <div className="dl-access-row">
+                <h3>
+                  <Link2 /> Review link
+                </h3>
+                {!!x.link && (
+                  <button
+                    className="dl-revoke"
+                    onClick={() =>
+                      update(endReview(), 'Withdrew the review link', endReviewIntent(x))
+                    }
+                  >
+                    {review ? 'Withdraw link' : 'Clear link'}
+                  </button>
                 )}
-                <p>
-                  {x.reviewRoom && x.reviewMode === 'pinned'
-                    ? 'Comments enabled. Each new link starts a separate discussion.'
-                    : 'Viewing and download only.'}
-                </p>
-                <div className="dl-expires">Expires {dateTime(x.expires!)}</div>
-                <LocalLink key={x.link} token={x.link!} />
-              </>
-            ) : (
-              <>
-                {x.link && (
+              </div>
+              {review ? (
+                <>
                   <p>
-                    {Number(x.expires) <= Date.now()
-                      ? 'The previous link expired.'
-                      : 'The shared revision is unavailable.'}{' '}
-                    Creating a link replaces it.
+                    <strong>{reviewLabel(x)}</strong> ·{' '}
+                    {x.reviewMode === 'pinned'
+                      ? 'Version ' + pinnedReview + ' only. Future edits stay private.'
+                      : x.reviewMode === 'approved'
+                        ? 'Currently v' +
+                          pinned +
+                          '. Changes when you update the publication. Unpublishing ends this review.'
+                        : 'Currently v' +
+                          current +
+                          '. All future edits, including drafts, are visible.'}
                   </p>
-                )}
-                <div className="dl-review-pick">
-                  <Choice
-                    label="Review version"
-                    value={policy}
-                    onChange={(policy) => {
-                      changePolicy(policy)
-                      allowComments(false)
-                    }}
-                    options={Object.keys(reviewChoices)}
-                  />
-                  <p aria-live="polite">
-                    {selectedMode === 'pinned'
-                      ? 'Share v' + current + ' for viewing or download. Future edits stay private.'
-                      : selectedMode === 'latest'
+                  {x.reviewMode !== 'approved' && x.reviewName && x.reviewName !== x.name && (
+                    <p>Reviewers see “{x.reviewName}”.</p>
+                  )}
+                  <p>
+                    {x.reviewRoom && x.reviewMode === 'pinned'
+                      ? 'Comments enabled. Each new link starts a separate discussion.'
+                      : 'Viewing and download only.'}
+                  </p>
+                  <div className="dl-expires">Expires {dateTime(x.expires!)}</div>
+                  {saving ? <p>Getting the link…</p> : <LocalLink key={x.link} token={x.link!} />}
+                </>
+              ) : (
+                <>
+                  {x.link && (
+                    <p>
+                      {Number(x.expires) <= Date.now()
+                        ? 'The previous link expired.'
+                        : 'The shared version is unavailable.'}{' '}
+                      Creating a link replaces it.
+                    </p>
+                  )}
+                  <div className="dl-review-pick">
+                    <Choice
+                      label="Review version"
+                      value={policy}
+                      onChange={(policy) => {
+                        changePolicy(policy)
+                        allowComments(false)
+                      }}
+                      options={Object.keys(reviewChoices)}
+                    />
+                    <p aria-live="polite">
+                      {selectedMode === 'pinned'
                         ? 'Share v' +
                           current +
-                          ' and all future edits, including unpublished drafts.'
-                        : pinned
-                          ? 'Share the published version (v' +
-                            pinned +
-                            '). Updates follow your public page. Unpublishing ends this review.'
-                          : 'Publish a version first. Only updates to that public page will reach reviewers.'}
-                  </p>
-                </div>
-                {selectedMode === 'pinned' && (
-                  <ReviewPermission checked={comments} change={allowComments} />
-                )}
-                <div className="dl-access-row dl-create-link">
-                  <Choice
-                    value={expiry}
-                    onChange={setExpiry}
-                    options={['1 day', '7 days', '30 days']}
-                    label="Expires in"
-                  />
-                  <button
-                    className="btn primary"
-                    disabled={selectedMode === 'approved' && !pinned}
-                    onClick={() => {
-                      try {
-                        update(
-                          createReview(x, parseInt(expiry), selectedMode, Date.now(), comments),
-                          'Created review link · ' + policy,
-                        )
-                      } catch (err) {
-                        say((err as Error).message)
-                      }
-                    }}
-                  >
-                    <Link2 />
-                    Create link
-                  </button>
-                </div>
-              </>
-            )}
-          </section>
+                          ' for viewing or download. Future edits stay private.'
+                        : selectedMode === 'latest'
+                          ? 'Share v' +
+                            current +
+                            ' and all future edits, including unpublished drafts.'
+                          : pinned
+                            ? 'Share the published version (v' +
+                              pinned +
+                              '). Updates follow your public page. Unpublishing ends this review.'
+                            : 'Publish a version first. Only updates to that public page will reach reviewers.'}
+                    </p>
+                  </div>
+                  {selectedMode === 'pinned' && (
+                    <ReviewPermission checked={comments} change={allowComments} />
+                  )}
+                  <div className="dl-access-row dl-create-link">
+                    <Choice
+                      value={expiry}
+                      onChange={setExpiry}
+                      options={['1 day', '7 days', '30 days']}
+                      label="Expires in"
+                    />
+                    <button
+                      className="btn primary"
+                      disabled={selectedMode === 'approved' && !pinned}
+                      onClick={() => {
+                        try {
+                          const days = parseInt(expiry)
+                          const next = createReview(x, days, selectedMode, Date.now(), comments)
+                          update(
+                            next,
+                            'Created review link · ' + policy,
+                            reviewIntent(x, next, days),
+                          )
+                        } catch (err) {
+                          say((err as Error).message)
+                        }
+                      }}
+                    >
+                      <Link2 />
+                      Create link
+                    </button>
+                  </div>
+                </>
+              )}
+            </section>
+          )}
         </>
       )}
       <section aria-label="Public page">
@@ -854,11 +919,15 @@ function AccessInspector({
                     publicId: undefined,
                     publishedVersion: undefined,
                     publishedName: undefined,
-                    ...(x.reviewMode === 'approved' ? endReview() : {}),
+                    // The server ends what follows the page and keeps the other review links.
+                    ...(!connected && x.reviewMode === 'approved' ? endReview() : {}),
                   },
                   'Unpublished ' +
                     x.name +
-                    (x.reviewMode === 'approved' ? ' and ended the linked review' : ''),
+                    (!connected && x.reviewMode === 'approved'
+                      ? ' and ended the linked review'
+                      : ''),
+                  unpublishIntent(x),
                 )
               }
             >
@@ -866,7 +935,10 @@ function AccessInspector({
             </button>
           )}
         </div>
-        {review && x.reviewMode === 'approved' && (
+        {connected && review && !!x.publicId && (
+          <p>Unpublishing also ends review links that follow published versions.</p>
+        )}
+        {!connected && review && x.reviewMode === 'approved' && (
           <p>
             <strong>Unpublishing will also end the linked review.</strong>
           </p>
@@ -885,7 +957,11 @@ function AccessInspector({
                     pinned +
                     '.'}
               </p>
-              <LocalLink key={x.publicId} published token={x.publicId} />
+              {saving ? (
+                <p>Getting the link…</p>
+              ) : (
+                <LocalLink key={x.publicId} published token={x.publicId} />
+              )}
             </>
           ) : (
             <p>
@@ -912,7 +988,7 @@ function AccessInspector({
             <Layers3 /> Published collections
           </h3>
           {publishedUses.map((use) => {
-            const revision = x.versions.findIndex((v) => v.id === use.versionId) + 1
+            const revision = versionNumber(x, use.versionId)
             return (
               <p key={use.id}>
                 <strong>{use.title}</strong> · {revision ? 'v' + revision : 'Unavailable'}
@@ -932,7 +1008,7 @@ function AccessInspector({
           </h3>
           {grants.map((use) => {
             const active = use.status === 'Active'
-            const action = active ? 'Revoke' : 'Remove'
+            const action = active ? 'Stop' : 'Remove'
             return (
               <div key={use.id} className="dl-access-row dl-used-app">
                 <div className="grow">
@@ -955,12 +1031,13 @@ function AccessInspector({
                   onClick={() =>
                     update(
                       revokeHandoff(x, use.id),
-                      (active ? 'Revoked ' : 'Removed ') +
+                      (active ? 'Stopped ' : 'Removed ') +
                         use.app +
                         ' v' +
                         use.revision +
                         ' · ' +
                         use.target,
+                      endHandoffIntent(x, use.id),
                     )
                   }
                 >
@@ -982,7 +1059,7 @@ function AccessInspector({
           <strong>Remove all access?</strong>
           <p>{routes.join(' · ')}</p>
           <p>
-            This revokes invitations, links, publications and app previews for this file.
+            This ends invitations, links, publications and app access for this file.
             {publishedUses.length ? ' It also removes it from published collections.' : ''} Your
             versions stay in Private.
           </p>
@@ -999,7 +1076,9 @@ function AccessInspector({
             </button>
             <button
               className="btn danger"
-              onClick={() => update(clearAccess(), 'Removed all access to ' + x.name)}
+              onClick={() =>
+                update(clearAccess(), 'Removed all access to ' + x.name, clearAccessIntent(x))
+              }
             >
               Remove all
             </button>
@@ -1029,6 +1108,7 @@ function AccessInspector({
                   pinned === current
                     ? 'Updated public name to ' + x.name
                     : 'Published version ' + current + ' of ' + x.name,
+                  publishIntent(x, latest(x)!.id),
                 )
               }
             >

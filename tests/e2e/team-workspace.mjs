@@ -8,7 +8,7 @@ import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { extname, join, resolve } from 'node:path'
 import assert from 'node:assert/strict'
-import { chromium } from 'playwright'
+import { browserType, isFault } from './browser.mjs'
 import { cspWithApi } from '../../scripts/csp.mjs'
 
 // Where to put screenshots, when asked for.
@@ -73,13 +73,13 @@ try {
     if (i > 60) throw new Error('The API did not start')
     await new Promise((r) => setTimeout(r, 500))
   }
-  browser = await chromium.launch()
+  browser = await browserType.launch()
   const errors = []
   async function person(name, viewport = { width: 1280, height: 800 }) {
     const context = await browser.newContext({ viewport, deviceScaleFactor: SHOTS ? 2 : 1 })
     const page = await context.newPage()
     page.setDefaultTimeout(12000)
-    page.on('pageerror', (e) => errors.push(name + ': ' + e))
+    page.on('pageerror', (e) => isFault(e) && errors.push(name + ': ' + e))
     page.on('console', (m) => {
       if (/Content Security Policy/i.test(m.text())) errors.push(m.text())
     })
@@ -89,7 +89,11 @@ try {
     await page.waitForSelector(`text=Welcome back, ${name}`)
     return page
   }
-  const go = (page, where) => page.evaluate((h) => (location.hash = h), where)
+  // An address set while the page is still starting is put back by the router in WebKit.
+  const go = async (page, where) => {
+    await page.waitForSelector('.shell')
+    await page.evaluate((h) => (location.hash = h), where)
+  }
   const shot = async (page, name) => {
     if (!SHOTS) return
     // Let the last message go, so it doesn't cover the page.
@@ -106,7 +110,7 @@ try {
     await page.click('text=Clear finished')
     await page.waitForSelector('.trf-panel', { state: 'detached' })
   }
-  const file = (page, name) => page.locator(`button[aria-label="Open ${name}"]`)
+  const file = (page, name) => page.locator(`.tile-main[title="${name}"]`)
   const switchTo = async (page, name) => {
     await page.click('button.workspace')
     await page.click(`.popup >> text="${name}"`)
@@ -219,7 +223,11 @@ try {
           const r = db.transaction(store).objectStore(store).getAll()
           r.onsuccess = () => done(r.result)
         })
-        for (const x of all) out.push(x instanceof Blob ? await x.text() : JSON.stringify(x))
+        // A file object, or in WebKit's private windows its type and bytes (lib/blobs.ts).
+        for (const x of all) {
+          const blob = x instanceof Blob ? x : x.bytes && new Blob([x.bytes])
+          out.push(blob ? await blob.text() : JSON.stringify(x))
+        }
       }
       db.close()
     }

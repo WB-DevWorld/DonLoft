@@ -5,6 +5,8 @@ import {
   DeleteObjectCommand,
   GetObjectCommand,
   HeadObjectCommand,
+  ListMultipartUploadsCommand,
+  ListObjectsV2Command,
   ListObjectVersionsCommand,
   ListPartsCommand,
   S3Client,
@@ -14,7 +16,7 @@ import { Upload } from '@aws-sdk/lib-storage'
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner'
 import { SignatureV4 } from '@smithy/signature-v4'
 import { Readable } from 'node:stream'
-import { diskStore, type BlobStore, type DirectAccess, type Multipart, type StoredPart } from './storage.ts'
+import { diskStore, type BlobStore, type DirectAccess, type Listed, type Multipart, type StoredPart } from './storage.ts'
 
 export interface S3Settings {
   /** provider_account ID recorded with each placement, e.g. "b2-eu-1". */
@@ -116,8 +118,7 @@ export function s3Store(s: S3Settings): BlobStore {
           if (!page.IsTruncated) break
         } while (KeyMarker)
       } catch (e) {
-        const name = (e as { name?: string }).name
-        if (name !== 'NotImplemented' && name !== 'MethodNotAllowed') throw e
+        if (!unsupported(e)) throw e
       }
       if (!versions.length) {
         await client.send(new DeleteObjectCommand({ Bucket: s.bucket, Key: k }))
@@ -126,7 +127,51 @@ export function s3Store(s: S3Settings): BlobStore {
       for (const VersionId of versions)
         await client.send(new DeleteObjectCommand({ Bucket: s.bucket, Key: k, VersionId }))
     },
+    list: () => listAll(client, s.bucket, prefix),
   }
+}
+
+/** The provider does not have this call, as opposed to the call having failed. */
+const unsupported = (e: unknown) => ['NotImplemented', 'MethodNotAllowed'].includes((e as { name?: string }).name ?? '')
+
+/** Every object under the prefix, with the earlier versions and unfinished uploads a provider also charges for. */
+async function* listAll(client: S3Client, Bucket: string, Prefix: string): AsyncGenerator<Listed> {
+  const found = (x: { Key?: string; Size?: number; LastModified?: Date }, kind: Listed['kind']): Listed => ({
+    key: x.Key!.slice(Prefix.length),
+    bytes: x.Size ?? 0,
+    modified: x.LastModified!,
+    kind,
+  })
+  let versions = true
+  let KeyMarker: string | undefined, VersionIdMarker: string | undefined
+  do {
+    const page = await client.send(new ListObjectVersionsCommand({ Bucket, Prefix, KeyMarker, VersionIdMarker })).catch((e: unknown) => {
+      if (KeyMarker || !unsupported(e)) throw e
+      return null
+    })
+    if (!page) {
+      versions = false
+      break
+    }
+    for (const v of page.Versions ?? []) yield found(v, v.IsLatest === false ? 'hidden' : 'object')
+    for (const m of page.DeleteMarkers ?? []) yield found(m, 'hidden')
+    ;({ NextKeyMarker: KeyMarker, NextVersionIdMarker: VersionIdMarker } = page)
+    if (page.IsTruncated && !KeyMarker) throw new Error('The storage cut its list short')
+    if (!page.IsTruncated) break
+  } while (KeyMarker)
+  let ContinuationToken: string | undefined
+  if (!versions)
+    do {
+      const page = await client.send(new ListObjectsV2Command({ Bucket, Prefix, ContinuationToken }))
+      for (const o of page.Contents ?? []) yield found(o, 'object')
+      ContinuationToken = page.NextContinuationToken
+    } while (ContinuationToken)
+  let Key: string | undefined, UploadIdMarker: string | undefined
+  do {
+    const page = await client.send(new ListMultipartUploadsCommand({ Bucket, Prefix, KeyMarker: Key, UploadIdMarker }))
+    for (const u of page.Uploads ?? []) yield found({ Key: u.Key, LastModified: u.Initiated }, 'unfinished')
+    ;[Key, UploadIdMarker] = page.IsTruncated ? [page.NextKeyMarker, page.NextUploadIdMarker] : []
+  } while (Key)
 }
 
 function multipart(client: S3Client, Bucket: string, Key: (key: string) => string): Multipart {

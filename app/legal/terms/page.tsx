@@ -66,7 +66,8 @@ const sections: Section[] = [
     id: 'deletion',
     heading: 'Trash, deletion and backups',
     body: [
-      'Items you move to Trash can be restored for 30 days. After that, or when you empty Trash, they are deleted permanently and cannot be recovered by you or by us, except from our short-term backups in a disaster.',
+      'Items you move to Trash can be restored for 30 days, unless the Storage page shows another time for your workspace. After that, or when you empty Trash, they are deleted permanently and cannot be recovered by you or by us, except from our short-term backups in a disaster.',
+      'Earlier versions of a file stay until you delete them, or until they pass a limit the workspace’s owner has set. Deleted versions cannot be recovered.',
       'DonLoft keeps versions and backups to protect the service, but it is not a substitute for your own copies of irreplaceable files.',
     ],
   },

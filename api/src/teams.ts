@@ -71,7 +71,7 @@ export async function recordMembership(db: Db, principalId: string, issuer: stri
     // Choosing another organization only pauses the old place. Leaving ends it.
     const left = a.state === 'ended' ? before.rows[0]?.org_ref : null
     if (left) {
-      const s = await q.query<{ id: string }>(`SELECT id FROM storage_scope WHERE kind = 'organization' AND state = 'active' AND owner_ref = $1`, [left])
+      const s = await q.query<{ id: string }>(`SELECT id FROM storage_scope WHERE kind = 'organization' AND state <> 'closed' AND owner_ref = $1`, [left])
       if (s.rows[0]) await endMembership(q, s.rows[0].id, principalId, 'removed')
     }
     if (o?.status === 'active') await joinTeam(q, principalId, ref!)
@@ -84,7 +84,7 @@ export async function joinTeam(q: Queryable, principalId: string, ref: string) {
     `SELECT s.id, s.label, m.org_name, m.org_role, t.new_members FROM storage_scope s
      JOIN team_settings t ON t.scope_id = s.id
      JOIN team_membership m ON m.principal_id = $1 AND m.org_ref = s.owner_ref
-     WHERE s.kind = 'organization' AND s.state = 'active' AND s.owner_ref = $2`,
+     WHERE s.kind = 'organization' AND s.state <> 'closed' AND s.owner_ref = $2`,
     [principalId, ref],
   )
   const team = s.rows[0]
@@ -129,8 +129,8 @@ export async function noteMember(
 
 /**
  * Take a person out of a team. Its files stay with the team. What could still let this person in
- * ends too: files shared with them, invitations they made that nobody used, their review links, and
- * emails about their file requests.
+ * ends too: files shared with them, invitations they made that nobody used, their review links, files
+ * they handed to apps, and emails about their file requests.
  */
 export async function endMembership(q: Queryable, scopeId: string, principalId: string, status: 'removed' | 'declined', by = principalId) {
   const r = await q.query<{ was: string }>(
@@ -160,6 +160,7 @@ export async function endMembership(q: Queryable, scopeId: string, principalId: 
     [scopeId, principalId],
   )
   for (const l of links.rows) await emit(q, scopeId, 'review.ended', l.file_id)
+  await q.query('UPDATE file_handoff SET ended_at = now() WHERE scope_id = $1 AND created_by = $2 AND ended_at IS NULL', [scopeId, principalId])
   await q.query('UPDATE storage_scope SET policy_generation = policy_generation + 1 WHERE id = $1', [scopeId])
   if (r.rows[0].was === 'active') await noteMember(q, scopeId, by, principalId, 'member.left')
 }
