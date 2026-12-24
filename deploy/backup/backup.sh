@@ -8,7 +8,8 @@
 #   backup.sh verify [FILE] the same restore for one backup (default: newest)
 #   backup.sh restore FILE [--keep-access]
 #                           replace the live database with FILE (stop the api first). Access that was
-#                           withdrawn after FILE was made is closed again, unless --keep-access
+#                           withdrawn after FILE was made is closed again, unless --keep-access.
+#                           Accounts that people closed stay closed in every case
 #   backup.sh fresh         exit 0 when the newest backup is recent and the last restore check did
 #                           not fail (health check)
 #
@@ -17,6 +18,9 @@
 #
 # Next to each donloft-TIME.dump: .tables (rows and a content fingerprint per table, read from the
 # very snapshot that was dumped) and .sha256 (covers both files).
+#
+# closed-accounts: the IDs of accounts that people closed, refreshed at least every hour. A backup may
+# still hold such an account, and the live database that knew better may be lost.
 #
 # Connection: PGHOST, PGDATABASE, PGUSER, PGPASSWORD. Settings: BACKUP_INTERVAL_SECONDS
 # (default 86400), BACKUP_KEEP (newest dumps kept, default 14), BACKUP_DIR (default /backups),
@@ -30,6 +34,7 @@ INTERVAL=${BACKUP_INTERVAL_SECONDS:-86400}
 CHECK_INTERVAL=${RESTORE_CHECK_INTERVAL_SECONDS:-604800}
 KEEP=${BACKUP_KEEP:-14}
 STATUS=${STATUS_DIR:-/status}
+CLOSED="$DIR/closed-accounts"
 WORK=/tmp/donloft-restore-check
 DB=${PGDATABASE:-donloft}
 export PGDATABASE="$DB"
@@ -79,7 +84,18 @@ SQL
   rmdir "$part"
 }
 
+# Adds to closed-accounts; an ID never leaves it. Random IDs only, which mean nothing without a backup.
+note_closed() {
+  [ "$(psql -X -At -c "select to_regclass('public.principal') is not null")" = t ] || return 0
+  psql -X -q -At -v ON_ERROR_STOP=1 -c "select id from public.principal where kind = 'person' and status = 'disabled'" >"$CLOSED.new"
+  [ ! -f "$CLOSED" ] || cat "$CLOSED" >>"$CLOSED.new"
+  sort -u "$CLOSED.new" >"$CLOSED.sorted"
+  mv "$CLOSED.sorted" "$CLOSED"
+  rm -f "$CLOSED.new"
+}
+
 take() {
+  note_closed
   out="$DIR/donloft-$(date -u +%Y%m%dT%H%M%SZ).dump"
   dump_to "$out"
   now >"$DIR/LAST_SUCCESS"
@@ -144,6 +160,13 @@ access() {
     put '\endif'
   } >"$1.sql"
   PGOPTIONS="$PGOPTIONS -c default_transaction_read_only=on" psql -X -q -At -v ON_ERROR_STOP=1 -f "$1.sql" >"$1"
+  # Accounts in their waiting time.
+  psql -X -q -At -v ON_ERROR_STOP=1 >"$1.closing" <<'SQL'
+select to_regclass('public.account_closing') is not null as there \gset
+\if :there
+copy (select principal_id, requested_at, closes_at from public.account_closing where closed_at is null) to stdout;
+\endif
+SQL
 }
 
 # close_withdrawn BEFORE REPORT KEEP BACK: SQL that runs on a freshly restored database and closes what
@@ -197,6 +220,43 @@ select same from pg_temp.origin;
 SQL
 }
 
+# close_accounts BEFORE REPORT KEEP BACK: SQL that follows close_withdrawn in the same session. Accounts that
+# people closed are shut at once; the API deletes what came back of them within a minute of its start
+# (closeDueAccounts in api/src/account.ts). Requests to close, and changes of mind, follow the live
+# database; on another database, which knows of neither, the wait is at least 7 more days.
+close_accounts() {
+  put "create temp table closed_account (id uuid);"
+  [ ! -s "$CLOSED" ] || put "\\copy pg_temp.closed_account from '$CLOSED'"
+  cat <<SQL
+create temp table closing_before (principal_id uuid, requested_at timestamptz, closes_at timestamptz);
+\\copy pg_temp.closing_before from '$1.closing'
+select to_regclass('public.principal') is not null as there \\gset
+\\if :there
+update public.principal set status = 'disabled' where kind = 'person' and id in (select id from pg_temp.closed_account);
+update public.storage_scope s set state = 'closed' from public.scope_binding b
+  where b.scope_id = s.id and b.role = 'owner' and s.kind in ('personal', 'application') and b.principal_id in (select id from pg_temp.closed_account);
+\\o $2
+select count(*) from public.principal where id in (select id from pg_temp.closed_account);
+\\o
+\\endif
+select to_regclass('public.account_closing') is not null as there \\gset
+\\if :there
+update public.account_closing set closes_at = greatest(closes_at, now() + interval '7 days')
+  where closed_at is null and not (select same from pg_temp.origin);
+create temp table follow as select same and '$3' <> 't' and '$4' <> 't' as live from pg_temp.origin;
+delete from public.account_closing where closed_at is null and (select live from pg_temp.follow)
+  and principal_id not in (select principal_id from pg_temp.closing_before);
+insert into public.account_closing (principal_id, requested_at, closes_at)
+  select c.* from pg_temp.closing_before c join public.principal p on p.id = c.principal_id and p.status = 'active'
+  where (select live from pg_temp.follow) on conflict (principal_id) do update set closes_at = excluded.closes_at;
+update public.storage_scope s set state = case when c.principal_id is null then 'active' else 'closing' end
+  from public.scope_binding b left join public.account_closing c on c.principal_id = b.principal_id
+  where b.scope_id = s.id and b.role = 'owner' and s.kind in ('personal', 'application')
+    and s.state = case when c.principal_id is null then 'closing' else 'active' end;
+\\endif
+SQL
+}
+
 stop_throwaway() {
   [ ! -f "$WORK/data/postmaster.pid" ] || gosu postgres pg_ctl -D "$WORK/data" -m immediate -w stop >/dev/null 2>&1 || true
   rm -rf "$WORK"
@@ -239,6 +299,7 @@ SQL
   # The closing step of a restore, rehearsed on the throwaway server.
   access "$WORK/live"
   close_withdrawn "$WORK/live" "$WORK/report" f f >"$WORK/close.sql"
+  close_accounts "$WORK/live" "$WORK/accounts" f f >>"$WORK/close.sql"
   throwaway psql -X -q -At -v ON_ERROR_STOP=1 --single-transaction -f "$WORK/close.sql" || die "$file: access withdrawn since could not be closed"
   closed=$(sed -n 1p "$WORK/report")
   [ -z "$closed" ] || log "restoring $file would close again what was withdrawn since: $closed"
@@ -282,6 +343,7 @@ restore() {
   log "wrote $safety (the database as it was)"
   tmp=$(mktemp -d)
   trap 'rm -rf "$tmp"' EXIT
+  note_closed
   access "$tmp/before"
   # Start from an empty schema: tables added by later migrations would otherwise survive and stop
   # the API's next start. One transaction, so a failure leaves the live database as it was, and
@@ -292,10 +354,13 @@ restore() {
   } >"$tmp/restore.sql"
   pg_restore --no-owner --exit-on-error --file=- "$file" >>"$tmp/restore.sql"
   close_withdrawn "$tmp/before" "$tmp/report" "$keep" "$back" >>"$tmp/restore.sql"
+  close_accounts "$tmp/before" "$tmp/accounts" "$keep" "$back" >>"$tmp/restore.sql"
   psql -X -q -At -o /dev/null -v ON_ERROR_STOP=1 --single-transaction -f "$tmp/restore.sql"
   log "restored $file into $DB"
   closed=$(sed -n 1p "$tmp/report")
   [ -z "$closed" ] || log "closed again, because it was withdrawn since this backup: $closed"
+  accounts=$(cat "$tmp/accounts" 2>/dev/null || echo 0)
+  [ "$accounts" = 0 ] || log "accounts that people closed, which stay closed: $accounts. Start the api to delete what came back of them"
   open=$(sed -n 2p "$tmp/report")
   if [ "$(sed -n 3p "$tmp/report")" != t ]; then
     log "WARNING this was another database, so nothing here says what was withdrawn after the backup. Everyone was signed out. Open now: ${open:-nothing}"
@@ -354,13 +419,14 @@ offsite_check_due() {
 
 mkdir -p "$DIR"
 case "${1:-loop}" in
-  once | check | verify | restore)
+  once | check | verify | restore | note-closed)
     exec 9>"$DIR/.lock"
     flock 9
     ;;
 esac
 case "${1:-loop}" in
   once) take ;;
+  note-closed) note_closed ;;
   check) check; publish ;;
   verify) verify "${2:-$(newest)}" ;;
   restore) restore "${2:?usage: backup.sh restore FILE [--keep-access]}" "${3:-}" ;;
@@ -370,6 +436,7 @@ case "${1:-loop}" in
     sleep "${BACKUP_FIRST_DELAY_SECONDS:-120}"
     while :; do
       # Separate processes: inside `take || ...` the shell would ignore every error in take.
+      "$0" note-closed || log "FAILED: the list of closed accounts"
       if backup_due; then "$0" once || log "FAILED: backup"; fi
       if check_due; then "$0" check || log "FAILED: restore check"; fi
       if offsite_due; then offsite.sh push || log "FAILED: copy off the server"; fi

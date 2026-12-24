@@ -24,6 +24,8 @@ import {
   planExtras,
   run,
   roleIn,
+  closingIn,
+  standingIn,
   suspendedIn,
   sessionIn,
   teamClosed,
@@ -129,6 +131,9 @@ export function useWorkspace({ view, online, busy, notify, closed, remember }: P
     // Signed out, or signed in as someone else, while this was loading.
     if (remote.current !== s) return
     if (scopes && (s.space === 'personal' || teamIn(scopes))) knowTeam(s, teamIn(scopes))
+    // Asked, or kept after all, perhaps on another device.
+    const own = scopes?.find((x) => x.id === s.home)
+    if (own) s.closesAt = own.closesAt
     if (u)
       setQuota({
         used: u.usedBytes,
@@ -537,16 +542,23 @@ export function useWorkspace({ view, online, busy, notify, closed, remember }: P
     }
   }
   const suspended = connected ? suspendedIn(remote.current) : undefined
-  const role = suspended
-    ? 'viewer'
-    : connected && space === 'cetech'
-      ? (team?.role ?? 'viewer')
-      : 'owner'
+  const closesAt = connected ? remote.current?.closesAt : undefined
+  const closing = connected ? closingIn(remote.current) : undefined
+  /** A suspended or closing workspace can still be exported by whoever could before. */
+  const mayExport = !connected || standingIn(remote.current) === 'owner'
+  const role =
+    suspended || closing
+      ? 'viewer'
+      : connected && space === 'cetech'
+        ? (team?.role ?? 'viewer')
+        : 'owner'
   const mayEdit = role !== 'viewer'
   const mayManage = role === 'owner'
   const viewOnly = suspended
     ? 'DonLoft suspended this workspace. You can open and download its files, and change nothing.'
-    : 'You can view files in ' + label(space) + '. Ask a workspace manager for editing access.'
+    : closing
+      ? 'Your account is closing. You can open and download your files. Keep your account to change them.'
+      : 'You can view files in ' + label(space) + '. Ask a workspace manager for editing access.'
   /** Why the server would refuse these changes in a team's workspace, or nothing. */
   function notAllowed(ops: Op[]) {
     const now = roleIn(remote.current)
@@ -595,7 +607,9 @@ export function useWorkspace({ view, online, busy, notify, closed, remember }: P
     commit,
     mayEdit,
     mayManage,
+    mayExport,
     suspended,
+    closesAt,
     viewOnly,
   }
 }
