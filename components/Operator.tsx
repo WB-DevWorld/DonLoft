@@ -294,7 +294,7 @@ const kindOf = (w: { kind: string; owner: string | null }) =>
     ? 'Personal'
     : w.kind === 'application'
       ? 'App' + (w.owner ? ' of ' + w.owner : '')
-      : (w.owner ?? 'Organization')
+      : 'Team'
 
 function Workspaces({ api, notify }: PageProps) {
   const read = useCallback(async () => {
@@ -407,7 +407,7 @@ function Workspaces({ api, notify }: PageProps) {
                       disabled={busy === w.scopeId}
                       onChange={(e) => assign(w.scopeId, e.target.value)}
                     >
-                      <option value="">{standard}</option>
+                      <option value="">{w.kind === 'organization' ? 'Standard' : standard}</option>
                       {plans.items.map((p) => (
                         <option key={p.id} value={p.id}>
                           {p.name} ({bytes(p.storageBytes)})

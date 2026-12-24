@@ -4,7 +4,7 @@ import { z } from 'zod'
 import { withAbout } from '../about.ts'
 import { noteActivity } from '../activity.ts'
 import { actorOf, parse, type Deps } from '../app.ts'
-import { requireRole, type Actor } from '../auth.ts'
+import { requireRole, requireSharing, type Actor } from '../auth.ts'
 import type { Queryable } from '../db.ts'
 import { liveEntry, lockTree, requireFolder } from '../entries.ts'
 import { queueReceived } from '../email.ts'
@@ -135,7 +135,7 @@ export const collectionRoutes =
       const body = parse(CollectionBody, req.body)
       const { scopeId, id } = req.params
       return db.tx(async (q) => {
-        await requireRole(q, actor, scopeId, 'editor')
+        await (body.published ? requireSharing(q, actor, scopeId) : requireRole(q, actor, scopeId, 'editor'))
         await lockTree(q, scopeId)
         const draft = body.draft ? await checkPins(q, scopeId, body.draft) : null
         const published = body.published ? await checkPins(q, scopeId, body.published) : null
@@ -233,12 +233,12 @@ export const collectionRoutes =
       const body = parse(RequestBody, req.body)
       const { scopeId, id } = req.params
       return db.tx(async (q) => {
-        await requireRole(q, actor, scopeId, 'editor')
+        await (body.open ? requireSharing(q, actor, scopeId) : requireRole(q, actor, scopeId, 'editor'))
         // Against a move to Trash at the same moment, which closes the folder's requests.
         await lockTree(q, scopeId)
         const days = (new Date(body.expiresAt).getTime() - Date.now()) / 86400000
         if (body.open && (days <= 0 || days > 31)) throw badRequest('invalid_expiry', 'Choose an expiry within 30 days.')
-        const old = await q.query<{ token: string | null; folder_id: string; notify_email: string | null }>(`SELECT token, folder_id, notify_email FROM file_request WHERE scope_id = $1 AND id = $2 FOR UPDATE`, [
+        const old = await q.query<{ token: string | null; folder_id: string; notify_email: string | null; created_by: string }>(`SELECT token, folder_id, notify_email, created_by FROM file_request WHERE scope_id = $1 AND id = $2 FOR UPDATE`, [
           scopeId,
           id,
         ])
@@ -247,7 +247,9 @@ export const collectionRoutes =
         if (body.open && old.rows[0] && !old.rows[0].token) throw badRequest('closed', 'This request is closed. Create a new one.')
         // A request can be closed after its folder is gone.
         const folder = !body.open && old.rows[0] ? old.rows[0].folder_id : await requireFolder(q, scopeId, body.folderId)
-        const notify = body.notify === undefined ? (old.rows[0]?.notify_email ?? null) : body.notify ? (actor.verifiedEmail ?? null) : null
+        // In a team, the messages stay with whoever made the request.
+        const others = !!old.rows[0] && old.rows[0].created_by !== actor.principalId
+        const notify = body.notify === undefined || (body.notify && others) ? (old.rows[0]?.notify_email ?? null) : body.notify ? (actor.verifiedEmail ?? null) : null
         const r = await q.query<RequestRow>(
           `INSERT INTO file_request (scope_id, id, title, folder_id, token, expires_at, created_by, notify_email)
            VALUES ($1, $2, $3, $4, $5, $6, $7, $8)

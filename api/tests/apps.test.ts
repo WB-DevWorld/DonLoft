@@ -142,7 +142,7 @@ test('a wrong key gets no token', async () => {
 
 test('an app sees only its own storage, and its owner does not find it among their own', async () => {
   const [a, b] = [await connect(), await connect()]
-  assert.deepEqual((await asApp(a.accessLobbyId, '/v1/scopes')).json(), [{ id: a.id, label: 'An app', kind: 'application' }])
+  assert.deepEqual((await asApp(a.accessLobbyId, '/v1/scopes')).json(), [{ id: a.id, label: 'An app', kind: 'application', role: 'editor' }])
   const mine = await jane().scope()
   for (const s of [b.id, mine]) {
     assert.equal((await asApp(a.accessLobbyId, `/v1/scopes/${s}/items`)).statusCode, 404)

@@ -261,7 +261,9 @@ export default function Annotations({ access, item, version, close, children, ba
                   {t.messages.map((m, i) => (
                     <div key={m.id} className={'rv-message' + (i ? ' rv-answer' : '')}>
                       <div>
-                        <strong>{m.author}</strong>
+                        <strong>
+                          {m.author === 'Owner' && item.space === 'cetech' ? 'Team' : m.author}
+                        </strong>
                         <time dateTime={new Date(m.created).toISOString()}>
                           {date.format(m.created)}
                         </time>

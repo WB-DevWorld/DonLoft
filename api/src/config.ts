@@ -2,6 +2,10 @@ export interface Config {
   /** 'dev' trusts an X-Dev-Person header and must never face the public internet. */
   authMode: 'dev' | 'oidc'
   defaultQuotaBytes: number
+  /** Storage a new team workspace starts with. */
+  teamQuotaBytes: number
+  /** With test sign-in only: organizations and their members, in place of AccessLobby's. */
+  devTeams: DevTeam[]
   maxUploadBytes: number
   partSize: number
   uploadTtlSeconds: number
@@ -37,6 +41,14 @@ export interface Config {
   oidc: OidcConfig | null
 }
 
+export interface DevTeam {
+  id: string
+  name: string
+  status?: 'active' | 'suspended'
+  /** Test sign-in name to role in the organization. */
+  members: Record<string, 'owner' | 'administrator' | 'member'>
+}
+
 export interface EmailConfig {
   host: string
   port: number
@@ -64,6 +76,8 @@ export interface OidcConfig {
    * must be for apiAudience and this client. When empty, personClaim from the ID token is used.
    */
   accessLobbyApi: string
+  /** AccessLobby's website, where people choose the organization DonLoft may see. */
+  accessLobbyWeb: string
   apiAudience: string
   /** Claim that holds the durable person ID when no AccessLobby API is configured. */
   personClaim: string
@@ -89,6 +103,9 @@ function need(env: NodeJS.ProcessEnv, name: string, because = 'DONLOFT_OIDC_ISSU
   if (!v) throw new Error(`${name} is required when ${because} is set`)
   return v
 }
+
+/** https://stagingapi.accesslobby.com is behind https://staging.accesslobby.com; https://api. is behind https://app. */
+export const websiteOf = (api: string) => api.replace(/^(https?:\/\/)(\w+)api\./, '$1$2.').replace(/^(https?:\/\/)api\./, '$1app.')
 
 /** Email is off until DONLOFT_SMTP_HOST is set. */
 function emailConfig(env: NodeJS.ProcessEnv): EmailConfig | null {
@@ -117,6 +134,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     accessLobbyWeb: (env.DONLOFT_ACCESSLOBBY_WEB ?? '').replace(/\/+$/, ''),
     email,
     defaultQuotaBytes: int(env.DONLOFT_DEFAULT_QUOTA_BYTES, 2 * 1024 ** 3),
+    teamQuotaBytes: int(env.DONLOFT_TEAM_QUOTA_BYTES, 2 * 1024 ** 3),
+    devTeams: authMode === 'dev' && env.DONLOFT_DEV_TEAMS ? (JSON.parse(env.DONLOFT_DEV_TEAMS) as DevTeam[]) : [],
     maxUploadBytes: int(env.DONLOFT_MAX_UPLOAD_BYTES, 5 * 1024 ** 3),
     partSize: int(env.DONLOFT_PART_SIZE, 8 * 1024 ** 2),
     uploadTtlSeconds: int(env.DONLOFT_UPLOAD_TTL_SECONDS, 24 * 3600),
@@ -146,6 +165,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
           postLogoutRedirectUri:
             env.DONLOFT_OIDC_POST_LOGOUT_URI || new URL('/server/', need(env, 'DONLOFT_OIDC_REDIRECT_URI')).href,
           accessLobbyApi: (env.DONLOFT_ACCESSLOBBY_API ?? '').replace(/\/+$/, ''),
+          accessLobbyWeb: (env.DONLOFT_ACCESSLOBBY_WEB || websiteOf(env.DONLOFT_ACCESSLOBBY_API ?? '')).replace(/\/+$/, ''),
           apiAudience: env.DONLOFT_ACCESSLOBBY_AUDIENCE || 'accesslobby-api',
           scope: env.DONLOFT_OIDC_SCOPE ?? 'openid profile email',
           personClaim: env.DONLOFT_OIDC_PERSON_CLAIM ?? 'sub',

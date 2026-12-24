@@ -22,7 +22,7 @@ import {
 import { appUses, pinnedNumber } from '../lib/usage'
 import { liveReview, reviewLabel, sharedByMe } from '../lib/access'
 import { collectionUses, type Collection } from '../lib/collections'
-import { ancestry, category, label, mediaType, occupied } from '../lib/model'
+import { ancestry, category, label, mediaType, occupied, ownerOf } from '../lib/model'
 import {
   advanceTrial,
   fitImage,
@@ -532,7 +532,7 @@ export function Inspector({
     ],
     ['Type', v ? mediaType(v.mime) : 'Folder'],
     ['Modified', stamp(x.date)],
-    ['Owner', x.from || label(x.space)],
+    ['Owner', ownerOf(x)],
     ...(v
       ? [
           ['Current version', 'v' + x.versions.length + ' · ' + bytes(v.size)],

@@ -296,7 +296,8 @@ export const operatorRoutes =
         const { id } = parse(Id, req.params)
         const { planId } = parse(AssignBody, req.body)
         return db.tx(async (q) => {
-          let limit = config.defaultQuotaBytes
+          const w = await q.query<{ kind: string }>('SELECT kind FROM storage_scope WHERE id = $1', [id])
+          let limit = w.rows[0]?.kind === 'organization' ? config.teamQuotaBytes : config.defaultQuotaBytes
           if (planId) {
             // Shared lock: the plan cannot change or go while the workspace takes its limits.
             const p = await q.query<{ storage_bytes: number }>('SELECT storage_bytes FROM plan WHERE id = $1 FOR SHARE', [planId])

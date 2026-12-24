@@ -1,19 +1,22 @@
 import type { FastifyPluginAsync } from 'fastify'
 import { actorOf, type Deps } from '../app.ts'
-import { requireRole } from '../auth.ts'
+import { CONFIRMED, requireRole } from '../auth.ts'
 import type { Meter } from '../meter.ts'
+import { readCookie, SESSION_COOKIE } from '../oidc.ts'
+import type { TeamCheck } from '../teams.ts'
 import { monthOf, transfersSince, uploadLimit, usageIn } from '../usage.ts'
 
 export const scopeRoutes =
-  ({ db, config }: Deps, meter: Meter): FastifyPluginAsync =>
+  ({ db, config }: Deps, meter: Meter, checkTeam: TeamCheck): FastifyPluginAsync =>
   async (app) => {
     app.get('/scopes', async (req) => {
       const actor = actorOf(req)
-      const r = await db.query<{ id: string; label: string; kind: string }>(
-        `SELECT s.id, s.label, s.kind FROM storage_scope s
+      if (!actor.app) await checkTeam(readCookie(req, SESSION_COOKIE), actor)
+      const r = await db.query<{ id: string; label: string; kind: string; role: string }>(
+        `SELECT s.id, s.label, s.kind, b.role FROM storage_scope s
          JOIN scope_binding b ON b.scope_id = s.id AND b.principal_id = $1 AND b.status = 'active'
          -- An app sees its own storage. People reach an app's through /v1/apps, not among their own.
-         WHERE s.state = 'active' AND (s.kind = 'application') = $2 ORDER BY s.kind = 'personal' DESC, s.label, s.id`,
+         WHERE s.state = 'active' AND ${CONFIRMED} AND (s.kind = 'application') = $2 ORDER BY s.kind = 'personal' DESC, s.label, s.id`,
         [actor.principalId, actor.app === true],
       )
       return r.rows

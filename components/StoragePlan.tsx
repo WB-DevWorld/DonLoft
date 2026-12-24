@@ -43,6 +43,8 @@ type Props = {
   loadMonths?: () => Promise<UsageHistory>
   /** Connected mode: everything to export, read from the server when the export opens. */
   loadExport?: () => Promise<Item[]>
+  /** Why this person can't export the workspace, if they can't. */
+  exportBy?: string
 }
 
 const categories = [
@@ -292,6 +294,7 @@ function WorkspaceStorage({
   quota,
   loadMonths,
   loadExport,
+  exportBy,
 }: Props) {
   const capacity = quota?.limit ?? localCapacity
   const [filter, pick] = useState('All files')
@@ -336,10 +339,14 @@ function WorkspaceStorage({
               {billing ? <HardDrive /> : <WalletCards />}
               {billing ? 'View storage' : 'Plan & billing'}
             </button>
-            <button className="btn primary" onClick={() => exporting(true)}>
-              <Download />
-              Export workspace
-            </button>
+            {exportBy ? (
+              <small>{exportBy}</small>
+            ) : (
+              <button className="btn primary" onClick={() => exporting(true)}>
+                <Download />
+                Export workspace
+              </button>
+            )}
           </div>
         </div>
         <div
@@ -414,7 +421,11 @@ function WorkspaceStorage({
           <h3>Keeping your files</h3>
           <p>
             {connected
-              ? 'Your files stay in your account on any device you sign in to. Export a copy at any time.'
+              ? space === 'cetech'
+                ? 'Files belong to ' +
+                  label(space) +
+                  ' and stay with it when a member leaves. Its managers can export a copy at any time.'
+                : 'Your files stay in your account on any device you sign in to. Export a copy at any time.'
               : 'Available device space can be lower than the workspace limit. Export a copy before clearing site data, changing browsers or moving to another device.'}
           </p>
         </section>

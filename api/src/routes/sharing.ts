@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { ABOUT, withAbout, type About } from '../about.ts'
 import { noteActivity } from '../activity.ts'
 import { actorOf, parse, type Deps } from '../app.ts'
-import { requireRole } from '../auth.ts'
+import { requireRole, requireSharing } from '../auth.ts'
 import type { Queryable } from '../db.ts'
 import { decodeCursor, encodeCursor, liveEntry, lockTree } from '../entries.ts'
 import { ApiError, badRequest, conflict, notFound } from '../errors.ts'
@@ -126,7 +126,7 @@ export const sharingRoutes =
         )
       if (body.expiresAt && new Date(body.expiresAt) <= new Date()) throw badRequest('invalid_expiry', 'Choose an expiry in the future.')
       const out = await db.tx(async (q) => {
-        await requireRole(q, actor, scopeId, 'editor')
+        await requireSharing(q, actor, scopeId)
         return once(q, actor, scopeId, 'createGrant', req.headers['idempotency-key'], { itemId, expected, body }, async () => {
           await lockTree(q, scopeId)
           const file = await liveEntry(q, scopeId, itemId)

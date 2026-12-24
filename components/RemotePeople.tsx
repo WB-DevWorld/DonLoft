@@ -37,6 +37,8 @@ export default function RemotePeople({ session, entry, item, notify, changed }: 
   const [busy, setBusy] = useState(false)
   const field = useRef<HTMLInputElement>(null)
   const { api, scope } = session
+  // A team owns its files, not the person who added them.
+  const team = session.space === 'cetech' ? session.team : undefined
   const people = access.filter((x) => x.state === 'active')
   const waiting = access.filter((x) => x.state !== 'active' && x.waitingDevices)
   const versionNumber = (id: string) => item.versions.findIndex((v) => v.id === id) + 1
@@ -210,9 +212,14 @@ export default function RemotePeople({ session, entry, item, notify, changed }: 
         </h3>
         <div className="dl-person dl-owner">
           <span className="dl-initial" aria-hidden="true">
-            {(session.name || '?').slice(0, 1).toUpperCase()}
+            {(team?.name || session.name || '?').slice(0, 1).toUpperCase()}
           </span>
-          <span className="grow">{session.name || 'You'} (you)</span>
+          <span className="grow">
+            {team ? team.name : (session.name || 'You') + ' (you)'}
+            {team && (
+              <small>Added by {item.addedBy}. Everyone in the workspace can open this file.</small>
+            )}
+          </span>
           <span className="muted">Owner</span>
         </div>
         {people.map((g) => {
@@ -291,7 +298,11 @@ export default function RemotePeople({ session, entry, item, notify, changed }: 
           </div>
         ))}
         {!people.length && !invites.length && (
-          <p className="muted">Only you can open this file here.</p>
+          <p className="muted">
+            {team
+              ? 'Nobody outside the workspace can open it here.'
+              : 'Only you can open this file here.'}
+          </p>
         )}
       </section>
       {!!waiting.length && (

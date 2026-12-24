@@ -138,7 +138,7 @@ export const itemRoutes =
       const body = parse(NewFolder, req.body)
       const name = cleanName(body.name)
       const out = await db.tx(async (q) => {
-        await requireRole(q, actor, req.params.scopeId, 'editor')
+        const role = await requireRole(q, actor, req.params.scopeId, 'editor')
         return once(q, actor, req.params.scopeId, 'createFolder', req.headers['idempotency-key'], body, async () => {
           await lockTree(q, req.params.scopeId)
           const parentId = await requireFolder(q, req.params.scopeId, body.parentId)
@@ -153,7 +153,7 @@ export const itemRoutes =
           const e = r.rows[0]!
           await emit(q, e.scope_id, 'entry.created', e.id)
           await noteActivity(q, e.scope_id, actor.principalId, 'folder.created', e.id)
-          return { status: 201, body: toEntry(e, 'owner') }
+          return { status: 201, body: toEntry(await liveEntry(q, e.scope_id, e.id), role) }
         })
       })
       reply.header('ETag', `"${(out.body as { revision: number }).revision}"`)
@@ -180,7 +180,7 @@ export const itemRoutes =
       const body = parse(CopyBody, req.body)
       const { scopeId, itemId } = req.params
       const out = await db.tx(async (q) => {
-        await requireRole(q, actor, scopeId, 'editor')
+        const role = await requireRole(q, actor, scopeId, 'editor')
         return once(q, actor, scopeId, 'copyFile', req.headers['idempotency-key'], { itemId, ...body }, async () => {
           await lockTree(q, scopeId)
           const src = await liveEntry(q, scopeId, itemId)
@@ -213,7 +213,7 @@ export const itemRoutes =
           await commit(q, scopeId, fileId, content_id, bytes, bytes, opId)
           await emit(q, scopeId, 'entry.created', fileId, { copiedFrom: src.id })
           await noteActivity(q, scopeId, actor.principalId, 'file.copied', fileId, { from: src.display_name })
-          return { status: 201, body: toEntry(await liveEntry(q, scopeId, fileId), 'owner') }
+          return { status: 201, body: toEntry(await liveEntry(q, scopeId, fileId), role) }
         })
       })
       reply.header('ETag', `"${(out.body as { revision: number }).revision}"`)

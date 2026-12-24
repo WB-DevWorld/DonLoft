@@ -19,12 +19,14 @@ export interface VersionRow {
   sequence: number
   created_at: Date | string
   restored_from: string | null
+  added_by?: { id: string; name: string } | null
   byte_length: number
   sha256: Uint8Array
   media_type: string
   about?: About | null
 }
 export const VERSION_SELECT = `SELECT v.id, v.file_id, v.sequence, v.created_at, v.restored_from, c.byte_length, c.sha256, c.media_type,
+  (SELECT json_build_object('id', a.id, 'name', coalesce(a.display_name, '')) FROM principal a WHERE a.id = v.created_by) AS added_by,
   ${ABOUT}
   FROM file_version v JOIN content c ON c.scope_id = v.scope_id AND c.id = v.content_id`
 
@@ -35,6 +37,7 @@ export const toRevision = (v: VersionRow) => ({
   sha256: Buffer.from(v.sha256).toString('hex'),
   mediaType: v.media_type,
   createdAt: new Date(v.created_at).toISOString(),
+  ...(v.added_by ? { addedBy: v.added_by } : {}),
   ...(v.restored_from ? { restoredFrom: v.restored_from } : {}),
   ...withAbout(v.about),
 })

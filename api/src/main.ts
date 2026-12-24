@@ -19,8 +19,14 @@ const url = process.env.DATABASE_URL
 const db = url || process.env.PGHOST ? postgres(url) : await embedded(process.env.DONLOFT_DATA_DIR ?? './.data/pg')
 if (process.env.DONLOFT_MIGRATE_ON_START !== '0') await migrate(db)
 const store = storeFromEnv()
+// Work under way outside a request, so that stopping can let it finish before the database closes.
+const underWay = new Set<Promise<unknown>>()
+const track = (work: Promise<unknown>) => {
+  const p = work.catch((e) => app.log.error(e)).finally(() => underWay.delete(p))
+  underWay.add(p)
+}
 // Sizes are made one image at a time, right after each upload and once a minute.
-const makeSizes = () => void processMediaJobs(db, store).catch((e) => app.log.error(e))
+const makeSizes = () => track(processMediaJobs(db, store))
 const meter = new Meter(db)
 const app = buildApp({ db, config, store, meter, onMediaQueued: makeSizes }, { logger: true })
 // Each of these runs in one copy of the API at a time, about once a minute (src/jobs.ts).
@@ -47,13 +53,13 @@ const sizes = setInterval(makeSizes, 60_000)
 sizes.unref()
 // Events reach connected apps within a few seconds of the change.
 const relay = setInterval(() => {
-  relayWebhooks(db, { allowLocal: config.webhooksAllowLocal })
-    .then((r) => r.failed && app.log.warn(r, 'webhook deliveries failed'))
-    .catch((e) => app.log.error(e))
+  track(
+    relayWebhooks(db, { allowLocal: config.webhooksAllowLocal }).then((r) => r.failed && app.log.warn(r, 'webhook deliveries failed')),
+  )
 }, 5_000)
 relay.unref()
 // Every copy writes out what it counted itself.
-const count = setInterval(() => void meter.flush().catch((e) => app.log.error(e)), 10_000)
+const count = setInterval(() => track(meter.flush()), 10_000)
 count.unref()
 // Off until an email service is set (docs/ops/email.md). One round at a time in each copy.
 let mailing = false
@@ -73,6 +79,8 @@ const close = async () => {
   clearInterval(count)
   clearInterval(mail)
   await Promise.all([app.close(), runner.stop().catch((e) => app.log.error(e))])
+  // Another copy takes over what takes longer than this.
+  await Promise.race([Promise.all(underWay), new Promise((r) => setTimeout(r, 5_000))])
   await meter.flush().catch((e) => app.log.error(e))
   await db.close()
   process.exit(0)

@@ -4,6 +4,7 @@
 import type { About } from './about'
 import { sha256Stream } from './sha256'
 
+export type Author = { id: string; name: string }
 export type Entry = {
   id: string
   parentId: string | null
@@ -12,6 +13,9 @@ export type Entry = {
   revision: number
   state: 'ready' | 'trashed' | 'purging'
   updatedAt: string
+  /** Who added it, and who added its current version. */
+  addedBy?: Author
+  versionBy?: Author
   versionId?: string
   bytes?: number
   mediaType?: string
@@ -62,6 +66,7 @@ export type Revision = {
   sha256: string
   mediaType: string
   createdAt: string
+  addedBy?: Author
   restoredFrom?: string
   about?: About
 }
@@ -159,7 +164,7 @@ export type ServerActivity = {
   action: string
   itemId?: string
   itemName?: string
-  detail: { from?: string; title?: string; label?: string; days?: number }
+  detail: { from?: string; title?: string; label?: string; days?: number; access?: string }
   by: string
 }
 export type Webhook = {
@@ -288,7 +293,37 @@ export type Bill = {
   currency: 'USD' | 'EUR' | 'GBP' | 'GHS'
   amountMinor: number
 }
-export type Scope = { id: string; label: string; kind: string }
+export type Role = 'owner' | 'editor' | 'viewer'
+export type Scope = { id: string; label: string; kind: string; role: Role }
+/** Where the person stands with the organization they use with DonLoft, from AccessLobby. */
+export type TeamStatus = {
+  state: 'not_chosen' | 'chosen' | 'none' | 'ended'
+  /** AccessLobby confirmed the membership just now. */
+  confirmed: boolean
+  problem?: 'sign_in' | 'unavailable' | 'unsupported'
+  /** The AccessLobby page for choosing an organization. */
+  chooseUrl?: string
+  organization?: {
+    name: string
+    status: 'active' | 'suspended'
+    role: 'owner' | 'administrator' | 'member'
+  }
+  canCreate?: boolean
+  workspace?: { scopeId: string; access: Role | 'pending' | 'declined' }
+}
+export type TeamSettings = {
+  newMembers: 'approve' | 'viewer' | 'editor'
+  outsideSharing: 'managers' | 'editors'
+}
+export type TeamMember = {
+  id: string
+  name: string
+  you: boolean
+  access: Role | 'pending' | 'declined'
+  organizationRole?: 'owner' | 'administrator' | 'member'
+  confirmedAt?: string
+}
+export type Team = { role: Role; settings: TeamSettings; members: TeamMember[] }
 type Upload = {
   id: string
   fileId: string
@@ -407,6 +442,15 @@ export function apiClient({ base, person, csrf, onEnded, fetch: f = fetch }: Api
 
   return {
     scopes: () => json<Scope[]>('GET', '/scopes'),
+    /** Your organization in AccessLobby and its workspace here, if any. */
+    teamStatus: () => json<TeamStatus>('GET', '/team'),
+    openTeam: () => json<TeamStatus>('POST', '/team/workspace'),
+    team: (s: string) => json<Team>('GET', `/scopes/${s}/team`),
+    teamSettings: (s: string, change: Partial<TeamSettings>) =>
+      json<TeamSettings>('PATCH', `/scopes/${s}/team`, { body: change }),
+    async teamMember(s: string, memberId: string, access: 'viewer' | 'editor' | 'none') {
+      await call('PUT', `/scopes/${s}/team/members/${memberId}`, { body: { access } })
+    },
     usage: (s: string) => json<Usage>('GET', `/scopes/${s}/usage`),
     usageMonths: (s: string) => json<UsageHistory>('GET', `/scopes/${s}/usage/months`),
     /** Whether this person runs DonLoft. Everything else under /operator is refused if not. */
