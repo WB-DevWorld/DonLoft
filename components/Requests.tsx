@@ -40,7 +40,7 @@ type Props = {
   email?: string
 }
 const date = (n: number) =>
-  new Date(n).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })
+  new Date(n).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 function useClock(expiries: number[]) {
   const [now, setNow] = useState(Date.now)
   const next = Math.min(...expiries.filter((x) => x > now))

@@ -714,7 +714,12 @@ export function Inspector({
                   <CircleCheck />
                   <div>
                     <b>{e.message}</b>
-                    <small>{new Date(e.date).toLocaleString()}</small>
+                    <small>
+                      {new Date(e.date).toLocaleString(undefined, {
+                        dateStyle: 'medium',
+                        timeStyle: 'short',
+                      })}
+                    </small>
                   </div>
                 </div>
               ))}

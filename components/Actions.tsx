@@ -546,7 +546,7 @@ export function Actions({
   )
 }
 function dateTime(t: number) {
-  return new Date(t).toLocaleString('en-GB', {
+  return new Date(t).toLocaleString(undefined, {
     day: 'numeric',
     month: 'short',
     year: 'numeric',

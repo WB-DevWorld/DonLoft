@@ -62,7 +62,7 @@ const num = (item: Item, v: Version) => item.versions.findIndex((r) => r.id === 
 const displayDate = (v: Version) =>
   stamp(v.date) +
   ' · ' +
-  new Date(v.date).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
+  new Date(v.date).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
 const type = (v: Version) => v.mime.split(';')[0].toLowerCase().trim()
 const isText = (v: Version) =>
   type(v).startsWith('text/') || ['application/json', 'application/xml'].includes(type(v))
