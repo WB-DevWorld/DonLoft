@@ -1,11 +1,11 @@
-import type { FastifyPluginAsync } from 'fastify'
+import type { FastifyPluginAsync, FastifyRequest } from 'fastify'
 import { z } from 'zod'
 import { noteActivity } from '../activity.ts'
 import { actorOf, parse, type Deps } from '../app.ts'
 import { requireRole } from '../auth.ts'
 import type { Queryable } from '../db.ts'
 import { ApiError, badRequest, conflict, notFound } from '../errors.ts'
-import { resolveLink } from './links.ts'
+import { FIRST_REVIEW, resolveLink } from './links.ts'
 import { liveVersion } from './versions.ts'
 
 /**
@@ -130,8 +130,9 @@ export const commentRoutes =
         let linkId: string | null = null
         if (body.shared) {
           const l = await q.query<{ id: string }>(
-            `SELECT id FROM file_link WHERE scope_id = $1 AND file_id = $2 AND kind = 'review' AND comments
-               AND version_id = $3 AND revoked_at IS NULL AND expires_at > now()`,
+            `SELECT l.id FROM file_link l WHERE l.scope_id = $1 AND l.file_id = $2 AND l.kind = 'review' AND l.comments
+               AND l.version_id = $3 AND l.revoked_at IS NULL AND l.expires_at > now()
+             ORDER BY ${FIRST_REVIEW} LIMIT 1`,
             [scopeId, body.itemId, body.versionId],
           )
           if (!l.rows[0]) throw conflict('review_changed', 'The review link changed. Check who can see your comment.')
@@ -176,8 +177,8 @@ export const commentRoutes =
     })
 
     // Reviewers, through the link itself. No sign-in; only threads on this link are visible.
-    async function reviewLink(q: Queryable, token: string) {
-      const { link, version } = await resolveLink(q, token)
+    async function reviewLink(q: Queryable, req: FastifyRequest<{ Params: { token: string } }>) {
+      const { link, version } = await resolveLink(q, req, req.params.token)
       if (link.kind !== 'review' || link.mode !== 'pinned' || !link.comments)
         throw new ApiError(404, 'comments_off', 'Comments are not open on this link.')
       return { link, version }
@@ -185,7 +186,7 @@ export const commentRoutes =
 
     app.get<{ Params: { token: string } }>('/links/:token/threads', async (req) =>
       db.tx(async (q) => {
-        const { link } = await reviewLink(q, req.params.token)
+        const { link } = await reviewLink(q, req)
         const items = await threadsWhere(q, link.scope_id, 't.link_id = $2', [link.id])
         // Reviewers see the room, not the token or the file's ID.
         return { items: items.map(({ itemId: _, room: __, ...t }) => t) }
@@ -195,7 +196,7 @@ export const commentRoutes =
     app.post<{ Params: { token: string } }>('/links/:token/threads', async (req, reply) => {
       const body = parse(NewThread, req.body)
       await db.tx(async (q) => {
-        const { link, version } = await reviewLink(q, req.params.token)
+        const { link, version } = await reviewLink(q, req)
         await q.query(`SELECT 1 FROM file_link WHERE scope_id = $1 AND id = $2 FOR UPDATE`, [link.scope_id, link.id])
         const n = await q.query<{ n: number }>(`SELECT count(*)::int AS n FROM comment_thread WHERE scope_id = $1 AND link_id = $2`, [
           link.scope_id,
@@ -220,7 +221,7 @@ export const commentRoutes =
       const body = parse(Reply, req.body)
       uuid(req.params.threadId)
       await db.tx(async (q) => {
-        const { link } = await reviewLink(q, req.params.token)
+        const { link } = await reviewLink(q, req)
         const t = await q.query<{ resolved: boolean }>(
           `SELECT resolved FROM comment_thread WHERE scope_id = $1 AND id = $2 AND link_id = $3 FOR UPDATE`,
           [link.scope_id, req.params.threadId, link.id],

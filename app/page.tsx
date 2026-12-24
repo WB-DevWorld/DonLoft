@@ -43,6 +43,7 @@ import { canCompare, comparisonChange } from '../lib/compare'
 import Costs from '../components/Costs'
 import AppsPage, { HandOver } from '../components/AppsPage'
 import RemotePeople from '../components/RemotePeople'
+import ReviewLinks from '../components/ReviewLinks'
 import { ReportDialog } from '../components/Report'
 import { StaffNotice } from '../components/StaffNotice'
 import Team from '../components/Team'
@@ -197,7 +198,7 @@ export default function Home() {
       : section === 'webhooks'
         ? 'Webhooks'
         : nav.find(([n]) => n.toLowerCase() === section)?.[0] || 'Private'
-  const { linked, linkNotes, outside } = useLinks(section, slug, notify)
+  const { linked, linkNotes, outside, unlock } = useLinks(section, slug, notify)
   // An invitation link: once signed in, turn it into access and show it under Shared.
   const claiming = useRef('')
   const [inviteTrouble, setInviteTrouble] = useState<InviteTrouble>()
@@ -896,6 +897,8 @@ export default function Home() {
           key={route}
           token={slug}
           item={linked.item}
+          problem={linked.problem}
+          unlock={unlock}
           review={review}
           signed={signed}
           go={go}
@@ -1543,6 +1546,17 @@ export default function Home() {
             remote.current &&
             entries.current.get(acting[0]?.id) ? (
               <RemotePeople
+                session={remote.current}
+                entry={entries.current.get(acting[0].id)!}
+                item={acting[0]}
+                notify={notify}
+                changed={() => void reload().catch(() => {})}
+              />
+            ) : undefined
+          }
+          links={
+            connected && remote.current && entries.current.get(acting[0]?.id) ? (
+              <ReviewLinks
                 session={remote.current}
                 entry={entries.current.get(acting[0].id)!}
                 item={acting[0]}

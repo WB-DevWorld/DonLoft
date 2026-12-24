@@ -441,3 +441,33 @@
 .dl-person .grow {
   overflow-wrap: anywhere;
 }
+
+.dl-review-link {
+  margin-top: 10px;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--soft);
+}
+.dl-review-link > .btn {
+  margin-top: 10px;
+}
+.dl-review-link svg {
+  vertical-align: -2px;
+}
+.dl-link-limits {
+  margin-top: 10px;
+}
+.dl-link-limits summary {
+  min-height: 40px;
+  align-content: center;
+  cursor: pointer;
+  font-size: 0.91rem;
+  font-weight: 550;
+}
+.dl-link-limits .field small {
+  color: var(--muted);
+  font-weight: 420;
+}
+.dl-link-limits .field + .field {
+  margin-top: 12px;
+}
