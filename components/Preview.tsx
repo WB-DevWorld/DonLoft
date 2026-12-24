@@ -40,6 +40,7 @@ import {
 import { bytes, latest, stamp, type Item, type Version } from '../lib/types'
 import { label } from '../lib/model'
 import { audience, appUses } from '../lib/usage'
+import { connected } from '../lib/remote'
 import { getBlob, downloadVersion, saveAs } from '../lib/blobs'
 import { spoken, type About } from '../lib/about'
 import './preview.css'
@@ -562,7 +563,7 @@ function SidePanel({
           {!item.from && !previous && (
             <button className="pv-secondary" onClick={onPeer}>
               <AppWindow />
-              Open in another app
+              {connected ? 'Give to an app' : 'Open in another app'}
             </button>
           )}
         </div>
