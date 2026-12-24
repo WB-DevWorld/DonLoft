@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { noteActivity } from '../activity.ts'
 import { actorOf, parse, type Deps } from '../app.ts'
 import type { Queryable } from '../db.ts'
+import { placeHold, releaseHolds } from '../holds.ts'
 import { decodeCursor, encodeCursor, lockTree } from '../entries.ts'
 import { badRequest, conflict, notFound } from '../errors.ts'
 import { clientIp, enforce, RateLimiter } from '../ratelimit.ts'
@@ -77,6 +78,8 @@ const TakedownBody = z
   })
   .strict()
 
+/** Names the legal hold that belongs to a block. */
+const holdOf = (takedownId: string) => 'takedown:' + takedownId
 const iso = (d: Date | string) => new Date(d).toISOString()
 const SORT_AT = (c: string) => `to_char(${c} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS sort_at`
 const After = z.tuple([z.string().regex(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{6}Z$/), z.uuid()])
@@ -511,6 +514,16 @@ export const moderationRoutes =
         if (b.kind === 'workspace') await q.query(`UPDATE storage_scope SET state = 'suspended' WHERE id = $1`, [b.workspaceId])
         await q.query('UPDATE storage_scope SET policy_generation = policy_generation + 1 WHERE id = $1', [b.workspaceId])
         if (b.kind !== 'workspace') await closeReports(q, { scopeId: b.workspaceId, kind: b.kind, id: b.targetId }, 'taken_down', by)
+        // Evidence: the owner may move the file to Trash, and nothing deletes it for good while it is blocked.
+        if (b.kind === 'file')
+          await placeHold(q, {
+            scopeId: b.workspaceId,
+            fileId: b.targetId,
+            kind: 'legal_hold',
+            reason: b.reason,
+            reference: holdOf(id),
+            actorId: actorOf(req).principalId,
+          })
         if (report) await closeReports(q, { scopeId: report.scope_id, kind: report.target_kind, id: report.target_id }, 'taken_down', by)
         await noteActivity(q, b.workspaceId, null, 'staff.blocked', b.kind === 'file' ? b.targetId : null, { kind: b.kind, message: b.message }, title)
         await audit(q, req, 'takedown.create', b.workspaceId, b.targetId, {
@@ -540,6 +553,7 @@ export const moderationRoutes =
         const t = r.rows[0]
         if (!t) throw conflict('already_lifted', 'This block was already lifted.')
         if (t.target_kind === 'workspace') await q.query(`UPDATE storage_scope SET state = 'active' WHERE id = $1 AND state = 'suspended'`, [t.scope_id])
+        await releaseHolds(q, { scopeId: t.scope_id, reference: holdOf(id), actorId: actorOf(req).principalId, reason: 'The block was lifted' })
         await noteActivity(q, t.scope_id, null, 'staff.unblocked', t.target_kind === 'file' ? t.target_id : null, { kind: t.target_kind })
         await audit(q, req, 'takedown.lift', t.scope_id, t.target_id, { takedownId: id, kind: t.target_kind, ...(note ? { note } : {}) })
       })

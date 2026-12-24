@@ -2,7 +2,7 @@
 // DonLoft's own operations on the real server (docs/31-usage-and-plans.md): health, workspaces and
 // plan limits, running costs and what is known of profit. The server refuses all of it to anyone
 // who is not an operator; hiding it here is only tidiness.
-import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import { useCallback, useState, type FormEvent, type ReactNode } from 'react'
 import { CircleCheck, Plus, TriangleAlert } from 'lucide-react'
 import type { Bill, Operations, OperatorUsage, PlanList, PlanRecord } from '../lib/api'
 import { estimate } from '../lib/costs'
@@ -31,6 +31,8 @@ import { plans as tariffs } from '../lib/prices'
 import type { RemoteSession } from '../lib/remote'
 import { bytes, type Space } from '../lib/types'
 import Costs from './Costs'
+import { Reports, Records, Support } from './Staff'
+import { useServer, Waiting } from './useServer'
 import { Modal } from './Visual'
 import './operator.css'
 
@@ -46,6 +48,9 @@ type PageProps = { api: Api; go: Props['go']; notify: Props['notify'] }
 
 const tabs = [
   ['operations', 'Health'],
+  ['reports', 'Reports and blocks'],
+  ['support', 'Support'],
+  ['records', 'Audit records'],
   ['limits', 'Workspaces and plans'],
   ['costs', 'Costs'],
   ['profit', 'Profit'],
@@ -60,7 +65,7 @@ export default function Operator({ session, view, space, go, notify }: Props) {
       <section className="op-card op-closed">
         <h2>For the people who run DonLoft</h2>
         <p>
-          This page shows the company’s own figures: every workspace’s usage, costs and profit. Your
+          These pages hold the company’s own figures, abuse reports and customer support. Your
           account is not on the list of operators.
         </p>
         {session.accountId && (
@@ -92,6 +97,12 @@ export default function Operator({ session, view, space, go, notify }: Props) {
       </nav>
       {planning ? (
         <Planning {...shared} view={view} space={space} />
+      ) : view === 'reports' ? (
+        <Reports {...shared} />
+      ) : view === 'support' ? (
+        <Support {...shared} />
+      ) : view === 'records' ? (
+        <Records {...shared} />
       ) : view === 'limits' ? (
         <Workspaces {...shared} />
       ) : view === 'costs' ? (
@@ -105,46 +116,6 @@ export default function Operator({ session, view, space, go, notify }: Props) {
   )
 }
 
-/** Read something from the server, with a way to read it again. */
-function useServer<T>(read: () => Promise<T>) {
-  const [data, set] = useState<T>()
-  const [error, fail] = useState('')
-  const reload = useCallback(async () => {
-    try {
-      set(await read())
-      fail('')
-    } catch (e) {
-      fail((e as Error).message)
-    }
-  }, [read])
-  useEffect(() => {
-    let open = true
-    read().then(
-      (x) => {
-        if (!open) return
-        set(x)
-        fail('')
-      },
-      (e) => open && fail((e as Error).message),
-    )
-    return () => {
-      open = false
-    }
-  }, [read])
-  return { data, error, reload }
-}
-function Waiting({ error, reload }: { error: string; reload: () => Promise<void> }) {
-  return error ? (
-    <p role="alert" className="op-problem">
-      {error}{' '}
-      <button className="textbtn" onClick={reload}>
-        Try again
-      </button>
-    </p>
-  ) : (
-    <p role="status">Reading from the server…</p>
-  )
-}
 const Figure = ({ name, children, note }: { name: string; children: ReactNode; note?: string }) => (
   <div>
     <dt>{name}</dt>
@@ -153,7 +124,7 @@ const Figure = ({ name, children, note }: { name: string; children: ReactNode; n
   </div>
 )
 
-function Health({ api }: PageProps) {
+function Health({ api, go }: PageProps) {
   const read = useCallback(() => api.operations(), [api])
   const { data: o, error, reload } = useServer<Operations>(read)
   if (!o) return <Waiting {...{ error, reload }} />
@@ -181,6 +152,11 @@ function Health({ api }: PageProps) {
               <li key={p}>{p}</li>
             ))}
           </ul>
+        )}
+        {o.openReports > 0 && (
+          <button className="textbtn" onClick={() => go('reports')}>
+            Open the reports
+          </button>
         )}
         <small>Checked {new Date(o.asOf).toLocaleTimeString()}</small>
       </section>
