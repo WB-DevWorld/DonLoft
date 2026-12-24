@@ -34,6 +34,15 @@ export type Entry = {
     versionId?: string
   }
   publication?: { id: string; versionId: string; name: string }
+  /** Apps that can download it now. */
+  handoffs?: {
+    id: string
+    appName: string
+    versionId: string
+    versionNumber: number
+    note?: string
+    expiresAt: string
+  }[]
   /** Served sizes made by the API; variant URLs start with /v1. */
   media?: Media
 }
@@ -164,7 +173,14 @@ export type ServerActivity = {
   action: string
   itemId?: string
   itemName?: string
-  detail: { from?: string; title?: string; label?: string; days?: number; access?: string }
+  detail: {
+    from?: string
+    title?: string
+    label?: string
+    days?: number
+    access?: string
+    app?: string
+  }
   by: string
 }
 export type Webhook = {
@@ -202,6 +218,30 @@ export type ConnectedApp = {
   lastSeenAt?: string
   access?: 'read' | 'write'
   identityEndsAt?: string
+}
+/** An app this person can give files to. Only 'ready' has signed in and still can. */
+export type HandoffApp = {
+  id: string
+  name: string
+  state: 'ready' | 'waiting' | 'off' | 'ended'
+  lastSeenAt?: string
+}
+/** One version of a file given to one app. */
+export type Handoff = {
+  id: string
+  fileId: string
+  fileName: string
+  versionId: string
+  versionNumber: number
+  app: HandoffApp
+  note?: string
+  state: 'active' | 'expired' | 'ended'
+  by: Author
+  createdAt: string
+  expiresAt: string
+  endedAt?: string
+  /** When the app first downloaded it. */
+  fetchedAt?: string
 }
 export type AppList = {
   items: ConnectedApp[]
@@ -601,6 +641,18 @@ export function apiClient({ base, person, csrf, onEnded, fetch: f = fetch }: Api
       id: string,
       body: { name?: string; accessLobbyId?: string; state?: 'on' | 'off' },
     ) => json<ConnectedApp>('PATCH', `/apps/${id}`, { body }),
+    handoffApps: async () => (await json<{ items: HandoffApp[] }>('GET', '/handoff-apps')).items,
+    handoffs: (s: string, cursor?: string) =>
+      json<{ items: Handoff[]; nextCursor?: string }>(
+        'GET',
+        `/scopes/${s}/handoffs${cursor ? '?' + new URLSearchParams({ cursor }) : ''}`,
+      ),
+    handOver: (
+      s: string,
+      id: string,
+      body: { appId: string; versionId: string; note?: string; days: 1 | 7 | 30 | 90 },
+    ) => json<Handoff>('POST', `/scopes/${s}/items/${id}/handoffs`, { body, headers: cmd() }),
+    endHandoff: (s: string, id: string) => call('DELETE', `/scopes/${s}/handoffs/${id}`),
     me: () => json<Me>('GET', '/me'),
     marks: (s: string, id: string, marks: Marks) =>
       json<Entry>('PUT', `/scopes/${s}/items/${id}/marks`, { body: marks }),

@@ -76,6 +76,7 @@ import {
   type Thread,
 } from '../lib/annotations'
 import Costs from '../components/Costs'
+import AppsPage, { HandOver } from '../components/AppsPage'
 import RemotePeople from '../components/RemotePeople'
 import Team from '../components/Team'
 import { RestoredDialog } from '../components/EndedSharing'
@@ -1156,6 +1157,11 @@ export default function Home() {
       return 'Only this workspace’s managers can delete files forever.'
     return ''
   }
+  function closeAction() {
+    finish()
+    select([])
+    if (page === 'Apps' && slug) go('apps')
+  }
   const ask = (a: Action, ids = selected) => {
     pop(undefined)
     if (!mayEdit && a !== 'details') {
@@ -2009,6 +2015,18 @@ export default function Home() {
                   save(model.items, msg, undefined, space, false, { collections: all })
                 }
               />
+            ) : page === 'Apps' && connected ? (
+              <AppsPage
+                session={remote.current}
+                mayEdit={mayEdit}
+                preferred={mode ? undefined : slug}
+                {...{ items, go, open, notify }}
+                choose={(x, app) => {
+                  prefer(app)
+                  ask('peer', [x.id])
+                }}
+                changed={() => void reload().catch(() => {})}
+              />
             ) : page === 'Apps' ? (
               <AppsHub
                 key={space}
@@ -2360,7 +2378,11 @@ export default function Home() {
                               see(cur.id)
                               show('compare')
                             })}
-                          {menuBtn(<LayoutGrid />, 'Use in app', () => ask('peer', [cur.id]))}
+                          {menuBtn(
+                            <LayoutGrid />,
+                            connected ? 'Give to an app' : 'Use in app',
+                            () => ask('peer', [cur.id]),
+                          )}
                           {!publicView &&
                             menuBtn(<History />, 'Versions', () => {
                               see(cur.id)
@@ -2422,7 +2444,24 @@ export default function Home() {
           }}
         />
       )}
-      {mode && (mode === 'new' || acting.length > 0) && (
+      {connected && mode === 'peer' && acting[0] && remote.current && (
+        <HandOver
+          session={remote.current}
+          item={acting[0]}
+          preferred={preferredApp}
+          close={closeAction}
+          done={(message) => {
+            closeAction()
+            notify(message)
+            void reload().catch(() => {})
+          }}
+          go={(dest) => {
+            closeAction()
+            go(dest)
+          }}
+        />
+      )}
+      {mode && !(connected && mode === 'peer') && (mode === 'new' || acting.length > 0) && (
         <Actions
           people={
             connected &&
@@ -2443,11 +2482,7 @@ export default function Home() {
           preferredApp={preferredApp}
           all={items}
           chosen={acting}
-          close={() => {
-            finish()
-            select([])
-            if (page === 'Apps' && slug) go('apps')
-          }}
+          close={closeAction}
           apply={apply}
           patch={(p, msg) => patch(acting[0], p, msg)}
         />

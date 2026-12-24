@@ -22,15 +22,18 @@ import { emit } from '../events.ts'
 import { once } from '../idempotency.ts'
 import { cleanName } from '../names.ts'
 import { mediaFor } from '../renditions.ts'
+import { handoffsFor } from './handoffs.ts'
 import { linksFor } from './links.ts'
 import { commit, reserve } from '../quota.ts'
 import { randomUUID } from 'node:crypto'
 
-/** The caller's marks plus each file's live links, by entry id. */
+/** The caller's marks plus each file's live links and handoffs to apps, by entry id. */
 export async function decorate(q: Queryable, scopeId: string, principalId: string, ids: string[]) {
   const marks = await marksFor(q, scopeId, principalId, ids)
   for (const [id, l] of await linksFor(q, scopeId, ids))
     marks.set(id, { ...(marks.get(id) ?? { starred: false, color: null, tags: [] }), ...l })
+  for (const [id, handoffs] of await handoffsFor(q, scopeId, ids))
+    marks.set(id, { ...(marks.get(id) ?? { starred: false, color: null, tags: [] }), handoffs })
   return marks
 }
 

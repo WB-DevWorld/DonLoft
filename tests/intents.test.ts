@@ -12,8 +12,10 @@ import {
   tagsIntent,
 } from '../lib/intents'
 import { lifecycle, relocate } from '../lib/model'
-import { plan } from '../lib/remote'
+import { itemOf, plan } from '../lib/remote'
+import type { Entry } from '../lib/api'
 import type { Item } from '../lib/types'
+import { audience, clearAccess, handoffPatch, revokeHandoff } from '../lib/usage'
 
 const v = (id: string) => ({ id, src: `api:${id}/v`, size: 1, date: 1 }) as Item['versions'][0]
 const folder = (id: string, name: string, parent: string | null = null): Item =>
@@ -127,4 +129,35 @@ test('restore a version: names the version whose bytes come back', () => {
   const next = { ...f, versions: [...f.versions, { ...old, id: 'three', by: 'You' }] }
   assert.deepEqual(restoreVersionIntent(f, old), [{ kind: 'version', id: 'f', versionId: 'one' }])
   assert.deepEqual(plan([f], [next]), restoreVersionIntent(f, old))
+})
+
+test('a file given to an app is not private, and only ending that is planned here', () => {
+  const x = itemOf({
+    id: 'f',
+    parentId: null,
+    name: 'receipt.pdf',
+    kind: 'file',
+    revision: 1,
+    state: 'ready',
+    updatedAt: '2026-12-24T00:00:00Z',
+    versionId: 'v2',
+    // An earlier version, which this browser has not loaded.
+    handoffs: [
+      {
+        id: 'h1',
+        appName: 'Tool Tracker',
+        versionId: 'v1',
+        versionNumber: 1,
+        expiresAt: new Date(Date.now() + 86400000).toISOString(),
+      },
+    ],
+  } as Entry)
+  assert.deepEqual(audience(x), ['1 app use'])
+  const end = [{ kind: 'endHandoff', id: 'f', handoff: 'h1' }]
+  assert.deepEqual(plan([x], [{ ...x, ...revokeHandoff(x, 'h1') }]), end)
+  assert.deepEqual(plan([x], [{ ...x, ...clearAccess() }]), end)
+  // Trash ends it on the server by itself.
+  assert.deepEqual(plan([x], [{ ...x, ...clearAccess(), trash: 1 }]), [{ kind: 'trash', id: 'f' }])
+  // The preview's pretend handoffs never pass as real ones.
+  assert.equal(typeof plan([x], [{ ...x, ...handoffPatch(x, 'Matlao') }]), 'string')
 })

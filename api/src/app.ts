@@ -15,6 +15,7 @@ import { operatorRoutes } from './routes/operator.ts'
 import { itemRoutes } from './routes/items.ts'
 import { lifecycleRoutes } from './routes/lifecycle.ts'
 import { appRoutes } from './routes/apps.ts'
+import { handoffRoutes } from './routes/handoffs.ts'
 import { scopeRoutes } from './routes/scopes.ts'
 import { sharingRoutes } from './routes/sharing.ts'
 import { inviteRoutes } from './routes/invites.ts'
@@ -187,6 +188,7 @@ export function buildApp(deps: Deps, opts: AppOptions = {}): FastifyInstance {
       await v1.register(webhookRoutes(deps))
       await v1.register(operatorRoutes(deps, meter))
       await v1.register(appRoutes(deps))
+      await v1.register(handoffRoutes(deps))
     },
     { prefix: '/v1' },
   )

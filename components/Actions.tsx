@@ -467,9 +467,12 @@ export function Actions({
                             : 'Off',
                       ],
                       [
-                        'App previews',
+                        'App access',
                         appUses(x)
-                          .map((a) => a.entry + ' · ' + a.status)
+                          .map(
+                            (a) =>
+                              (a.live ? `${a.app} v${a.revision}` : a.entry) + ' · ' + a.status,
+                          )
                           .join(' / ') || 'None',
                       ],
                       [
@@ -982,7 +985,7 @@ function AccessInspector({
           <strong>Remove all access?</strong>
           <p>{routes.join(' · ')}</p>
           <p>
-            This revokes invitations, links, publications and app previews for this file.
+            This revokes invitations, links, publications and app access for this file.
             {publishedUses.length ? ' It also removes it from published collections.' : ''} Your
             versions stay in Private.
           </p>

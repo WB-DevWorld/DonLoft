@@ -33,9 +33,9 @@ function policy(item: Item, now: number) {
   const grants = item.grants?.map(({ email, role }) => ({ email, role })) ?? []
   const links = item.link ? linkItem([item], item.link, true, now) : undefined
   const release = item.publicId ? linkItem([item], item.publicId, false, now) : undefined
-  const uses = appUses(item, now).map(({ app, target, versionId, expires, status }) => ({
-    app: isPeer(app) ? app : 'Unmapped application',
-    purpose: isPeer(app) ? purposes[app] : undefined,
+  const uses = appUses(item, now).map(({ app, target, versionId, expires, status, live }) => ({
+    app: live || isPeer(app) ? app : 'Unmapped application',
+    purpose: live ? 'Download' : isPeer(app) ? purposes[app] : undefined,
     target:
       /[:/?#=&]/.test(target) ||
       target.includes(item.link || '\u0000') ||

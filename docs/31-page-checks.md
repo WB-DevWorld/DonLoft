@@ -13,7 +13,7 @@
 | One main button | Collections | Two buttons did the same thing on an empty page | One |
 | One name per thing | Browser tabs, Settings | "Drop", "Billing", "Offline shell" | The names used on the pages |
 | No dead ends | Developers | Someone who may not connect apps was not told what to do next | Says who to ask |
-| No dead ends | Apps | The practice page had no way to the real app connections | Links to Developers and says it is practice |
+| No dead ends | Apps | The practice page had no way to the real app connections | Links to Developers. Since 24 December the page is real: it lists only apps that are connected, and says so when there are none |
 | Plain words, and true ones | Developers, an app's webhooks | Said "your files", but an app has files of its own | Says "this app’s files" |
 | Plain words, and true ones | Shared | Said that files you share appear there, but an invitation nobody has opened does not | Says when a shared file appears |
 | One name per thing | Offline, Trash, Publish, file details | "Pinned", "offline shell" and "unpublished" for things the menus call something else | The words in the menus |

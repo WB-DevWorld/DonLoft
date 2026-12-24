@@ -2181,6 +2181,141 @@ paths:
               schema: {$ref: '#/components/schemas/App'}
         default: {$ref: '#/components/responses/Error'}
 
+  /v1/handoff-apps:
+    get:
+      operationId: listHandoffApps
+      tags: [Apps]
+      summary: The apps you can hand files to
+      description: The apps you connected and those this server names for everyone (DONLOFT_SHARED_APPS).
+      responses:
+        '200':
+          description: Apps, by name
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [items]
+                properties:
+                  items: {type: array, items: {$ref: '#/components/schemas/HandoffApp'}}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/scopes/{scopeId}/items/{itemId}/handoffs:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
+    - $ref: '#/components/parameters/itemId'
+    post:
+      operationId: createHandoff
+      tags: [Apps]
+      summary: Let an app download one version of a file until a date
+      description: >-
+        Editor. The app must be one of listHandoffApps and ready, or the answer is 409 app_not_ready. Handing the same
+        version to the same app again ends the earlier handoff. Moving the file to Trash ends it for good.
+      security: *change
+      parameters:
+      - $ref: '#/components/parameters/Key'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [appId, versionId, days]
+              properties:
+                appId: {type: string, format: uuid}
+                versionId: {type: string, format: uuid}
+                note: {type: string, minLength: 1, maxLength: 160, description: What it is for. The app sees it.}
+                days: {enum: [1, 7, 30, 90]}
+      responses:
+        '201':
+          description: The handoff
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Handoff'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/scopes/{scopeId}/handoffs:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
+    get:
+      operationId: listHandoffs
+      tags: [Apps]
+      summary: What this workspace handed to apps, newest first, ended ones included
+      description: Editor.
+      parameters:
+      - $ref: '#/components/parameters/Cursor'
+      - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: One page
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [items]
+                properties:
+                  items: {type: array, items: {$ref: '#/components/schemas/Handoff'}}
+                  nextCursor: {$ref: '#/components/schemas/NextCursor'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/scopes/{scopeId}/handoffs/{handoffId}:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
+    - $ref: '#/components/parameters/handoffId'
+    delete:
+      operationId: endHandoff
+      tags: [Apps]
+      summary: Stop an app from downloading a file handed to it
+      description: Editor. It counts from the app's next request. A copy the app already took stays with the app.
+      security: *change
+      responses:
+        '204': {description: Ended}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/scopes/{scopeId}/received:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
+    get:
+      operationId: listReceived
+      tags: [Apps]
+      summary: Files people handed to this app, oldest first
+      description: >-
+        For apps only, with the app's own scope; people get 404. Lists what can be downloaded now. A page can hold fewer
+        items than the limit and still have a nextCursor.
+      security: [{appToken: []}]
+      parameters:
+      - $ref: '#/components/parameters/Cursor'
+      - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: One page
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [items]
+                properties:
+                  items: {type: array, items: {$ref: '#/components/schemas/ReceivedFile'}}
+                  nextCursor: {$ref: '#/components/schemas/NextCursor'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/scopes/{scopeId}/received/{handoffId}/content:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
+    - $ref: '#/components/parameters/handoffId'
+    get:
+      operationId: readReceivedBytes
+      tags: [Apps]
+      summary: Download a file handed to this app
+      description: For apps only. The person sees when the app first did this.
+      security: [{appToken: []}]
+      parameters:
+      - $ref: '#/components/parameters/Range'
+      - $ref: '#/components/parameters/Address'
+      responses:
+        '200': {$ref: '#/components/responses/File'}
+        '206': {$ref: '#/components/responses/FilePart'}
+        '416': {$ref: '#/components/responses/BadRange'}
+        default: {$ref: '#/components/responses/Error'}
+
   /v1/operator/access:
     get:
       operationId: readOperatorAccess
@@ -2360,6 +2495,11 @@ components:
       schema: {type: string, format: uuid}
     itemId:
       name: itemId
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    handoffId:
+      name: handoffId
       in: path
       required: true
       schema: {type: string, format: uuid}
@@ -2875,6 +3015,10 @@ components:
           items: {type: string}
         review: {$ref: '#/components/schemas/ReviewLink'}
         publication: {$ref: '#/components/schemas/Publication'}
+        handoffs:
+          type: array
+          description: Apps that can download the file now.
+          items: {$ref: '#/components/schemas/LiveHandoff'}
         versionId: {type: string, format: uuid, description: The current version of a file.}
         bytes: {$ref: '#/components/schemas/Bytes'}
         mediaType: {type: string}
@@ -3063,6 +3207,66 @@ components:
             properties:
               kind: {const: device}
               openedAt: {type: string, format: date-time}
+    HandoffAppState:
+      enum: [ready, waiting, 'off', ended]
+      description: >-
+        ready has signed in and still can. waiting has never signed in. off is switched off, or no longer offered to the
+        person. ended is an AccessLobby registration that ran out.
+    HandoffApp:
+      type: object
+      additionalProperties: false
+      required: [id, name, state]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+        state: {$ref: '#/components/schemas/HandoffAppState'}
+        lastSeenAt: {type: string, format: date-time}
+    Handoff:
+      type: object
+      additionalProperties: false
+      description: One version of a file handed to one app.
+      required: [id, fileId, fileName, versionId, versionNumber, app, state, by, createdAt, expiresAt]
+      properties:
+        id: {type: string, format: uuid}
+        fileId: {type: string, format: uuid}
+        fileName: {type: string}
+        versionId: {type: string, format: uuid}
+        versionNumber: {type: integer, minimum: 1}
+        app: {$ref: '#/components/schemas/HandoffApp'}
+        note: {type: string}
+        state: {enum: [active, expired, ended]}
+        by: {$ref: '#/components/schemas/AddedBy'}
+        createdAt: {type: string, format: date-time}
+        expiresAt: {type: string, format: date-time}
+        endedAt: {type: string, format: date-time}
+        fetchedAt: {type: string, format: date-time, description: When the app first downloaded it.}
+    LiveHandoff:
+      type: object
+      additionalProperties: false
+      description: An app that can download the file now.
+      required: [id, appName, versionId, versionNumber, expiresAt]
+      properties:
+        id: {type: string, format: uuid}
+        appName: {type: string}
+        versionId: {type: string, format: uuid}
+        versionNumber: {type: integer, minimum: 1}
+        note: {type: string}
+        expiresAt: {type: string, format: date-time}
+    ReceivedFile:
+      type: object
+      additionalProperties: false
+      required: [id, name, bytes, sha256, mediaType, from, createdAt, expiresAt, fetched]
+      properties:
+        id: {type: string, format: uuid, description: The handoff's ID.}
+        name: {type: string}
+        bytes: {$ref: '#/components/schemas/Bytes'}
+        sha256: {type: string, pattern: '^[0-9a-f]{64}$'}
+        mediaType: {type: string}
+        note: {type: string, description: What the person said it is for.}
+        from: {type: string, description: The person's name.}
+        createdAt: {type: string, format: date-time}
+        expiresAt: {type: string, format: date-time}
+        fetched: {type: boolean, description: The app downloaded it before.}
     EndedShare:
       type: object
       additionalProperties: false

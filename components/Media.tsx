@@ -20,6 +20,7 @@ import {
   Upload,
 } from 'lucide-react'
 import { appUses, pinnedNumber } from '../lib/usage'
+import { connected } from '../lib/remote'
 import { liveReview, reviewLabel, sharedByMe } from '../lib/access'
 import { collectionUses, type Collection } from '../lib/collections'
 import { ancestry, category, label, mediaType, occupied, ownerOf } from '../lib/model'
@@ -682,7 +683,7 @@ export function Inspector({
                   </button>
                   <button className="btn" onClick={jump(peer)}>
                     <Boxes />
-                    Use in app
+                    {connected ? 'Give to an app' : 'Use in app'}
                   </button>
                 </div>
               </>

@@ -1,5 +1,5 @@
-// Words for the Developers page. How apps connect is in docs/31-apps.md.
-import type { ConnectedApp } from './api'
+// Words for the Developers and Apps pages. How apps connect is in docs/31-apps.md.
+import type { ConnectedApp, Handoff, HandoffApp } from './api'
 
 const DAY = 86_400_000
 /** AccessLobby ends every app's registration within a year; say so while there is time to act. */
@@ -52,4 +52,53 @@ export function accessLobbyId(text: string): string | null {
     .replace(/^.*\//, '')
     .replace(/^machine-/, '')
   return ID.test(id) ? id : null
+}
+
+export const when = (iso: string) =>
+  new Date(iso).toLocaleString(undefined, {
+    day: 'numeric',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+  })
+
+/** Whether an app can be given a file, for the Apps page. Only one that has signed in is ready. */
+export function handoffAppWords(a: Pick<HandoffApp, 'state' | 'lastSeenAt'>): {
+  label: string
+  note: string
+  tone: 'good' | 'warn' | 'off'
+} {
+  switch (a.state) {
+    case 'ready':
+      return {
+        label: 'Connected',
+        note: a.lastSeenAt ? 'Last signed in ' + when(a.lastSeenAt) + '.' : '',
+        tone: 'good',
+      }
+    case 'waiting':
+      return {
+        label: 'Not connected yet',
+        note: 'The app has never signed in, so it can’t receive files.',
+        tone: 'off',
+      }
+    case 'ended':
+      return {
+        label: 'Registration ended',
+        note: 'The app can’t sign in, so it can’t receive files.',
+        tone: 'warn',
+      }
+    default:
+      return { label: 'Switched off', note: 'It can’t receive files.', tone: 'off' }
+  }
+}
+
+/** What happened to one file given to an app. */
+export function handoffWords(h: Handoff): string {
+  const fetched = h.fetchedAt ? 'Downloaded ' + when(h.fetchedAt) : 'Not downloaded'
+  if (h.state === 'ended') return `${fetched} · Stopped ${when(h.endedAt ?? h.expiresAt)}`
+  if (h.state === 'expired') return `${fetched} · Ended ${when(h.expiresAt)}`
+  const yet = h.fetchedAt ? fetched : fetched + ' yet'
+  return h.app.state === 'ready'
+    ? `${yet} · Until ${when(h.expiresAt)}`
+    : `${yet} · On hold: ${handoffAppWords(h.app).label.toLowerCase()}`
 }

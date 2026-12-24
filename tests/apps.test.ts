@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { accessLobbyId, appState } from '../lib/apps'
+import { accessLobbyId, appState, handoffAppWords, handoffWords } from '../lib/apps'
+import type { Handoff } from '../lib/api'
 
 const id = '7b68bd90-040e-46b1-9411-686aa8fffe76'
 
@@ -31,5 +32,33 @@ test('says what an app’s owner has to know', () => {
   assert.equal(
     appState({ ...on, identityEndsAt: '2026-12-23T00:00:00Z' }, now).label,
     'Registration ended',
+  )
+})
+
+test('only an app that has signed in is called connected', () => {
+  const states = ['ready', 'waiting', 'off', 'ended'] as const
+  assert.deepEqual(
+    states.filter((state) => handoffAppWords({ state }).label === 'Connected'),
+    ['ready'],
+  )
+})
+
+test('says what became of a file given to an app', () => {
+  const given = {
+    app: { id, name: 'Tool Tracker', state: 'ready' },
+    state: 'active',
+    expiresAt: '2026-12-31T00:00:00Z',
+  } as Handoff
+  const fetchedAt = '2026-12-25T00:00:00Z'
+  assert.match(handoffWords(given), /^Not downloaded yet · Until /)
+  assert.match(handoffWords({ ...given, fetchedAt }), /^Downloaded .* · Until /)
+  assert.match(
+    handoffWords({ ...given, app: { ...given.app, state: 'off' } }),
+    /^Not downloaded yet · On hold: switched off$/,
+  )
+  assert.match(handoffWords({ ...given, state: 'expired' }), /^Not downloaded · Ended /)
+  assert.match(
+    handoffWords({ ...given, state: 'ended', fetchedAt, endedAt: fetchedAt }),
+    /^Downloaded .* · Stopped /,
   )
 })

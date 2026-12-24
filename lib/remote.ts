@@ -578,6 +578,22 @@ export function itemOf(e: Entry, history?: Revision[], whose?: Partial<Whose>): 
           reviewPublication: e.review.mode === 'approved' ? e.publication?.id : undefined,
         }
       : {}),
+    ...(e.handoffs?.length
+      ? {
+          apps: e.handoffs.map((h) => h.id),
+          appUses: e.handoffs.map((h) => ({
+            id: h.id,
+            entry: h.id,
+            app: h.appName,
+            target: h.note || 'No note',
+            purpose: 'Can download',
+            revision: h.versionNumber,
+            versionId: h.versionId,
+            expires: Date.parse(h.expiresAt),
+            live: true as const,
+          })),
+        }
+      : {}),
     ...(e.publication
       ? {
           publicId: e.publication.id,
@@ -710,6 +726,8 @@ export function activityOf(a: ServerActivity, space: Space = 'personal'): Activi
     'request.closed': verb('closed file request ' + quoted),
     'request.received':
       'Received ' + name + (a.detail.title ? ' through “' + a.detail.title + '”' : ''),
+    'handoff.created': verb('gave ' + name + ' to ' + (a.detail.app ?? 'an app')),
+    'handoff.ended': verb('stopped ' + (a.detail.app ?? 'an app') + ' from downloading ' + name),
     'comment.added': 'A reviewer commented on ' + name,
     'team.created': verb('opened the ' + name + ' workspace'),
     'team.settings': verb('changed the workspace rules'),
@@ -1032,6 +1050,7 @@ export type Op =
   | { kind: 'publish'; id: string; versionId: string; name?: string }
   | { kind: 'unpublish'; id: string }
   | { kind: 'revokeAll'; id: string }
+  | { kind: 'endHandoff'; id: string; handoff: string }
   | { kind: 'collection'; id: string; draft: Edition | null; published: Edition | null }
   | { kind: 'dropCollection'; id: string }
   | {
@@ -1120,6 +1139,7 @@ const KEPT = new Set([
   // Trash clears these locally; the server never stored them on a trashed item.
   'grants',
   'apps',
+  'appUses',
   'offline',
 ])
 
@@ -1214,6 +1234,13 @@ export function plan(prev: Item[], next: Item[]): Op[] | string {
     // "Remove all access" clears the people too.
     if (!x.trash && was.grants?.length && !x.grants?.length)
       later.push({ kind: 'revokeAll', id: x.id })
+    // Handoffs are made on the server (components/AppsPage.tsx). Only ending one is planned here.
+    const uses = new Set(x.appUses?.map((u) => u.id))
+    if (x.appUses?.some((u) => !was.appUses?.some((w) => w.id === u.id)))
+      return 'This feature is not available on the server yet.'
+    if (!x.trash)
+      for (const u of was.appUses ?? [])
+        if (!uses.has(u.id)) later.push({ kind: 'endHandoff', id: x.id, handoff: u.id })
     // Trash and restore act on the top item; its contents follow on the server.
     const parentNow = x.parent ? after.get(x.parent) : undefined
     const parentWas = was.parent ? before.get(was.parent) : undefined
@@ -1301,6 +1328,9 @@ export async function run(s: RemoteSession, entries: Map<string, Entry>, ops: Op
           if (i.state === 'pending') await s.api.withdrawInvite(s.scope, fileId, i.id)
         break
       }
+      case 'endHandoff':
+        await s.api.endHandoff(s.scope, op.handoff)
+        break
       case 'collection': {
         const fix = (e: Edition | null) =>
           e && { ...e, pins: e.pins.map((p) => ({ ...p, itemId: real(p.itemId)! })) }

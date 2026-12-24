@@ -129,8 +129,8 @@ export async function noteMember(
 
 /**
  * Take a person out of a team. Its files stay with the team. What could still let this person in
- * ends too: files shared with them, invitations they made that nobody used, their review links, and
- * emails about their file requests.
+ * ends too: files shared with them, invitations they made that nobody used, their review links, files
+ * they handed to apps, and emails about their file requests.
  */
 export async function endMembership(q: Queryable, scopeId: string, principalId: string, status: 'removed' | 'declined', by = principalId) {
   const r = await q.query<{ was: string }>(
@@ -160,6 +160,7 @@ export async function endMembership(q: Queryable, scopeId: string, principalId: 
     [scopeId, principalId],
   )
   for (const l of links.rows) await emit(q, scopeId, 'review.ended', l.file_id)
+  await q.query('UPDATE file_handoff SET ended_at = now() WHERE scope_id = $1 AND created_by = $2 AND ended_at IS NULL', [scopeId, principalId])
   await q.query('UPDATE storage_scope SET policy_generation = policy_generation + 1 WHERE id = $1', [scopeId])
   if (r.rows[0].was === 'active') await noteMember(q, scopeId, by, principalId, 'member.left')
 }
