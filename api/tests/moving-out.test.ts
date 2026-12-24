@@ -366,6 +366,7 @@ describe('moving out', { skip }, () => {
     assert.equal(r.statusCode, 201, r.body)
     await t.work()
     assert.equal((await t.read(r.json().id)).state, 'done')
+    await t.close()
   })
 
   test('our own storage failing never pauses the job or blames the customer', async () => {
