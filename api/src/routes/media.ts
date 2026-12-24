@@ -22,6 +22,7 @@ import {
 } from '../media-addresses.ts'
 import type { TransferKind } from '../meter.ts'
 import { storeOf } from '../storage.ts'
+import { safeSql } from '../safety.ts'
 import { NOT_TAKEN_DOWN, refuseIfTakenDown } from '../takedown.ts'
 import { liveVersion, parseRange } from './versions.ts'
 
@@ -177,7 +178,7 @@ export const mediaRoutes =
              WHERE r.scope_id = $1 AND r.locator = $2
                AND EXISTS (SELECT 1 FROM file_version v JOIN entry e ON e.scope_id = v.scope_id AND e.id = v.file_id
                            JOIN content c ON c.scope_id = v.scope_id AND c.id = v.content_id
-                           WHERE v.scope_id = r.scope_id AND v.content_id = r.content_id AND v.removed_at IS NULL AND e.state = 'active' AND ${NOT_TAKEN_DOWN})`,
+                           WHERE v.scope_id = r.scope_id AND v.content_id = r.content_id AND v.removed_at IS NULL AND e.state = 'active' AND ${safeSql('c')} AND ${NOT_TAKEN_DOWN})`,
             [ok.scopeId, `renditions${path.slice(2)}`],
           )
           return r.rows[0] ?? null
@@ -209,7 +210,7 @@ export const mediaRoutes =
            JOIN rendition r ON r.scope_id = p.scope_id AND r.id = p.rendition_id
            JOIN file_version v ON v.scope_id = r.scope_id AND v.content_id = r.content_id AND v.file_id = p.file_id AND v.removed_at IS NULL
            JOIN content c ON c.scope_id = v.scope_id AND c.id = v.content_id
-           WHERE p.name = $1 AND p.withdrawn_at IS NULL AND ${NOT_TAKEN_DOWN}
+           WHERE p.name = $1 AND p.withdrawn_at IS NULL AND ${safeSql('c')} AND ${NOT_TAKEN_DOWN}
            LIMIT 1`,
           [m[1]],
         )

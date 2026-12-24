@@ -215,4 +215,33 @@ describe('blocking', () => {
     assert.equal((await get(signed)).statusCode, 404)
     await t.db.query(`UPDATE storage_scope SET state = 'active' WHERE id = $1`, [u.scope])
   })
+
+  test('a file still being checked gets no addresses, and one the safety check blocks loses them at once', async () => {
+    const u = await upload('esi', 'checked.jpg', await photo(500, 400))
+    const pub = await t.app.inject({
+      method: 'PUT',
+      url: `/v1/scopes/${u.scope}/items/${u.fileId}/publication`,
+      headers: { ...u.headers, 'idempotency-key': randomUUID() },
+      payload: { versionId: u.versionId },
+    })
+    const publicUrl = pub.json().sizes[0].url as string
+    const signed = (await links(u)).json().sizes[0].url as string
+    const content = (
+      await t.db.query<{ content_id: string }>(`SELECT content_id FROM file_version WHERE scope_id = $1 AND id = $2`, [u.scope, u.versionId])
+    ).rows[0]!.content_id
+    await t.db.query(`UPDATE content SET safety = 'pending' WHERE scope_id = $1 AND id = $2`, [u.scope, content])
+    assert.equal((await links(u)).statusCode, 409, 'no new addresses while it is checked')
+    assert.equal((await get(signed)).statusCode, 404)
+    await t.db.query(`UPDATE content SET safety = 'clean' WHERE scope_id = $1 AND id = $2`, [u.scope, content])
+    assert.equal((await get(signed)).statusCode, 200)
+
+    const { setSafety } = await import('../src/safety.ts')
+    await t.db.tx((q) => setSafety(q, u.scope, content, () => ({ safety: 'blocked', reason: 'virus' }), 'test'))
+    assert.equal((await get(signed)).statusCode, 404)
+    assert.equal((await get(publicUrl)).statusCode, 404)
+    const keys = await t.db.query(`SELECT key FROM media_withdrawal WHERE key LIKE $1`, [`w:${u.scope}/%`])
+    assert.ok((keys.rowCount ?? 0) >= 2, 'the edge is told')
+    const live = await t.db.query(`SELECT 1 FROM media_public WHERE file_id = $1 AND withdrawn_at IS NULL`, [u.fileId])
+    assert.equal(live.rowCount, 0, 'public sizes end')
+  })
 })

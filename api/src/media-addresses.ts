@@ -74,11 +74,32 @@ export function mediaBase(env = process.env, apiOrigin = '') {
 }
 
 /**
- * Whether a content may be given media addresses. Files still being checked or blocked by
- * scanning may not (the scanning thread fills this in from content.safety).
+ * Whether a content may be given media addresses: not while the virus check is still running, and
+ * never once it is blocked (docs/33-file-safety.md).
  */
-export async function mediaAllowed(_q: Queryable, _scopeId: string, _contentId: string): Promise<boolean> {
-  return true
+export async function mediaAllowed(q: Queryable, scopeId: string, contentId: string): Promise<boolean> {
+  const r = await q.query(`SELECT 1 FROM content c WHERE c.scope_id = $1 AND c.id = $2 AND c.safety NOT IN ('pending', 'blocked')`, [
+    scopeId,
+    contentId,
+  ])
+  return (r.rowCount ?? 0) > 0
+}
+
+/**
+ * A content was blocked by the safety check: every address of its sizes stops, here and on the edge,
+ * and public sizes of the files that hold it end. When it is let through again, signed addresses
+ * work again; public sizes come back only when the owner publishes again.
+ */
+export async function mediaSafety(q: Queryable, scopeId: string, contentId: string, blocked: boolean) {
+  const r = await q.query<{ locator: string }>(`SELECT locator FROM rendition WHERE scope_id = $1 AND content_id = $2`, [scopeId, contentId])
+  const keys = withdrawalKeysFor(r.rows.map((x) => x.locator))
+  if (!blocked) {
+    await q.query(`DELETE FROM media_withdrawal WHERE key = ANY($1::text[])`, [keys])
+    return
+  }
+  await withdraw(q, keys)
+  const files = await q.query<{ file_id: string }>(`SELECT DISTINCT file_id FROM file_version WHERE scope_id = $1 AND content_id = $2`, [scopeId, contentId])
+  await withdrawMedia(q, scopeId, files.rows.map((f) => f.file_id))
 }
 
 /** A signed address for one stored size. */

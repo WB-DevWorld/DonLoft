@@ -2,6 +2,7 @@ import type { Config } from './config.ts'
 import type { Db, Queryable } from './db.ts'
 import { ApiError, conflict } from './errors.ts'
 import { emit } from './events.ts'
+import { mediaSafety } from './media-addresses.ts'
 import { queueMedia } from './renditions.ts'
 import { listDate, ScannerDown, Unreadable, type Scanner, type Verdict } from './scanner.ts'
 import { storeOf, type BlobStore } from './storage.ts'
@@ -105,6 +106,8 @@ export async function setSafety(
   const opened = !isSafe(was) && isSafe(now.safety)
   const closed = was !== 'blocked' && now.safety === 'blocked'
   if (opened) await queueMedia(q, scopeId, contentId)
+  if (closed) await mediaSafety(q, scopeId, contentId, true)
+  else if (was === 'blocked' && now.safety !== 'blocked') await mediaSafety(q, scopeId, contentId, false)
   if (opened || closed) {
     const versions = await q.query<{ id: string; file_id: string }>(
       `SELECT v.id, v.file_id FROM file_version v JOIN entry e ON e.scope_id = v.scope_id AND e.id = v.file_id AND e.state <> 'purged'
