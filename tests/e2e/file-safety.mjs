@@ -101,7 +101,7 @@ try {
   const add = (name) =>
     page.locator('input[type=file]:not([webkitdirectory])').first().setInputFiles(join(work, name))
   const tile = (name, text) =>
-    page.waitForSelector(`.tile:has(button[aria-label="Open ${name}"]) >> text="${text}"`)
+    page.waitForSelector(`.tile:has(button[title="${name}"]) >> text="${text}"`)
   const shot = (name) =>
     process.env.E2E_SHOTS && page.screenshot({ path: join(process.env.E2E_SHOTS, name + '.png') })
 
@@ -109,7 +109,7 @@ try {
   await add('letter.txt')
   await tile('letter.txt', 'Being checked')
   await shot('1-list')
-  await page.click('button[aria-label="Open letter.txt"]')
+  await page.click('button[title="letter.txt"]')
   await page.waitForSelector('.pv-fallback >> text="Being checked"')
   await shot('2-open')
   answer()
@@ -121,7 +121,7 @@ try {
   await add('gift.txt')
   await tile('gift.txt', 'Blocked, not safe')
   await shot('3-blocked-list')
-  await page.click('button[aria-label="Open gift.txt"]')
+  await page.click('button[title="gift.txt"]')
   await page.waitForSelector('.pv-fallback >> text="File blocked"')
   await shot('4-blocked-open')
   assert.deepEqual(errors, [])
