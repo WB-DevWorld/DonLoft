@@ -11,10 +11,14 @@ import { queueReceived } from '../email.ts'
 import { ApiError, badRequest, notFound } from '../errors.ts'
 import { emit } from '../events.ts'
 import { inspect, REFUSED } from '../filetype.ts'
+import { mediaTypeFor } from '../media.ts'
 import { once } from '../idempotency.ts'
+import type { Meter } from '../meter.ts'
 import { cleanName } from '../names.ts'
 import { commit, reserve } from '../quota.ts'
 import { RateLimiter, clientIp, enforce } from '../ratelimit.ts'
+import { publicTraffic } from '../traffic.ts'
+import { chooseStore } from '../store-rules.ts'
 import { saveContent } from '../safety.ts'
 import { checkUploadSize } from '../usage.ts'
 import { blockedIn, outsideVersion, refuseIfTakenDown, refuseTarget, targetTakenDown, type Blocked } from '../takedown.ts'
@@ -156,7 +160,7 @@ export async function drop(q: Queryable, t: string, lock = false) {
 }
 
 export const collectionRoutes =
-  ({ db, store, config, onContentSaved }: Deps): FastifyPluginAsync =>
+  ({ db, store, config, onContentSaved }: Deps, meter: Meter): FastifyPluginAsync =>
   async (app) => {
     type S = { scopeId: string }
     type C = S & { id: string }
@@ -229,6 +233,7 @@ export const collectionRoutes =
 
     app.get<{ Params: { token: string } }>('/links/gallery/:token', async (req) => {
       const g = await gallery(db, req.params.token)
+      if (req.method !== 'HEAD') meter.view({ token: req.params.token, scopeId: g.scopeId, embed: false })
       return {
         title: g.title,
         description: g.description,
@@ -246,6 +251,7 @@ export const collectionRoutes =
       const g = await gallery(db, req.params.token)
       const f = g.files.find((x) => x.version.id === req.params.versionId)
       if (!f) throw notFound()
+      await publicTraffic(db, config, g.scopeId)
       return sendVersion(req, reply, store, f.version, f.pin.name, { scopeId: g.scopeId, kind: 'links' })
     })
 
@@ -336,10 +342,16 @@ export const collectionRoutes =
         const contentId = randomUUID()
         const first = await drop(db, req.params.token)
         const locator = `content/${first.scope_id}/${contentId}`
-        await store.put(locator, body)
+        const to = await chooseStore(db, store, {
+          what: 'files',
+          scopeId: first.scope_id,
+          mediaType: mediaTypeFor(name),
+          bytes: body.length,
+        })
+        await to.put(locator, body)
         let saved = false
         try {
-          const looked = await inspect(store, locator, body.length, name)
+          const looked = await inspect(to, locator, body.length, name)
           if (looked.refused) throw new ApiError(422, looked.refused, REFUSED[looked.refused])
           const out = await db.tx(async (q) => {
             // The tree first, as a move to Trash does, so the two never wait on each other.
@@ -364,12 +376,12 @@ export const collectionRoutes =
               const opId = randomUUID()
               await checkUploadSize(q, config, d.scope_id, body.length)
               await reserve(q, d.scope_id, body.length, opId)
-              await q.query(`INSERT INTO provider_account (id, adapter) VALUES ($1, $2) ON CONFLICT (id) DO NOTHING`, [store.account, store.adapter])
+              await q.query(`INSERT INTO provider_account (id, adapter) VALUES ($1, $2) ON CONFLICT (id) DO NOTHING`, [to.account, to.adapter])
               const safety = await saveContent(q, config, { scopeId: d.scope_id, id: contentId, bytes: body.length, sha256: sha, mediaType: looked.mediaType })
               await q.query(
                 `INSERT INTO placement (scope_id, content_id, account_id, locator, status, preferred, verified_at)
                  VALUES ($1, $2, $3, $4, 'verified', true, now())`,
-                [d.scope_id, contentId, store.account, locator],
+                [d.scope_id, contentId, to.account, locator],
               )
               // The request's owner is recorded as the creator; the sender has no account here.
               const e = await q.query<{ id: string }>(
@@ -399,10 +411,10 @@ export const collectionRoutes =
             return once(q, sender, d.scope_id, `drop:${d.id}`, key, { name, sha256: sha.toString('hex') }, save)
           })
           if (saved) onContentSaved?.()
-          else await store.remove(locator).catch(() => {})
+          else await to.remove(locator).catch(() => {})
           return reply.code(out.status).send(out.body)
         } catch (e) {
-          await store.remove(locator).catch(() => {})
+          await to.remove(locator).catch(() => {})
           throw e
         }
       },

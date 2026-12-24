@@ -148,6 +148,7 @@ try {
       ...[
         ['operations', 'Everything is working'],
         ['limits', 'For every workspace without a plan'],
+        ['placement', 'One storage is set up'],
         ['costs', 'What was sent out'],
         ['profit', 'What each workspace costs'],
         ['reports', 'Nothing is blocked'],

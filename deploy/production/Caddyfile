@@ -16,7 +16,6 @@
 	header {
 		X-Content-Type-Options nosniff
 		Referrer-Policy strict-origin-when-cross-origin
-		X-Frame-Options DENY
 		# Same text as CADDY_CSP in scripts/csp.mjs. "?" keeps the API's own stricter policy on file responses.
 		?Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src 'self' blob:; font-src 'self' data:; connect-src 'self'{$STORAGE_CONNECT}; worker-src 'self' blob:; frame-src 'self' blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
 		Strict-Transport-Security "max-age=31536000; includeSubDomains"
@@ -24,11 +23,28 @@
 		-Server
 	}
 
+	# Only /embed/ may be framed, and the API's own frame-ancestors says by which websites.
+	@unframed not path /embed/*
+	header @unframed X-Frame-Options DENY
+
+	# Public pages as plain HTML (api/src/routes/pages.ts), made by the API.
+	@pages path /p/* /embed/*
+	handle @pages {
+		reverse_proxy {$API_UPSTREAM:api:8787}
+	}
 	handle /v1/* {
 		request_body {
 			max_size 64MB
 		}
 		reverse_proxy {$API_UPSTREAM:api:8787}
+	}
+	# Search engines read /p/ pages whose owners let them in; every other answer says noindex itself.
+	handle /robots.txt {
+		header Content-Type text/plain
+		respond "User-agent: *
+Allow: /
+Sitemap: https://{host}/p/sitemap.xml
+"
 	}
 	handle /auth/* {
 		reverse_proxy {$API_UPSTREAM:api:8787}

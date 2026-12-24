@@ -2004,6 +2004,135 @@ paths:
             '*/*': {}
         '304': {description: Not changed}
         default: {$ref: '#/components/responses/Error'}
+  /v1/scopes/{scopeId}/pages/{token}:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
+    - $ref: '#/components/parameters/token'
+    get:
+      operationId: readPageSettings
+      tags: [Links]
+      summary: The choices and counts of a public page
+      description: Editor. The token is a publication's id, or a published collection's token.
+      responses:
+        '200':
+          description: The page's choices, how often it was opened, and today's traffic
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PageSettings'}
+        default: {$ref: '#/components/responses/Error'}
+    put:
+      operationId: savePageSettings
+      tags: [Links]
+      summary: Choose how a public page is shown and found
+      description: >-
+        Editor. Replaces every choice. A page is closed to search engines and other websites until its owner opens it,
+        and again after it is withdrawn. A collection's title and description are part of the collection.
+      security: *change
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [searchable, embed]
+              properties:
+                title: {type: [string, 'null'], maxLength: 120, description: The file's name when left out.}
+                description: {type: [string, 'null'], maxLength: 1000, description: What the version says about itself when left out.}
+                alt: {type: [string, 'null'], maxLength: 300, description: 'What the picture shows, for people who cannot see it.'}
+                searchable: {type: boolean, description: Let search engines list the page.}
+                embed: {$ref: '#/components/schemas/EmbedChoice'}
+                sites:
+                  type: array
+                  maxItems: 20
+                  description: 'Websites that may show the page, such as example.com or *.example.com. For embed: sites.'
+                  items: {type: string, maxLength: 300}
+      responses:
+        '200':
+          description: The page now
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PageSettings'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /p/{token}:
+    parameters:
+    - $ref: '#/components/parameters/token'
+    get:
+      operationId: showPage
+      tags: [Links]
+      summary: A published file or collection as a web page
+      description: Runs no script. Search engines are asked to stay away unless the owner let them in.
+      security: []
+      responses:
+        '200':
+          description: The page
+          content:
+            text/html: {}
+        '404':
+          description: Withdrawn, unknown, or not open to other websites
+          content:
+            text/html: {}
+        '409':
+          description: The file is still being checked for viruses
+          content:
+            text/html: {}
+        default: {$ref: '#/components/responses/Error'}
+  /embed/{token}:
+    parameters:
+    - $ref: '#/components/parameters/token'
+    get:
+      operationId: showEmbed
+      tags: [Links]
+      summary: The same page for a frame on another website
+      description: The browser shows it only on the websites the owner named.
+      security: []
+      responses:
+        '200':
+          description: The page
+          content:
+            text/html: {}
+        '404':
+          description: Withdrawn, unknown, or not open to other websites
+          content:
+            text/html: {}
+        '409':
+          description: The file is still being checked for viruses
+          content:
+            text/html: {}
+        default: {$ref: '#/components/responses/Error'}
+  /p/{token}/picture/{versionId}:
+    parameters:
+    - $ref: '#/components/parameters/token'
+    - name: versionId
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    get:
+      operationId: showPagePicture
+      tags: [Links]
+      summary: A picture on a public page, in a size made for pages where there is one
+      security: []
+      responses:
+        '200':
+          description: The picture
+          content:
+            image/*: {}
+        default: {$ref: '#/components/responses/Error'}
+  /p/sitemap.xml:
+    get:
+      operationId: listSearchablePages
+      tags: [Links]
+      summary: The pages whose owners let search engines in
+      description: Not found when DonLoft does not know its own address (DONLOFT_SITE_URL).
+      security: []
+      responses:
+        '200':
+          description: A sitemap, last changed first, up to 50,000 pages
+          content:
+            application/xml: {}
+        default: {$ref: '#/components/responses/Error'}
+
   /v1/links/{token}:
     parameters:
     - $ref: '#/components/parameters/token'
@@ -2036,6 +2165,9 @@ paths:
                   limited:
                     type: boolean
                     description: The link has a download limit, so read the contents only when the visitor asks for them.
+                  title: {type: string, description: A public page's own title.}
+                  description: {type: string}
+                  alt: {type: string, description: What the picture shows.}
                   expiresAt: {type: string, format: date-time}
                   version:
                     type: object
@@ -3627,7 +3759,7 @@ paths:
       operationId: deletePlan
       tags: [Operators]
       summary: Delete a plan no workspace has
-      description: Operator. Answers 409 plan_in_use otherwise.
+      description: Operator. Answers 409 plan_in_use otherwise, and when a storage rule names it.
       responses:
         '204': {description: Done}
         default: {$ref: '#/components/responses/Error'}
@@ -3650,6 +3782,66 @@ paths:
           content:
             application/json:
               schema: {type: object, additionalProperties: false, required: [scopeId, planId, limitBytes, usedBytes], properties: {scopeId: {type: string, format: uuid}, planId: {type: [string, 'null'], format: uuid}, limitBytes: {$ref: '#/components/schemas/Bytes'}, usedBytes: {$ref: '#/components/schemas/Bytes'}}}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/operator/storage:
+    get:
+      operationId: getStorageRules
+      tags: [Operators]
+      summary: Which storage keeps which files
+      description: Operator. The rules in order, what following them would still move or copy, and what could not be.
+      responses:
+        '200':
+          description: Rules and progress
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/StorageRules'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/operator/storage/rules:
+    put:
+      operationId: saveStorageRules
+      tags: [Operators]
+      summary: Replace the storage rules
+      description: >-
+        Operator. The first rule that fits decides; files that fit none belong in the main storage. New
+        files follow the rules at once. Saving switches moving off, so that what the new rules would move
+        can be seen first. Answers 412 stale_revision when someone else changed them meanwhile.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [revision, rules]
+              properties:
+                revision: {type: integer, minimum: 1}
+                rules: {type: array, maxItems: 50, items: {$ref: '#/components/schemas/StorageRule'}}
+      responses:
+        '200':
+          description: Saved
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/StorageRules'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/operator/storage/moving:
+    put:
+      operationId: setStorageMoving
+      tags: [Operators]
+      summary: Start or stop moving stored files
+      description: >-
+        Operator. While on, stored files are moved to the storage their rule names and second copies are
+        made. IDs and links do not change. A file's old copy stays 15 days after its move.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, additionalProperties: false, required: [revision, moving], properties: {revision: {type: integer, minimum: 1}, moving: {type: boolean}}}
+      responses:
+        '200':
+          description: Changed
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/StorageRules'}
         default: {$ref: '#/components/responses/Error'}
   /v1/operator/costs:
     get:
@@ -4158,6 +4350,51 @@ components:
         maxUploadBytes: {type: [integer, 'null'], minimum: 1}
         trashDays: {type: [integer, 'null'], minimum: 1}
         workspaces: {type: integer, minimum: 0}
+    StorageRule:
+      type: object
+      description: Every condition that is not null has to be true.
+      additionalProperties: false
+      required: [id, name, storage, secondCopy, what, workspaceId, workspaceKind, planId, media, minBytes, state, publicOnly, minAgeDays]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string, minLength: 1, maxLength: 80}
+        storage: {type: string, description: The storage account these files belong in.}
+        secondCopy: {type: [string, 'null'], description: Another storage account that keeps a copy too.}
+        what: {enum: [files, previews], description: Previews can only be chosen by workspace or plan and have no second copy.}
+        workspaceId: {type: [string, 'null'], format: uuid}
+        workspaceKind: {oneOf: [{type: 'null'}, {enum: [personal, organization, application]}]}
+        planId: {type: [string, 'null'], format: uuid}
+        media: {oneOf: [{type: 'null'}, {enum: [image, video, audio, other]}]}
+        minBytes: {type: [integer, 'null'], minimum: 1}
+        state: {oneOf: [{type: 'null'}, {enum: [current, old, trash]}], description: 'The current version of a file, an earlier version, or in Trash.'}
+        publicOnly: {type: boolean, description: Only versions on a public page or in a published collection.}
+        minAgeDays: {type: [integer, 'null'], minimum: 1, description: 'Days since the upload or, in Trash, since it was put there.'}
+    StorageRules:
+      type: object
+      additionalProperties: false
+      required: [revision, moving, stores, rules, toDo, secondCopies, leftBehind, problems]
+      properties:
+        revision: {type: integer}
+        moving: {type: boolean, description: Whether files already stored follow the rules.}
+        stores:
+          type: array
+          items: {type: object, additionalProperties: false, required: [id, adapter, main], properties: {id: {type: string}, adapter: {type: string}, main: {type: boolean}}}
+        rules: {type: array, items: {$ref: '#/components/schemas/StorageRule'}}
+        toDo:
+          type: object
+          description: What following the rules would still move or copy.
+          additionalProperties: false
+          required: [move, copy, previews]
+          properties:
+            move: {type: object, additionalProperties: false, required: [files, bytes], properties: {files: {type: integer}, bytes: {$ref: '#/components/schemas/Bytes'}}}
+            copy: {type: object, additionalProperties: false, required: [files, bytes], properties: {files: {type: integer}, bytes: {$ref: '#/components/schemas/Bytes'}}}
+            previews: {type: object, additionalProperties: false, required: [files, bytes], properties: {files: {type: integer}, bytes: {$ref: '#/components/schemas/Bytes'}}}
+        secondCopies: {type: object, additionalProperties: false, required: [files, bytes], properties: {files: {type: integer}, bytes: {$ref: '#/components/schemas/Bytes'}}}
+        leftBehind: {type: object, additionalProperties: false, required: [files, bytes], properties: {files: {type: integer}, bytes: {$ref: '#/components/schemas/Bytes'}}}
+        problems:
+          type: array
+          description: Files that could not be moved or copied. They are tried again, later each time.
+          items: {type: object, additionalProperties: false, required: [reason, count], properties: {reason: {type: string}, count: {type: integer}}}
     CostBody:
       type: object
       additionalProperties: false
@@ -4373,7 +4610,19 @@ components:
             properties:
               id: {type: string}
               adapter: {type: string}
-              use: {enum: [new, reading, missing], description: 'New files go there, only read from, or no longer set up.'}
+              use: {enum: [new, rules, reading, missing], description: 'New files go there, only what a storage rule sends there, only read from, or no longer set up.'}
+              health:
+                type: object
+                description: The last check, every five minutes, that wrote, read and deleted a small object. Absent until the first one.
+                additionalProperties: false
+                required: [at, milliseconds, failures]
+                properties:
+                  at: {type: string, format: date-time}
+                  milliseconds: {type: integer}
+                  failures: {type: integer, description: Failed checks in a row. 0 means it works.}
+                  failingSince: {type: string, format: date-time}
+                  lastOkAt: {type: string, format: date-time}
+                  error: {type: string}
               files: {type: integer}
               fileBytes: {$ref: '#/components/schemas/Bytes'}
               previewBytes: {$ref: '#/components/schemas/Bytes'}
@@ -5030,6 +5279,40 @@ components:
       properties:
         createdAt: {type: string, format: date-time}
         lastDownloadAt: {type: string, format: date-time}
+    EmbedChoice: {enum: ['off', sites, anywhere]}
+    PageSettings:
+      type: object
+      additionalProperties: false
+      required: [token, kind, title, description, alt, searchable, embed, sites, views, traffic]
+      properties:
+        token: {type: string}
+        kind: {enum: [file, gallery]}
+        title: {type: [string, 'null']}
+        description: {type: [string, 'null']}
+        alt: {type: [string, 'null']}
+        searchable: {type: boolean}
+        embed: {$ref: '#/components/schemas/EmbedChoice'}
+        sites: {type: array, items: {type: string}}
+        views:
+          type: object
+          additionalProperties: false
+          description: Openings, reloads included. Days are UTC. Up to ten seconds behind.
+          required: [today, last30Days, total, embedded]
+          properties:
+            today: {type: integer}
+            last30Days: {type: integer}
+            total: {type: integer}
+            embedded: {type: integer, description: Openings inside other websites. Not part of the others.}
+        traffic:
+          type: object
+          additionalProperties: false
+          description: >-
+            What all links and public pages of the workspace sent today. At the limit, contents answer 429
+            public_limit until midnight UTC.
+          required: [bytesToday]
+          properties:
+            bytesToday: {$ref: '#/components/schemas/Bytes'}
+            dailyLimit: {$ref: '#/components/schemas/Bytes'}
     Publication:
       type: object
       additionalProperties: false

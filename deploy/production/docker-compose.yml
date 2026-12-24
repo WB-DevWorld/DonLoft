@@ -117,7 +117,7 @@ services:
       SITE_ADDRESS: ':80'
       API_UPSTREAM: donloft-api:8787
       # Lets the page reach the storage address, when one is set (docs/ops/storage.md).
-      STORAGE_CONNECT: "${DONLOFT_S3_PUBLIC_ENDPOINT:+ ${DONLOFT_S3_PUBLIC_ENDPOINT}}"
+      STORAGE_CONNECT: "${DONLOFT_S3_PUBLIC_ENDPOINT:+ ${DONLOFT_S3_PUBLIC_ENDPOINT}}${DONLOFT_EXTRA_ADDRESSES:+ ${DONLOFT_EXTRA_ADDRESSES}}"
     volumes:
       - backup-status:/status:ro
     networks:

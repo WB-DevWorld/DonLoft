@@ -1,0 +1,126 @@
+# The database as built
+
+**Checked against the migrations on `main` at [`ea4fb4a`](https://github.com/WB-DevWorld/DonLoft/commit/ea4fb4a), 24 December 2026.** The files in [`api/migrations`](../../api/migrations) are the source of truth. This page says what each table is for; `tests/docs.test.ts` reports a table that is missing here. The plan written before the server existed is in [07-data](../07-data.md).
+
+## Rules that hold everywhere
+
+| Rule | Why |
+| --- | --- |
+| Rows that belong to a workspace carry `scope_id`, and references include it | An ID from another workspace can never be linked by mistake |
+| Migrations only add. A merged file is never edited | The previous version of the API must run on the newer database |
+| Files are applied once, in name order, under a lock (`api/src/db.ts`) | Several copies can start together |
+| Lock a workspace's tree with `lockTree` (`FOR NO KEY UPDATE`), never plain `FOR UPDATE` | Several files added at once would end each other ([lesson 27](../knowledge/LESSONS_LEARNED.md#27-put-load-on-it-before-people-do)) |
+| Secrets are stored as digests or encrypted | A stolen backup should not open anything |
+| Numbers are reserved before parallel work | Two files start with `0008`. Harmless, and confusing |
+
+## How the core fits together
+
+```mermaid
+erDiagram
+  principal ||--o{ identity_link : "signs in as"
+  principal ||--o{ scope_binding : "has a role in"
+  storage_scope ||--o{ scope_binding : ""
+  storage_scope ||--|| quota : "limited by"
+  storage_scope ||--o{ entry : "holds"
+  entry ||--o{ entry : "folder contains"
+  entry ||--o{ file_version : "has versions"
+  file_version }o--|| content : "is these bytes"
+  content ||--o{ placement : "stored at"
+  provider_account ||--o{ placement : ""
+  content ||--o{ rendition : "has sizes"
+  file_version ||--o{ access_grant : "shared as"
+```
+
+A **scope** is a workspace. An **entry** is a file or folder. A **version** points at **content**, and content has one or more **placements** in storage. Renaming, moving or changing the provider never changes an entry's ID.
+
+## Tables
+
+| Table | From | Holds |
+| --- | --- | --- |
+| **People and workspaces** | | |
+| `principal` | 0001 | A person or an app |
+| `identity_link` | 0001 | Which AccessLobby identity is which principal. Never matched by email |
+| `storage_scope` | 0001 | A workspace: `personal`, `organization` or `application`. State `active`, `suspended` or `closed` |
+| `scope_binding` | 0001, 0020 | A principal's role: `viewer`, `editor` or `owner`, and for teams whether they are waiting, declined or gone |
+| `team_membership` | 0020 | What AccessLobby last said about a person's organization, and when |
+| `team_settings` | 0020 | A team's own rules |
+| `connected_app` | 0017 | An app and the storage that is its own |
+| **Files** | | |
+| `entry` | 0001 | A file or folder: name, parent, state (`active`, `trashed`, `purged`), revision |
+| `file_version` | 0001, 0063 | One saved state of a file. `removed_at` when an earlier version was cleaned up; the row stays |
+| `content` | 0001, 0012, 0034 | The bytes' length and SHA-256, how the digest was checked, and whether the file is safe to open |
+| `file_content_ref` | 0001 | Counts the same contents once for each file when charging space |
+| `placement` | 0001 | Where the bytes are, and which copy is read |
+| `provider_account` | 0001 | A storage account. Holds the name of a secret, never the secret |
+| `version_about` | 0015 | Source, credit, licence, description and transcript of one version |
+| `entry_mark` | 0005 | Each person's own stars, colours and tags |
+| `version_rule` | 0063 | How many earlier versions a workspace keeps, if its owner set a limit |
+| `file_hold` | 0033 | Files that must be kept |
+| **Uploads and sizes** | | |
+| `upload`, `upload_part` | 0001, 0012 | An upload under way and its parts |
+| `scan_job` | 0034 | Files waiting for the virus scanner |
+| `rendition` | 0008 | Smaller pictures made from a file |
+| `processing_job` | 0008 | Photos waiting for their sizes |
+| **Sharing** | | |
+| `access_grant` | 0002 | One person may download one version |
+| `access_invite` | 0006 | An invitation not yet opened |
+| `file_link` | 0007, 0052 | Review links and public pages, with password, limit and count |
+| `collection` | 0008 | A set of versions: the draft and the published edition |
+| `file_request` | 0008 | A link through which others add files |
+| `file_handoff` | 0027 | A version given to an app until a date |
+| `file_pick` | 0040 | An app's question to a person: choose a file for this |
+| `file_reference` | 0040 | An app's note that one of its records uses a file. It gives no access |
+| `withdrawal` | 0002 | Access that was taken back |
+| `shared_copy` | 0023 | Browsers that opened a shared file, and whether they let go of it |
+| `ended_share` | 0023 | What was shared when a file went to Trash |
+| `comment_thread`, `comment_message` | 0009 | Review comments on one version |
+| **Space and money** | | |
+| `quota` | 0001, 0026 | A workspace's limit, what is used, what is reserved |
+| `usage_entry` | 0001 | Each change in used space |
+| `usage_transfer` | 0026 | What was downloaded, by workspace, day and kind |
+| `plan` | 0026, 0063 | Limits an operator can give, and days in Trash |
+| `running_cost` | 0026 | Bills the operators typed in |
+| **Trust and safety** | | |
+| `audit_event` | 0001, 0051 | Who did what. Never file names or links |
+| `abuse_report` | 0049 | Reports about something people outside can open |
+| `takedown` | 0050 | What staff blocked, and when it was lifted |
+| **Sign-in** | | |
+| `auth_attempt` | 0003 | A sign-in under way. Digests only |
+| `browser_session` | 0003, 0004, 0016, 0020, 0023 | A signed-in browser. The cookie is stored as a digest; AccessLobby's receipt and tokens are encrypted |
+| `logout_token_seen` | 0004 | Logout messages already used |
+| **Messages out** | | |
+| `outbox` | 0001, 0039 | Events written with the change, and their position in the list apps read |
+| `event_feed` | 0039 | How far old events have been dropped for each workspace |
+| `webhook_endpoint`, `webhook_delivery` | 0013 | Where events go, and each attempt |
+| `email_message` | 0023 | Emails waiting or sent. Emptied after sending |
+| `activity` | 0010 | The history page |
+| **Leaving** | | |
+| `export_job`, `export_item` | 0036 | A copy to the owner's own storage, and each file in it |
+| **Running it** | | |
+| `scheduled_job` | 0014 | Timed work and who holds it |
+| `command_receipt` | 0001, 0011 | Answers to repeated requests, kept 24 hours |
+| `rate_limit` | 0014 | Counts for a minute. Unlogged: not in backups, emptied by a crash |
+| `storage_report` | 0031 | The last comparison of storage with the records |
+
+## Rules the database enforces itself
+
+| Rule | How |
+| --- | --- |
+| A held file cannot be deleted for good, and its stored copy cannot be retired | Triggers `entry_held` and `placement_held` (0033, replaced in 0063) |
+| A hold is never deleted; a compliance hold is never shortened | Trigger `file_hold_guard` |
+| Two live items in one folder cannot have the same name, whatever the case | Partial unique indexes on `entry` |
+| A person cannot have two personal workspaces, or an organization two team workspaces | Partial unique indexes on `storage_scope` |
+| A file has one public page | Partial unique index on `file_link` |
+| Used and reserved space are never negative | Checks on `quota` |
+
+## Changing the database
+
+1. Take the next free number, and tell others who work in parallel.
+2. Add columns and tables. Do not rename or drop.
+3. State in a comment at the top what it is for.
+4. Add the table here, and new routes or fields to the [API document](../06-api.yaml).
+5. Run the API tests on the embedded database and on PostgreSQL 16 ([how](DEVELOPMENT.md#tests)).
+
+Going back means running the older API on the newer database. One migration also changed data: 0023 ended sharing on files already in Trash, and going back does not bring that sharing back ([rollback](../ops/production.md#rollback)).
+
+Backups and restoring are in [incidents and recovery](../ops/incidents.md).

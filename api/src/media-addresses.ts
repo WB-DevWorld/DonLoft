@@ -1,6 +1,6 @@
 import { createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
 import type { Queryable } from './db.ts'
-import { storeOf, type BlobStore } from './storage.ts'
+import { allStores, readObject, type BlobStore } from './storage.ts'
 
 /**
  * Media addresses (docs/29-media.md). The same rules as the media edge (deploy/media-edge/sign.mjs):
@@ -227,7 +227,7 @@ export async function publishMedia(q: Queryable, store: BlobStore, scopeId: stri
     const name = randomUUID()
     const locator = `public/${name}.${ext}`
     const chunks: Buffer[] = []
-    for await (const part of await storeOf(store, x.account_id).read(x.locator)) chunks.push(Buffer.from(part as Uint8Array))
+    for await (const part of await readObject(store, x)) chunks.push(Buffer.from(part as Uint8Array))
     await store.put(locator, Buffer.concat(chunks))
     await q.query(
       `INSERT INTO media_public (name, scope_id, file_id, rendition_id, variant, media_type, ext, byte_length, sha256, account_id, locator)
@@ -259,7 +259,8 @@ export async function removeWithdrawnPublic(db: Queryable, store: BlobStore) {
     `SELECT name, account_id, locator FROM media_public WHERE withdrawn_at IS NOT NULL AND removed_at IS NULL LIMIT 500`,
   )
   for (const x of r.rows) {
-    await storeOf(store, x.account_id).remove(x.locator)
+    // A copy moved to another store may still sit in the one it left.
+    for (const s of allStores(store)) await s.remove(x.locator)
     await db.query(`UPDATE media_public SET removed_at = now() WHERE name = $1`, [x.name])
   }
   return r.rows.length

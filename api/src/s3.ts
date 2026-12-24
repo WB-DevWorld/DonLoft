@@ -16,6 +16,7 @@ import { Upload } from '@aws-sdk/lib-storage'
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner'
 import { SignatureV4 } from '@smithy/signature-v4'
 import { Readable } from 'node:stream'
+import { z } from 'zod'
 import { diskStore, type BlobStore, type DirectAccess, type Listed, type Multipart, type StoredPart } from './storage.ts'
 
 export interface S3Settings {
@@ -57,6 +58,8 @@ export function s3Store(s: S3Settings): BlobStore {
     // (Backblaze B2 among them). DonLoft checks its own SHA-256 instead.
     requestChecksumCalculation: 'WHEN_REQUIRED',
     responseChecksumValidation: 'WHEN_REQUIRED',
+    // Until the answer begins, a 16 MiB part on its way included. A download may then take any time.
+    requestHandler: { connectionTimeout: 5_000, requestTimeout: 300_000, throwOnRequestTimeout: true },
   })
   const prefix = s.prefix ? s.prefix.replace(/\/+$/, '') + '/' : ''
   const Key = (key: string) => {
@@ -307,12 +310,49 @@ export function s3FromEnv(env: NodeJS.ProcessEnv = process.env): BlobStore | nul
   })
 }
 
+const ExtraStores = z.array(
+  z
+    .object({
+      account: z.string().regex(/^[a-z0-9][a-z0-9-]{0,39}$/),
+      bucket: z.string().min(1),
+      region: z.string().min(1).default('auto'),
+      endpoint: z.url().optional(),
+      accessKeyId: z.string().min(1),
+      secretAccessKey: z.string().min(1),
+      prefix: z.string().optional(),
+      forcePathStyle: z.boolean().optional(),
+      publicEndpoint: z.url().optional(),
+    })
+    .strict(),
+)
+
+/** Stores used beside the main one: DONLOFT_EXTRA_STORES, a JSON list. It holds keys, so no message repeats it. */
+export function extraStores(env: NodeJS.ProcessEnv = process.env): BlobStore[] {
+  if (!env.DONLOFT_EXTRA_STORES?.trim()) return []
+  let value: unknown
+  try {
+    value = JSON.parse(env.DONLOFT_EXTRA_STORES)
+  } catch {
+    throw new Error('DONLOFT_EXTRA_STORES is not valid JSON')
+  }
+  const r = ExtraStores.safeParse(value)
+  if (!r.success) {
+    const at = [...new Set(r.error.issues.map((i) => [...i.path, ...(i.code === 'unrecognized_keys' ? [i.keys.join('/')] : [])].join('.') || 'the list'))].join(', ')
+    throw new Error(`DONLOFT_EXTRA_STORES has a missing, unknown or wrong setting at: ${at}`)
+  }
+  return r.data.map(s3Store)
+}
+
 /**
- * The store the API uses: an S3-compatible provider when DONLOFT_S3_BUCKET is set, otherwise local
- * disk. Files saved on disk before the provider was set stay readable from there.
+ * The stores the API uses. The main one is an S3-compatible provider when DONLOFT_S3_BUCKET is set,
+ * otherwise local disk. Files saved on disk before the provider was set stay readable from there.
  */
 export function storeFromEnv(env: NodeJS.ProcessEnv = process.env): BlobStore {
   const disk = diskStore(env.DONLOFT_STORAGE_DIR ?? './.data/objects')
   const s3 = s3FromEnv(env)
-  return s3 ? { ...s3, older: [disk] } : disk
+  const more = extraStores(env)
+  const accounts = [disk, ...(s3 ? [s3] : []), ...more].map((s) => s.account)
+  const twice = accounts.find((a, i) => accounts.indexOf(a) !== i)
+  if (twice) throw new Error(`Two storage accounts are called ${twice}; each needs its own name`)
+  return { ...(s3 ?? disk), ...(more.length ? { more } : {}), ...(s3 ? { older: [disk] } : {}) }
 }

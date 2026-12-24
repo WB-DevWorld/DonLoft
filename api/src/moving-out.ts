@@ -4,7 +4,7 @@ import type { Db, Queryable } from './db.ts'
 import type { Meter } from './meter.ts'
 import { isSafe, type Safety } from './safety.ts'
 import type { Sealer } from './sealed.ts'
-import { storeOf, type BlobStore } from './storage.ts'
+import { allStores, readObject, type BlobStore } from './storage.ts'
 import { openTarget, SourceError, TargetError, type OpenTarget, type Target, type TargetKeys } from './target.ts'
 import { manifests } from './moving-out-manifest.ts'
 
@@ -298,10 +298,15 @@ async function copyOne(d: Deps, job: JobRow, target: OpenTarget, x: Item) {
   // Not safe to hand out (src/safety.ts). One still being checked goes with "Try the failed files again".
   if (v.safety === 'blocked') return settle('skipped', 'file_blocked')
   if (!isSafe(v.safety)) return settle('failed', 'being_checked')
-  const from = storeOf(d.store, v.account_id)
-  if ((await from.size(v.locator)) !== v.byte_length) return settle('failed', 'unreadable')
+  // Any store with a whole copy will do; none has one only when the file is lost or cut short.
+  const sizes = await Promise.allSettled(allStores(d.store).map((s) => s.size(v.locator)))
+  if (!sizes.some((s) => s.status === 'fulfilled' && s.value === v.byte_length)) {
+    const down = sizes.find((s) => s.status === 'rejected')
+    if (down) throw down.reason
+    return settle('failed', 'unreadable')
+  }
   for (let tried = 1; ; tried++) {
-    const sent = await target.put(x.path, await from.read(v.locator).catch((e: unknown) => {
+    const sent = await target.put(x.path, await readObject(d.store, v).catch((e: unknown) => {
       throw new SourceError('our copy could not be read', { cause: e })
     }))
     d.meter.add({ scopeId: job.scope_id, kind: 'export', bytes: sent.bytes })

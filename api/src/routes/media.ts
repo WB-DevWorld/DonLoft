@@ -21,8 +21,9 @@ import {
   withdrawalKeysFor,
 } from '../media-addresses.ts'
 import type { TransferKind } from '../meter.ts'
-import { storeOf } from '../storage.ts'
+import { allStores, readObject } from '../storage.ts'
 import { safeSql } from '../safety.ts'
+import { publicTraffic } from '../traffic.ts'
 import { NOT_TAKEN_DOWN, refuseIfTakenDown } from '../takedown.ts'
 import { liveVersion, parseRange } from './versions.ts'
 
@@ -91,7 +92,7 @@ async function sendSize(
   } else reply.header('Content-Length', String(size))
   if (usage) req.transfer = { ...usage, bytes: range ? range.end - range.start + 1 : size }
   if (req.method === 'HEAD') return reply.send()
-  return reply.send(await storeOf(store, stored.account_id).read(stored.locator, range ?? undefined))
+  return reply.send(await readObject(store, stored, range ?? undefined))
 }
 
 /** Every address answers the same "not here", so nobody can tell withdrawn from never existed. */
@@ -115,7 +116,7 @@ interface SizeRow {
 }
 
 export const mediaRoutes =
-  ({ db, store }: Deps): FastifyPluginAsync =>
+  ({ db, store, config }: Deps): FastifyPluginAsync =>
   async (app) => {
     const base = () => mediaBase()
 
@@ -216,6 +217,8 @@ export const mediaRoutes =
         )
         const p = r.rows[0]
         if (!p || p.ext !== m[2]) throw gone()
+        // Public sizes count toward the workspace's daily public ceiling, like its pages and links.
+        await publicTraffic(db, config, p.scope_id)
         reply.header('Cache-Control', `public, max-age=${PUBLIC_DEVICE_SECONDS}`)
         return sendSize(req, reply, p, store, { scopeId: p.scope_id, kind: 'links' })
       },
@@ -324,7 +327,7 @@ export const mediaRoutes =
             await store.remove(locator)
             throw e
           })
-        for (const o of saved) await storeOf(store, o.account_id).remove(o.locator)
+        for (const o of saved) for (const s of allStores(store)) await s.remove(o.locator)
         reply.code(saved.length ? 200 : 201)
         return { profile, name: variant, mediaType: type, width: size.width, height: size.height, bytes: body.length, ...(size.durationMs != null ? { durationMs: size.durationMs } : {}), path: sizePath(locator) }
       },

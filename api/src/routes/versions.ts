@@ -11,7 +11,7 @@ import type { TransferKind } from '../meter.ts'
 import { attachment } from '../media.ts'
 import { PHOTO_PROFILE } from '../renditions.ts'
 import { assertSafe, withSafety, type Safety } from '../safety.ts'
-import { storeOf, type BlobStore, type ByteRange } from '../storage.ts'
+import { allStores, readObject, type BlobStore, type ByteRange } from '../storage.ts'
 import type { FastifyReply, FastifyRequest } from 'fastify'
 
 export interface VersionRow {
@@ -204,7 +204,7 @@ export const versionRoutes =
       const sent = range ? range.end - range.start + 1 : size
       reply.header('Content-Length', String(sent))
       req.transfer = { scopeId: req.params.scopeId, kind: 'previews', bytes: sent }
-      return reply.send(await storeOf(store, r.account_id).read(r.locator, range ?? undefined))
+      return reply.send(await readObject(store, r, range ?? undefined))
     }
     app.get<{ Params: SizeParams }>('/scopes/:scopeId/items/:itemId/versions/:versionId/renditions/:variant', readSize)
     app.get<{ Params: SizeParams }>('/scopes/:scopeId/items/:itemId/versions/:versionId/renditions/:profile/:variant', readSize)
@@ -230,9 +230,9 @@ export async function sendVersion(
 ) {
   const size = version.byte_length
   const sha = Buffer.from(version.sha256)
-  const from = storeOf(store, version.account_id)
-  if ((req.query as { address?: string }).address === '1' && from.direct && size > 0) {
-    const a = await from.direct.signRead(version.locator, {
+  const direct = allStores(store).find((s) => s.account === version.account_id)?.direct
+  if ((req.query as { address?: string }).address === '1' && direct && size > 0) {
+    const a = await direct.signRead(version.locator, {
       disposition: attachment(name),
       mediaType: version.media_type,
       seconds: READ_ADDRESS_SECONDS,
@@ -260,5 +260,5 @@ export async function sendVersion(
   } else reply.header('Content-Length', String(size))
   req.transfer = { ...usage, bytes: range ? range.end - range.start + 1 : size }
   if (size === 0) return reply.send(Buffer.alloc(0))
-  return reply.send(await from.read(version.locator, range ?? undefined))
+  return reply.send(await readObject(store, version, range ?? undefined))
 }

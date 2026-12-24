@@ -55,6 +55,11 @@ test('operators are told what is wrong, and nothing when all is well', () => {
     countMismatches: 2,
   })
   assert.equal(bad.length, 4)
+  const health = { at: quiet.asOf, milliseconds: 9, failures: 1, failingSince: quiet.asOf }
+  const failing = (failures: number) =>
+    attention({ ...quiet, accounts: [{ ...quiet.accounts[0], health: { ...health, failures } }] })
+  assert.deepEqual(failing(1), [], 'one bad check may be a hiccup')
+  assert.match(failing(2)[0], /^This server’s disk has not worked since /)
   assert.match(bad[0], /^2 stored files or previews are missing or damaged/)
   assert.match(bad[1], /only 5 B free/)
   assert.match(bad[3], /^Expire uploads failed 1 time in a row/)
