@@ -16,6 +16,8 @@ import { pruneReports } from './routes/moderation.ts'
 import { expireUploads } from './routes/uploads.ts'
 import { processMediaJobs, removeOrphanRenditions } from './renditions.ts'
 import { storeFromEnv } from './s3.ts'
+import { checkScanner, processScanJobs, queueUnscanned, releaseWaiting } from './safety.ts'
+import { clamd } from './scanner.ts'
 import { pruneEvents, relayWebhooks } from './webhooks.ts'
 
 const config = loadConfig()
@@ -33,8 +35,27 @@ const track = (work: Promise<unknown>) => {
 }
 // Sizes are made one image at a time, right after each upload and once a minute.
 const makeSizes = () => track(processMediaJobs(db, store))
+// New files wait for the virus scanner, when there is one, and photos get their sizes once they pass.
+const scanner = config.scanner && clamd(config.scanner.host, config.scanner.port)
+let scannerDown = false
+const checkFiles = () => {
+  if (!scanner) return
+  track(
+    processScanJobs(db, store, scanner, config).then((r) => {
+      if (r.checked) makeSizes()
+      if (r.blocked) app.log.warn({ blocked: r.blocked }, 'files blocked by the safety check')
+      if (r.down && !scannerDown) app.log.error({ reason: r.down }, 'virus scanner away; new files wait')
+      scannerDown = !!r.down
+    }),
+  )
+}
+const onContentSaved = () => {
+  makeSizes()
+  checkFiles()
+}
 const meter = new Meter(db)
-const app = buildApp({ db, config, store, meter, onMediaQueued: makeSizes }, { logger: true })
+const app = buildApp({ db, config, store, meter, onContentSaved }, { logger: true })
+if (!scanner) app.log.warn('no virus scanner is set up; files are not scanned (DONLOFT_SCANNER)')
 // Each of these runs in one copy of the API at a time, most about once a minute (src/jobs.ts).
 const minutely = (name: string, run: Job['run']): Job => ({ name, everyMs: 60_000, run })
 const jobs = [
@@ -53,18 +74,25 @@ const jobs = [
   minutely('prune-picks', () => prunePicks(db)),
   minutely('prune-emails', () => pruneEmails(db)),
   minutely('prune-rate-limits', () => pruneRateLimits(db)),
+  // With no scanner nothing may be left waiting for one.
+  minutely('file-checks', () => (scanner ? queueUnscanned(db, config) : releaseWaiting(db))),
+  ...(scanner ? [{ name: 'virus-scanner', everyMs: 600_000, run: () => checkScanner(scanner) }] : []),
   minutely('prune-exports', () => pruneExports(db)),
   minutely('prune-reports', () => pruneReports(db)),
   // Compares storage with the records and only counts (src/inventory.ts).
   { name: 'storage-report', everyMs: 24 * 3600_000, run: async () => app.log.info({ stores: await recordInventory(db, store) }, 'storage report') },
 ]
 await registerJobs(db, jobs)
+if (!scanner) await db.query(`DELETE FROM scheduled_job WHERE name = 'virus-scanner'`)
 const runner = jobRunner(db, jobs, { onError: (err, job) => app.log.error({ err, job }, 'timed job failed') })
 const sweep = setInterval(() => void runner.tick().catch((e) => app.log.error(e)), 5_000)
 sweep.unref()
 // Every copy makes sizes: this picks up retries and photos whose copy stopped.
 const sizes = setInterval(makeSizes, 60_000)
 sizes.unref()
+// Retries, older files, and files whose copy stopped.
+const checks = setInterval(checkFiles, 5_000)
+checks.unref()
 // Events reach connected apps within a few seconds of the change.
 const relay = setInterval(() => {
   track(
@@ -95,6 +123,7 @@ mail.unref()
 const close = async () => {
   clearInterval(sweep)
   clearInterval(sizes)
+  clearInterval(checks)
   clearInterval(relay)
   clearInterval(count)
   clearInterval(moveOut)

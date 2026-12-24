@@ -5,6 +5,7 @@ import type { Db, Queryable } from './db.ts'
 import { lockTree } from './entries.ts'
 import { emit } from './events.ts'
 import { heldFile, heldVersion } from './holds.ts'
+import { safeSql } from './safety.ts'
 
 /*
  * What DonLoft may delete by itself (docs/32-keeping-files.md): items whose time in Trash is over,
@@ -59,17 +60,21 @@ const HIDDEN = `hidden AS (
 /**
  * Every version of the live files of scope $1 (of file $2 only, unless null), judged by keeping the
  * newest $3 and what was replaced in the last $4 days: `old` is past both, `removable` is old and
- * needed by nobody.
+ * needed by nobody. While a newer version is being checked or blocked (src/safety.ts), the newest one
+ * that can be opened stays.
  */
 const JUDGED = `WITH RECURSIVE ${HIDDEN}, placed AS (
     SELECT v.scope_id, v.file_id, v.id, v.content_id, e.display_name, v.id = e.current_version_id AS current,
       row_number() OVER (PARTITION BY v.file_id ORDER BY v.sequence DESC) AS place,
-      lead(v.created_at) OVER (PARTITION BY v.file_id ORDER BY v.sequence) AS replaced_at
+      lead(v.created_at) OVER (PARTITION BY v.file_id ORDER BY v.sequence) AS replaced_at,
+      ${safeSql('c')} AND NOT coalesce(bool_or(${safeSql('c')}) OVER (PARTITION BY v.file_id ORDER BY v.sequence
+        ROWS BETWEEN 1 FOLLOWING AND UNBOUNDED FOLLOWING), false) AS newest_safe
     FROM file_version v JOIN entry e ON e.scope_id = v.scope_id AND e.id = v.file_id
+    JOIN content c ON c.scope_id = v.scope_id AND c.id = v.content_id
     WHERE v.scope_id = $1 AND ($2::uuid IS NULL OR v.file_id = $2::uuid) AND v.removed_at IS NULL AND e.state = 'active'
       AND (e.parent_id IS NULL OR e.parent_id NOT IN (SELECT id FROM hidden))
   ), aged AS (
-    SELECT p.*, NOT p.current AND p.place > $3::int AND p.replaced_at <= now() - make_interval(days => $4::int) AS old FROM placed p
+    SELECT p.*, NOT p.current AND NOT p.newest_safe AND p.place > $3::int AND p.replaced_at <= now() - make_interval(days => $4::int) AS old FROM placed p
   ), judged AS (
     SELECT a.*, CASE WHEN a.old THEN NOT ${inUse('a')} AND NOT ${heldVersion('a.scope_id', 'a.file_id', 'a.id')} ELSE false END AS removable
     FROM aged a

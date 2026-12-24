@@ -10,6 +10,8 @@ export type Version = {
   n?: number
   /** The server's checksum of the contents, where it has one. */
   sha256?: string
+  /** It cannot be opened or shared: still being checked for viruses, or refused by that check. */
+  held?: 'checking' | 'blocked'
   /** Where it came from and what it shows, in the owner's words. */
   about?: import('./about').About
 }
