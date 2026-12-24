@@ -543,6 +543,13 @@ export default function Home() {
     }
   }, [])
   useEffect(() => {
+    // Settings and Help open over a page, so their addresses lead there and open them.
+    if (!ready || !signed || (section !== 'settings' && section !== 'help')) return
+    window.history.replaceState(null, '', '#home')
+    setRoute('home')
+    show(section)
+  }, [ready, signed, section])
+  useEffect(() => {
     document.documentElement.dataset.mode =
       dark && signed && !publicPages.includes(section) && !isRecipient(route) ? 'dark' : 'light'
     document.title =

@@ -550,7 +550,7 @@ export function Inspector({
       : []),
   ]
   return (
-    <Modal title="File inspector" close={close} wide>
+    <Modal title="Inspect file" close={close} wide>
       <div className="dlm-detail">
         <button className="dlm-blurb" disabled={!!x.trash} onClick={jump(open)}>
           <span className="sr-only">Open </span>

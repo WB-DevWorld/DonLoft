@@ -1,6 +1,7 @@
 // Connected mode: the main workspace reads and changes files on the DonLoft API instead of this
 // browser. It is on when the build has an API address (NEXT_PUBLIC_API_URL); the demo build has
 // none and keeps its sample data in the browser.
+import { LESS_DATA_MAX_BYTES, lessData } from './dataUse'
 import {
   ApiProblem,
   apiClient,
@@ -409,7 +410,9 @@ if (connected)
       // Read once into the ZIP, so not worth a place in the page's cache.
       return patiently(() => session.api.exportContent(session.scope, src.slice(7)))
     }
-    if (thumb && (sizes.get(src) ?? 0) > THUMB_MAX_BYTES) throw Error('Too large for a thumbnail')
+    const most = lessData() ? LESS_DATA_MAX_BYTES : THUMB_MAX_BYTES
+    if (thumb && !cache.has(src) && (sizes.get(src) ?? 0) > most)
+      throw Error('Too large for a thumbnail')
     let p = cache.get(src)
     if (!p) {
       if (src.startsWith('link:')) {

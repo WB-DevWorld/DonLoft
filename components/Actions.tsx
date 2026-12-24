@@ -115,7 +115,7 @@ export function Actions({
     move: 'Move to',
     copy: 'Copy to',
     share: 'Manage access',
-    publish: 'Public access',
+    publish: x?.publicId ? 'Manage publication' : 'Publish',
     peer: 'Use in another app',
     purge: 'Delete forever?',
     details: 'Details',

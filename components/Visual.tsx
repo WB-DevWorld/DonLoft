@@ -1,6 +1,7 @@
 import { hasActiveUse } from '../lib/usage'
 import { sharedByMe } from '../lib/access'
 import { useEffect, useState, useRef, ReactNode } from 'react'
+import { useLessData } from '../lib/dataUse'
 import { useModalDialog } from '../lib/dialogFocus'
 import {
   File,
@@ -135,8 +136,23 @@ export function TypeIcon({ x }: { x: Item }) {
 }
 function Photo({ src }: { src: string }) {
   const [url, set] = useState(src.startsWith('/') ? src : '')
+  const [seen, setSeen] = useState(false)
+  const place = useRef<SVGSVGElement>(null)
+  const less = useLessData()
+  // A small picture is drawn from the whole file, so one that is far down the page waits.
   useEffect(() => {
-    if (src.startsWith('/')) return
+    if (seen || !place.current) return
+    const watch = new IntersectionObserver(
+      (all) => {
+        if (all.some((e) => e.isIntersecting)) setSeen(true)
+      },
+      { rootMargin: '300px' },
+    )
+    watch.observe(place.current)
+    return () => watch.disconnect()
+  }, [seen])
+  useEffect(() => {
+    if (src.startsWith('/') || !seen) return
     let dead = false,
       u = ''
     getBlob(src, true)
@@ -151,7 +167,7 @@ function Photo({ src }: { src: string }) {
       dead = true
       if (u) URL.revokeObjectURL(u)
     }
-  }, [src])
+  }, [src, seen, less])
   return url ? (
     <img
       className={'cover' + (url.endsWith('.png') ? ' pdfcover' : '')}
@@ -160,7 +176,7 @@ function Photo({ src }: { src: string }) {
       alt=""
     />
   ) : (
-    <Pic />
+    <Pic ref={place} />
   )
 }
 export function Thumb({ x }: { x: Item }) {
