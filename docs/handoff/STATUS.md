@@ -59,6 +59,7 @@ The owner approved the open recommendations on 23 December, 22:30 UTC, and asked
 | --- | --- |
 | The production web address and server | Any production deployment, and the AccessLobby production request |
 | Backblaze B2 keys: one bucket for files, and a second one for backups with a key that cannot delete. A Cloudflare token for donloft.com | Production storage, direct uploads, off-server backups |
+| An email service account with the sending domain verified ([steps](../ops/email.md)). Optional: without it the owner of a file copies the invitation link | Invitation and file request emails |
 | Company name, country, address, contact emails; approval of the Terms and Privacy texts. Matlao's approved terms name BPA CETECH GLOBAL LTD in Accra; the owner has not said whether DonLoft uses the same company | Public legal pages, and the production build, which refuses drafts |
 | One sign-in and sign-out on staging | Proof of the new sign-in behaviour with a real account |
 
