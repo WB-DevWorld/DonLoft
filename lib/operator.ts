@@ -12,6 +12,10 @@ import { examples, type Work } from './costs'
 import { researchDate } from './prices'
 import { bytes } from './types'
 
+/** What people call a storage account. */
+export const storageName = (a: { id: string; adapter: string }) =>
+  a.adapter === 'disk' ? 'this server’s disk' : a.id
+
 /** Addresses of the operator pages. The last three are planning tools with public prices. */
 export const operatorViews = [
   'operations',
@@ -148,9 +152,9 @@ export function attention(o: Operations): string[] {
     if (damaged)
       out.push(
         plural(damaged, 'stored file or preview is', 'stored files or previews are') +
-          ' missing or damaged in “' +
-          a.id +
-          '”.',
+          ' missing or damaged on ' +
+          storageName(a) +
+          '.',
       )
     if (a.freeBytes !== undefined && a.totalBytes && a.freeBytes < a.totalBytes * 0.1)
       out.push('The disk holding “' + a.id + '” has only ' + bytes(a.freeBytes) + ' free.')
