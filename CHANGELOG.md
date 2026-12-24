@@ -26,6 +26,7 @@ What changed for people, newest first. DonLoft has **no public release**: everyt
 - This knowledge base
 
 **Changed**
+- Lists show a small picture of every photo the server can read, also above 8 MB, and no longer download the whole photo for it
 - A share or a withdrawal is reported only after the server agrees ([106](https://github.com/WB-DevWorld/DonLoft/pull/106))
 - Moving a file to Trash ends its sharing for good; a restored file is private ([83](https://github.com/WB-DevWorld/DonLoft/pull/83))
 - Shared files stay out of search engines ([97](https://github.com/WB-DevWorld/DonLoft/pull/97))

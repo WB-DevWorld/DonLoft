@@ -126,7 +126,7 @@ export async function forgetDevice() {
   await transaction('readwrite', (s) => s.delete(IDBKeyRange.bound(OFFLINE, OFFLINE + '\uffff')))
   await removeBlob(SNAPSHOT)
 }
-type RemoteBlobs = (src: string, thumb: boolean) => Promise<Blob>
+type RemoteBlobs = (src: string, width?: number) => Promise<Blob>
 let remote: RemoteBlobs | undefined
 /** Where the browser can fetch a large file by itself; undefined when the page should. */
 let addressOf: ((src: string) => Promise<string | undefined>) | undefined
@@ -141,15 +141,18 @@ export const isRemoteSrc = (src: string) =>
   src.startsWith('link:') ||
   src.startsWith('export:') ||
   src.startsWith('gallery:')
-/** Read a version's bytes. Pass thumb for a picture in a list, which may be refused if large. */
-export async function getBlob(src: string, thumb = false): Promise<Blob> {
+/**
+ * Read a version's bytes. With `width`, a small picture of a photo about that many pixels wide; a
+ * large photo that has none is refused.
+ */
+export async function getBlob(src: string, width?: number): Promise<Blob> {
   if (isRemoteSrc(src)) {
     if (pinned.has(src)) {
       const kept = await take(OFFLINE + src).catch(() => undefined)
       if (kept) return kept
     }
     if (!remote) throw Error('Sign in to open this file')
-    return remote(src, thumb)
+    return remote(src, width)
   }
   if (src.startsWith('/')) {
     const r = await fetch(src)

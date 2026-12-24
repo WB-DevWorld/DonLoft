@@ -215,6 +215,48 @@ describe('sizes through the API', () => {
     for (const n of names) assert.match(n, /^renditions\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.webp$/)
   })
 
+  test('links and collections give small pictures under the same rules as the file', async () => {
+    const u = await upload('lena', 'shore.jpg', await photo(1200, 800))
+    const note = await upload('lena', 'note.txt', Buffer.from('hello'))
+    const mine = { ...u.headers, 'idempotency-key': randomUUID() }
+    const send = (method: 'PUT' | 'POST' | 'DELETE', path: string, payload?: object) =>
+      t.app.inject({ method, url: `/v1/scopes/${u.scope}${path}`, payload, headers: { ...mine, 'idempotency-key': randomUUID() } })
+    const anon = (url: string) => t.app.inject({ method: 'GET', url })
+    const width = async (r: { rawPayload: Buffer }) => (await sharp(r.rawPayload).metadata()).width
+    const link = async (body: object) => {
+      const r = await send('POST', `/items/${u.fileId}/review-links`, { mode: 'pinned', days: 7, ...body })
+      assert.equal(r.statusCode, 201, r.body)
+      return `/v1/links/${r.json().token}/content?width=360`
+    }
+    const pin = (x: typeof u, name: string) => ({ itemId: x.fileId, versionId: x.versionId, name })
+    const id = randomUUID()
+    const ed = { title: 'Coast', description: '', pins: [pin(u, 'a.jpg'), pin(note, 'b.txt')] }
+    const token = (await send('PUT', `/collections/${id}`, { published: ed })).json().published.token
+    const inGallery = (x: typeof u) => `/v1/links/gallery/${token}/files/${x.versionId}?width=360`
+
+    const open = await link({})
+    for (const url of [open, inGallery(u)]) assert.equal((await anon(url)).json().code, 'preview_pending')
+    await processMediaJobs(t.db, t.store)
+    for (const url of [open, inGallery(u)]) {
+      const r = await anon(url)
+      assert.deepEqual([r.statusCode, r.headers['content-type'], await width(r)], [200, 'image/webp', 360])
+      assert.equal(r.headers['cache-control'], 'no-store')
+    }
+    assert.equal((await anon(inGallery(note))).json().code, 'no_size', 'never the file itself')
+
+    // A small picture is not a download, so a link that limits downloads gives none.
+    const count = await t.db.query<{ n: number }>(`SELECT sum(downloads)::int AS n FROM file_link WHERE scope_id = $1`, [u.scope])
+    assert.equal(count.rows[0]!.n, 0)
+    assert.equal((await anon(await link({ maxDownloads: 1 }))).json().code, 'no_size')
+    assert.equal((await anon(await link({ password: 'secret-word' }))).json().code, 'password_required')
+
+    // Ended access ends the small picture too.
+    await send('PUT', `/collections/${id}`, { draft: ed, published: null })
+    assert.equal((await anon(inGallery(u))).statusCode, 404)
+    await t.db.query(`UPDATE file_link SET revoked_at = now() WHERE scope_id = $1`, [u.scope])
+    assert.equal((await anon(open)).json().code, 'link_unavailable')
+  })
+
   test('kinds without sizes and unreadable photos say so and keep working', async () => {
     const text = await upload('yaw', 'notes.txt', Buffer.from('hello'))
     const fake = await upload('yaw', 'fake.jpg', Buffer.from('this is not a jpeg at all'))

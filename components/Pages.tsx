@@ -114,8 +114,8 @@ export function SettingsContent({
           <span>
             Use less data
             <small className="hint" id="less-data">
-              Lists show small pictures only for small files. Files you open or download stay the
-              same.
+              Lists use the smallest pictures and skip large photos that have none. Files you open
+              or download stay the same.
             </small>
           </span>
           <button

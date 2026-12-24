@@ -17,7 +17,7 @@ import { NOT_TAKEN_DOWN, outsideVersion } from '../takedown.ts'
 import { makeFolder } from './items.ts'
 import { changeItem, checkRevision } from './lifecycle.ts'
 import { deviceOf, ifMatch, rememberCopy } from './sharing.ts'
-import { sendVersion } from './versions.ts'
+import { previewPending, sendPicture, sendVersion, smallPicture, WIDTH } from './versions.ts'
 
 /**
  * What the person a file or folder was shared with can do with it (docs/05: private, shared and
@@ -31,6 +31,7 @@ const ListQuery = z.object({
   limit: z.coerce.number().int().min(1).max(200).default(200),
 })
 const ReadQuery = z.object({ version: z.uuid().optional(), address: z.string().optional() })
+const LookQuery = ReadQuery.extend({ width: WIDTH })
 const NewFolder = z.object({ name: z.string().min(1).max(255), parentId: z.uuid().nullable() }).strict()
 const Change = z
   .object({ name: z.string().min(1).max(255).optional(), parentId: z.uuid().optional() })
@@ -133,16 +134,22 @@ export const sharedRoutes =
       return sendVersion(req, reply, store, version, file.display_name, { scopeId: file.scope_id, kind: 'shared' })
     })
 
-    // To look at in the page. A photo comes in its largest served size, not as the original.
+    // To look at in the page. A photo comes in its largest served size, not as the original, or with
+    // ?width= in a small one for a list.
     // Documents, sound and video need their own bytes to be shown, so "view only" takes away the
     // download, not every way to keep what is on the screen. The interface says so too.
     app.get<{ Params: I }>('/shared/:accessId/items/:itemId/preview', async (req, reply) => {
       const actor = actorOf(req)
-      const { version: wanted } = parse(ReadQuery, req.query)
+      const { version: wanted, width } = parse(LookQuery, req.query)
       const device = deviceOf(req.headers['x-device-id'])
       const { file, version, size } = await db.tx(async (q) => {
         const g = await openGrant(q, actor, req.params.accessId, 'viewer', true)
         const found = await shownVersion(q, g, req.params.itemId, wanted)
+        if (width) {
+          const small = await smallPicture(q, g.scope_id, found.version.id, width)
+          if (device) await rememberCopy(q, g, device)
+          return { ...found, size: small }
+        }
         const type = found.version.media_type
         if (!SHOWN.test(type)) throw conflict('preview_unavailable', 'This kind of file cannot be shown here, and it was shared for viewing only.')
         const r = await q.query<{ media_type: string; byte_length: number; sha256: Uint8Array; account_id: string; locator: string; job: string | null }>(
@@ -155,19 +162,13 @@ export const sharedRoutes =
         )
         const made = r.rows[0]
         if (PHOTO_TYPES.has(type) && (made?.job === 'pending' || made?.job === 'running'))
-          throw new ApiError(503, 'preview_pending', 'The preview is being made. Try again in a moment.', { 'Retry-After': '5' })
+          throw previewPending()
         if (device) await rememberCopy(q, g, device)
         return { ...found, size: made?.locator ? made : null }
       })
       const usage = { scopeId: file.scope_id, kind: 'shared' as const }
       if (!size) return sendVersion(req, reply, store, version, file.display_name, usage, true)
-      reply.header('Content-Type', size.media_type)
-      reply.header('Content-Disposition', 'inline')
-      reply.header('Content-Security-Policy', "default-src 'none'; sandbox")
-      reply.header('Cross-Origin-Resource-Policy', 'same-site')
-      reply.header('Content-Length', String(size.byte_length))
-      req.transfer = { ...usage, bytes: size.byte_length }
-      return reply.send(await storeOf(store, size.account_id).read(size.locator))
+      return sendPicture(req, reply, store, size, usage)
     })
 
     app.post<{ Params: A }>('/shared/:accessId/folders', async (req, reply) => {

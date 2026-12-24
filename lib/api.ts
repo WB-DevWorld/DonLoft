@@ -1419,12 +1419,16 @@ export function apiClient({ base, person, csrf, onEnded, fetch: f = fetch }: Api
           }),
         f,
       ),
-    /** The same file to look at, for someone who may not download it. */
-    sharedPreview: async (accessId: string, itemId: string, deviceId: string) =>
+    /** The same file to look at, for someone who may not download it. With `width`, a small size. */
+    sharedPreview: async (accessId: string, itemId: string, deviceId: string, width?: number) =>
       (
-        await call('GET', `/shared/${accessId}/items/${itemId}/preview`, {
-          headers: { 'X-Device-ID': deviceId },
-        })
+        await call(
+          'GET',
+          `/shared/${accessId}/items/${itemId}/preview${width ? `?width=${width}` : ''}`,
+          {
+            headers: { 'X-Device-ID': deviceId },
+          },
+        )
       ).blob(),
     createSharedFolder: (accessId: string, name: string, parentId: string | null) =>
       json<SharedEntry>('POST', `/shared/${accessId}/folders`, {

@@ -34,7 +34,7 @@
 | DL-019 | S3 | Open | The text is English only | A decision on languages. Owner: DonLoft's owner | A market is chosen |
 | DL-020 | S3 | Unknown | How long pages take on a real phone and connection | Measure on staging, then set limits in the standard | Real people arrive |
 | DL-021 | S2 | Open | A person who leaves an organization is noticed when they next use DonLoft. Review links they made stay open until then, or until a manager removes them | A message from AccessLobby when membership ends. Owner of the message: AccessLobby | AccessLobby sends it |
-| DL-022 | S3 | Open | A small picture is still drawn from the whole file, now only near the screen | Use the photo sizes the server already makes for apps | The media work reaches people's own files |
+| DL-022 | S3 | Fixed | A small picture was drawn from the whole file, and a photo over 8 MB showed none | Lists take the sizes the server makes. `tests/pictures.test.ts`, `tests/e2e/stability.mjs`, `api/tests/media.test.ts` | A new kind of link or share |
 | DL-023 | S2 | Fixed | Someone opening a link with a bad connection was told that it had expired or been withdrawn. A collection or file request stayed on "Opening link…" for ever | `tests/e2e/withdrawal.mjs` | A new kind of link |
 
 ## History

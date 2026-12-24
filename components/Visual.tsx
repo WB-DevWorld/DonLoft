@@ -2,6 +2,7 @@ import { hasActiveUse } from '../lib/usage'
 import { sharedByMe } from '../lib/access'
 import { useEffect, useState, useRef, ReactNode } from 'react'
 import { useLessData } from '../lib/dataUse'
+import { pictureWidth } from '../lib/pictures'
 import { useModalDialog } from '../lib/dialogFocus'
 import {
   File,
@@ -137,15 +138,17 @@ export function TypeIcon({ x }: { x: Item }) {
 }
 function Photo({ src }: { src: string }) {
   const [url, set] = useState(src.startsWith('/') ? src : '')
-  const [seen, setSeen] = useState(false)
+  // How wide its place is, once it has come near the screen.
+  const [seen, setSeen] = useState(0)
   const place = useRef<SVGSVGElement>(null)
   const less = useLessData()
-  // A small picture is drawn from the whole file, so one that is far down the page waits.
+  // One that is far down the page waits.
   useEffect(() => {
     if (seen || !place.current) return
     const watch = new IntersectionObserver(
       (all) => {
-        if (all.some((e) => e.isIntersecting)) setSeen(true)
+        const near = all.find((e) => e.isIntersecting)
+        if (near) setSeen(near.target.parentElement?.clientWidth || 1)
       },
       { rootMargin: '300px' },
     )
@@ -156,7 +159,7 @@ function Photo({ src }: { src: string }) {
     if (src.startsWith('/') || !seen) return
     let dead = false,
       u = ''
-    getBlob(src, true)
+    getBlob(src, pictureWidth(seen, window.devicePixelRatio || 1, less))
       .then((b) => {
         if (!dead) {
           u = URL.createObjectURL(b)

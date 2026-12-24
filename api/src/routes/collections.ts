@@ -22,7 +22,7 @@ import { chooseStore } from '../store-rules.ts'
 import { saveContent } from '../safety.ts'
 import { checkUploadSize } from '../usage.ts'
 import { blockedIn, outsideVersion, refuseIfTakenDown, refuseTarget, targetTakenDown, type Blocked } from '../takedown.ts'
-import { liveVersion, sendVersion } from './versions.ts'
+import { liveVersion, sendPicture, sendVersion, smallPicture, WIDTH } from './versions.ts'
 
 /**
  * Collections (a published set of pinned versions, read through a gallery token) and file
@@ -115,6 +115,8 @@ const toRequest = (r: RequestRow, blocked?: Blocked) => ({
   notify: !!r.notify_email,
   ...(r.token ? { token: r.token } : {}),
 })
+
+const PictureQuery = z.object({ width: WIDTH })
 
 // The gallery: anyone with the token. Files that stopped being available are left out.
 export async function gallery(q: Queryable, t: string) {
@@ -252,6 +254,9 @@ export const collectionRoutes =
       const f = g.files.find((x) => x.version.id === req.params.versionId)
       if (!f) throw notFound()
       await publicTraffic(db, config, g.scopeId)
+      const { width } = parse(PictureQuery, req.query)
+      if (width)
+        return sendPicture(req, reply, store, await smallPicture(db, g.scopeId, f.version.id, width), { scopeId: g.scopeId, kind: 'links' })
       return sendVersion(req, reply, store, f.version, f.pin.name, { scopeId: g.scopeId, kind: 'links' })
     })
 

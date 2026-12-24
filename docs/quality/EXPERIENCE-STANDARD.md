@@ -85,8 +85,8 @@ One word for one thing, in the menu, the dialog title, the button and the messag
 
 ## A slow or paid connection
 
-- Lists fetch a small picture when it comes near the screen.
-- **Use less data** in Settings draws small pictures only from files up to 256 KB. Without a choice, DonLoft follows the browser's own data saver. It never changes files that people open or download, and never hides a price, an audience or a consequence.
+- Lists fetch a small picture when it comes near the screen, in a size the server made, never a large original.
+- **Use less data** in Settings takes the smallest size, and draws a picture that has no sizes only from a file up to 256 KB. Without a choice, DonLoft follows the browser's own data saver. It never changes files that people open or download, and never hides a price, an audience or a consequence.
 - An answer that has not come after 45 seconds is treated as no answer. Uploads and downloads have no such limit.
 
 | Budget | Limit | On 24 December | Kept by |
