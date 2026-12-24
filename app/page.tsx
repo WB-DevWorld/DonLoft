@@ -43,6 +43,8 @@ import { canCompare, comparisonChange } from '../lib/compare'
 import Costs from '../components/Costs'
 import AppsPage, { HandOver } from '../components/AppsPage'
 import RemotePeople from '../components/RemotePeople'
+import { ReportDialog } from '../components/Report'
+import { StaffNotice } from '../components/StaffNotice'
 import Team from '../components/Team'
 import { RestoredDialog } from '../components/EndedSharing'
 import { InviteProblem, type InviteTrouble } from '../components/InviteProblem'
@@ -76,6 +78,7 @@ import { useLinks } from '../lib/useLinks'
 import { sorts, useFilters } from '../lib/useFilters'
 import { audience, pinnedNumber } from '../lib/usage'
 import {
+  accessOf,
   connected,
   exportItems,
   clearAllCopies,
@@ -176,13 +179,15 @@ export default function Home() {
     { who, setWho, syncing, setSyncing, stranded, strand, authMode, setAuthMode } = workspace,
     { quota, team, setTeam, attach, knowTeam, reload, openSpace } = workspace,
     { settled, save, patch, notes, describeVersion, toggleOffline, sendFile, commit } = workspace,
-    { mayEdit, mayManage, viewOnly } = workspace
+    { mayEdit, mayManage, viewOnly, suspended } = workspace
   const items = model.items.filter((x) => x.space === space),
     events = model.events.filter((e) => e.space === space)
   const [start, setStart] = useState('Home')
   const [hidden, setHidden] = useState<string[]>([])
   const mediaOrder = useRef<string[]>([])
   const [inspectId, inspecting] = useState('')
+  // A file someone shared with this person, being reported to DonLoft.
+  const [reporting, report] = useState<Item>()
   const [viewName, nameView] = useState('')
   const collections = model.collections ?? []
   const resolved = !route && signed ? startPage(start) : destination(route, signed)
@@ -889,6 +894,7 @@ export default function Home() {
       return (
         <Recipient
           key={route}
+          token={slug}
           item={linked.item}
           review={review}
           signed={signed}
@@ -1273,6 +1279,12 @@ export default function Home() {
               ))}
             </div>
           )}
+          {connected && !searching && (
+            <StaffNotice
+              {...{ suspended, page, items, collections, space }}
+              requests={model.requests}
+            />
+          )}
           {!searching && (
             <PageNote {...{ page, connected, space }} inFolder={!!here} offlineReady={shell} />
           )}
@@ -1450,6 +1462,7 @@ export default function Home() {
           star={() => cur && star(cur)}
           offline={() => cur && toggleOffline(cur, display(cur))}
           inspect={() => cur && inspecting(cur.id)}
+          report={() => cur && report(cur)}
           view={(what) => {
             if (!cur) return
             see(cur.id)
@@ -1458,6 +1471,13 @@ export default function Home() {
           showTransfers={() => transfers.current?.show()}
           {...{ space, switchTo, connected, who, busy, notify, go, show }}
           {...{ mayManage, publicView, ask, picker }}
+        />
+      )}
+      {reporting && remote.current && (
+        <ReportDialog
+          what="file"
+          send={(body) => remote.current!.api.reportShared(accessOf(reporting), body)}
+          close={() => report(undefined)}
         />
       )}
       {inviteTrouble && (

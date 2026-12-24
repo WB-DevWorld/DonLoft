@@ -239,3 +239,37 @@
     padding-inline: 6px;
   }
 }
+.op-actions,
+.op-search {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: 14px 0 0;
+}
+.op-search {
+  margin: 0 0 12px;
+}
+.op-search input {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+.op-actions p {
+  margin: 0;
+}
+.op-list dd,
+.op-list small,
+.op-list code {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.op-form textarea {
+  width: 100%;
+  padding: 9px 11px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  color: var(--ink);
+  background: var(--surface);
+  font: inherit;
+  font-weight: 400;
+}
