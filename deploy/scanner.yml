@@ -4,6 +4,10 @@ services:
   scanner:
     image: clamav/clamav:1.4
     restart: unless-stopped
+    # As every other container (docs/ops/monitoring.md).
+    logging:
+      driver: json-file
+      options: { max-size: 10m, max-file: '5' }
     # The image fetches the newest list while the scanner loads the old one, and the scanner then keeps
     # the old one until the next day's list. So fetch it first; without a network, go on with the old one.
     entrypoint:

@@ -29,6 +29,11 @@ docker compose logs api --no-log-prefix | grep '"level":[45]0'     # problems on
 docker compose logs api --no-log-prefix | grep '<Request-ID>'       # one request
 ```
 
+Docker keeps the newest 50 MB of log for each container (5 files of 10 MB) and deletes older lines, so
+logs cannot fill the server's disk. The limit is the `logging` part of the compose files in `deploy/`,
+and CI (`scripts/check-log-limits.sh`) refuses a service without one. A new limit applies when the
+container is made again, and that also ends its old log.
+
 ## Metrics
 
 `https://staging.donloft.com/metrics` (staging user and password) answers in Prometheus text format.
