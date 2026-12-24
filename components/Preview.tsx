@@ -426,7 +426,8 @@ function Viewer({
         <ShieldAlert size={34} />
         <h2>File blocked</h2>
         <p>
-          It did not pass the safety check, so it cannot be opened or shared. You can delete it.
+          It did not pass the safety check, so it cannot be opened or shared. You can move it to
+          Trash.
         </p>
       </div>
     )
