@@ -34,6 +34,8 @@ export type ActivityAction =
   | 'member.changed'
   | 'handoff.created'
   | 'handoff.ended'
+  | 'staff.blocked'
+  | 'staff.unblocked'
 
 /** Record one change, inside the caller's transaction. The item's current name is kept with it. */
 export async function noteActivity(

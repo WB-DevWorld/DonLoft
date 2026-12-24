@@ -109,6 +109,8 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: npm ci --no-audit --no-fund && npm run build
         working-directory: api
+      # The app in tests/e2e/apps.mjs uses the built kit
+      - run: npm run kit
       - run: npm run build
         env:
           NEXT_PUBLIC_API_URL: http://127.0.0.1:8797
@@ -151,6 +153,8 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: npm ci --no-audit --no-fund && npm run build
         working-directory: api
+      # The app in tests/e2e/apps.mjs uses the built kit
+      - run: npm run kit
       - run: npm run build
         env:
           NEXT_PUBLIC_API_URL: http://127.0.0.1:8797

@@ -10,6 +10,7 @@ import { emit, endHandoffs } from '../events.ts'
 import { once } from '../idempotency.ts'
 import { answerPick, openPick } from './picks.ts'
 import { recordsFor } from './references.ts'
+import { outsideVersion, refuseIfTakenDown } from '../takedown.ts'
 import { liveVersion, sendVersion } from './versions.ts'
 
 /**
@@ -168,6 +169,7 @@ export const handoffRoutes =
           const file = await liveEntry(q, scopeId, itemId)
           if (file.kind !== 'file') throw badRequest('not_a_file', 'Only files can be handed to an app.')
           const { version } = await liveVersion(q, scopeId, file.id, body.versionId)
+          await refuseIfTakenDown(q, scopeId, body.versionId)
           const to = await q.query<{ name: string; state: string }>(
             `SELECT s.label AS name, ${APP_STATE('$1', '$2')} AS state FROM connected_app a JOIN storage_scope s ON s.id = a.scope_id
              WHERE a.scope_id = $3 AND ${offered('$1', '$2')}`,
@@ -215,7 +217,7 @@ export const handoffRoutes =
       const p = parse(Page, req.query)
       const after = cursorOf(p.cursor)
       return db.tx(async (q) => {
-        await requireRole(q, actor, req.params.scopeId, 'editor')
+        await requireRole(q, actor, req.params.scopeId, 'editor', 'read')
         const r = await q.query<HandoffRow>(
           `${SELECT} WHERE h.scope_id = $1 AND ($3::timestamptz IS NULL OR (h.created_at, h.id) < ($3::timestamptz, $4::uuid))
            ORDER BY h.created_at DESC, h.id DESC LIMIT $5`,
@@ -259,6 +261,7 @@ export const handoffRoutes =
      */
     const OPEN = `FROM file_handoff h JOIN connected_app a ON a.scope_id = h.app_scope_id
       JOIN storage_scope f ON f.id = h.scope_id AND f.state = 'active'
+      JOIN storage_scope o ON o.id = h.app_scope_id AND o.state = 'active'
       WHERE h.app_scope_id = $1 AND h.ended_at IS NULL AND h.expires_at > now() AND ${offered('h.created_by', '$2')}`
 
     app.get<{ Params: { scopeId: string }; Querystring: Record<string, string> }>('/scopes/:scopeId/received', async (req) => {
@@ -280,7 +283,7 @@ export const handoffRoutes =
         for (const h of rows) {
           let found
           try {
-            found = await liveVersion(q, h.scope_id, h.file_id, h.version_id)
+            found = await outsideVersion(q, h.scope_id, h.file_id, h.version_id)
           } catch (e) {
             // Only a file that is gone is left out.
             if (e instanceof ApiError && e.status === 404) continue
@@ -318,7 +321,7 @@ export const handoffRoutes =
         )
         const h = r.rows[0]
         if (!h) throw notFound()
-        const found = await liveVersion(q, h.scope_id, h.file_id, h.version_id)
+        const found = await outsideVersion(q, h.scope_id, h.file_id, h.version_id)
         if (req.method !== 'HEAD')
           await q.query('UPDATE file_handoff SET fetched_at = now() WHERE scope_id = $1 AND id = $2 AND fetched_at IS NULL', [h.scope_id, id.data])
         return found
