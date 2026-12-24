@@ -89,7 +89,11 @@ try {
     await page.waitForSelector(`text=Welcome back, ${name}`)
     return page
   }
-  const go = (page, where) => page.evaluate((h) => (location.hash = h), where)
+  // An address set while the page is still starting is put back by the router in WebKit.
+  const go = async (page, where) => {
+    await page.waitForSelector('.shell')
+    await page.evaluate((h) => (location.hash = h), where)
+  }
   const shot = async (page, name) => {
     if (!SHOTS) return
     // Let the last message go, so it doesn't cover the page.
@@ -219,7 +223,11 @@ try {
           const r = db.transaction(store).objectStore(store).getAll()
           r.onsuccess = () => done(r.result)
         })
-        for (const x of all) out.push(x instanceof Blob ? await x.text() : JSON.stringify(x))
+        // A file object, or in WebKit's private windows its type and bytes (lib/blobs.ts).
+        for (const x of all) {
+          const blob = x instanceof Blob ? x : x.bytes && new Blob([x.bytes])
+          out.push(blob ? await blob.text() : JSON.stringify(x))
+        }
       }
       db.close()
     }

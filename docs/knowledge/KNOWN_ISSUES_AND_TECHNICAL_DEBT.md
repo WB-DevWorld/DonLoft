@@ -27,6 +27,7 @@ Checked on 24 December 2026 against `main` at [`01b7bc1`](https://github.com/WB-
 | Copies named "(1)" from resent file requests before [PR 60](https://github.com/WB-DevWorld/DonLoft/pull/60) may remain on staging | Confusing, counted against the limit | A person looks and deletes |
 | Nothing outside our own accounts watches the site | GitHub can start scheduled checks late | An outside check of `/health` |
 | Safari itself, real phones and screen readers untested. The main journeys run in Safari's engine (WebKit) in CI | Unknown | People and devices |
+| Safari's engine keeps a file in memory while it is downloaded or exported: 2 GB took 5 GB of memory on a computer, and 4.3 GB failed | A large video may not download on an iPhone | Let the browser download the original by itself, straight from the API |
 | Email never sent through a real provider ([runbook](../ops/email.md)) | Invitations must be copied by hand until then | A provider and one real message |
 | Downloads are counted, not limited; with direct storage, a handed-out address counts as one full download | Costs can grow without a stop | A decision on limits, then a check against the provider's own numbers |
 | [Load test](../ops/load.md) measured one copy on one computer, without Cloudflare, AccessLobby or the storage provider | An upper bound, not a promise | Watch [the metrics](../ops/monitoring.md) as people arrive; add a second copy before it is needed |
@@ -49,3 +50,4 @@ Checked on 24 December 2026 against `main` at [`01b7bc1`](https://github.com/WB-
 - A count that could not be made must be shown as unknown, never as zero.
 - Every merge to `main` rebuilds staging on a server other teams share.
 - A row that points at a workspace holds a share of that workspace's lock. Take the lock with `lockTree` (`FOR NO KEY UPDATE`), never a plain `FOR UPDATE`, or several files added at once fail ([load](../ops/load.md)).
+- Safari cannot store a file object in a private window. Store and read files on the device only through `lib/blobs.ts`, which falls back to their bytes.

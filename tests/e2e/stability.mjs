@@ -12,7 +12,7 @@ import { createServer as createMailServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { extname, join, resolve } from 'node:path'
 import { strFromU8, unzipSync } from 'fflate'
-import { browserType } from './browser.mjs'
+import { browserType, ownAnswers } from './browser.mjs'
 import { apiClient } from '../../lib/api.ts'
 
 const API = 'http://127.0.0.1:8797'
@@ -96,7 +96,7 @@ try {
 
   browser = await browserType.launch()
   const visit = async () => {
-    const page = await (await browser.newContext()).newPage()
+    const page = await (await browser.newContext(ownAnswers)).newPage()
     page.setDefaultTimeout(15000)
     return page
   }

@@ -31,8 +31,31 @@ async function transaction<T>(mode: IDBTransactionMode, run: (s: IDBObjectStore)
     }
   })
 }
-export const saveBlob = (key: string, data: Blob) =>
-  transaction('readwrite', (s) => s.put(data, key))
+/**
+ * Safari cannot store a file object in a private window, only its bytes, so those are the second
+ * try. `check` runs as each write is queued.
+ */
+async function put(key: string, data: Blob, check: () => void = () => {}) {
+  const write = (value: Blob | StoredBytes) =>
+    transaction('readwrite', (s) => {
+      check()
+      return s.put(value, key)
+    })
+  try {
+    return await write(data)
+  } catch (e) {
+    check()
+    if (e instanceof DOMException && e.name === 'QuotaExceededError') throw e
+    return write({ type: data.type, bytes: await data.arrayBuffer() })
+  }
+}
+type StoredBytes = { type: string; bytes: ArrayBuffer }
+async function take(key: string): Promise<Blob | undefined> {
+  const v = (await transaction('readonly', (s) => s.get(key))) as Blob | StoredBytes | undefined
+  if (v instanceof Blob) return v
+  return v?.bytes instanceof ArrayBuffer ? new Blob([v.bytes], { type: v.type }) : undefined
+}
+export const saveBlob = (key: string, data: Blob) => put(key, data)
 export const removeBlob = (key: string) => transaction('readwrite', (s) => s.delete(key))
 export const clearBlobs = () => transaction('readwrite', (s) => s.clear())
 // Connected mode: copies kept on this device for Offline, and the last file list seen.
@@ -77,11 +100,7 @@ export function assertStay(stay: string) {
   if (deviceStay() !== stay) throw Error('Signed out before this finished.')
 }
 // Checked as the write is queued, so it lands before a sign-out's delete or not at all.
-const saveDuring = (stay: string, key: string, data: Blob) =>
-  transaction('readwrite', (s) => {
-    assertStay(stay)
-    return s.put(data, key)
-  })
+const saveDuring = (stay: string, key: string, data: Blob) => put(key, data, () => assertStay(stay))
 
 export async function keepOffline(src: string, stay: string) {
   if (pinned.has(src)) return
@@ -97,8 +116,8 @@ export async function dropOffline(src: string) {
 export const saveSnapshot = (data: unknown, stay: string) =>
   saveDuring(stay, SNAPSHOT, new Blob([JSON.stringify(data)], { type: 'application/json' }))
 export async function readSnapshot(): Promise<unknown> {
-  const b = await transaction('readonly', (s) => s.get(SNAPSHOT))
-  return b instanceof Blob ? JSON.parse(await b.text()) : undefined
+  const b = await take(SNAPSHOT)
+  return b ? JSON.parse(await b.text()) : undefined
 }
 /** Sign-out: nothing of the account stays on this device. */
 export async function forgetDevice() {
@@ -123,8 +142,8 @@ export const isRemoteSrc = (src: string) =>
 export async function getBlob(src: string, thumb = false): Promise<Blob> {
   if (isRemoteSrc(src)) {
     if (pinned.has(src)) {
-      const kept = await transaction('readonly', (s) => s.get(OFFLINE + src)).catch(() => undefined)
-      if (kept instanceof Blob) return kept
+      const kept = await take(OFFLINE + src).catch(() => undefined)
+      if (kept) return kept
     }
     if (!remote) throw Error('Sign in to open this file')
     return remote(src, thumb)
@@ -134,8 +153,8 @@ export async function getBlob(src: string, thumb = false): Promise<Blob> {
     if (!r.ok) throw Error('Missing sample')
     return r.blob()
   }
-  const b = await transaction('readonly', (s) => s.get(src))
-  if (!(b instanceof Blob)) throw Error('Local content is missing')
+  const b = await take(src)
+  if (!b) throw Error('Local content is missing')
   return b
 }
 export function saveAs(b: Blob, name: string) {

@@ -11,7 +11,7 @@ import { createReadStream, existsSync, mkdtempSync, rmSync, statSync, writeFileS
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { extname, join, resolve } from 'node:path'
-import { chromium } from 'playwright'
+import { browserType } from './browser.mjs'
 
 const LARGE = Number(process.env.LARGE_BYTES ?? Math.round(4.3 * 1024 ** 3))
 const API = 'http://127.0.0.1:8797'
@@ -120,7 +120,7 @@ try {
   step('uploaded')
 
   // A profile on disk, as people have: a private window keeps every download in memory.
-  browser = await chromium.launchPersistentContext(join(work, 'profile'))
+  browser = await browserType.launchPersistentContext(join(work, 'profile'))
   const page = await browser.newPage()
   page.on('pageerror', (e) => console.error('page error:', e))
   await page.goto(WEB + '/#signin')

@@ -160,6 +160,11 @@ jobs:
         run: node --import tsx tests/e2e/stability.mjs
       - if: ${{ !cancelled() }}
         run: node tests/e2e/operator.mjs
+      # 2 GB only: this engine keeps a download in memory (docs/knowledge/KNOWN_ISSUES_AND_TECHNICAL_DEBT.md)
+      - if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        run: node tests/e2e/large-export.mjs
+        env:
+          LARGE_BYTES: "2000000000"
 
   # Builds the staging stack (deploy/staging) and checks it answers through Caddy with HTTPS.
   staging-kit:
