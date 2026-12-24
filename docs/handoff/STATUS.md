@@ -2,7 +2,7 @@
 
 **Live copy: [on the working branch](https://github.com/WB-DevWorld/DonLoft/blob/claude/project-thread-95hy5z/docs/handoff/STATUS.md)**, updated every 15 minutes while work is under way. `main` gets a copy with each merge.
 
-**Updated: 24 December 2026, 01:33 UTC** · main `01b7bc1`
+**Updated: 24 December 2026, 01:59 UTC** · main `becd962`
 
 **Not ready for real users.** Staging works and is healthy. A production launch waits for the owner's items below. Items marked *not checked* have no evidence yet.
 
@@ -27,9 +27,7 @@ CI on `main` passed for `01b7bc1`: web and API tests, browser journeys, backup t
 
 The owner approved the open recommendations on 23 December, 22:30 UTC, and asked for everything to be built by 25 December, on staging first. All six pieces are built, merged and on staging. No one has yet used them signed in on staging.
 
-| Work | State |
-| --- | --- |
-| Lessons for other teams and AI agents | [84](https://github.com/WB-DevWorld/DonLoft/pull/84) open; it takes in the merges below first |
+No launch work is open that can go on without the owner.
 
 ## Merged on 23 and 24 December
 
@@ -47,6 +45,8 @@ The owner approved the open recommendations on 23 December, 22:30 UTC, and asked
 | [80](https://github.com/WB-DevWorld/DonLoft/pull/80) | Usage, plan limits, costs and profit from real data, for named operators only ([guide](../31-usage-and-plans.md)) | All pull request checks passed |
 | [82](https://github.com/WB-DevWorld/DonLoft/pull/82), [87](https://github.com/WB-DevWorld/DonLoft/pull/87) | Team workspaces, owned by AccessLobby organizations, and who can open a team's files said plainly | All pull request checks passed; CI on `main` and the staging smoke test passed for `01b7bc1`. No real person has chosen an organization on staging |
 | [85](https://github.com/WB-DevWorld/DonLoft/pull/85), [86](https://github.com/WB-DevWorld/DonLoft/pull/86) | A steadier browser test; sharing, storage, developer and operations pages improved | All pull request checks passed |
+| [84](https://github.com/WB-DevWorld/DonLoft/pull/84) | Lessons for other teams and AI agents ([start here](../knowledge/README.md)) | Documents only; the checks that ran passed |
+| [88](https://github.com/WB-DevWorld/DonLoft/pull/88) | Production steps brought up to date; people who may not connect apps see the ID to send | All pull request checks passed. Staging check for `becd962` is queued |
 
 ## Outstanding
 
@@ -67,7 +67,7 @@ The owner approved the open recommendations on 23 December, 22:30 UTC, and asked
 
 ## Other teams
 
-Main branches read on 24 December, 01:33 UTC, with the Medusa, ERPNext and Tool Tracker live status files searched for DonLoft.
+Main branches read on 24 December, 01:59 UTC, with the Medusa, ERPNext and Tool Tracker live status files searched for DonLoft.
 
 | Team | Read at | What it means for DonLoft |
 | --- | --- | --- |
@@ -84,6 +84,7 @@ Main branches read on 24 December, 01:33 UTC, with the Medusa, ERPNext and Tool 
 
 ## Update log
 
+- 24 December, 01:59 UTC: PRs 84 and 88 merged. Nothing that can be built without the owner is left open.
 - 24 December, 01:33 UTC: all six pieces are merged (PRs 78 to 83, with 85 to 87). CI on `main` passed, and staging passed at 01:29 UTC with `01b7bc1`. Other teams read again; no new request.
 - 24 December, 00:32 UTC: PR 83 (safer sharing) merged; CI on `main` and staging passed for `c30981d`. Tool Tracker has built its attachments on DonLoft's app access. No other team has a new request.
 - 24 December, 00:01 UTC: staging passed at 23:48 UTC on 23 December with pages and app access (`b077e7a`). Teams, sharing and usage still wait in GitHub's test queue.
@@ -93,7 +94,6 @@ Main branches read on 24 December, 01:33 UTC, with the Medusa, ERPNext and Tool 
 - 23 December, 23:07 UTC: PR 78 (production set-up) merged as `b4eb9c8` after its checks passed. Pull requests 79 to 83 are open for the other five pieces. Other teams read again; no new request.
 - 23 December, 22:44 UTC: other teams read again; no new request. PR 78 (production set-up) waits for its checks.
 - 23 December, 22:44 UTC: the owner approved the recommendations; five builds started. Production set-up rehearsed on a throwaway computer. AccessLobby production request written.
-- 23 December, 21:32 UTC: other teams read again. The shop launch may move past 26 December for new servers; DonLoft does not depend on it. No new request for DonLoft.
 
 ## How this file is updated
 
