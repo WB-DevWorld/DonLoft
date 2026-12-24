@@ -20,8 +20,10 @@ webhook-signature: v1,K5oZ…=   one or more signatures, separated by spaces
 
 | Type | `resourceId` | Also in `data` |
 | --- | --- | --- |
-| `entry.created` | the folder or file | `copiedFrom` for a copy, `requestId` for a file-request upload |
-| `version.created` | the file | `versionId`, `newFile` |
+| `entry.created` | the folder or file | `copiedFrom` for a copy, `requestId`, `versionId` and `safety` for a file-request upload |
+| `version.created` | the file | `versionId`, `newFile`, `safety` |
+| `version.available` | the file | `versionId`, `safety`: it passed the virus check and can be opened now |
+| `version.blocked` | the file | `versionId`, `safety`, `reason`: nobody can open or share it ([file safety](33-file-safety.md)) |
 | `version.restored` | the file | `versionId`, `restoredFrom` |
 | `entry.updated` | the renamed or moved item | |
 | `entry.trashed`, `entry.restored` | the item | `itemCount`, `itemIds`, `complete` |
@@ -36,6 +38,7 @@ webhook-signature: v1,K5oZ…=   one or more signatures, separated by spaces
 | `webhook.test` | none | sent only when the owner asks |
 
 - A new file sends `version.created` with `newFile: true`, not `entry.created`.
+- When `safety` is `pending`, wait for `version.available` before you download it. Any other value can be opened at once.
 - Trashing, restoring or purging a folder is **one** event. `itemIds` lists everything it covers, up to 1,000; when `complete` is false, list the scope again.
 - Trashing also ends all sharing of everything it covers (people, invitations, review links, public pages, galleries and file requests), without separate events. Restoring does not bring any of it back. Treat `entry.trashed` as a withdrawal.
 - A link or access that reaches its own expiry date sends nothing. Gallery (collection) changes are not reported yet.

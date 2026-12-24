@@ -4,6 +4,7 @@ import { actorOf, parse, type Deps } from '../app.ts'
 import { requireRole } from '../auth.ts'
 import { decodeCursor, encodeCursor, ENTRY_COLUMNS, ENTRY_FROM, toEntry, type EntryRow } from '../entries.ts'
 import { notFound } from '../errors.ts'
+import { assertSafe } from '../safety.ts'
 import { decorate } from './items.ts'
 import { sendVersion, toRevision, VERSION_SELECT, type VersionRow } from './versions.ts'
 
@@ -71,7 +72,7 @@ export const exportRoutes =
         await requireRole(q, actor, scopeId, 'owner')
         if (!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(versionId)) throw notFound()
         const r = await q.query<VersionRow & { account_id: string; locator: string; display_name: string }>(
-          `SELECT c.byte_length, c.sha256, c.media_type, p.account_id, p.locator, e.display_name FROM file_version v
+          `SELECT c.byte_length, c.sha256, c.media_type, c.safety, p.account_id, p.locator, e.display_name FROM file_version v
            JOIN entry e ON e.scope_id = v.scope_id AND e.id = v.file_id
            JOIN content c ON c.scope_id = v.scope_id AND c.id = v.content_id AND c.verified_at IS NOT NULL
            JOIN placement p ON p.scope_id = c.scope_id AND p.content_id = c.id AND p.preferred AND p.status = 'verified'
@@ -80,6 +81,7 @@ export const exportRoutes =
           [scopeId, versionId],
         )
         if (!r.rows[0]) throw notFound()
+        assertSafe(r.rows[0].safety)
         return r.rows[0]
       })
       return sendVersion(req, reply, store, row, row.display_name, { scopeId, kind: 'export' })

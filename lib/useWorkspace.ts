@@ -172,6 +172,25 @@ export function useWorkspace({ view, online, busy, notify, closed, remember }: P
       live = false
     }
   }, [view, model])
+  // New files wait for the virus check, usually for seconds. Look again for up to about six minutes,
+  // less and less often: asking for ever would keep an unused sign-in alive.
+  const looks = useRef(0)
+  const checking = model.items.some((x) => latest(x)?.held === 'checking')
+  useEffect(() => {
+    if (!checking) {
+      looks.current = 0
+      return
+    }
+    if (looks.current >= 12) return
+    const timer = setTimeout(
+      () => {
+        looks.current++
+        reload().catch(() => {})
+      },
+      5000 * (1 + looks.current),
+    )
+    return () => clearTimeout(timer)
+  }, [checking, model])
   // The sign-in ended (signed out in another app, access removed, or unused for hours): hide the files.
   useEffect(() => {
     onSessionEnded((api) => {

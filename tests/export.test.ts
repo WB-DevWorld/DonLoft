@@ -260,3 +260,16 @@ test('a file over the part size gets a part to itself when the server has its ch
   setRemoteBlobs(async () => new Blob([bytes]))
   await assert.rejects(plan.archive(1), /arrived damaged/)
 })
+
+test('a version that is being checked or blocked is listed as left out, and the rest is exported', async () => {
+  const blocked = { ...latest, id: 'rev3', src: 'export:never-read', held: 'blocked' as const }
+  const plan = workspaceExport([folder, { ...file, versions: [first, blocked] }], 'personal')
+  assert.equal(plan.leftOut, 1)
+  assert.deepEqual(plan.parts, [{ bytes: 3, versions: 1 }])
+  const files = unzipSync(new Uint8Array(await (await plan.archive()).arrayBuffer()))
+  const listed = JSON.parse(strFromU8(files['manifest.json'])).entries.find(
+    (e: { kind: string }) => e.kind === 'file',
+  )
+  assert.equal(listed.versions[1].leftOut, 'blocked')
+  assert.equal(listed.versions[1].path, undefined)
+})

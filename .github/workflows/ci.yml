@@ -88,6 +88,23 @@ jobs:
           docker run --rm --network host -v "$PWD/deploy/backup/test-offsite.sh:/test.sh:ro"
           --entrypoint sh donloft-backup /test.sh
 
+  # DonLoft against the real ClamAV, set up as the deploys set it up (deploy/scanner.yml).
+  scanner:
+    # Slow job: on PRs it runs only with the "full-ci" label; always on main, weekly and by hand.
+    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-ci')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: api/package-lock.json
+      - run: npm ci --no-audit --no-fund
+        working-directory: api
+      - run: scripts/test-scanner.sh
+
   # The built frontend's Server page against the built API, in Chromium.
   e2e:
     # Slow job: on PRs it runs only with the "full-ci" label; always on main, weekly and by hand.
@@ -191,6 +208,11 @@ jobs:
           sed -i "s/^STAGING_PASSWORD_HASH=.*/STAGING_PASSWORD_HASH='x'/; s/^POSTGRES_PASSWORD=.*/POSTGRES_PASSWORD=x/" .env
           docker compose config --quiet
           test "$(docker compose config | grep -c published || true)" = 0
+          # One switch starts the scanner and tells the API about it; without it there is neither.
+          test "$(docker compose config --services | grep -c scanner || true)" = 0
+          docker compose config | grep -q 'DONLOFT_SCANNER: ""'
+          COMPOSE_PROFILES=scanner docker compose config --services | grep -x scanner
+          COMPOSE_PROFILES=scanner docker compose config | grep 'DONLOFT_SCANNER: scanner:3310'
           rm .env
       # The whole production kit with made-up keys and a throwaway storage server; never deployed from CI.
       - name: Rehearse the production kit
@@ -283,7 +305,7 @@ jobs:
   # Open an issue when main or the weekly health check fails, so it does not go unnoticed
   # (the slow jobs are skipped on most PRs, so main is where they first run).
   report:
-    needs: [verify, api, backups, e2e, webkit, staging-kit]
+    needs: [verify, api, backups, scanner, e2e, webkit, staging-kit]
     if: failure() && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     permissions:

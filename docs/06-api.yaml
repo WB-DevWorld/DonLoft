@@ -2741,7 +2741,8 @@ components:
       description: >-
         What went wrong. 400 invalid input, 401 not signed in, 403 missing CSRF token or operators only, 404 missing or not yours,
         409 conflict, 410 expired, 412 changed since, 413 too large or no storage left, 415 wrong type,
-        422 SHA-256 mismatch, 428 If-Match missing, 429 too many requests (with Retry-After), 500 a fault in
+        422 SHA-256 mismatch or a refused file
+        (disguised_program, archive_bomb), 428 If-Match missing, 429 too many requests (with Retry-After), 500 a fault in
         DonLoft, 501 not available on this server, 503 storage unreachable.
       content:
         application/json:
@@ -3181,9 +3182,11 @@ components:
         versionId: {type: string, format: uuid, description: The current version of a file.}
         bytes: {$ref: '#/components/schemas/Bytes'}
         mediaType: {type: string}
+        safety: {$ref: '#/components/schemas/Safety'}
+        safetyReason: {$ref: '#/components/schemas/SafetyReason'}
         actions:
           type: array
-          description: What your role allows here.
+          description: What your role allows here. Without preview and download while the file is pending or blocked.
           items: {enum: [preview, download, replace, manage, publish, export]}
         media: {$ref: '#/components/schemas/Media'}
     Entry:
@@ -3280,7 +3283,7 @@ components:
         fileId: {type: string, format: uuid}
         stage:
           enum: [created, uploading, verifying, scanning, ready, rejected, expired, aborted, failed, conflict]
-          description: scanning is reserved and not used yet.
+          description: scanning is reserved. A finished upload is ready, and its version may still be pending (Safety).
         expiresAt: {type: string, format: date-time}
         partSize: {type: integer, minimum: 1}
         partCount: {type: integer, minimum: 0}
@@ -3306,7 +3309,18 @@ components:
         addedBy:
           $ref: '#/components/schemas/AddedBy'
         restoredFrom: {type: string, format: uuid, description: The earlier version it brought back.}
+        safety: {$ref: '#/components/schemas/Safety'}
+        safetyReason: {$ref: '#/components/schemas/SafetyReason'}
         about: {$ref: '#/components/schemas/About'}
+    Safety:
+      enum: [unscanned, pending, clean, skipped, blocked]
+      description: >-
+        What the virus check says about these bytes (docs/33-file-safety.md). unscanned had no scanner; pending
+        waits for it; skipped could not be checked in full. Opening or sharing a pending version answers 409
+        being_checked with Retry-After, and a blocked one 409 file_blocked. The others can be used.
+    SafetyReason:
+      enum: [too_large, too_complex, check_failed, malware, archive_bomb]
+      description: Why it is skipped or blocked.
     About:
       type: object
       additionalProperties: false
@@ -3647,6 +3661,8 @@ components:
       - entry.purged
       - version.created
       - version.restored
+      - version.available
+      - version.blocked
       - grant.created
       - grant.revoked
       - review.created

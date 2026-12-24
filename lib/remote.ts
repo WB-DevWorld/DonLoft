@@ -13,6 +13,7 @@ import {
   type Entry,
   type Revision,
   type Role,
+  type Safety,
   type Scope,
   type ServerActivity,
   type ServerThread,
@@ -485,7 +486,10 @@ export type LinkInfo = {
 /** A review link or public page as a recipient sees it: one version, no owner details. */
 export async function loadLink(token: string): Promise<Item> {
   const r = await fetch(`${configuredApi}/v1/links/${encodeURIComponent(token)}`)
-  if (!r.ok) throw new ApiProblem(r.status, 'link_unavailable', 'This link has ended.')
+  if (!r.ok) {
+    const p = (await r.json().catch(() => ({}))) as { code?: string }
+    throw new ApiProblem(r.status, p.code ?? 'link_unavailable', 'This link has ended.')
+  }
   const l = (await r.json()) as LinkInfo
   const src = `link:${token}/${l.version.id}`
   sizes.set(src, l.version.bytes)
@@ -546,8 +550,12 @@ export function versionOf(e: Entry, whose?: Partial<Whose>): Version | undefined
     size: e.bytes ?? 0,
     date: Date.parse(e.updatedAt),
     by: authorIn(whose, e.versionBy),
+    ...heldBy(e.safety),
   }
 }
+
+const heldBy = (s?: Safety): Pick<Version, 'held'> =>
+  s === 'pending' ? { held: 'checking' } : s === 'blocked' ? { held: 'blocked' } : {}
 
 export function itemOf(e: Entry, history?: Revision[], whose?: Partial<Whose>): Item {
   const space = whose?.space ?? 'personal'
@@ -566,6 +574,7 @@ export function itemOf(e: Entry, history?: Revision[], whose?: Partial<Whose>): 
             date: Date.parse(r.createdAt),
             by: authorIn(whose, r.addedBy),
             about: r.about,
+            ...heldBy(r.safety),
           }
         })
     : current

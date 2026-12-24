@@ -22,6 +22,7 @@ import { emit } from '../events.ts'
 import { once } from '../idempotency.ts'
 import { cleanName } from '../names.ts'
 import { mediaFor } from '../renditions.ts'
+import { assertSafe } from '../safety.ts'
 import { handoffsFor } from './handoffs.ts'
 import { linksFor } from './links.ts'
 import { commit, reserve } from '../quota.ts'
@@ -191,6 +192,8 @@ export const itemRoutes =
           const src = await liveEntry(q, scopeId, itemId)
           if (src.kind !== 'file' || !src.current_version_id)
             throw conflict('not_a_file', 'Only files can be copied. Make the folder, then copy its files.')
+          // One still being checked may be copied: the copy has the same bytes and the same answer.
+          if (src.safety === 'blocked') assertSafe(src.safety)
           const parentId = await requireFolder(q, scopeId, body.parentId)
           const name = cleanName(body.name ?? src.display_name)
           await assertNameFree(q, scopeId, parentId, name.normalized)

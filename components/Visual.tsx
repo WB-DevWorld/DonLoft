@@ -261,6 +261,8 @@ export function Tile({
 }) {
   const v = latest(x),
     shared = !!(x.from || sharedByMe(x) || hasActiveUse(x))
+  const held =
+    v?.held === 'checking' ? 'Being checked' : v?.held === 'blocked' ? 'Blocked, not safe' : ''
   const text = x.folder ? count + ' item' + (count === 1 ? '' : 's') : bytes(v!.size)
   return (
     <div
@@ -314,7 +316,7 @@ export function Tile({
               )}
             </div>
             <div className="subline">
-              {x.from ? 'From ' + x.from : text}
+              {held ? held : x.from ? 'From ' + x.from : text}
               {!x.folder && !x.from && (
                 <>
                   <i />{' '}

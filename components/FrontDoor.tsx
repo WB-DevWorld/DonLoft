@@ -952,7 +952,7 @@ export default function FrontDoor({
               <small className="privacy-note">
                 {connected
                   ? page === 'privacy'
-                    ? 'Your files are kept on DonLoft’s servers. Files are not scanned for viruses yet. Copies that people already downloaded stay with them.'
+                    ? 'Your files are kept on DonLoft’s servers. Do not count on DonLoft to catch viruses: take care with files from people you do not know. Copies that people already downloaded stay with them.'
                     : 'Free during early access. No payment method needed.'
                   : page === 'privacy'
                     ? 'This demo stores test files in the current browser profile. Anyone using that profile could open them. Signing out keeps local data. No cloud backup, scanning or external invitations are enabled.'

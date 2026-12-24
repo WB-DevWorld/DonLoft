@@ -231,6 +231,14 @@ function ExportDialog({
         )}
         {plan && entries.length > 0 && (
           <>
+            {plan.leftOut > 0 && (
+              <p>
+                {plan.leftOut === 1
+                  ? '1 version is left out because it is'
+                  : plan.leftOut + ' versions are left out because they are'}{' '}
+                being checked for viruses or blocked. The list inside the download names each one.
+              </p>
+            )}
             {plan.parts.length > 1 && (
               <p>
                 Download all {plan.parts.length} parts for a complete copy. Each holds up to{' '}

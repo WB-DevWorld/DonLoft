@@ -5,6 +5,8 @@ import type { About } from './about'
 import { sha256Stream } from './sha256'
 
 export type Author = { id: string; name: string }
+/** What the server's virus check says about a version (docs/33-file-safety.md). */
+export type Safety = 'unscanned' | 'pending' | 'clean' | 'skipped' | 'blocked'
 export type Entry = {
   id: string
   parentId: string | null
@@ -19,6 +21,7 @@ export type Entry = {
   versionId?: string
   bytes?: number
   mediaType?: string
+  safety?: Safety
   actions?: string[]
   starred?: boolean
   tags?: string[]
@@ -79,6 +82,7 @@ export type Revision = {
   createdAt: string
   addedBy?: Author
   restoredFrom?: string
+  safety?: Safety
   about?: About
 }
 export type Access = {

@@ -15,6 +15,7 @@ Checked on 24 December 2026 against `main` at [`01b7bc1`](https://github.com/WB-
 | AccessLobby's production does not support organizations or app sign-in yet (read on 23 December) | Teams and connected apps would not work in production | A newer AccessLobby release there |
 | Someone who leaves an organization is noticed only when they next use DonLoft | Their review links stay open until then, or until a manager removes them | A message from AccessLobby when a membership ends |
 | New sign-in behaviour ([PR 76](https://github.com/WB-DevWorld/DonLoft/pull/76)) not tried by a signed-in person | Unknown | A two-minute check on staging |
+| The virus scanner is off on staging ([file safety](../33-file-safety.md)) | Files are not scanned for viruses | Check the server has 2 GB of free memory, then set `COMPOSE_PROFILES=scanner` |
 | Terms and privacy are drafts | Production refuses to build with them | The company's details and approval |
 
 ## Soon

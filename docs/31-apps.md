@@ -56,6 +56,9 @@ await files.remove(saved.fileId)
 - **Repeat safely.** Pass the same `once` when an answer was lost, and nothing is stored twice.
 - **Keep both `fileId` and `versionId`.** A version never changes, so that pair always gives the same
   bytes. `put` checks the SHA-256 of the file on arrival.
+- **A new file may be checked for viruses first.** While `safety` is `pending`, reading it answers 409
+  `being_checked` with `Retry-After`; try again then. 409 `file_blocked` is final. A disguised program or an archive bomb is
+  refused with 422. See [file safety](33-file-safety.md).
 - **Evidence.** A file that must be kept can be [held](32-evidence.md), so nobody deletes it for good before its date.
 - **Removing** moves the file to Trash. DonLoft deletes it for good after 30 days. Until then the app
   can restore it.

@@ -260,8 +260,8 @@ export const handoffRoutes =
           try {
             found = await liveVersion(q, h.scope_id, h.file_id, h.version_id)
           } catch (e) {
-            // Only a file that is gone is left out.
-            if (e instanceof ApiError && e.status === 404) continue
+            // Only a file that is gone, or that may not be opened, is left out.
+            if (e instanceof ApiError && (e.status === 404 || e.status === 409)) continue
             throw e
           }
           items.push({
