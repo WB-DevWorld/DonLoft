@@ -172,7 +172,7 @@ try {
   await file(kojo, 'report.txt').waitFor()
   await kojo.click('button[aria-label="Actions for report.txt"]')
   await kojo.click('.popup >> text=/Share|Manage access/')
-  await kojo.fill('input[aria-label="Who the link is for"]', 'Zed')
+  await kojo.fill('input[aria-label="Email address to invite"]', 'zed@example.com')
   await kojo.click('button:has-text("Create link")')
   await kojo.waitForSelector('text=Only this team’s managers can share files outside the team.')
   await ama.reload()

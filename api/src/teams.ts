@@ -129,7 +129,8 @@ export async function noteMember(
 
 /**
  * Take a person out of a team. Its files stay with the team. What could still let this person in
- * ends too: files shared with them, invitations they made that nobody used, and their review links.
+ * ends too: files shared with them, invitations they made that nobody used, their review links, and
+ * emails about their file requests.
  */
 export async function endMembership(q: Queryable, scopeId: string, principalId: string, status: 'removed' | 'declined', by = principalId) {
   const r = await q.query<{ was: string }>(
@@ -145,6 +146,13 @@ export async function endMembership(q: Queryable, scopeId: string, principalId: 
   for (const g of grants.rows) await emit(q, scopeId, 'grant.revoked', g.file_id, { accessId: g.id, versionId: g.version_id })
   await q.query(
     `UPDATE access_invite SET revoked_at = now() WHERE scope_id = $1 AND created_by = $2 AND revoked_at IS NULL AND claimed_at IS NULL`,
+    [scopeId, principalId],
+  )
+  // Their file requests stay with the team, without telling them what arrives.
+  await q.query('UPDATE file_request SET notify_email = NULL WHERE scope_id = $1 AND created_by = $2', [scopeId, principalId])
+  await q.query(
+    `UPDATE email_message m SET state = 'cancelled', data = '{}', finished_at = now() FROM file_request r
+     WHERE m.scope_id = $1 AND m.kind = 'request_received' AND m.state = 'pending' AND r.scope_id = $1 AND r.id = m.ref_id AND r.created_by = $2`,
     [scopeId, principalId],
   )
   const links = await q.query<{ file_id: string }>(

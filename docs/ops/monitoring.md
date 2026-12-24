@@ -39,7 +39,7 @@ docker compose logs api --no-log-prefix | grep '<Request-ID>'       # one reques
 | `donloft_http_request_duration_seconds` | How long answers take, by method and route |
 | `donloft_log_problems_total` | Warnings and errors logged, background work included |
 | `donloft_database_up` | 0 when the database did not answer within 2 seconds |
-| `donloft_queue_waiting`, `_failed`, `_oldest_seconds` | Photo sizes and webhook deliveries: how many wait, how many were given up on, how old the oldest is. A failed photo waits a few minutes on purpose before its next try. |
+| `donloft_queue_waiting`, `_failed`, `_oldest_seconds` | Photo sizes, webhook deliveries and emails: how many wait, how many were given up on, how old the oldest is. A failed photo waits a few minutes on purpose before its next try. |
 | `donloft_job_failures` | Timed jobs: runs failed since the last good one. Above 0 is a problem; the log says `timed job failed` |
 | `donloft_job_since_finished_seconds` | Timed jobs: time since the last run ended. They run about once a minute, so many minutes means they stopped |
 | `nodejs_*`, `process_*` | Memory, CPU and event loop delay |

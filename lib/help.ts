@@ -61,9 +61,9 @@ export const serverAnswers: Record<string, string> = {
   'Why can’t I open a link?':
     'The link may have expired, or the owner may have withdrawn it. Ask the person who sent it for a new one.',
   'Can I undo a change?':
-    'Open Versions from the file menu, preview an earlier version and restore it. It becomes a new version. Files you delete stay in Trash for 30 days, and you can restore them until then.',
+    'Open Versions from the file menu, preview an earlier version and restore it. It becomes a new version. Files you delete stay in Trash for 30 days, and you can restore them until then. A restored file is private until you share it again.',
   'Can I work without a connection?':
-    'Choose Make available offline in a file’s menu while you are connected. The file then opens from Offline on that device. Changes need a connection. Signing out removes the copies.',
+    'Choose Make available offline in the menu of one of your own files while you are connected. The file then opens from Offline on that device. Changes need a connection. Signing out removes the copies.',
   'How can I take my files with me?':
     'Open Storage and choose Export workspace for a ZIP of your files, their versions and a list of what is inside. Files shared with you belong to their owners and stay out.',
   'What happens if an upload stops?':

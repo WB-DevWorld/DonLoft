@@ -292,8 +292,8 @@ export function Actions({
               </p>
             )}
             <p>
-              You can restore these items from Trash. Restored files stay private. You’ll need to
-              pin them again for offline access.
+              You can restore these items from Trash. Restored files are private until you share
+              them again. You’ll need to pin them again for offline access.
             </p>
           </div>,
           'Move to Trash',

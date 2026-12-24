@@ -78,6 +78,8 @@ import {
 import Costs from '../components/Costs'
 import RemotePeople from '../components/RemotePeople'
 import Team from '../components/Team'
+import { RestoredDialog } from '../components/EndedSharing'
+import { InviteProblem, type InviteTrouble } from '../components/InviteProblem'
 import Preview from '../components/Preview'
 import { SettingsContent, ActivityPage } from '../components/Pages'
 import Developers from '../components/Developers'
@@ -112,6 +114,8 @@ import {
   loadReviewThreads,
   planNotes,
   sendReviewNotes,
+  clearAllCopies,
+  clearEndedCopies,
   markKept,
   pinOffline,
   rememberWorkspace,
@@ -120,6 +124,7 @@ import {
   forgetWorkspace,
   loadWorkspace,
   onSessionEnded,
+  onSharedEnded,
   openSession,
   plan,
   planExtras,
@@ -154,6 +159,7 @@ import {
   configuredApi,
   signInUrl,
   signOut,
+  type EndedShare,
   type Entry,
   type Revision,
 } from '../lib/api'
@@ -209,6 +215,15 @@ export default function Home() {
     state.current = val
     setModel(val)
   }
+  /** Take files that are no longer shared with me off the screen: these, or all of them. */
+  function dropShared(ids?: string[]) {
+    const gone = (x: Item) => (ids ? ids.includes(x.id) : x.from !== undefined)
+    if (!state.current.items.some(gone)) return
+    const val = { ...state.current, items: state.current.items.filter((x) => !gone(x)) }
+    state.current = val
+    setModel(val)
+    if (remote.current) rememberWorkspace(remote.current, val.items).catch(() => {})
+  }
   async function reload() {
     const s = remote.current
     if (!s) return
@@ -253,6 +268,7 @@ export default function Home() {
     state.current = val
     setModel(val)
     rememberWorkspace(s, r.items).catch(() => {})
+    clearEndedCopies(s).catch(() => {})
   }
   const [preferredApp, prefer] = useState('')
   const [opened, track] = useState<string[]>([])
@@ -374,6 +390,27 @@ export default function Home() {
     })
     return () => onSessionEnded(undefined)
   }, [])
+  // Access to a shared file can end while this page is open. Look when the person comes back to
+  // it, not on a timer: asking all the time would keep an unused sign-in alive.
+  useEffect(() => {
+    if (!connected) return
+    let last = 0
+    const look = () => {
+      const s = remote.current
+      if (document.visibilityState !== 'visible' || !s || Date.now() - last < 30_000) return
+      if (!state.current.items.some((x) => x.from !== undefined)) return
+      last = Date.now()
+      clearEndedCopies(s).catch(() => {})
+    }
+    onSharedEnded(dropShared)
+    window.addEventListener('focus', look)
+    document.addEventListener('visibilitychange', look)
+    return () => {
+      onSharedEnded(undefined)
+      window.removeEventListener('focus', look)
+      document.removeEventListener('visibilitychange', look)
+    }
+  }, [])
   // The file got a newer version while its link was open: show that version's details and contents.
   useEffect(() => {
     onLinkMoved((token) => {
@@ -425,6 +462,7 @@ export default function Home() {
   }, [section, slug, outside])
   // An invitation link: once signed in, turn it into access and show it under Shared.
   const claiming = useRef('')
+  const [inviteTrouble, setInviteTrouble] = useState<InviteTrouble>()
   useEffect(() => {
     const s = remote.current
     if (!connected || !signed || !s || section !== 'invite' || !slug || claiming.current === slug)
@@ -434,7 +472,12 @@ export default function Home() {
       .claimInvite(slug)
       .then(
         () => notify('The file shared with you is ready under Shared'),
-        (e) => notify((e as Error).message),
+        (e) =>
+          setInviteTrouble({
+            token: slug,
+            code: e instanceof ApiProblem ? e.code : '',
+            message: (e as Error).message,
+          }),
       )
       // Files shared with a person show in their own workspace.
       .then(() => (s.space === 'personal' ? reload() : openSpace('personal')).catch(() => {}))
@@ -625,16 +668,23 @@ export default function Home() {
       strand(false)
       setTeam(undefined)
       remember(workspaceKey, 'personal')
+      // Tell the server nothing shared is left here while still signed in, without waiting long.
+      const cleared = Promise.race([
+        s ? clearAllCopies(s).catch(() => {}) : undefined,
+        new Promise((r) => setTimeout(r, 3000)),
+      ])
       const forgotten = forgetWorkspace()
       setSigned(false)
       state.current = { ...state.current, items: [] }
       setModel(state.current)
       if (s?.mode === 'oidc' && s.csrf)
-        signOut(configuredApi, s.csrf, everywhere).then(async (to) => {
-          await forgotten
-          if (to) location.href = to
-          else go('welcome')
-        })
+        cleared
+          .then(() => signOut(configuredApi, s.csrf!, everywhere))
+          .then(async (to) => {
+            await forgotten
+            if (to) location.href = to
+            else go('welcome')
+          })
       else {
         try {
           localStorage.removeItem(DEV_PERSON_KEY)
@@ -882,6 +932,9 @@ export default function Home() {
       },
     }
   }
+  /** The latest change: resolves when the server has taken it and the list is loaded again. */
+  const settled = useRef<Promise<unknown>>(Promise.resolve())
+  const [restored, setRestored] = useState<EndedShare[]>()
   function save(
     next: Item[],
     msg: string,
@@ -964,13 +1017,13 @@ export default function Home() {
     const session = remote.current
     if (connected && session && all.length) {
       // Show the change at once, then settle on what the server holds.
-      run(session, entries.current, all)
+      settled.current = run(session, entries.current, all)
         .then(
           () => !quiet && notify(msg),
           // When the sign-in ended meanwhile, the message about that is the one to read.
           (e) => remote.current === session && notify((e as Error).message),
         )
-        .finally(() => reload().catch(() => notify('Could not refresh. Reload the page.')))
+        .then(() => reload().catch(() => notify('Could not refresh. Reload the page.')))
       return true
     }
     if (!quiet) notify(msg)
@@ -1199,9 +1252,19 @@ export default function Home() {
     if (page === 'Apps' && slug) go('apps')
     select([])
   }
+  /** After a restore: what was shared before, to share again on purpose. */
+  async function showEnded(ids: string[]) {
+    const s = remote.current
+    if (!s) return
+    const lists = await Promise.all(
+      ids.map((id) => s.api.endedSharing(s.scope, id).catch(() => [] as EndedShare[])),
+    )
+    const shares = lists.flat()
+    if (shares.length && remote.current === s) setRestored(shares)
+  }
   function restore(ids: string[]) {
     pop(undefined)
-    save(
+    const ok = save(
       lifecycle(model.items, space, ids, 'restore'),
       'Restored ' + (ids.length === 1 ? file(ids[0])?.name : ids.length + ' items'),
       undefined,
@@ -1211,6 +1274,7 @@ export default function Home() {
       [],
       lifecycleIntent(model.items, ids, 'restore'),
     )
+    if (ok && connected && mayManage) void settled.current.then(() => showEnded(ids))
     select([])
   }
   function star(x: Item) {
@@ -1850,7 +1914,8 @@ export default function Home() {
                   : 'Sharing is simulated in this browser. No invitations are sent.'
                 : trash
                   ? connected
-                    ? 'Items here are deleted for good after 30 days. Restore them or delete them now.'
+                    ? 'Items here are deleted for good after 30 days. Restoring brings them back for ' +
+                      (space === 'cetech' ? 'the workspace only.' : 'you only.')
                     : 'Restore items without old permissions, or delete them permanently.'
                   : page === 'Public'
                     ? connected
@@ -1859,7 +1924,7 @@ export default function Home() {
                     : connected
                       ? space === 'cetech'
                         ? 'Team files are not kept on this device. You can keep files from Personal offline.'
-                        : 'Files kept offline open on this device without a connection. Signing out removes them.'
+                        : 'Your own files, kept on this device to open without a connection. Files others share with you cannot be kept. Signing out removes them.'
                       : 'Pinned files are stored in this browser. ' +
                         (shell
                           ? 'Offline shell ready.'
@@ -1912,7 +1977,11 @@ export default function Home() {
                 upload={() => picker('files')}
               />
             ) : page === 'Requests' ? (
-              <Requests key={space} {...requestProps} />
+              <Requests
+                key={space}
+                {...requestProps}
+                email={remote.current?.sendsEmail ? remote.current.email : undefined}
+              />
             ) : page === 'Collections' ? (
               <Collections
                 key={space}
@@ -2199,6 +2268,7 @@ export default function Home() {
                   )}
                   {!cur.folder &&
                     !(connected && space === 'cetech') &&
+                    (cur.from === undefined || cur.offline) &&
                     menuBtn(
                       <CloudCheck />,
                       cur.offline ? 'Remove from Offline' : 'Make available offline',
@@ -2284,6 +2354,46 @@ export default function Home() {
             </>
           )}
         </Popup>
+      )}
+      {inviteTrouble && (
+        <InviteProblem
+          trouble={inviteTrouble}
+          email={remote.current?.email}
+          verifyEmailUrl={remote.current?.verifyEmailUrl}
+          signInAgain={
+            remote.current?.mode === 'oidc'
+              ? () => {
+                  location.href = signInUrl(configuredApi, '/#invite/' + inviteTrouble.token)
+                }
+              : undefined
+          }
+          signOut={() => {
+            setInviteTrouble(undefined)
+            exitWorkspace(true)
+          }}
+          close={() => setInviteTrouble(undefined)}
+        />
+      )}
+      {restored && (
+        <RestoredDialog
+          shares={restored}
+          share={async (x) => {
+            const s = remote.current,
+              e = entries.current.get(x.fileId)
+            if (!s || !e) throw Error('Reload the page and try again.')
+            await s.api.grant(s.scope, e, x.principalId!, x.versionId!)
+          }}
+          open={(x) => {
+            setRestored(undefined)
+            if (x.kind === 'collection') go('collections')
+            else if (x.kind === 'request') go('requests')
+            else ask(x.kind === 'public' ? 'publish' : 'share', [x.fileId])
+          }}
+          close={() => {
+            setRestored(undefined)
+            void reload().catch(() => {})
+          }}
+        />
       )}
       {mode && (mode === 'new' || acting.length > 0) && (
         <Actions

@@ -65,14 +65,6 @@ export async function linksFor(q: Queryable, scopeId: string, ids: string[]) {
   return out
 }
 
-/** Withdraw every link on these entries (used when they go to Trash). */
-export async function revokeLinks(q: Queryable, scopeId: string, ids: string[]) {
-  await q.query(`UPDATE file_link SET revoked_at = now() WHERE scope_id = $1 AND file_id = ANY($2::uuid[]) AND revoked_at IS NULL`, [
-    scopeId,
-    ids,
-  ])
-}
-
 // Anyone with the token: which version it shows. No owner details are returned.
 export async function resolveLink(q: Queryable, t: string) {
   if (!/^[A-Za-z0-9_-]{16,64}$/.test(t)) throw notFound()

@@ -301,6 +301,10 @@
     grid-column: 2;
     justify-self: start;
   }
+  .dl-person:not(.dl-owner) .btn {
+    grid-column: 2;
+    justify-self: start;
+  }
   .dl-person:not(.dl-owner) .dl-revoke {
     grid-column: 3;
   }
@@ -397,4 +401,43 @@
   .dl-access .dl-review-pick {
     padding: 8px;
   }
+}
+.dl-who {
+  border: 0;
+  margin: 8px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.dl-who legend {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.dl-who label {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  color: var(--ink);
+}
+.modal .dl-who input[type='radio'] {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  min-height: 0;
+  margin: 2px 0 0;
+  padding: 0;
+}
+.dl-who span {
+  min-width: 0;
+}
+.dl-ended {
+  max-height: 45vh;
+  overflow-y: auto;
+  margin-top: 10px;
+}
+.dl-person .grow {
+  overflow-wrap: anywhere;
 }

@@ -125,9 +125,17 @@ test('leaving the organization ends access at once, and the files stay with the 
     const f = await upload(t, 'kofi', scope, 'Invoice.txt', 'GHS 100')
     const item = `/v1/scopes/${scope}/items/${f.fileId}`
     assert.equal((await t.call('ama', 'GET', item)).json().addedBy.name, 'kofi')
-    const invite = (await t.call('kofi', 'POST', `${item}/invites`, { versionId: f.versionId, label: 'Me, later' })).json()
+    const invite = (await t.call('kofi', 'POST', `${item}/invites`, { versionId: f.versionId, anyone: true, label: 'Me, later' })).json()
     const review = (await t.call('kofi', 'PUT', `${item}/review-link`, { mode: 'latest', comments: false, days: 7 })).json()
     assert.equal((await t.app.inject({ method: 'GET', url: `/v1/links/${review.token}` })).statusCode, 200)
+    // Kofi's file request emails Kofi, also after a manager renames it.
+    const request = `/v1/scopes/${scope}/requests/${randomUUID()}`
+    const inbox = (await t.call('kofi', 'POST', `/v1/scopes/${scope}/folders`, { name: 'In', parentId: null })).json().id
+    const wanted = { title: 'Receipts', folderId: inbox, expiresAt: new Date(Date.now() + 86400000).toISOString(), notify: true }
+    await t.call('kofi', 'PUT', request, wanted)
+    const { token } = (await t.call('ama', 'PUT', request, { ...wanted, title: 'All receipts' })).json()
+    const told = async () => (await t.db.query<{ notify_email: string | null }>('SELECT notify_email FROM file_request')).rows[0]!.notify_email
+    assert.equal(await told(), 'kofi@example.com')
 
     delete t.org.members.kofi
     assert.equal((await t.call('kofi', 'GET', item)).statusCode, 404)
@@ -136,6 +144,8 @@ test('leaving the organization ends access at once, and the files stay with the 
     assert.equal((await t.app.inject({ method: 'GET', url: `/v1/links/${review.token}` })).statusCode, 404)
     assert.equal((await t.call('kofi', 'POST', '/v1/invites/claim', { token: invite.token })).statusCode, 404)
     assert.equal((await t.call('ama', 'GET', item)).statusCode, 200, 'the file is the team’s')
+    assert.equal(await told(), null, 'no more emails about the team’s files')
+    assert.equal((await t.app.inject({ method: 'GET', url: `/v1/links/drop/${token}` })).statusCode, 200, 'the request is the team’s')
 
     // Coming back is a new start: a manager decides again.
     t.org.members.kofi = 'member'
@@ -193,7 +203,7 @@ test('sharing outside the team is for managers unless they allow editors', async
     const etag = (await t.call('kofi', 'GET', item)).headers.etag as string
     const folder = (await t.call('kofi', 'POST', `/v1/scopes/${scope}/folders`, { name: 'In', parentId: null })).json().id
     const outside = () => [
-      t.call('kofi', 'POST', `${item}/invites`, { versionId: f.versionId, label: 'Client' }),
+      t.call('kofi', 'POST', `${item}/invites`, { versionId: f.versionId, email: 'client@example.com' }),
       t.call('kofi', 'PUT', `${item}/review-link`, { mode: 'latest', comments: false, days: 7 }),
       t.call('kofi', 'PUT', `${item}/publication`, { versionId: f.versionId }),
       t.call('kofi', 'PUT', `/v1/scopes/${scope}/collections/${randomUUID()}`, { published: { title: 'All', description: '', pins: [{ itemId: f.fileId, versionId: f.versionId, name: 'Price list.txt' }] } }),
