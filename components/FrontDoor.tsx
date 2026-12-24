@@ -399,8 +399,10 @@ export function Recipient({
                 ? 'Review link · ' + (item.reviewLabel || 'Fixed version')
                 : 'Published file · Fixed version'}
             </span>
-            <h1>{item.name}</h1>
-            {v.about?.description && <p className="recipient-about">{v.about.description}</p>}
+            <h1>{item.pageTitle || item.name}</h1>
+            {(item.pageDescription || v.about?.description) && (
+              <p className="recipient-about">{item.pageDescription || v.about?.description}</p>
+            )}
             {sourceLine(v.about) && <p className="recipient-about">{sourceLine(v.about)}</p>}
             <p>
               {bytes(v.size)} · {connected ? 'Shared from DonLoft' : 'Local link preview'}

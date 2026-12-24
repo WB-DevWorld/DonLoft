@@ -16,6 +16,14 @@ export interface Transfer {
   bytes: number
 }
 
+/** One opening of a public page. */
+export interface View {
+  token: string
+  scopeId: string
+  /** Inside another website. */
+  embed: boolean
+}
+
 declare module 'fastify' {
   interface FastifyRequest {
     /** Set by a route that sends file contents. */
@@ -29,6 +37,7 @@ declare module 'fastify' {
  */
 export class Meter {
   private waiting = new Map<string, Transfer & { day: string; requests: number }>()
+  private seen = new Map<string, { token: string; scopeId: string; day: string; views: number; embeds: number }>()
   private writing: Promise<void> = Promise.resolve()
   constructor(private db: Db) {}
 
@@ -44,11 +53,39 @@ export class Meter {
     } else this.waiting.set(key, { ...t })
   }
 
+  view(v: View, now = new Date()) {
+    this.keepView({ token: v.token, scopeId: v.scopeId, day: now.toISOString().slice(0, 10), views: v.embed ? 0 : 1, embeds: v.embed ? 1 : 0 })
+  }
+  private keepView(v: { token: string; scopeId: string; day: string; views: number; embeds: number }) {
+    const key = `${v.token} ${v.day}`
+    const had = this.seen.get(key)
+    if (had) {
+      had.views += v.views
+      had.embeds += v.embeds
+    } else this.seen.set(key, { ...v })
+  }
+
   /** Write what is waiting. After a failure it waits for the next try. */
   flush(): Promise<void> {
-    const next = this.writing.catch(() => {}).then(() => this.write())
+    const next = this.writing.catch(() => {}).then(() => Promise.all([this.write(), this.writeViews()])).then(() => {})
     this.writing = next
     return next
+  }
+  private async writeViews() {
+    if (!this.seen.size) return
+    const rows = [...this.seen].sort(([a], [b]) => (a < b ? -1 : 1)).map(([, v]) => v)
+    this.seen = new Map()
+    try {
+      await this.db.query(
+        `INSERT INTO page_view (token, day, scope_id, views, embeds)
+         SELECT * FROM unnest($1::text[], $2::date[], $3::uuid[], $4::bigint[], $5::bigint[])
+         ON CONFLICT (token, day) DO UPDATE SET views = page_view.views + EXCLUDED.views, embeds = page_view.embeds + EXCLUDED.embeds`,
+        [rows.map((r) => r.token), rows.map((r) => r.day), rows.map((r) => r.scopeId), rows.map((r) => r.views), rows.map((r) => r.embeds)],
+      )
+    } catch (e) {
+      for (const r of rows) this.keepView(r)
+      throw e
+    }
   }
   private async write() {
     if (!this.waiting.size) return

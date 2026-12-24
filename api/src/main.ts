@@ -10,6 +10,7 @@ import { recordInventory } from './inventory.ts'
 import { pruneExports, runExports } from './moving-out.ts'
 import { sealerFor } from './sealed.ts'
 import { jobRunner, registerJobs, type Job } from './jobs.ts'
+import { prunePages } from './pages.ts'
 import { pruneRateLimits } from './ratelimit.ts'
 import { emptyExpiredTrash, removeExpiredFiles, removeRetired } from './routes/lifecycle.ts'
 import { pruneReports } from './routes/moderation.ts'
@@ -76,6 +77,7 @@ const jobs = [
   minutely('prune-picks', () => prunePicks(db)),
   minutely('prune-emails', () => pruneEmails(db)),
   minutely('prune-rate-limits', () => pruneRateLimits(db)),
+  { name: 'prune-pages', everyMs: 3600_000, run: () => prunePages(db) },
   // Moves files between stores and keeps second copies, while an operator has that switched on.
   { name: 'follow-storage-rules', everyMs: 10_000, run: () => followRules(db, store) },
   { name: 'check-storage', everyMs: 5 * 60_000, run: () => checkStores(db, store) },

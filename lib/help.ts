@@ -59,7 +59,7 @@ export const serverAnswers: Record<string, string> = {
   'How can I request files without sharing a folder?':
     'Open Requests, create a request with a closing date and send its link. Anyone with the link can add files. They cannot see your folder or what others sent.',
   'How can I make a public gallery?':
-    'Open Collections, name a collection, choose files and review it before publishing. Anyone with the link can see it, without an account. Only the versions you publish appear.',
+    'Open Collections, name a collection, choose files and review it before publishing. Anyone with the link can see it, without an account. Only the versions you publish appear. Under Title and description you can add text for the page, let search engines show it, or show it on other websites. Those last two are off until you turn them on.',
   'Where do my files go?':
     'Your files are kept on DonLoft’s servers, in your account. Only you can open them until you share them. Sign in on another device to reach them there.',
   'Why can’t I open a link?':
