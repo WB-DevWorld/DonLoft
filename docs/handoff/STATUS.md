@@ -2,7 +2,7 @@
 
 **Live copy: [on the working branch](https://github.com/WB-DevWorld/DonLoft/blob/claude/project-thread-95hy5z/docs/handoff/STATUS.md)**, updated every 15 minutes while work is under way. `main` gets a copy with each merge.
 
-**Updated: 24 December 2026, 14:13 UTC** · main `7d536d8`
+**Updated: 24 December 2026, 14:31 UTC** · main `d4bb535`
 
 **Not ready for real users.** Staging works and is healthy. A production launch waits for the owner's items below. Items marked *not checked* have no evidence yet.
 
@@ -29,13 +29,11 @@ On 24 December, 08:33 UTC, the owner asked for everything in ten design document
 
 | Work | State |
 | --- | --- |
-| A fix so that a restored backup keeps media access right | [117](https://github.com/WB-DevWorld/DonLoft/pull/117): All checks passed; merges next |
-| People can close their DonLoft account, with 30 days to change their mind | [114](https://github.com/WB-DevWorld/DonLoft/pull/114): Conflicts solved; holds 107 and 117; all checks passed, merges after 117 |
-| Operators can change the daily limit for links and public pages | [115](https://github.com/WB-DevWorld/DonLoft/pull/115): Holds 114 too; all checks passed, merges after 114 |
+| Operators can change the daily limit for links and public pages | [115](https://github.com/WB-DevWorld/DonLoft/pull/115): All checks passed; ready, on hold for disk space |
 | The knowledge base covers the new pieces, and a missing document stops a merge | [116](https://github.com/WB-DevWorld/DonLoft/pull/116): After 115; conflicts with `main` |
-| Video clips and PDF previews for apps | Not open yet; last in the order, after a new look at the server's free space |
+| Video clips, audio and PDF previews for apps | [119](https://github.com/WB-DevWorld/DonLoft/pull/119): Checks running; on hold for disk space |
 
-GitHub starts only a few of our checks at a time, so they queue. They merge in the order of this table. To save space on the staging server, 114 and 115 go in close together. Each one takes in `main` and passes its checks again when its turn comes.
+GitHub starts only a few of our checks at a time, so they queue. They merge in the order of this table. All merges are on hold since 14:31 UTC, because each one builds on the shared staging server. Each one takes in `main` and passes its checks again when its turn comes.
 
 ### Signed-in check of staging
 
@@ -85,10 +83,12 @@ The owner began connecting and checking AccessLobby sign-in on staging at 12:01 
 | [112](https://github.com/WB-DevWorld/DonLoft/pull/112), [113](https://github.com/WB-DevWorld/DonLoft/pull/113) | The knowledge base describes the several storages, and the guide describes public pages | Documents only; the checks that ran passed. CI on `main` and the staging smoke test passed for `4f8f1bb` |
 | [103](https://github.com/WB-DevWorld/DonLoft/pull/103) | Media addresses for apps: signed and public photo sizes, profiles and keys | All pull request checks passed. CI on `main` and the staging smoke test passed for `2eb667f`. No real app has used it |
 | [107](https://github.com/WB-DevWorld/DonLoft/pull/107) | Shared folders, asking for access, and handing over when someone leaves a team | All pull request checks passed; the staging smoke test passed for `7d536d8`. CI on `main` failed for it in one test of 103's media addresses. The fault is in the test: it spoils a signature by writing an "A" first, and 1 in 64 already starts with "A". The code is right; the test will be corrected with the video clips |
+| [117](https://github.com/WB-DevWorld/DonLoft/pull/117) | A restored backup keeps ended media access ended | All pull request checks passed. CI on `main` is running for `d7c6ddd` |
+| [114](https://github.com/WB-DevWorld/DonLoft/pull/114) | People can close their DonLoft account, with 30 days to change their mind | All pull request checks passed. The staging check for `d4bb535`, which contains 117 too, is running |
 
 ## Next steps
 
-1. Merge the four open pull requests in order, and check staging after each.
+1. Room on the staging server, then merge the three open pull requests in order, and check staging after each.
 2. Read the other teams' records and answer what they ask of DonLoft.
 3. Once the owner has given the web address, server and keys: send the AccessLobby production request, set up storage and off-server backups, then deploy production by its [seven gates](../ops/production.md).
 4. After the signed-in walk through staging, fix what it shows.
@@ -111,7 +111,7 @@ Older and technical decisions: [technical decisions](../knowledge/TECHNICAL_DECI
 - Before files are moved between storages for real: the old copy is deleted after 15 days, but off-server backups are planned to live 90. A database restored from an older one could look for files that are gone. Nothing has been moved, and neither is switched on yet.
 - Payments are not built: plans have limits, no prices.
 - Uploaded files on staging's disk are not backed up; only the database is.
-- The shared staging server fills quickly. It had 5.2 GB free at 12:36 UTC on 24 December and 17.7 GB (76% used) at 13:04, after ERPNext removed old backups of its own, DonLoft removed 47 unused images of its own on the owner's yes, and the shared build cache was emptied (we don't know by whom). The cache had grown by 9.3 GB since midnight, and every DonLoft release leaves old images behind. At 13:28 UTC it had 14.4 GB; other teams build there too. We stop merging below about 10 GB.
+- **The shared staging server is short of space again: 9.5 GB free (87% used) at 14:30 UTC on 24 December.** It had 5.2 GB at 12:36 and 17.7 GB at 13:04 after a clean-up. The build cache that all teams share grew from 1.9 to 6.2 GB in the last hour. Its next automatic clean-up is at 23:50 UTC. DonLoft merges nothing while less than 10 GB is free. The owner has been asked about clearing the cache.
 - *Not checked:* the new sign-in behaviour by a signed-in person on staging, real phones, Safari itself, a multi-gigabyte export, storage on real Backblaze B2, a real app, a real email, a team workspace with a real organization.
 
 ## Blocked on the owner
@@ -123,11 +123,12 @@ Older and technical decisions: [technical decisions](../knowledge/TECHNICAL_DECI
 | An email service account with the sending domain verified ([steps](../ops/email.md)). Optional: without it the owner of a file copies the invitation link | Invitation and file request emails |
 | Company name, country, address, contact emails; approval of the Terms and Privacy texts. Matlao's approved terms name BPA CETECH GLOBAL LTD in Accra; the owner has not said whether DonLoft uses the same company | Public legal pages, and the production build, which refuses drafts |
 | Optional: the virus scanner switched on in Dokploy, after reading the staging server's free memory. It uses about 1 GB of memory at rest, may use up to 3 GB, and about 1 GB of disk ([steps](../33-file-safety.md)) | Virus scanning on staging; the other file checks work without it |
+| Room on the shared staging server: a yes to clearing the build cache. Asked on 24 December | Merging pull requests 115, 116 and 119 |
 | One signed-in walk through staging: sign in, choose an organization, open the team workspace, share a file, sign out | Proof of sign-in and team workspaces with a real account |
 
 ## Other teams
 
-Main branches read on 24 December, 14:13 UTC, with the Medusa, ERPNext and Tool Tracker live status files searched for DonLoft.
+Main branches read on 24 December, 14:31 UTC, with the Medusa, ERPNext and Tool Tracker live status files searched for DonLoft.
 
 | Team | Read at | What it means for DonLoft |
 | --- | --- | --- |
@@ -135,7 +136,7 @@ Main branches read on 24 December, 14:13 UTC, with the Medusa, ERPNext and Tool 
 | Matlao (ContentDomains) | `d27ebe0` | Now has code to take plan payments through Medusa. Uses its own media storage. No DonLoft dependency for the launch. |
 | [CETECH_Medusa](https://github.com/WB-DevWorld/CETECH_Medusa/blob/claude/project-thread-vemhgr/docs/handover/LAUNCH-STATUS.md) | `7686fe0` | Its record says the shop launches on three new production servers, which are set up and passed their crash tests; the shop itself is not open yet. Asks nothing of DonLoft. |
 | [ERPNext](https://github.com/WB-DevWorld/CETECH-ERPNext/blob/claude/launch-status/docs/status/LAUNCH_STATUS.md), commerce bridge, PIM | `55feb00`, `94a883b`, `64ddc31` | Shop launch. Product pictures now go to their own shared picture store on Cloudflare R2, not to DonLoft. No dependency found. |
-| [Tool Tracker](https://github.com/WB-DevWorld/Tool-Tracker/blob/claude/project-thread-7tqevz/docs/handoff/LAUNCH-STATUS.md) | `1e3bb8a` | Its file attachments through DonLoft are merged to its staging branch (its PR 65, 24 December), off until connected, tested against stand-ins only. They are not part of its 26 December launch. Next: register it as a service in AccessLobby and connect it in DonLoft. |
+| [Tool Tracker](https://github.com/WB-DevWorld/Tool-Tracker/blob/claude/project-thread-7tqevz/docs/handoff/LAUNCH-STATUS.md) | `1e3bb8a` | By its own record, the owner signed in to its staging with AccessLobby at 13:04 UTC on 24 December, and it worked. Its file attachments through DonLoft are merged, off until connected, and not part of its launch. Next for DonLoft: its registration as a service, then the connection on our Developers page. |
 | POII, Monitoring-Stack | `8be0654`, `ba51b2a` | No dependency found. Monitoring does not watch DonLoft. |
 
 **Dependencies: what DonLoft needs from others**
@@ -145,7 +146,7 @@ Main branches read on 24 December, 14:13 UTC, with the Medusa, ERPNext and Tool 
 | AccessLobby | A production release with memberships v0.3 (team workspaces) and sign-in for services (connected apps). Its 14 December release has neither; personal workspaces work without them. Later: a notice when a membership ends, so that review links close at once | [Issue 346](https://github.com/WB-DevWorld/AccessLobby/issues/346), 24 December. AccessLobby answered at 12:34 UTC: both will be in its next production release, which has no date. Not for the 26th |
 | AccessLobby | A production client for DonLoft. The [request](../ops/accesslobby.md#register-donloft-on-accesslobby-production) is written; the owner sends it once the web address is known | Same issue |
 | AccessLobby | A way to learn that an account ended for good, or that a membership ended. AccessLobby is building a check that DonLoft's server can ask; it is not merged there yet. DonLoft builds against it once it is on staging. Until then DonLoft staff close such an account on request | [Issue 346, our answer](https://github.com/WB-DevWorld/AccessLobby/issues/346#issuecomment-8033591817), 24 December. Not for the 26th |
-| Tool Tracker | For file storage: a key made on its staging server, registration as a service with Read and change access by the account that owns DonLoft in AccessLobby staging, approval by a second person who reviews there, then the owner connects its ID on the Developers page. Its own sign-in is a separate request, [started today](https://github.com/WB-DevWorld/AccessLobby/issues/344) | [Comment on its PR 65](https://github.com/WB-DevWorld/Tool-Tracker/pull/65#issuecomment-8017410162), 24 December |
+| Tool Tracker | For file storage: a key made on its staging server, registration as a service with Read and change access by the account that owns DonLoft in AccessLobby staging, approval by a second person who reviews there, then the owner connects its ID on the Developers page. Its own sign-in is separate and works on staging | [Comment on its PR 65](https://github.com/WB-DevWorld/Tool-Tracker/pull/65#issuecomment-8017410162), 24 December |
 | CETECH_Medusa | Remove its older images on the shared staging server, about 3.8 GB, if they can go. No longer urgent | [Issue 72](https://github.com/WB-DevWorld/CETECH_Medusa/issues/72), 24 December |
 | Monitoring-Stack | An outside check of staging's `/health` | [Issue 3](https://github.com/WB-DevWorld/Monitoring-Stack/issues/3), 24 December |
 
@@ -153,6 +154,7 @@ Main branches read on 24 December, 14:13 UTC, with the Medusa, ERPNext and Tool 
 
 ## Update log
 
+- 24 December, 14:31 UTC: PRs 117 and 114 merged; their staging check is running. All other merges are on hold: 9.5 GB free on the shared staging server. Other teams read again; no new request.
 - 24 December, 14:13 UTC: PRs 117, 114 and 115 are green and merge next, in that order. CI on `main` failed for `7d536d8` because of a faulty test, explained above. Other teams read again; no new request.
 - 24 December, 13:51 UTC: PR 107 merged; staging passed with `7d536d8`. Four pull requests are open. Other teams read again; no new request.
 - 24 December, 13:32 UTC: staging passed with `2eb667f` (PR 103). Five pull requests are open; 107 is close to done with its checks. Other teams read again; no new request.
@@ -162,7 +164,6 @@ Main branches read on 24 December, 14:13 UTC, with the Medusa, ERPNext and Tool 
 - 24 December, 12:37 UTC: staging disk measured: 5.2 GB free. Merging stays paused until the owner answers about clearing the build cache.
 - 24 December, 12:33 UTC: PR 113 merged (documents). Merging is paused: the shared staging server had 7.1 GB free at 12:07 UTC. Other teams read again; no new request.
 - 24 December, 12:16 UTC: staging passed with `18a9bc7` (PRs 109 and 112). PR 103's checks are partly done. Other teams read again; no new request.
-- 24 December, 12:07 UTC: the owner began the signed-in check of staging. DonLoft passed 25 steps against AccessLobby's own API code; no fault found. The staging check of `18a9bc7` is still queued.
 
 ## How this file is updated
 
