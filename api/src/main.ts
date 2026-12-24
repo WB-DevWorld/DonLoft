@@ -9,6 +9,7 @@ import { pruneExports, runExports } from './moving-out.ts'
 import { sealerFor } from './sealed.ts'
 import { jobRunner, registerJobs, type Job } from './jobs.ts'
 import { pruneRateLimits } from './ratelimit.ts'
+import { pruneReports } from './routes/moderation.ts'
 import { emptyExpiredTrash, removeRetired } from './routes/lifecycle.ts'
 import { expireUploads } from './routes/uploads.ts'
 import { processMediaJobs, removeOrphanRenditions } from './renditions.ts'
@@ -47,6 +48,7 @@ const jobs = [
   minutely('prune-emails', () => pruneEmails(db)),
   minutely('prune-rate-limits', () => pruneRateLimits(db)),
   minutely('prune-exports', () => pruneExports(db)),
+  minutely('prune-reports', () => pruneReports(db)),
   // Compares storage with the records and only counts (src/inventory.ts).
   { name: 'storage-report', everyMs: 24 * 3600_000, run: async () => app.log.info({ stores: await recordInventory(db, store) }, 'storage report') },
 ]

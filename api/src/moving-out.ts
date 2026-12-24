@@ -235,7 +235,7 @@ async function workOnOne(d: Deps): Promise<boolean> {
 async function stillOwner(q: Queryable, job: JobRow) {
   const r = await q.query(
     `SELECT 1 FROM scope_binding b JOIN storage_scope s ON s.id = b.scope_id JOIN principal p ON p.id = b.principal_id
-     WHERE b.scope_id = $1 AND b.principal_id = $2 AND b.role = 'owner' AND b.status = 'active' AND s.state = 'active' AND p.status = 'active'`,
+     WHERE b.scope_id = $1 AND b.principal_id = $2 AND b.role = 'owner' AND b.status = 'active' AND s.state IN ('active', 'suspended') AND p.status = 'active'`,
     [job.scope_id, job.created_by],
   )
   return r.rowCount > 0

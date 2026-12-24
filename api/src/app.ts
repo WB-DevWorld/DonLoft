@@ -6,16 +6,19 @@ import { appSignIn } from './apps.ts'
 import { authenticate, type Actor } from './auth.ts'
 import type { Config } from './config.ts'
 import type { Db } from './db.ts'
+import { heldError } from './holds.ts'
 import { clientIp, enforce, RateLimiter } from './ratelimit.ts'
 import { ApiError, badRequest } from './errors.ts'
 import { Meter, meterTransfers } from './meter.ts'
 import { createMetrics, logOptions, metricsRoute, observeRequests } from './observe.ts'
 import { oidcRoutes, readCookie, SESSION_COOKIE } from './oidc.ts'
 import { operatorRoutes } from './routes/operator.ts'
+import { moderationRoutes, reportRoutes } from './routes/moderation.ts'
 import { itemRoutes } from './routes/items.ts'
 import { lifecycleRoutes } from './routes/lifecycle.ts'
 import { appRoutes } from './routes/apps.ts'
 import { handoffRoutes } from './routes/handoffs.ts'
+import { holdRoutes } from './routes/holds.ts'
 import { scopeRoutes } from './routes/scopes.ts'
 import { sharingRoutes } from './routes/sharing.ts'
 import { inviteRoutes } from './routes/invites.ts'
@@ -124,9 +127,13 @@ export function buildApp(deps: Deps, opts: AppOptions = {}): FastifyInstance {
     // Immutable sizes set their own caching; everything else is never stored.
     if (!reply.hasHeader('Cache-Control')) reply.header('Cache-Control', 'no-store')
     reply.header('X-Content-Type-Options', 'nosniff')
+    // Search engines must not list shared files. Whoever adds a "let search engines list this
+    // page" choice sets the header themselves on that page's answers.
+    if (!reply.hasHeader('X-Robots-Tag')) reply.header('X-Robots-Tag', 'noindex, nofollow')
   })
 
-  app.setErrorHandler((err, req, reply) => {
+  app.setErrorHandler((thrown, req, reply) => {
+    const err = heldError(thrown) ?? thrown
     if (err instanceof ApiError) {
       req.errorCode = err.code
       reply.headers(err.headers)
@@ -189,8 +196,11 @@ export function buildApp(deps: Deps, opts: AppOptions = {}): FastifyInstance {
       await v1.register(commentRoutes(deps))
       await v1.register(webhookRoutes(deps))
       await v1.register(operatorRoutes(deps, meter))
+      await v1.register(reportRoutes(deps))
+      await v1.register(moderationRoutes(deps))
       await v1.register(appRoutes(deps))
       await v1.register(handoffRoutes(deps))
+      await v1.register(holdRoutes(deps))
     },
     { prefix: '/v1' },
   )

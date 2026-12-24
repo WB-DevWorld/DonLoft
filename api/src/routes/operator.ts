@@ -1,14 +1,16 @@
-import type { FastifyPluginAsync, FastifyRequest } from 'fastify'
+import type { FastifyInstance, FastifyPluginAsync, FastifyRequest } from 'fastify'
 import { z } from 'zod'
 import { actorOf, parse, type Deps } from '../app.ts'
 import type { Actor } from '../auth.ts'
 import type { Config } from '../config.ts'
 import type { Queryable } from '../db.ts'
 import { ApiError, conflict, notFound } from '../errors.ts'
+import { placeHold, releaseHold, type HoldRow } from '../holds.ts'
 import type { Inventory } from '../inventory.ts'
 import type { Meter } from '../meter.ts'
 import { JOBS, QUEUES, scrub } from '../observe.ts'
 import { monthOf, transfersSince, usageIn } from '../usage.ts'
+import { HoldBody, ReleaseBody, toHold } from './holds.ts'
 
 /** The person's own AccessLobby ID, which they keep for life; the test name with test sign-in. */
 function accountId(config: Config, actor: Actor) {
@@ -26,6 +28,13 @@ export function isOperator(config: Config, actor: Actor) {
   return !actor.app && id !== '' && config.operators.includes(id)
 }
 
+/** Refuse everyone else before a body is read, on every route added to `app` after this. */
+export function operatorsOnly(app: FastifyInstance, config: Config) {
+  app.addHook('onRequest', async (req) => {
+    if (!isOperator(config, actorOf(req))) throw new ApiError(403, 'operators_only', 'Only DonLoft’s operators can open this.')
+  })
+}
+
 const Bytes = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER)
 const PlanBody = z
   .object({ name: z.string().trim().min(1).max(60), storageBytes: Bytes, maxUploadBytes: Bytes.min(1).nullable() })
@@ -41,6 +50,8 @@ const CostBody = z
   })
   .strict()
 const Id = z.object({ id: z.uuid() })
+const FileId = z.object({ scopeId: z.uuid(), fileId: z.uuid() })
+const HoldId = z.object({ scopeId: z.uuid(), holdId: z.uuid() })
 const LISTED = 500
 
 interface PlanRow {
@@ -93,11 +104,7 @@ export const operatorRoutes =
     })
 
     await app.register(async (own) => {
-      // Before a body is read, and for every route added below.
-      own.addHook('onRequest', async (req) => {
-        if (!isOperator(config, actorOf(req)))
-          throw new ApiError(403, 'operators_only', 'Only DonLoft’s operators can open this.')
-      })
+      operatorsOnly(own, config)
       const audit = (q: Queryable, req: FastifyRequest, action: string, target: string, scopeId: string | null = null) =>
         q.query(
           `INSERT INTO audit_event (scope_id, actor_id, action, target_id, decision, request_id) VALUES ($1, $2, $3, $4, 'allowed', $5)`,
@@ -115,13 +122,15 @@ export const operatorRoutes =
             full: number
             mismatched: number
             webhooks_off: number
+            reports: number
           }>(
             `SELECT (SELECT count(*)::int FROM principal WHERE kind = 'person' AND status = 'active') AS people,
                count(*)::int AS workspaces, coalesce(sum(q.committed_bytes), 0)::bigint AS used,
                coalesce(sum(q.reserved_bytes), 0)::bigint AS reserved, coalesce(sum(q.limit_bytes), 0)::bigint AS allowed,
                count(*) FILTER (WHERE q.committed_bytes >= q.limit_bytes * 0.9)::int AS full,
                count(*) FILTER (WHERE q.committed_bytes <> coalesce(u.stored, 0))::int AS mismatched,
-               (SELECT count(*)::int FROM webhook_endpoint WHERE state = 'disabled') AS webhooks_off
+               (SELECT count(*)::int FROM webhook_endpoint WHERE state = 'disabled') AS webhooks_off,
+               (SELECT count(*)::int FROM abuse_report WHERE state = 'open') AS reports
              FROM storage_scope s JOIN quota q ON q.scope_id = s.id
              LEFT JOIN (SELECT scope_id, sum(logical_delta) AS stored FROM usage_entry GROUP BY scope_id) u ON u.scope_id = s.id
              WHERE s.state = 'active'`,
@@ -154,6 +163,7 @@ export const operatorRoutes =
           storage: { usedBytes: t.used, reservedBytes: t.reserved, allowedBytes: t.allowed },
           countMismatches: t.mismatched,
           webhooksOff: t.webhooks_off,
+          openReports: t.reports,
           accounts: await Promise.all(
             listed.map(async (id) => {
               const s = stores.find((x) => x.account === id)
@@ -329,6 +339,26 @@ export const operatorRoutes =
           await audit(q, req, 'plan.assign', planId ?? id, id)
           return { scopeId: id, planId, limitBytes: limit, usedBytes: r.rows[0].committed_bytes }
         })
+      })
+
+      // Files DonLoft itself must keep, such as for a legal demand. Never with a file's name.
+      const ownHold = (h: HoldRow) => ({ ...toHold(h, true), scopeId: h.scope_id })
+      own.get('/operator/holds', async () => {
+        const r = await db.query<HoldRow>(
+          `SELECT * FROM file_hold WHERE placed_as = 'operator' ORDER BY released_at IS NOT NULL, placed_at DESC, id LIMIT ${LISTED}`,
+        )
+        return { items: r.rows.map(ownHold) }
+      })
+      own.post<{ Params: { scopeId: string; fileId: string } }>('/operator/workspaces/:scopeId/files/:fileId/holds', async (req, reply) => {
+        const { scopeId, fileId } = parse(FileId, req.params)
+        const body = parse(HoldBody, req.body)
+        const h = await db.tx((q) => placeHold(q, { scopeId, fileId, ...body, actorId: actorOf(req).principalId }))
+        return reply.code(201).send(ownHold(h))
+      })
+      own.post<{ Params: { scopeId: string; holdId: string } }>('/operator/workspaces/:scopeId/holds/:holdId/release', async (req) => {
+        const { scopeId, holdId } = parse(HoldId, req.params)
+        const { reason } = parse(ReleaseBody, req.body)
+        return ownHold(await db.tx((q) => releaseHold(q, scopeId, holdId, actorOf(req).principalId, reason)))
       })
 
       own.get<{ Querystring: { month?: string } }>('/operator/costs', async (req) => {

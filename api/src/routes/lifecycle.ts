@@ -10,6 +10,7 @@ import { ENTRY_COLUMNS, ENTRY_FROM, liveEntry, lockTree, requireFolder, toEntry,
 import { endedSharing, endSharing, forgetEnded } from '../ended.ts'
 import { ApiError, badRequest, conflict, notFound } from '../errors.ts'
 import { affected, emit } from '../events.ts'
+import { assertNotHeld, heldBelow } from '../holds.ts'
 import { once, type Outcome } from '../idempotency.ts'
 import { cleanName } from '../names.ts'
 import { commit } from '../quota.ts'
@@ -214,7 +215,7 @@ export const lifecycleRoutes =
       const actor = actorOf(req)
       const { scopeId, itemId } = req.params
       return db.tx(async (q) => {
-        await requireRole(q, actor, scopeId, 'editor')
+        await requireRole(q, actor, scopeId, 'editor', 'read')
         await liveEntry(q, scopeId, itemId)
         return { items: await endedSharing(q, scopeId, itemId) }
       })
@@ -240,6 +241,7 @@ export const lifecycleRoutes =
           await lockTree(q, scopeId)
           const item = await trashedRoot(q, scopeId, itemId)
           checkRevision(item, expected)
+          await assertNotHeld(q, scopeId, item.id)
           await noteActivity(q, scopeId, actor.principalId, 'item.purged', item.id)
           await purgeTree(q, scopeId, item.id, 'owner')
           return { status: 202, body: toEntry(await reload(q, scopeId, item.id), 'owner') }
@@ -364,6 +366,7 @@ export async function emptyExpiredTrash(db: Db, store: BlobStore, days: number, 
   const due = await db.query<{ scope_id: string; id: string }>(
     `SELECT e.scope_id, e.id FROM entry e
      WHERE e.state = 'trashed' AND e.trashed_at < now() - $1::int * interval '1 day'
+       AND NOT ${heldBelow('e.scope_id', 'e.id')}
        AND NOT EXISTS (
          WITH RECURSIVE up AS (
            SELECT p.scope_id, p.parent_id, p.state FROM entry p WHERE p.scope_id = e.scope_id AND p.id = e.parent_id
@@ -384,6 +387,7 @@ export async function emptyExpiredTrash(db: Db, store: BlobStore, days: number, 
       if (still.rowCount === 0) return false
       try {
         await trashedRoot(q, scopeId, id)
+        await assertNotHeld(q, scopeId, id)
       } catch {
         return false
       }

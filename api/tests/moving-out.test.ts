@@ -358,6 +358,16 @@ describe('moving out', { skip }, () => {
     await t.close()
   })
 
+  test('the owner of a suspended workspace can still leave with everything', async () => {
+    const t = await world()
+    await t.put('mine.txt', 'mine')
+    await t.db.query(`UPDATE storage_scope SET state = 'suspended' WHERE id = $1`, [t.s])
+    const r = await t.start()
+    assert.equal(r.statusCode, 201, r.body)
+    await t.work()
+    assert.equal((await t.read(r.json().id)).state, 'done')
+  })
+
   test('our own storage failing never pauses the job or blames the customer', async () => {
     const real = memoryStore()
     let down = false

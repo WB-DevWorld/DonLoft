@@ -19,6 +19,10 @@ describe('database', () => {
     assert.ok(r.rows[0]!.n >= 1)
   })
 
+  test('splitSql keeps a function body in one piece', () => {
+    const fn = 'CREATE FUNCTION f() RETURNS int LANGUAGE sql AS $$\n  SELECT 1;\n  SELECT 2;\n$$'
+    assert.deepEqual(splitSql(`CREATE TABLE a (x int);\n${fn};\nCREATE TABLE b (y int);\n`), ['CREATE TABLE a (x int)', fn, 'CREATE TABLE b (y int)'])
+  })
   test('splitSql drops comments and splits statements', () => {
     assert.deepEqual(splitSql('-- note\nCREATE TABLE a (x int);\nCREATE TABLE b (y int);\n'), [
       'CREATE TABLE a (x int)',

@@ -98,7 +98,7 @@ export const movingOutRoutes =
     app.get<{ Params: S }>('/scopes/:scopeId/exports', async (req) => {
       const actor = actorOf(req)
       return db.tx(async (q) => {
-        await requireRole(q, actor, req.params.scopeId, 'owner')
+        await requireRole(q, actor, req.params.scopeId, 'owner', 'read')
         const r = await q.query<JobRow>(`SELECT * FROM export_job WHERE scope_id = $1 ORDER BY created_at DESC, id LIMIT 10`, [req.params.scopeId])
         const items = []
         for (const j of r.rows) items.push(await toJob(q, j))
@@ -110,7 +110,7 @@ export const movingOutRoutes =
       const actor = actorOf(req)
       const { accessKeyId, secretAccessKey, endpoint, region, bucket, prefix, ...selection } = parse(Start, req.body)
       const { scopeId } = req.params
-      await requireRole(db, actor, scopeId, 'owner')
+      await requireRole(db, actor, scopeId, 'owner', 'read')
       const key = req.headers['idempotency-key']
       // The secret is never part of what is remembered about the request.
       const asked = { accessKeyId, endpoint, region, bucket, prefix, ...selection }
@@ -134,7 +134,7 @@ export const movingOutRoutes =
         await tryOut(target, keys)
       }
       const out = await db.tx(async (q) => {
-        await requireRole(q, actor, scopeId, 'owner')
+        await requireRole(q, actor, scopeId, 'owner', 'read')
         return once(q, actor, scopeId, 'startExport', key, asked, async () => {
           await q.query('SELECT 1 FROM storage_scope WHERE id = $1 FOR NO KEY UPDATE', [scopeId])
           if ((await q.query(`SELECT 1 FROM export_job WHERE scope_id = $1 AND state IN ('running', 'paused')`, [scopeId])).rowCount) throw busy()
@@ -156,7 +156,7 @@ export const movingOutRoutes =
     app.get<{ Params: J }>('/scopes/:scopeId/exports/:exportId', async (req) => {
       const actor = actorOf(req)
       return db.tx(async (q) => {
-        await requireRole(q, actor, req.params.scopeId, 'owner')
+        await requireRole(q, actor, req.params.scopeId, 'owner', 'read')
         const j = await load(q, req.params)
         const problems = await q.query<{ path: string; state: string; reason: string }>(
           `SELECT path, state, reason FROM export_item WHERE scope_id = $1 AND job_id = $2 AND state IN ('failed', 'skipped') ORDER BY path LIMIT ${PROBLEMS}`,
@@ -171,7 +171,7 @@ export const movingOutRoutes =
       const actor = actorOf(req)
       const keys = parse(Resume, req.body)
       const { scopeId, exportId } = req.params
-      await requireRole(db, actor, scopeId, 'owner')
+      await requireRole(db, actor, scopeId, 'owner', 'read')
       const found = await load(db, req.params)
       const may = (j: JobRow) => {
         if (j.state === 'paused') return
@@ -183,7 +183,7 @@ export const movingOutRoutes =
       await enforce(tries, actor.principalId)
       await tryOut(found.target, keys)
       return db.tx(async (q) => {
-        await requireRole(q, actor, scopeId, 'owner')
+        await requireRole(q, actor, scopeId, 'owner', 'read')
         may(await load(q, req.params, true))
         await q.query(
           // Whoever gives the keys now answers for the copy.
@@ -201,7 +201,7 @@ export const movingOutRoutes =
       const actor = actorOf(req)
       const { scopeId, exportId } = req.params
       return db.tx(async (q) => {
-        await requireRole(q, actor, scopeId, 'owner')
+        await requireRole(q, actor, scopeId, 'owner', 'read')
         const j = await load(q, req.params, true)
         if (j.state === 'running' || j.state === 'paused') {
           await q.query(
