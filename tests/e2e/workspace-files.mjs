@@ -159,7 +159,8 @@ try {
   // Preview, a second version, history and restoring the first version.
   await page.evaluate("location.hash = 'private'")
   await page.click('text=Clients')
-  await page.click('text=notes final.txt')
+  // In the list: the message "Restored notes final.txt" may still be on the screen.
+  await page.click('main >> text=notes final.txt')
   await page.waitForSelector('text=Hello DonLoft v1')
   await page.click('button[aria-label="Version history"]')
   const [chooser] = await Promise.all([
