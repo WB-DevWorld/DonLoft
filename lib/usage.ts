@@ -1,7 +1,8 @@
 import { Item, latest, uid, type AppUse } from './types'
 import { endReview, liveReview } from './access'
 
-// Local app use records model explicit consent. Nothing leaves this browser.
+// In the browser-only preview, app use records model explicit consent and nothing leaves this browser.
+// On a real server they are the handoffs it lists (lib/remote.ts).
 export const purposes = {
   MindMesh: 'Draft a file summary',
   ResearchFlow: 'Add a source to a study',
@@ -31,7 +32,7 @@ export function appUses(
   return (x.apps || []).map((entry) => {
     const data = x.appUses?.find((use) => use.entry === entry)
     if (data) {
-      const available = x.versions.some((v) => v.id === data.versionId)
+      const available = data.live || x.versions.some((v) => v.id === data.versionId)
       return {
         ...data,
         status: !available ? 'Unavailable' : data.expires > now ? 'Active' : 'Expired',

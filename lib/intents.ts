@@ -132,9 +132,15 @@ export const unpublishIntent = (before: Item): Op[] => [
   { kind: 'unpublish', id: before.id },
 ]
 
+/** Stop one app from downloading a file it was given. */
+export const endHandoffIntent = (before: Item, handoff: string): Op[] => [
+  { kind: 'endHandoff', id: before.id, handoff },
+]
+
 /**
- * Make a file private: links first, then the public page, then people. People are always asked
- * for: an invitation nobody has accepted yet is not in the file list, but it must end as well.
+ * Make a file private: links first, then the public page, then people and apps (revokeAll). Those
+ * are always asked for: an invitation nobody has accepted yet is not in the file list, but it must
+ * end as well.
  */
 export const clearAccessIntent = (before: Item): Op[] => [
   ...(before.link ? endReviewIntent(before) : []),

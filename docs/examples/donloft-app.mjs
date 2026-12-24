@@ -120,6 +120,22 @@ export function donloft({ url, issuer, appId, privateKey, fetch: f = fetch }) {
         headers: range ? { range } : {},
       })
     },
+    /** Files people handed to this app and that it can download now, oldest first. */
+    async received() {
+      const s = await home()
+      const files = []
+      let cursor = ''
+      do {
+        const page = await (await call('GET', `/scopes/${s}/received${cursor && `?cursor=${encodeURIComponent(cursor)}`}`)).json()
+        files.push(...page.items)
+        cursor = page.nextCursor ?? ''
+      } while (cursor)
+      return files
+    },
+    /** One received file, by its id from received(), as a fetch Response to stream on. */
+    async receive(id) {
+      return call('GET', `/scopes/${await home()}/received/${id}/content`)
+    },
     /** Move a file to Trash. DonLoft deletes it for good after its retention time (30 days). */
     async remove(fileId) {
       const s = await home()

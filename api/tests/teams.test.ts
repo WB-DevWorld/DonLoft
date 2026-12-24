@@ -167,7 +167,16 @@ test('a manager takes access away, and it does not come back by itself', async (
     const etag = (await t.call('ama', 'GET', `/v1/scopes/${scope}/items/${f.fileId}`)).headers.etag as string
     const grant = await t.call('ama', 'POST', `/v1/scopes/${scope}/items/${f.fileId}/grants`, { principalId: kofi, versionId: f.versionId, role: 'downloader' }, { 'if-match': etag })
     assert.equal(grant.statusCode, 201, grant.body)
+    // Kofi gave the file to an app of their own.
+    t.config.appDevelopers = '*'
+    const app = (await t.call('kofi', 'POST', '/v1/apps', { name: 'My app', accessLobbyId: randomUUID() })).json()
+    await t.db.query('UPDATE connected_app SET last_seen_at = now() WHERE scope_id = $1', [app.id])
+    const give = () => t.call('kofi', 'POST', `/v1/scopes/${scope}/items/${f.fileId}/handoffs`, { appId: app.id, versionId: f.versionId, days: 7 })
+    assert.equal((await give()).json().code, 'sharing_restricted', 'an app is outside the team too')
+    await t.call('ama', 'PATCH', `/v1/scopes/${scope}/team`, { outsideSharing: 'editors' })
+    assert.equal((await give()).statusCode, 201)
     assert.equal((await t.call('ama', 'PUT', `/v1/scopes/${scope}/team/members/${kofi}`, { access: 'none' })).statusCode, 204)
+    assert.equal((await t.call('ama', 'GET', `/v1/scopes/${scope}/handoffs`)).json().items[0].state, 'ended', 'what they gave to apps ends')
     assert.equal((await t.call('kofi', 'GET', '/v1/team')).json().workspace.access, 'declined')
     assert.equal((await t.call('kofi', 'GET', `/v1/scopes/${scope}/items`)).statusCode, 404)
     assert.equal((await t.call('kofi', 'GET', '/v1/shared')).json().items.length, 0, 'files shared with them by name end too')

@@ -22,6 +22,8 @@ export type AppUse = {
   revision: number
   versionId: string
   expires: number
+  /** From the server: a real app's access, whether or not that version is loaded here. */
+  live?: true
 }
 export type Item = {
   id: string

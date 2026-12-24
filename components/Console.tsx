@@ -33,6 +33,7 @@ import {
   type Scenario,
   type Signal,
 } from '../lib/console'
+import { connected } from '../lib/remote'
 import { label } from '../lib/model'
 import { bytes, type Item, type Space } from '../lib/types'
 import './console.css'
@@ -246,7 +247,8 @@ function Developers({ space, items, go, notify }: Props) {
       </div>
       <div className="lab-next">
         <button className="textbtn" onClick={() => go('apps')}>
-          Try the owner consent flow in Apps <ArrowRight size={16} />
+          {connected ? 'Give a real file to an app' : 'Try the owner consent flow in Apps'}{' '}
+          <ArrowRight size={16} />
         </button>
       </div>
     </>

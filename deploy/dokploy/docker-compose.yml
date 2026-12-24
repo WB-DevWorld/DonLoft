@@ -47,6 +47,7 @@ services:
       DONLOFT_METRICS: '1'
       # Everyone let into this closed site may connect apps. Production must name people instead.
       DONLOFT_APP_DEVELOPERS: ${DONLOFT_APP_DEVELOPERS:-*}
+      DONLOFT_SHARED_APPS: ${DONLOFT_SHARED_APPS:-}
       # Only the backup service needs this key.
       BACKUP_S3_SECRET_ACCESS_KEY: ''
     volumes:

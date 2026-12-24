@@ -834,23 +834,29 @@ export default function FrontDoor({
             <h1>Choose what each app can use.</h1>
             <p>
               {connected
-                ? 'You approve one version of a file for one task in one app. These are examples for now: they ask for your permission, but nothing is sent to the apps yet.'
+                ? 'You choose one version of a file, the app that may download it and for how long. You can stop it at any time. An app appears on your Apps page only once it is connected.'
                 : 'Try a handoff for a single version. Each example asks for your permission. No files leave this browser or use credits.'}
             </p>
-            <div className="peer-grid">
-              {peers.map(({ icon: I, name, text }) => (
-                <button
-                  key={name}
-                  onClick={() => {
-                    go('apps/' + encodeURIComponent(name))
-                  }}
-                >
-                  <I />
-                  <b>{name}</b>
-                  <span>{text}</span>
-                </button>
-              ))}
-            </div>
+            {connected ? (
+              <button className="btn primary" onClick={() => go('apps')}>
+                Open Apps
+              </button>
+            ) : (
+              <div className="peer-grid">
+                {peers.map(({ icon: I, name, text }) => (
+                  <button
+                    key={name}
+                    onClick={() => {
+                      go('apps/' + encodeURIComponent(name))
+                    }}
+                  >
+                    <I />
+                    <b>{name}</b>
+                    <span>{text}</span>
+                  </button>
+                ))}
+              </div>
+            )}
           </section>
         ) : page === 'plans' ? (
           <section className="front-inner explained">

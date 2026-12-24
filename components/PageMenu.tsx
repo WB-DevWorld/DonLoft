@@ -242,7 +242,9 @@ export function PageMenu(p: {
                         menuBtn(<Columns2 />, 'Compare versions', () => {
                           p.view('compare')
                         })}
-                      {menuBtn(<LayoutGrid />, 'Use in app', () => p.ask('peer', [cur.id]))}
+                      {menuBtn(<LayoutGrid />, connected ? 'Give to an app' : 'Use in app', () =>
+                        p.ask('peer', [cur.id]),
+                      )}
                       {!publicView &&
                         menuBtn(<History />, 'Versions', () => {
                           p.view('versions')

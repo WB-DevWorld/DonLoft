@@ -33,6 +33,8 @@ export interface Mark {
   /** Live review link and publication (filled by the listing from routes/links.ts). */
   review?: object
   publication?: object
+  /** Apps that can download it now (routes/handoffs.ts). */
+  handoffs?: object[]
 }
 
 /** Columns for an entry plus its current content's size and type. */
@@ -78,6 +80,7 @@ export function toEntry(
     ...(mark?.sharedWith?.length ? { sharedWith: mark.sharedWith } : {}),
     ...(mark?.review ? { review: mark.review } : {}),
     ...(mark?.publication ? { publication: mark.publication } : {}),
+    ...(mark?.handoffs ? { handoffs: mark.handoffs } : {}),
     ...(e.current_version_id ? { versionId: e.current_version_id } : {}),
     ...(e.byte_length != null ? { bytes: e.byte_length } : {}),
     ...(e.media_type ? { mediaType: e.media_type } : {}),

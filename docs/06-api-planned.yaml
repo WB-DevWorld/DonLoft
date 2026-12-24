@@ -16,6 +16,7 @@ x-built-differently:
   starItem, unstarItem: setMarks sets the star, with colour and tags.
   listRenditions: The media block on every item lists a photo's sizes. Renditions with their own IDs, and safe previews of other kinds of file, are not built.
   createReview: setReviewLink makes a review link for 1, 7 or 30 days.
+  readWithdrawal for handoffs: endHandoff stops an app at once. Waiting until the app says it removed its copy is not built.
   createPublication: publish makes a file's public page from a whole version. Publishing a rendition, or for a peer application, is not built.
   createCollection, publishCollection, withdrawCollection: saveCollection does all of these in one call, without a revision check.
   startExport and the other export jobs: listExport and readExportBytes let the owner take everything away. An archive made by the server is not built.
@@ -189,34 +190,6 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/NewPublication'
-  /v1/scopes/{scopeId}/items/{itemId}/handoffs:
-    post:
-      operationId: createHandoff
-      summary: Grant one registered application one version for one external use
-      description: Authorize the named application, scoped target, pinned revision, purpose, action and expiry.
-        Reject conflicting active references. Repeat an identical command with its original key for retry.
-        Reuse of the same bytes in a second post requires a different external reference and grant.
-      parameters:
-      - $ref: '#/components/parameters/scopeId'
-      - $ref: '#/components/parameters/itemId'
-      - $ref: '#/components/parameters/Request'
-      - $ref: '#/components/parameters/Key'
-      - $ref: '#/components/parameters/Revision'
-      responses:
-        '201':
-          description: Grant a registered application a scoped reference
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Access'
-        default:
-          $ref: '#/components/responses/Error'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/NewHandoff'
   /v1/scopes/{scopeId}/collections:
     post:
       operationId: createCollection
@@ -756,41 +729,6 @@ components:
       - purpose
       - bytes
       - mediaType
-    NewHandoff:
-      type: object
-      additionalProperties: false
-      properties:
-        applicationId:
-          type: string
-          format: uuid
-        externalRef:
-          type: string
-          minLength: 1
-          maxLength: 160
-          description: Opaque stable identifier of the use within the application. No titles, user data or credentials.
-        purpose:
-          type: string
-          minLength: 1
-          maxLength: 256
-        versionId:
-          type: string
-          format: uuid
-        expiresAt:
-          type: string
-          format: date-time
-        action:
-          type: string
-          enum:
-          - preview
-          - download
-          - process
-      required:
-      - applicationId
-      - externalRef
-      - purpose
-      - versionId
-      - expiresAt
-      - action
     ReviewMode:
       type: string
       enum: [pinned, latest, approved]

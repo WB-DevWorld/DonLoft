@@ -159,6 +159,14 @@ backup.sh once >/dev/null
 sql -c "update connected_app set state = 'off'"
 passes "a backup with an app switched off since" backup.sh verify
 says "withdrawn since: 1 app"
+# So does a file given to an app and stopped since
+sql -c "insert into file_handoff (scope_id, file_id, version_id, app_scope_id, created_by, expires_at) values ('$S', '$F', '$V', '$S', '$A', now() + interval '1 day')"
+sleep 1
+backup.sh once >/dev/null
+sql -c "update file_handoff set ended_at = now()"
+passes "a restore after a file given to an app was stopped" backup.sh restore "$(newest)"
+says "since this backup: 1 handoff"
+is "the app does not get the file again" "$(sql -c "select count(*) from file_handoff where ended_at is null")" 0
 
 # Restores where something changed without being withdrawn altogether
 E=00000000-0000-4000-8000-00000000000e W=00000000-0000-4000-8000-00000000000f

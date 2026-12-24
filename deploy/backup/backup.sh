@@ -114,6 +114,7 @@ account~principal~id~''~status = 'active'~kept~update public.principal set statu
 session~browser_session~encode(token_digest, 'hex')~''~expires_at > now()~deleted~delete from public.browser_session where encode(token_digest, 'hex') in (CLOSING)
 webhook~webhook_endpoint~id~md5(url)~state = 'active'~deleted~update public.webhook_endpoint set state = 'paused' where id::text in (CLOSING)
 app~connected_app~scope_id~accesslobby_id~state = 'on'~kept~update public.connected_app set state = 'off' where scope_id::text in (CLOSING)
+handoff~file_handoff~id~''~ended_at is null and expires_at > now()~kept~update public.file_handoff set ended_at = now() where id::text in (CLOSING)
 KINDS
 )
 put() { printf '%s\n' "$1"; } # echo would read the backslashes
