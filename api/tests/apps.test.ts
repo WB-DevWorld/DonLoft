@@ -6,6 +6,7 @@ import type { AddressInfo } from 'node:net'
 import { after, before, beforeEach, describe, test } from 'node:test'
 import sharp from 'sharp'
 import { donloft, readWebhook } from '../../kit/src/index.ts'
+import { mediaSigner } from '../../kit/src/media.ts'
 import { APP_ROUTES, appSignIn } from '../src/apps.ts'
 import { loadConfig } from '../src/config.ts'
 import { removeExpiredFiles } from '../src/routes/lifecycle.ts'
@@ -873,7 +874,8 @@ describe('media for apps', () => {
     assert.equal((await put(webp, '?width=64&height=48', 'image/webp', other)).statusCode, 403)
     const saved = await put(webp, '?width=64&height=48')
     assert.equal(saved.statusCode, 201, saved.body)
-    assert.equal((await put(webp, '?width=64&height=48')).statusCode, 200, 'a second time replaces it')
+    const again = await put(webp, '?width=64&height=48')
+    assert.equal(again.statusCode, 200, 'a second time replaces it')
 
     const item = (await asApp(app.accessLobbyId, `/v1/scopes/${app.id}/items/${f.fileId}`)).json()
     assert.equal(item.media.others[0].profile, profile)
@@ -885,12 +887,16 @@ describe('media for apps', () => {
     const k = (await asApp(app.accessLobbyId, `/v1/scopes/${app.id}/media-key`, { method: 'POST' })).json()
     assert.match(k.kid, new RegExp(`^app\\.${app.id}\\.1$`))
     assert.equal((await asApp(other.accessLobbyId, `/v1/scopes/${app.id}/media-key`, { method: 'POST' })).statusCode, 403)
-    const r = await t.db.query<{ locator: string }>(`SELECT locator FROM rendition WHERE scope_id = $1 AND profile = $2`, [app.id, profile])
-    const path = `/s/${r.rows[0]!.locator.slice('renditions/'.length)}`
+    const path: string = again.json().path
+    assert.match(path, new RegExp(`^/s/${app.id}/[0-9a-f-]{36}\\.webp$`))
     const e = Math.floor(Date.now() / 1000) + 600
     const sig = (p: string) => createHmac('sha256', Buffer.from(k.key, 'base64url')).update(`${p}\n${e}`).digest('base64url')
     const at = (p: string) => t.app.inject({ method: 'GET', url: `/v1/media${p}?e=${e}&k=${k.kid}&s=${sig(p)}` })
     assert.equal((await at(path)).statusCode, 200)
+    // The kit signs the same way.
+    const kitUrl = new URL(mediaSigner({ ...k, base: 'http://x/v1/media' }).sign(path, { seconds: 600 }).url)
+    assert.equal((await t.app.inject({ method: 'GET', url: kitUrl.pathname + kitUrl.search })).statusCode, 200)
+    assert.throws(() => mediaSigner(k).sign(path, { seconds: 7200 }))
     const elsewhere = path.replace(app.id, other.id)
     assert.equal((await at(elsewhere)).statusCode, 404)
 

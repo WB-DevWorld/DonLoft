@@ -37,7 +37,7 @@
 
 - `key(kid) = HMAC-SHA256(master, "donloft-media-key\n" + kid)`, `sig = base64url(HMAC-SHA256(key, path + "\n" + e))`. Reference code: deploy/media-edge/sign.mjs; the API's copy is api/src/media-addresses.ts and a test checks they agree.
 - `master` is `DONLOFT_MEDIA_SIGNING_SECRET`, or one the API makes and keeps in `media_secret`. `{base}` is `DONLOFT_MEDIA_BASE` (for example https://media.donloft.com) or the API's own `/v1/media`.
-- DonLoft signs with `donloft.1` for 5 minutes (`GET .../versions/{v}/media-links`). A connected app asks once for its own key (`POST /v1/scopes/{own}/media-key`), signs addresses itself for up to an hour, and that key works only in its own workspace. Ending the key (`DELETE`) stops every address it signed.
+- DonLoft signs with `donloft.1` for 5 minutes (`GET .../versions/{v}/media-links`). A connected app asks once for its own key (`POST /v1/scopes/{own}/media-key`), signs addresses itself for up to an hour, and that key works only in its own workspace. Ending the key (`DELETE`) stops every address it signed. Sizes come with `path`, the part to sign; the app kit's `donloft-app-kit/media` signs it (`mediaSigner`).
 - Publishing a photo copies its sizes to `public/{name}.webp` with fresh names; the publication and public page answers carry them as `sizes`. Unpublishing, republishing and Trash withdraw them; a sweep deletes the copies.
 - Withdrawals go to `media_withdrawal` (`w:{scope}/{name}`, `w:{scope}`, `w:p/{name}`, `kr:{kid}`), which the API checks and the edge's KV list will mirror. Purged sizes are added there, because the edge may still hold them in its cache.
 

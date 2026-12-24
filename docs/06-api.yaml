@@ -1271,7 +1271,7 @@ paths:
               schema:
                 type: object
                 additionalProperties: false
-                required: [profile, name, mediaType, width, height, bytes]
+                required: [profile, name, mediaType, width, height, bytes, path]
                 properties:
                   profile: {type: string}
                   name: {type: string}
@@ -1280,6 +1280,7 @@ paths:
                   height: {type: integer}
                   bytes: {$ref: '#/components/schemas/Bytes'}
                   durationMs: {type: integer}
+                  path: {type: string, description: 'Path to sign, after the media base (see the media key).'}
         '201':
           description: Added
           content:
@@ -1287,7 +1288,7 @@ paths:
               schema:
                 type: object
                 additionalProperties: false
-                required: [profile, name, mediaType, width, height, bytes]
+                required: [profile, name, mediaType, width, height, bytes, path]
                 properties:
                   profile: {type: string}
                   name: {type: string}
@@ -1296,6 +1297,7 @@ paths:
                   height: {type: integer}
                   bytes: {$ref: '#/components/schemas/Bytes'}
                   durationMs: {type: integer}
+                  path: {type: string, description: 'Path to sign, after the media base (see the media key).'}
         default: {$ref: '#/components/responses/Error'}
   /v1/scopes/{scopeId}/items/{itemId}/versions/{versionId}/media-links:
     parameters:
@@ -1326,7 +1328,7 @@ paths:
                     items:
                       type: object
                       additionalProperties: false
-                      required: [profile, name, mediaType, width, height, bytes, url]
+                      required: [profile, name, mediaType, width, height, bytes, url, path]
                       properties:
                         profile: {type: string}
                         name: {type: string}
@@ -1336,6 +1338,7 @@ paths:
                         bytes: {$ref: '#/components/schemas/Bytes'}
                         durationMs: {type: integer, minimum: 0}
                         url: {type: string}
+                        path: {type: string}
         default: {$ref: '#/components/responses/Error'}
   /v1/scopes/{scopeId}/items/{itemId}/versions/{versionId}/restore:
     parameters:

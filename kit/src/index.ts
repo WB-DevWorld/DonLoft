@@ -120,6 +120,24 @@ export interface EventPage {
   more: boolean
 }
 
+export interface MediaSize {
+  profile: string
+  name: string
+  mediaType: string
+  width: number | null
+  height: number | null
+  bytes: number
+  durationMs?: number
+  /** The part of the address to sign with your media key (see donloft-app-kit/media). */
+  path: string
+}
+export interface MediaProfile {
+  name: string
+  kind: 'photo' | 'clip' | 'audio' | 'document' | 'poster'
+  owner: 'donloft' | 'app'
+  appScopeId?: string
+  description?: string
+}
 export class DonLoftError extends Error {
   readonly status: number
   /** A fixed word, safe to log and to compare with, such as "app_off". */
@@ -453,6 +471,52 @@ export function donloft(o: Options) {
     /** The links of one record, one file, or everything. */
     links: (of: { type?: string; record?: string; fileId?: string; receivedId?: string } = {}) =>
       every<Reference>('/references', of),
+
+    /** Every size of one version, each with an address that works for five minutes. */
+    mediaLinks: async (fileId: string, versionId: string) =>
+      json<{ sizes: (MediaSize & { url: string })[]; expiresAt?: string }>(
+        'GET',
+        await at(`/items/${fileId}/versions/${versionId}/media-links`),
+      ),
+    /** The size recipes DonLoft and connected apps have declared. */
+    mediaProfiles: async () => (await json<{ items: MediaProfile[] }>('GET', '/media-profiles')).items,
+    /** Declare a size recipe of your own. The first app to use a name keeps it. */
+    declareProfile: (name: string, kind: MediaProfile['kind'], description?: string) =>
+      json<MediaProfile>('PUT', `/media-profiles/${encodeURIComponent(name)}`, {
+        json: { kind, ...(description ? { description } : {}) },
+        repeat: true,
+      }),
+    /** Add a size you made of one of your files, under a profile you declared. Replaces the same name. */
+    async addSize(
+      fileId: string,
+      versionId: string,
+      profile: string,
+      name: string,
+      data: Uint8Array,
+      size: {
+        mediaType: 'image/webp' | 'image/jpeg' | 'video/mp4' | 'audio/mp4'
+        width?: number
+        height?: number
+        durationMs?: number
+      },
+    ) {
+      const path = `/items/${fileId}/versions/${versionId}/renditions/${encodeURIComponent(profile)}/${encodeURIComponent(name)}`
+      return json<MediaSize>('PUT', (await at(path)) + query({ width: size.width, height: size.height, durationMs: size.durationMs }), {
+        bytes: data,
+        headers: { 'content-type': size.mediaType },
+        repeat: true,
+      })
+    },
+    /** Your media key, to sign addresses yourself with mediaSigner from donloft-app-kit/media. */
+    async mediaKey() {
+      const k = await json<{ kid: string; key: string; base: string; maxSeconds: number }>('POST', await at('/media-key'), { repeat: true })
+      // While the edge is off the base is the API's own path, under the address the kit was given.
+      return { ...k, base: k.base.startsWith('/') ? url + k.base : k.base }
+    },
+    /** End a media key: every address it signed stops working. */
+    async endMediaKey(kid: string) {
+      await call('DELETE', await at(`/media-key/${encodeURIComponent(kid)}`), { repeat: true })
+    },
 
     /** One page of events after a saved position; without one, from the oldest still kept. */
     events,

@@ -94,6 +94,8 @@ async function sendSize(
 }
 
 /** Every address answers the same "not here", so nobody can tell withdrawn from never existed. */
+/** The part of a size's address that is signed, after the media base. */
+const sizePath = (locator: string) => `/s/${locator.slice('renditions/'.length)}`
 const gone = () => new ApiError(404, 'not_found', 'This item is not available.')
 
 const ROW = 'r.id, r.profile, r.variant, r.media_type, r.width, r.height, r.byte_length, r.duration_ms, r.sha256, r.account_id, r.locator'
@@ -152,6 +154,7 @@ export const mediaRoutes =
               bytes: Number(x.byte_length),
               ...(x.duration_ms != null ? { durationMs: x.duration_ms } : {}),
               url: a.url,
+              path: sizePath(x.locator),
             })
           }
           return { sizes, ...(expiresAt ? { expiresAt: expiresAt.toISOString() } : {}) }
@@ -322,7 +325,7 @@ export const mediaRoutes =
           })
         for (const o of saved) await storeOf(store, o.account_id).remove(o.locator)
         reply.code(saved.length ? 200 : 201)
-        return { profile, name: variant, mediaType: type, width: size.width, height: size.height, bytes: body.length, ...(size.durationMs != null ? { durationMs: size.durationMs } : {}) }
+        return { profile, name: variant, mediaType: type, width: size.width, height: size.height, bytes: body.length, ...(size.durationMs != null ? { durationMs: size.durationMs } : {}), path: sizePath(locator) }
       },
     )
 
