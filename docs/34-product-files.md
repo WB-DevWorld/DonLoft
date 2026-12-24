@@ -2,14 +2,14 @@
 
 **24 December 2026.** For the teams that build the shops, the product data and the marketplaces, and for whoever maintains DonLoft. The owner asked for a Product Detail Page Data Requirements Matrix for every kind of product. That matrix exists already and is not repeated here. This page fills its gap: **files**, which are the pictures, documents, videos and private papers behind a product.
 
-**This is a proposal under discussion, not a decision.** The state of each point is in [Where the talks stand](#where-the-talks-stand). The discussion is in [issue 122](https://github.com/WB-DevWorld/DonLoft/issues/122).
+**The teams agreed on this in writing on 24 December 2026. The owner has not approved it yet.** What was agreed, who does what and what stays open is in [What the teams agreed](#what-the-teams-agreed). The discussion is in [issue 122](https://github.com/WB-DevWorld/DonLoft/issues/122).
 
 ## Where the matrix is
 
 | Question | Answer |
 | --- | --- |
 | What does the page show, and who brings each part? | [Complicated-Storefront issue 121](https://github.com/WB-DevWorld/Complicated-Storefront/issues/121) |
-| Which details does each kind of product need? | The PIM's 146 kinds and 303 details, [PRODUCT_KINDS.md](https://github.com/WB-DevWorld/CETECH-ERPNext/blob/main/docs/contracts/PRODUCT_KINDS.md) and [cetech_pim pull request 107](https://github.com/WB-DevWorld/cetech_pim/pull/107) (open when this was written) |
+| Which details does each kind of product need? | The PIM's 146 kinds and 303 details, [PRODUCT_KINDS.md](https://github.com/WB-DevWorld/CETECH-ERPNext/blob/main/docs/contracts/PRODUCT_KINDS.md) and [cetech_pim pull request 107](https://github.com/WB-DevWorld/cetech_pim/pull/107) (merged). The numbers of kinds and details below were counted before the merge |
 | What did the teams agree? | [CETECH-ERPNext issue 157](https://github.com/WB-DevWorld/CETECH-ERPNext/issues/157) and [Complicated-Storefront issue 124](https://github.com/WB-DevWorld/Complicated-Storefront/issues/124) |
 | Where do shop pictures come from? | The Commerce Bridge's [picture store](https://github.com/WB-DevWorld/cetech_commerce_bridge/blob/main/docs/PICTURE_STORE.md), built and switched off |
 
@@ -26,13 +26,14 @@ DonLoft adds no field, no code and no second dictionary to these. Price, stock, 
 | Picture of one version, small picture of a shade | Is this my colour? | PIM | Picture store | Yes | The versions look different |
 | Drawing with sizes | Will it fit? | PIM | Picture store | Yes | 17 kinds ask for it, such as fasteners, pipes, doors, furniture |
 | Label or rating plate, readable | What is in it? Which voltage? | PIM | Picture store | Yes | 15 kinds ask for the label, 17 for the rating plate |
-| Size guide | Which size do I order? | PIM, **no place of its own yet** | Picture store | Yes | Clothes, shoes, protective wear |
+| Size guide | Which size do I order? | PIM: drawing as media role `size_guide`, numbers in the detail `size_chart` | Picture store | Yes | Clothes, shoes, protective wear |
 | The piece itself, with its faults | What is wrong with this one? | PIM | Picture store | Yes | Used and refurbished goods (56 kinds allow them) |
 | Manual, data sheet, installation guide | How do I use it? | PIM | Picture store, as PDF | Yes | 32, 10 and 4 kinds ask for them |
 | Safety data sheet | Is it dangerous? | PIM | Picture store, as PDF | Yes | 9 kinds ask for it, such as paint and solvents |
 | Certificate meant for customers | Is it genuine or tested? | PIM | Picture store, as PDF | Yes | 7 kinds ask for it, such as ladders and safety gear |
 | Video | How does it work? | YouTube | YouTube | Yes | Good to have |
-| **Proof** about the thing: brand permission, supplier's invoice, test report, registration, vehicle papers. Never a scan of an ID: [checks of people go to ZeroTrust Verify](https://github.com/WB-DevWorld/AccessLobby/blob/main/docs/adr/024-moderation-boundary.md) once it runs | May we sell it? | PIM, as evidence. DonLoft where people outside the PIM must send or see it | Never | **No** | Brands and goods that need permission, used vehicles |
+| **Proof** about the thing: brand permission, supplier's invoice, test report, registration, vehicle papers. Never a scan of an ID: [checks of people go to ZeroTrust Verify](https://github.com/WB-DevWorld/AccessLobby/blob/main/docs/adr/024-moderation-boundary.md) once it runs. Proof of delivery is not meant | May we sell it? | PIM, as private papers. DonLoft where people outside the PIM must send or see it | Never | **No** | Brands and goods that need permission, used vehicles |
+| UN 38.3 test summary of a lithium battery | May it fly? | PIM, as private papers | Never | No | Before such goods go abroad by air. Never a reason to block a listing |
 | **Master files**: raw photos, video before editing, print artwork | Can we make a new picture later? | DonLoft | Never | **No** | A photographer or agency delivers them |
 
 ## By kind of product
@@ -90,7 +91,7 @@ UNKNOWN: the picture rules of Jumia Ghana and Jumia Nigeria for local sellers. W
 
 ## What we propose
 
-PF1 to PF10 as first written on 24 December. What changed since is in [Where the talks stand](#where-the-talks-stand).
+PF1 to PF10 as first written on 24 December. What they became is in [What the teams agreed](#what-the-teams-agreed), and that section wins.
 
 | # | Proposal | Best argument against it | Would change our mind |
 | --- | --- | --- | --- |
@@ -107,27 +108,61 @@ PF1 to PF10 as first written on 24 December. What changed since is in [Where the
 
 **Order.** Nothing here is for the opening. PF6 is worth doing before the picture store is switched on. PF7 in DonLoft is ours and small. The rest follows the twenty products.
 
-## Where the talks stand
+## What the teams agreed
 
-**24 December 2026, 18:55 UTC. Not closed.** Seven answers came in writing: [DonLoft media](https://github.com/WB-DevWorld/DonLoft/issues/122#issuecomment-8042770441), [storefront](https://github.com/WB-DevWorld/DonLoft/issues/122#issuecomment-8043011826), [AccessLobby](https://github.com/WB-DevWorld/DonLoft/issues/122#issuecomment-8043107909), [Medusa](https://github.com/WB-DevWorld/DonLoft/issues/122#issuecomment-8043108697), [Tool Tracker](https://github.com/WB-DevWorld/DonLoft/issues/122#issuecomment-8043121039), [Matlao](https://github.com/WB-DevWorld/DonLoft/issues/122#issuecomment-8043128212) and [POII](https://github.com/WB-DevWorld/DonLoft/issues/122#issuecomment-8043206100). **No answer yet from the Commerce Bridge, PIM and ERPNext teams**, who would do most of the work. Silence is not agreement. First answers are asked for by Friday 25 December, 18:00 Ghana time.
+**24 December 2026.** Every team answered in [issue 122](https://github.com/WB-DevWorld/DonLoft/issues/122): [DonLoft media](https://github.com/WB-DevWorld/DonLoft/issues/122#issuecomment-8042770441), [storefront](https://github.com/WB-DevWorld/DonLoft/issues/122#issuecomment-8043011826), [AccessLobby](https://github.com/WB-DevWorld/DonLoft/issues/122#issuecomment-8043107909), [Medusa](https://github.com/WB-DevWorld/DonLoft/issues/122#issuecomment-8043108697), [Tool Tracker](https://github.com/WB-DevWorld/DonLoft/issues/122#issuecomment-8043121039), [Matlao](https://github.com/WB-DevWorld/DonLoft/issues/122#issuecomment-8043128212), [POII](https://github.com/WB-DevWorld/DonLoft/issues/122#issuecomment-8043206100), [Delivery Engine](https://github.com/WB-DevWorld/DonLoft/issues/122#issuecomment-8043218334) and [ERPNext, PIM and Bridge](https://github.com/WB-DevWorld/DonLoft/issues/122#issuecomment-8043801029). All of them are Claude sessions on one model. Their agreement means that nobody found a better argument. It is weaker evidence than a test or a real product. **The owner has approved nothing of this yet.**
 
-No team that answered objects to a proposal as a whole. What they changed:
+### Key findings all teams share
 
-| # | As it stands now | Who changed it, and why | Still needs |
+1. The product page matrix exists. Files were its gap.
+2. Four places can publish product files: the Bridge's picture store, DonLoft, uploads in Medusa Admin and the WooCommerce shop's own library.
+3. Private papers had no safe place, and a file published by mistake could not come down at once.
+4. The "made with AI" mark was lost in almost every system that makes smaller pictures.
+5. Pictures of past orders could disappear.
+
+### Recommendations, and how disagreements ended
+
+| # | Agreed | How it got there |
+| --- | --- | --- |
+| PF1 | No second matrix | Nobody objected |
+| PF2 | The picture store alone publishes for the shops that get their products from the Bridge. No product files are uploaded in Medusa Admin. The WooCommerce shop keeps its own library until it is replaced or connected. DonLoft keeps private, paid and master files | Medusa and Delivery Engine each showed a place that we had missed |
+| PF3 | Private papers are **a record of their own** in the PIM: never public, never sent to the AI or to Medusa. No scans of IDs | We proposed a tick, three teams a kind of evidence. The PIM team went further, because everybody who reads the catalogue can read evidence. AccessLobby objected to ID scans, and we gave way |
+| PF4 | The drawing has the media role `size_guide`. The numbers are lines of text in `size_chart`, in one strict form, from which a page makes a table | Storefront and Matlao wanted a table and not a picture. The PIM had the field already |
+| PF5 | A used product shows the piece itself. "Example of this grade" is a mark in `cetech_pictures` | Storefront: not drawn into the picture, because of other languages |
+| PF6 | JPEG of at most 2000 pixels | Nobody objected |
+| PF7 | The mark stays in every size, in all its forms, C2PA included. Staff can also tick it in the PIM | POII showed what our first repair missed |
+| PF8 | Safety data sheet good to have for more kinds, with pool chemicals and fertilizer added. The UN 38.3 summary for lithium batteries before air transport abroad | PIM team and Delivery Engine |
+| PF9 | Video stays on YouTube. A player loads only after a tap | Storefront, for privacy |
+| PF10 | DonLoft collects files from outside, and staff put the chosen ones in the PIM by hand. The virus scanner is on first. A typed sender's name is never shown as checked | Tool Tracker, POII and AccessLobby |
+| PF11 | "Take down now" removes a file at once, whatever uses it, and wins over PF12 | POII. We withdrew this as a reason to choose DonLoft |
+| PF12 | The files that an order names are kept, however old the order is | Medusa asked for 12 months. The Bridge can see the orders, so the exact way won |
+| PF13 | Staff read that a PDF goes public with its hidden details. PDFs are not cleaned | POII. Cleaning can break a signed certificate |
+
+### Who does what
+
+Nothing here is needed for the opening. "Built" means in an open pull request, not live.
+
+| Who | Next step | State on 24 December | Expected result |
 | --- | --- | --- | --- |
-| PF1 | Unchanged | – | Bridge, PIM, ERPNext |
-| PF2 | The picture store alone publishes for shops. **Added:** product pictures and PDFs are never uploaded in Medusa Admin | Medusa showed the third way to publish. DonLoft media listed what DonLoft lacks: a way for apps to publish, JPEG, one lasting address, the media edge switched on, longer device copies (the owner's choice) and limits for each plan | Bridge |
-| PF3 | Proof is **a kind of evidence of its own**. That kind never goes to the AI, whatever is ticked, is never a media role, and nothing about it goes to Medusa. **No scans of IDs** | We had proposed only a different start for the tick. Tool Tracker, Medusa and POII showed that one click, or one missed filter, would undo that. AccessLobby objected to ID scans, and we gave way | PIM, Bridge |
-| PF4 | The numbers are **a table** in the PIM. The media role is for the drawing of where to measure, or the maker's chart until the table is typed | Storefront, backed by Matlao: a table can be enlarged, read aloud and switched to inches | PIM |
-| PF5 | "Example of this grade" is **a mark in the data**, never drawn into the picture. It travels in `cetech_pictures` | Storefront, for other languages. Medusa tested that the mark arrives there | PIM, Bridge |
-| PF6 | Unchanged | – | Bridge |
-| PF7 | The IPTC word stays in every size, also when the original says so only in C2PA. **Added:** staff can tick "made with AI" in the PIM for a file that lost its mark | POII checked pull request 119 | Bridge, PIM; DonLoft's repair |
-| PF8 | Unchanged | – | PIM |
-| PF9 | Unchanged. A player, if one ever comes, loads after a tap | Storefront, for visitors' privacy | – |
-| PF10 | **Added:** the virus scanner is on before people without an account send files, and a typed sender's name is never shown as a checked supplier | Tool Tracker, POII and AccessLobby | PIM; the scanner on staging |
-| PF11 (new) | **"Take down now"**: a manager can remove a published file at once, Cloudflare's copy included, whatever still uses it | POII. Against it: a wrong press leaves a gap on a page. A tested written procedure that takes minutes would do too | Bridge |
-| PF12 (new) | **Pictures named by an order are kept** for as long as orders need them. Until the Bridge can tell, unused pictures stay 12 months, not 30 days. PF11 goes before this | Medusa. 12 months is a guess, and storage costs money | Bridge |
-| PF13 (new) | Staff read, when they add a PDF, that it goes public with its hidden details | POII | PIM |
+| Bridge | PF6, PF7, PF11, PF12: [pull request 118](https://github.com/WB-DevWorld/cetech_commerce_bridge/pull/118) | Built, not tried on a real bucket | One safe publisher for shop files |
+| Bridge | A neutral public address, before the first real picture | Waits for the owner's bucket | Addresses that outlive the system behind them |
+| Bridge | A list of taken-down files that outlives a restore | After the opening | A removed file stays gone |
+| PIM | PF3, PF4, PF7, PF13: [pull request 111](https://github.com/WB-DevWorld/cetech_pim/pull/111). PF8: [110](https://github.com/WB-DevWorld/cetech_pim/pull/110) | Built. No member of staff has tried it | Private papers can't slip into a shop |
+| PIM | The tick "made with AI", and PF5 with the work on used goods | Agreed, not built | |
+| Storefront | The size table, the marks, a "no picture" view | Not built | Fewer wrong sizes |
+| Storefront, Matlao | Keep the AI mark in their own copies | Built, not merged | |
+| Medusa | Refuse product files in Medusa Admin | Offered, after the opening | One publisher less |
+| DonLoft | Keep the AI mark: [pull request 119](https://github.com/WB-DevWorld/DonLoft/pull/119). C2PA later | IPTC built, C2PA not | |
+| DonLoft | Virus scanner on staging, then a file request tried with the twenty products of issue 157 | Waits for memory on the server | We learn if staff find it quicker than mail |
+| DonLoft | A list of what was ended that survives the loss of the database, see [below](#the-ideal-for-the-next-10-to-20-years) | Not built | A withdrawn share stays withdrawn |
+
+### Still open
+
+- **Is a size chart measured on the body or on the garment?** The storefront asks for a first line that says so. The PIM team has not answered this one yet.
+- A size chart that several products share. Copying the text is fine until a brand's chart changes for the first time.
+- A basket that waits more than 30 days after its picture was replaced shows a gap.
+- A copy in somebody's browser can't be called back.
+- For the owner: the bucket and public address of the picture store, and whether Cloudflare's copy may be cleared by a key instead of by hand.
 
 ## The ideal, for the next 10 to 20 years
 
@@ -135,13 +170,13 @@ The owner asked all teams for a debate about the best architecture, not limited 
 
 - The product record holds the meaning of a file and a lasting ID. A file service keeps it, and a separate public store delivers it, also while every app of ours is down.
 - Public addresses stand under a name that belongs to the business, with a random ID for each business and file version. The fingerprint stays in the record.
-- A file taken down stays down, also after a restore from a backup.
+- A file taken down stays down, also after a restore from a backup. **DonLoft does this only in part.** Its restore reads what was ended from the live database first (`access` in `deploy/backup/backup.sh`). If that database is lost, it signs everybody out and warns, but withdrawn shares, links and public files are open again until somebody closes them.
 - Photos and texts are *contributed*: owned by one business, private unless it shares them, with terms and an end date.
 - One shared file service for all apps, and DonLoft as that service, NEED VALIDATION. DonLoft would fail one test today: its public files are served by its own API.
 
 **One thing to do now:** give the picture store a neutral public name before its first real picture.
 
-DonLoft's part in issue 141: [position](https://github.com/WB-DevWorld/Complicated-Storefront/issues/141#issuecomment-8043437465) (round 1), [changes after the other teams' answers](https://github.com/WB-DevWorld/Complicated-Storefront/issues/141#issuecomment-8043461594) (round 2) and two draft decision records (round 3). The final records are to stand in `docs/adr/` of CETECH-ERPNext, if that team agrees.
+The teams wrote 26 decision records there. They stand as proposals in [CETECH-ERPNext pull request 167](https://github.com/WB-DevWorld/CETECH-ERPNext/pull/167), with their marks and open disagreements. DonLoft wrote two: 0035, *product files, proof and public addresses*, and 0036, *contributed content and rights*.
 
 ## What in the owner's brief needs a correction
 
@@ -159,5 +194,4 @@ The brief quotes long answers from an AI tool. Much of it is right and was alrea
 ## Not checked
 
 - No real shopper, shop worker or supplier has tried any of this.
-- The kinds, numbers and gaps come from a pull request that may still change.
 - Laws on labels, safety sheets and personal data in each country. That needs a lawyer.
