@@ -21,7 +21,7 @@ How a person ends their DonLoft account, what is deleted, and what stays. This d
 
 DonLoft ends its own account only. The AccessLobby account stays, and the dialog says so.
 
-**DonLoft does not learn when somebody's AccessLobby account ends** (VERIFIED: the contract has a sign-out message and refusals at sign-in, and nothing that says "this person is gone"). Their DonLoft account then stays, closed to them, until somebody asks. For a person who can no longer sign in, staff use the command below, after making sure that the request really comes from that person.
+**DonLoft does not learn when somebody's AccessLobby account ends** (VERIFIED: the contract has a sign-out message and refusals at sign-in, and nothing that says "this person is gone"). Their DonLoft account then stays, closed to them, until somebody asks. A suspension at AccessLobby can be temporary, so **it must never start a deletion here**. A signed notice of its own kind was asked for on 24 December ([request](https://github.com/WB-DevWorld/AccessLobby/issues/346)); once it exists and can be confirmed, it would start the same 30 days. For a person who can no longer sign in, staff use the command below, after making sure that the request really comes from that person.
 
 ```sh
 docker compose exec api node dist/account-cli.js show  <person ID>   # what it holds, and whether it is closing
