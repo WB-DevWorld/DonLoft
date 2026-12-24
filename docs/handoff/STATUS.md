@@ -2,7 +2,7 @@
 
 **Live copy: [on the working branch](https://github.com/WB-DevWorld/DonLoft/blob/claude/project-thread-95hy5z/docs/handoff/STATUS.md)**, updated every 15 minutes while work is under way. `main` gets a copy with each merge.
 
-**Updated: 24 December 2026, 07:32 UTC** · main `1fc50fe`
+**Updated: 24 December 2026, 08:32 UTC** · main `1fc50fe`
 
 **Not ready for real users.** Staging works and is healthy. A production launch waits for the owner's items below. Items marked *not checked* have no evidence yet.
 
@@ -14,7 +14,7 @@ The file workspace (private files, versions, sharing, links, galleries, file req
 
 | Environment | Running | Evidence |
 | --- | --- | --- |
-| Staging (`staging.donloft.com`, password gate, AccessLobby sign-in) | `main`, deployed by Dokploy on each merge | [Smoke test 24 December 04:27 UTC](https://github.com/WB-DevWorld/DonLoft/actions/runs/51508079771): the API and the site run the code of `1fc50fe`; health, gate, security policy, sign-in and backups pass |
+| Staging (`staging.donloft.com`, password gate, AccessLobby sign-in) | `main`, deployed by Dokploy on each merge | [Smoke test 24 December 07:33 UTC](https://github.com/WB-DevWorld/DonLoft/actions/runs/51536855860): the API and the site run the code of `1fc50fe`; health, gate, security policy, sign-in and backups pass |
 | Production | Nothing deployed | [Production kit](../ops/production.md) is prepared; none of its seven gates is closed |
 
 ## Completed
@@ -69,7 +69,7 @@ Nothing is being built now. All work that can go on without the owner is merged 
 
 ## Other teams
 
-Main branches read on 24 December, 07:32 UTC, with the Medusa, ERPNext and Tool Tracker live status files searched for DonLoft.
+Main branches read on 24 December, 08:32 UTC, with the Medusa, ERPNext and Tool Tracker live status files searched for DonLoft.
 
 | Team | Read at | What it means for DonLoft |
 | --- | --- | --- |
@@ -93,6 +93,7 @@ Main branches read on 24 December, 07:32 UTC, with the Medusa, ERPNext and Tool 
 
 ## Update log
 
+- 24 December, 08:32 UTC: staging passed its check at 07:33 UTC. No pull request is open. Other teams read again; nothing new.
 - 24 December, 07:32 UTC: no pull request is open. GitHub's own staging check is late, so one was started by hand. Other teams read again; no new request.
 - 24 December, 06:32 UTC: no pull request is open. Last staging check: 04:27 UTC, passed. Other teams read again; no new request.
 - 24 December, 05:32 UTC: no pull request is open. Tool Tracker's file storage is merged, off until it is connected. Other teams read again; no new request.
@@ -102,7 +103,6 @@ Main branches read on 24 December, 07:32 UTC, with the Medusa, ERPNext and Tool 
 - 24 December, 02:21 UTC: asked AccessLobby, Tool Tracker and Monitoring for what DonLoft needs. Three new pieces started. No pull request is open here.
 - 24 December, 01:59 UTC: PRs 84 and 88 merged. Nothing that can be built without the owner is left open.
 - 24 December, 01:33 UTC: all six pieces are merged (PRs 78 to 83, with 85 to 87). CI on `main` passed, and staging passed at 01:29 UTC with `01b7bc1`. Other teams read again; no new request.
-- 24 December, 00:32 UTC: PR 83 (safer sharing) merged; CI on `main` and staging passed for `c30981d`. Tool Tracker has built its attachments on DonLoft's app access. No other team has a new request.
 
 ## How this file is updated
 
