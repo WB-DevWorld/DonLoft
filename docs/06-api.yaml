@@ -50,7 +50,7 @@ tags:
   description: Files that must be kept (32-evidence.md).
 - name: Webhooks
 - name: Operators
-  description: The people who run DonLoft, named on the server by AccessLobby ID. See 31-usage-and-plans.md.
+  description: The people who run DonLoft, named on the server by AccessLobby ID. See 31-usage-and-plans.md and 32-moderation.md.
 - name: Apps
   description: Apps that keep their own files in DonLoft (31-apps.md).
 paths:
@@ -1369,6 +1369,29 @@ paths:
       responses:
         '204': {description: Noted}
         default: {$ref: '#/components/responses/Error'}
+  /v1/shared/{accessId}/report:
+    parameters:
+    - name: accessId
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    post:
+      operationId: reportShared
+      tags: [Sharing]
+      summary: Report a file shared with you
+      description: At most 20 an hour from one address.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ReportBody'}
+      responses:
+        '201':
+          description: Received. Staff decide; nothing changes by itself.
+          content:
+            application/json:
+              schema: {type: object, additionalProperties: false, required: [received], properties: {received: {const: true}}}
+        default: {$ref: '#/components/responses/Error'}
   /v1/shared/{accessId}/content:
     parameters:
     - name: accessId
@@ -1614,6 +1637,27 @@ paths:
       responses:
         '204': {description: The link can be opened now}
         default: {$ref: '#/components/responses/Error'}
+  /v1/links/{token}/report:
+    parameters:
+    - $ref: '#/components/parameters/token'
+    post:
+      operationId: reportLink
+      tags: [Links]
+      summary: Report what a review link or public page shows
+      description: At most 20 an hour from one address.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ReportBody'}
+      responses:
+        '201':
+          description: Received. Staff decide; nothing changes by itself.
+          content:
+            application/json:
+              schema: {type: object, additionalProperties: false, required: [received], properties: {received: {const: true}}}
+        default: {$ref: '#/components/responses/Error'}
   /v1/links/{token}/content:
     parameters:
     - $ref: '#/components/parameters/token'
@@ -1709,6 +1753,27 @@ paths:
       security: *change
       responses:
         '204': {description: Deleted}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/links/gallery/{token}/report:
+    parameters:
+    - $ref: '#/components/parameters/token'
+    post:
+      operationId: reportGallery
+      tags: [Links]
+      summary: Report a published collection, or one file in it
+      description: At most 20 an hour from one address. versionId names the file.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ReportBody'}
+      responses:
+        '201':
+          description: Received. Staff decide; nothing changes by itself.
+          content:
+            application/json:
+              schema: {type: object, additionalProperties: false, required: [received], properties: {received: {const: true}}}
         default: {$ref: '#/components/responses/Error'}
   /v1/links/gallery/{token}:
     parameters:
@@ -1833,6 +1898,27 @@ paths:
       security: *change
       responses:
         '204': {description: Removed}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/links/drop/{token}/report:
+    parameters:
+    - $ref: '#/components/parameters/token'
+    post:
+      operationId: reportDrop
+      tags: [Links]
+      summary: Report a file request
+      description: At most 20 an hour from one address.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ReportBody'}
+      responses:
+        '201':
+          description: Received. Staff decide; nothing changes by itself.
+          content:
+            application/json:
+              schema: {type: object, additionalProperties: false, required: [received], properties: {received: {const: true}}}
         default: {$ref: '#/components/responses/Error'}
   /v1/links/drop/{token}:
     parameters:
@@ -2536,6 +2622,140 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/Operations'}
         default: {$ref: '#/components/responses/Error'}
+  /v1/operator/reports:
+    get:
+      operationId: listReports
+      tags: [Operators]
+      summary: Abuse reports, newest first
+      description: Operator. Holds nothing a reporter or a customer wrote.
+      parameters:
+      - {name: state, in: query, schema: {enum: [open, closed], default: open}}
+      - $ref: '#/components/parameters/Cursor'
+      - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: One page
+          content:
+            application/json:
+              schema: {type: object, additionalProperties: false, required: [open, items], properties: {open: {type: integer, description: All open reports.}, items: {type: array, items: {$ref: '#/components/schemas/Report'}}, nextCursor: {$ref: '#/components/schemas/NextCursor'}}}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/operator/reports/{id}:
+    parameters:
+    - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      operationId: readReport
+      tags: [Operators]
+      summary: One report, with what the reporter wrote and saw
+      description: Operator. Leaves an audit record.
+      responses:
+        '200':
+          description: The report
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ReportDetail'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/operator/reports/{id}/dismiss:
+    parameters:
+    - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    post:
+      operationId: dismissReport
+      tags: [Operators]
+      summary: Close every open report about the same thing without blocking it
+      description: Operator. 409 already_closed when it was closed before.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, additionalProperties: false, properties: {note: {type: string, maxLength: 1000, description: 'For staff, kept in the audit record.'}}}
+      responses:
+        '204': {description: Done}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/operator/takedowns:
+    get:
+      operationId: listTakedowns
+      tags: [Operators]
+      summary: Everything blocked now, newest first
+      description: Operator. At most 500.
+      responses:
+        '200':
+          description: Blocks
+          content:
+            application/json:
+              schema: {type: object, additionalProperties: false, required: [items], properties: {items: {type: array, items: {$ref: '#/components/schemas/Takedown'}}}}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: createTakedown
+      tags: [Operators]
+      summary: Block a file, collection, file request or workspace
+      description: >-
+        Operator. A blocked file, collection or request stays in its workspace and is closed to everyone outside it, also
+        as a copy in the same workspace. A blocked workspace is suspended, so members can read and download and change
+        nothing. Open reports about it are closed. 409 already_taken_down when it is blocked already.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/NewTakedown'}
+      responses:
+        '201':
+          description: Blocked
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Takedown'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/operator/takedowns/{id}/lift:
+    parameters:
+    - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    post:
+      operationId: liftTakedown
+      tags: [Operators]
+      summary: End a block
+      description: Operator. What was shared before opens again.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, additionalProperties: false, properties: {note: {type: string, maxLength: 1000, description: 'For staff, kept in the audit record.'}}}
+      responses:
+        '204': {description: Done}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/operator/lookup:
+    get:
+      operationId: lookUp
+      tags: [Operators]
+      summary: Find what a customer asks about
+      description: >-
+        Operator. Takes the ID of a workspace, file, version, upload or share, the request ID of an error, or one of their
+        links. Answers with states, sizes, types and times, never file names or contents. Leaves an audit record.
+      parameters:
+      - {name: id, in: query, required: true, description: 'The ID, or a link.', schema: {type: string, minLength: 1, maxLength: 500}}
+      responses:
+        '200':
+          description: What was found
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Lookup'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/operator/audit:
+    get:
+      operationId: readAudit
+      tags: [Operators]
+      summary: Audit records, newest first
+      description: Operator. The first page leaves an audit record itself.
+      parameters:
+      - {name: workspaceId, in: query, schema: {type: string, format: uuid}}
+      - {name: targetId, in: query, schema: {type: string, format: uuid}}
+      - {name: actorId, in: query, schema: {type: string, format: uuid}}
+      - {name: action, in: query, description: 'An action, or its first part: takedown finds takedown.create and takedown.lift.', schema: {type: string, pattern: '^[a-z._-]{1,60}$'}}
+      - $ref: '#/components/parameters/Cursor'
+      - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: One page
+          content:
+            application/json:
+              schema: {type: object, additionalProperties: false, required: [items], properties: {items: {type: array, items: {$ref: '#/components/schemas/AuditRecord'}}, nextCursor: {$ref: '#/components/schemas/NextCursor'}}}
+        default: {$ref: '#/components/responses/Error'}
   /v1/operator/usage:
     get:
       operationId: readAllUsage
@@ -2972,6 +3192,9 @@ components:
             personal is one person's own. organization is a team workspace, owned by an AccessLobby organization.
             An app sees its own application scope. People see the others here and their apps under /v1/apps.
         role: {$ref: '#/components/schemas/ScopeRole'}
+        suspended:
+          $ref: '#/components/schemas/Blocked'
+          description: DonLoft's staff suspended it. Members can read and download, and changes answer 403 workspace_suspended.
     ScopeRole:
       enum: [owner, editor, viewer]
       description: Your role there. In a team, owner is a manager; the organization owns the files.
@@ -3140,10 +3363,175 @@ components:
         note: {type: string}
         currency: {enum: [USD, EUR, GBP, GHS]}
         amountMinor: {type: integer, minimum: 1}
+    ReportReason:
+      enum: [malware, scam, child_safety, violence, privacy, copyright, other]
+    ReportBody:
+      type: object
+      additionalProperties: false
+      required: [reason]
+      properties:
+        reason: {$ref: '#/components/schemas/ReportReason'}
+        details: {type: string, maxLength: 2000}
+        contact: {type: string, maxLength: 254, description: How staff can reach the reporter. Never shown to the owner.}
+        versionId: {type: string, format: uuid, description: One file of a gallery. Without it the report is about the gallery.}
+        allowOpen: {type: boolean, default: false, description: Let staff open this private link to check. They can always open public pages and galleries.}
+    Blocked:
+      type: object
+      additionalProperties: false
+      required: [reason, message, at]
+      properties:
+        reason: {$ref: '#/components/schemas/ReportReason'}
+        message: {type: string, description: What staff tell the owner.}
+        at: {type: string, format: date-time}
+    Report:
+      type: object
+      additionalProperties: false
+      required: [id, workspaceId, kind, via, reason, state, createdAt, openReports]
+      properties:
+        id: {type: string, format: uuid}
+        workspaceId: {type: string, format: uuid}
+        kind: {enum: [file, collection, request]}
+        via: {enum: [public, review, gallery, request, shared], description: Where the reporter saw it.}
+        reason: {$ref: '#/components/schemas/ReportReason'}
+        state: {enum: [open, closed]}
+        outcome: {enum: [taken_down, no_action]}
+        createdAt: {type: string, format: date-time}
+        closedAt: {type: string, format: date-time}
+        openReports: {type: integer, description: Open reports about the same thing.}
+    ReportDetail:
+      type: object
+      additionalProperties: false
+      required: [id, workspaceId, kind, via, reason, state, createdAt, openReports, name, targetId, workspace, takedowns]
+      properties:
+        id: {type: string, format: uuid}
+        workspaceId: {type: string, format: uuid}
+        kind: {enum: [file, collection, request]}
+        via: {enum: [public, review, gallery, request, shared], description: Where the reporter saw it.}
+        reason: {$ref: '#/components/schemas/ReportReason'}
+        state: {enum: [open, closed]}
+        outcome: {enum: [taken_down, no_action]}
+        createdAt: {type: string, format: date-time}
+        closedAt: {type: string, format: date-time}
+        openReports: {type: integer, description: Open reports about the same thing.}
+        name: {type: string, description: The name the reporter saw.}
+        targetId: {type: string, format: uuid}
+        versionId: {type: string, format: uuid}
+        details: {type: string}
+        contact: {type: string}
+        link: {type: string, description: 'The page that shows it, after the # of the web address. Only when it is public or the reporter allowed it.'}
+        workspace: {$ref: '#/components/schemas/SupportWorkspace'}
+        file: {$ref: '#/components/schemas/SupportFile'}
+        takedowns: {type: array, items: {$ref: '#/components/schemas/Takedown'}, description: Everything blocked in this workspace now.}
+    NewTakedown:
+      type: object
+      additionalProperties: false
+      required: [kind, workspaceId, targetId, reason, message]
+      properties:
+        kind: {enum: [file, collection, request, workspace]}
+        workspaceId: {type: string, format: uuid}
+        targetId: {type: string, format: uuid, description: The workspace's own ID for a workspace.}
+        reason: {$ref: '#/components/schemas/ReportReason'}
+        message: {type: string, minLength: 1, maxLength: 1000, description: Shown to the owner.}
+        note: {type: string, maxLength: 1000, description: 'For staff, kept in the audit record.'}
+        reportId: {type: string, format: uuid, description: The report that led to it.}
+    Takedown:
+      type: object
+      additionalProperties: false
+      required: [id, kind, workspaceId, targetId, reason, message, createdAt, by]
+      properties:
+        id: {type: string, format: uuid}
+        kind: {enum: [file, collection, request, workspace]}
+        workspaceId: {type: string, format: uuid}
+        targetId: {type: string, format: uuid}
+        reason: {$ref: '#/components/schemas/ReportReason'}
+        message: {type: string}
+        createdAt: {type: string, format: date-time}
+        by: {type: object, additionalProperties: false, required: [id, name], properties: {id: {type: string, format: uuid}, name: {type: string}}}
+    SupportWorkspace:
+      type: object
+      additionalProperties: false
+      required: [id, kind, label, state, createdAt, usedBytes, limitBytes]
+      properties:
+        id: {type: string, format: uuid}
+        kind: {enum: [personal, organization, application]}
+        label: {type: string}
+        state: {enum: [active, suspended, closed]}
+        createdAt: {type: string, format: date-time}
+        usedBytes: {$ref: '#/components/schemas/Bytes'}
+        limitBytes: {$ref: '#/components/schemas/Bytes'}
+        owner: {type: object, additionalProperties: false, required: [id, name], properties: {id: {type: string, format: uuid}, name: {type: string}}}
+    SupportFile:
+      type: object
+      additionalProperties: false
+      description: A file or folder without its name.
+      required: [id, kind, state, createdAt, updatedAt]
+      properties:
+        id: {type: string, format: uuid}
+        kind: {enum: [file, folder]}
+        state: {enum: [active, trashed, purged]}
+        createdAt: {type: string, format: date-time}
+        updatedAt: {type: string, format: date-time}
+        trashedAt: {type: string, format: date-time}
+        mediaType: {type: string}
+        bytes: {$ref: '#/components/schemas/Bytes'}
+        readable: {type: boolean, description: Whether its current version was checked and is in storage.}
+        versions: {type: integer}
+        openTo:
+          type: object
+          additionalProperties: false
+          description: Who outside the workspace can open it now.
+          required: [people, links, apps]
+          properties: {people: {type: integer}, links: {type: integer}, apps: {type: integer}}
+    SupportUpload:
+      type: object
+      additionalProperties: false
+      required: [id, fileId, newFile, stage, bytes, parts, partsReceived, createdAt, expiresAt]
+      properties:
+        id: {type: string, format: uuid}
+        fileId: {type: string, format: uuid}
+        newFile: {type: boolean}
+        stage: {type: string}
+        reason: {type: string, description: Why it stopped.}
+        extension: {type: string, description: 'The end of the file name, such as jpg.'}
+        bytes: {$ref: '#/components/schemas/Bytes'}
+        parts: {type: integer}
+        partsReceived: {type: integer}
+        createdAt: {type: string, format: date-time}
+        expiresAt: {type: string, format: date-time}
+    Lookup:
+      type: object
+      additionalProperties: false
+      required: [workspace, uploads, takedowns, records]
+      properties:
+        workspace: {$ref: '#/components/schemas/SupportWorkspace'}
+        file: {$ref: '#/components/schemas/SupportFile'}
+        place:
+          type: object
+          additionalProperties: false
+          description: The collection or file request the link belongs to.
+          required: [kind, id]
+          properties: {kind: {enum: [collection, request]}, id: {type: string, format: uuid}}
+        uploads: {type: array, items: {$ref: '#/components/schemas/SupportUpload'}, description: 'The upload asked for, all uploads of the file, or the unfinished ones of the workspace. At most 50.'}
+        takedowns: {type: array, items: {$ref: '#/components/schemas/Takedown'}}
+        records: {type: array, items: {$ref: '#/components/schemas/AuditRecord'}, description: The latest 20 about it.}
+    AuditRecord:
+      type: object
+      additionalProperties: false
+      required: [id, at, action, decision, detail]
+      properties:
+        id: {type: string, format: uuid}
+        at: {type: string, format: date-time}
+        action: {type: string}
+        decision: {enum: [allowed, denied]}
+        workspace: {type: object, additionalProperties: false, required: [id, label], properties: {id: {type: string, format: uuid}, label: {type: string}}}
+        by: {type: object, additionalProperties: false, required: [id, name], properties: {id: {type: string, format: uuid}, name: {type: string}}}
+        targetId: {type: string, format: uuid}
+        requestId: {type: string, format: uuid}
+        detail: {type: object, description: 'What the action needs to make sense later. Never file names or links.'}
     Operations:
       type: object
       additionalProperties: false
-      required: [asOf, people, workspaces, nearlyFull, storage, countMismatches, webhooksOff, accounts, uploads, queues, jobs]
+      required: [asOf, people, workspaces, nearlyFull, storage, countMismatches, webhooksOff, openReports, accounts, uploads, queues, jobs]
       properties:
         asOf: {type: string, format: date-time}
         people: {type: integer}
@@ -3159,6 +3547,7 @@ components:
             allowedBytes: {$ref: '#/components/schemas/Bytes'}
         countMismatches: {type: integer, description: Workspaces whose storage counter differs from its history. It should be 0.}
         webhooksOff: {type: integer, description: Webhooks switched off after failures.}
+        openReports: {type: integer, description: Abuse reports nobody has decided yet.}
         accounts:
           type: array
           items:
@@ -3296,6 +3685,9 @@ components:
           type: array
           description: Apps that can download the file now.
           items: {$ref: '#/components/schemas/LiveHandoff'}
+        takenDown:
+          $ref: '#/components/schemas/Blocked'
+          description: DonLoft's staff blocked it. Nobody outside the workspace can open it, and sharing it answers 403 taken_down.
         versionId: {type: string, format: uuid, description: The current version of a file.}
         bytes: {$ref: '#/components/schemas/Bytes'}
         mediaType: {type: string}
@@ -3717,6 +4109,7 @@ components:
       required: [id, updatedAt]
       properties:
         id: {type: string, format: uuid}
+        takenDown: {$ref: '#/components/schemas/Blocked'}
         updatedAt: {type: string, format: date-time}
         draft: {$ref: '#/components/schemas/Edition'}
         published:
@@ -3737,6 +4130,7 @@ components:
       required: [id, title, folderId, expiresAt, received]
       properties:
         id: {type: string, format: uuid}
+        takenDown: {$ref: '#/components/schemas/Blocked'}
         title: {type: string}
         folderId: {type: string, format: uuid}
         expiresAt: {type: string, format: date-time}

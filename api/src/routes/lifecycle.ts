@@ -215,7 +215,7 @@ export const lifecycleRoutes =
       const actor = actorOf(req)
       const { scopeId, itemId } = req.params
       return db.tx(async (q) => {
-        await requireRole(q, actor, scopeId, 'editor')
+        await requireRole(q, actor, scopeId, 'editor', 'read')
         await liveEntry(q, scopeId, itemId)
         return { items: await endedSharing(q, scopeId, itemId) }
       })
