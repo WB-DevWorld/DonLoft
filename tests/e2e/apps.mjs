@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os'
 import { extname, join, resolve } from 'node:path'
 import assert from 'node:assert/strict'
 import { browserType, isFault } from './browser.mjs'
-import { donloft } from '../../docs/examples/donloft-app.mjs'
+import { donloft } from '../../kit/src/index.ts'
 import { cspWithApi } from '../../scripts/csp.mjs'
 
 // Where to put screenshots, when asked for.
@@ -20,6 +20,8 @@ const WEB_PORT = 8792
 const WEB = `http://127.0.0.1:${WEB_PORT}`
 const LOBBY_PORT = 8791
 const LOBBY = `http://127.0.0.1:${LOBBY_PORT}`
+const SITE_PORT = 8790
+const SITE = `http://127.0.0.1:${SITE_PORT}`
 const work = mkdtempSync(join(tmpdir(), 'donloft-apps-'))
 
 // AccessLobby's part: it signs the app in and says that it may read here.
@@ -87,6 +89,32 @@ const web = createServer((req, res) => {
   createReadStream(p).pipe(res)
 }).listen(WEB_PORT, '127.0.0.1')
 
+// The app's own site: a button that asks for a file, and the page people come back to.
+let askFor
+const site = createServer(async (req, res) => {
+  const { pathname } = new URL(req.url, SITE)
+  if (pathname === '/kit.js') {
+    res.writeHead(200, { 'Content-Type': 'text/javascript' })
+    return createReadStream('kit/dist/browser.js').pipe(res)
+  }
+  if (pathname === '/ask') {
+    const pick = await askFor()
+    return res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(pick))
+  }
+  const script =
+    pathname === '/done'
+      ? 'document.title = JSON.stringify(finishPick())'
+      : `document.querySelector('button').onclick = async () => {
+           const done = await openPicker(async () => (await fetch('/ask')).json())
+           document.querySelector('p').textContent = 'Picker: ' + done.result
+         }`
+  res
+    .writeHead(200, { 'Content-Type': 'text/html' })
+    .end(
+      `<title>Tool Tracker</title><button>Attach from DonLoft</button><p></p><script type="module">import { openPicker, finishPick } from '/kit.js'\n${script}</script>`,
+    )
+}).listen(SITE_PORT, '127.0.0.1')
+
 const api = spawn(process.execPath, ['dist/main.js'], {
   cwd: 'api',
   env: {
@@ -103,6 +131,7 @@ const api = spawn(process.execPath, ['dist/main.js'], {
     DONLOFT_OIDC_CLIENT_ID: 'donloft-test',
     DONLOFT_OIDC_REDIRECT_URI: WEB + '/auth/callback',
     DONLOFT_ACCESSLOBBY_API: LOBBY,
+    DONLOFT_SITE_URL: WEB,
   },
   stdio: ['ignore', 'ignore', 'inherit'],
 })
@@ -242,13 +271,115 @@ try {
   await go('activity')
   await page.waitForSelector('text=Gave receipt.txt to Tool Tracker')
 
+  // The app asks for a file from its own site, once its owner has said what that site is.
+  await assert.rejects(app.askForFile({ returnUrl: SITE + '/done' }), { code: 'website_needed' })
+  await go('developers')
+  await page.click('button:has-text("Edit")')
+  await page.fill('dialog[open] input[type=url]', SITE + '/')
+  await page.click('dialog[open] button.primary')
+  await page.waitForSelector('text=App saved')
+  let picked
+  askFor = async () =>
+    (picked = await app.askForFile({
+      note: 'Receipt for Drill 12',
+      accept: ['text/plain'],
+      record: { type: 'drill', id: '12', label: 'Drill 12', url: SITE + '/tools/12' },
+      returnUrl: SITE + '/done',
+    }))
+  const start = (await app.events({ from: 'end' })).cursor
+  const theirs = await context.newPage()
+  theirs.setDefaultTimeout(12000)
+  await theirs.goto(SITE)
+  const openPicker = async () => {
+    const [w] = await Promise.all([context.waitForEvent('page'), theirs.click('button')])
+    w.setDefaultTimeout(12000)
+    w.on('pageerror', (e) => isFault(e) && errors.push(String(e)))
+    await w.waitForSelector('h1:has-text("Choose a file for Tool Tracker")')
+    return w
+  }
+  // Going back gives nothing.
+  let picker = await openPicker()
+  assert.ok(await picker.isDisabled('button:has-text("Give to Tool Tracker")'))
+  await picker.click('button:has-text("Back to Tool Tracker")')
+  await theirs.waitForSelector('text=Picker: cancelled')
+  assert.equal((await app.pick(picked.id)).state, 'open')
+
+  // A file uploaded in the picker is chosen at once.
+  picker = await openPicker()
+  await picker.waitForSelector('text=receipt.txt')
+  await picker.setInputFiles('input[type=file]', {
+    name: 'invoice.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.from('Invoice'),
+  })
+  await picker.waitForSelector('text=as it is now, with your name')
+  assert.ok(await picker.isChecked('label:has-text("invoice.txt") input'))
+  if (SHOTS) {
+    await picker.setViewportSize({ width: 520, height: 720 })
+    await picker.screenshot({ path: join(SHOTS, 'pick.png') })
+    await picker.setViewportSize({ width: 390, height: 844 })
+    await picker.screenshot({ path: join(SHOTS, 'pick-phone.png') })
+  }
+  await picker.setViewportSize({ width: 320, height: 640 })
+  const narrow = await picker.evaluate('document.documentElement.scrollWidth')
+  assert.ok(narrow <= 320, 'the picker fits a small phone')
+  await picker.click('button:has-text("Give to Tool Tracker")')
+  await theirs.waitForSelector('text=Picker: given')
+  if (!picker.isClosed()) await picker.waitForEvent('close')
+  const answer = await app.pick(picked.id)
+  assert.equal(answer.state, 'given')
+  assert.equal(await (await app.receive(answer.receivedId)).text(), 'Invoice')
+  assert.equal((await app.links({ record: '12' }))[0].receivedId, answer.receivedId)
+  // The app hears of it without a webhook, within a few seconds.
+  const heard = []
+  let cursor = start
+  for (let i = 0; !heard.length; i++) {
+    assert.ok(i < 40, 'the event did not come')
+    // Events of the seconds before the start may come too; only this pick's count.
+    cursor = await app.catchUp(cursor, (e) => {
+      if (e.data.pickId) heard.push([e.type, e.data.pickId])
+    })
+    if (!heard.length) await new Promise((r) => setTimeout(r, 500))
+  }
+  assert.deepEqual(heard, [['handoff.created', picked.id]])
+
+  // An answered request is over, and says so.
+  await go('pick/' + picked.id)
+  await page.waitForSelector('text=A file was already given for this request.')
+  await go('pick/' + randomUUID())
+  await page.waitForSelector('text=This request is not available')
+
+  // The record shows on the Apps page, and before the file is deleted.
+  await go('home')
+  await page.reload()
+  await go('apps')
+  await page.waitForSelector('.ap-log a:has-text("Drill 12")')
+  assert.equal(
+    await page.getAttribute('.ap-log a:has-text("Drill 12")', 'href'),
+    SITE + '/tools/12',
+  )
+  await go('private')
+  await page.click('button[aria-label="Actions for invoice.txt"]')
+  await page.click('.popup >> text="Move to Trash"')
+  await page.waitForSelector('dialog[open] >> text=An app still uses what you are deleting')
+  await page.waitForSelector(
+    'dialog[open] li:has-text("Tool Tracker: invoice.txt, used for Drill 12")',
+  )
+  await shot('trash-warning')
+  await page.click('dialog[open] button:has-text("Move to Trash")')
+  for (let i = 0; (await app.received()).length; i++) {
+    assert.ok(i < 40, 'the app can still download the file')
+    await new Promise((r) => setTimeout(r, 100))
+  }
+
   assert.deepEqual(errors, [])
   console.log(
-    'Apps journey passed: none connected, waiting, give a file, the app downloads it, stopped from Manage access, from Apps and by Make private, history.',
+    'Apps journey passed: none connected, waiting, give a file, the app downloads it, stopped from Manage access, from Apps and by Make private, history, the app asks for a file, the picker, the event, the record and the warning before Trash.',
   )
 } finally {
   await browser?.close()
   api.kill()
   web.close()
+  site.close()
   lobby.close()
 }

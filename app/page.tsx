@@ -42,6 +42,7 @@ import Transfers, { TransferRef } from '../components/Transfers'
 import { canCompare, comparisonChange } from '../lib/compare'
 import Costs from '../components/Costs'
 import AppsPage, { HandOver } from '../components/AppsPage'
+import PickPage from '../components/PickPage'
 import RemotePeople from '../components/RemotePeople'
 import Team from '../components/Team'
 import { RestoredDialog } from '../components/EndedSharing'
@@ -109,6 +110,7 @@ const pageTitles: Record<string, string> = {
   gallery: 'Collection',
   integrations: 'Connected apps',
   limits: 'Workspaces and plans',
+  pick: 'Choose a file',
   privacy: 'Privacy & access',
   product: 'Version history',
   tour: 'How it works',
@@ -966,6 +968,21 @@ export default function Home() {
         blocked={failed}
         message={toast}
         dismiss={() => message('')}
+      />
+    )
+  if (connected && section === 'pick' && slug)
+    return (
+      <PickPage
+        key={slug}
+        id={slug}
+        session={remote.current}
+        {...{ items, space, mayEdit, openSpace }}
+        spaces={[
+          ['personal', label('personal')],
+          ...(team ? [['cetech', label('cetech')] as [Space, string]] : []),
+        ]}
+        upload={(f, signal) => sendFile(f, { parent: null, path: f.name }, () => {}, signal)}
+        leave={() => go('home')}
       />
     )
   if (section === 'save')

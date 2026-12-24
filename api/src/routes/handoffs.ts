@@ -6,7 +6,10 @@ import { requireRole, requireSharing } from '../auth.ts'
 import type { Queryable } from '../db.ts'
 import { decodeCursor, encodeCursor, liveEntry, lockTree } from '../entries.ts'
 import { ApiError, badRequest, conflict, notFound } from '../errors.ts'
+import { emit, endHandoffs } from '../events.ts'
 import { once } from '../idempotency.ts'
+import { answerPick, openPick } from './picks.ts'
+import { recordsFor } from './references.ts'
 import { liveVersion, sendVersion } from './versions.ts'
 
 /**
@@ -19,6 +22,8 @@ const NewHandoff = z
     versionId: z.uuid(),
     note: z.string().trim().min(1).max(160).optional(),
     days: z.union([z.literal(1), z.literal(7), z.literal(30), z.literal(90)]),
+    /** The app asked for it (routes/picks.ts). */
+    pickId: z.uuid().optional(),
   })
   .strict()
 const Page = z.object({
@@ -46,7 +51,7 @@ const offered = (person: string, shared: string) => `(a.accesslobby_id = ANY(${s
   SELECT 1 FROM scope_binding o WHERE o.scope_id = a.scope_id AND o.principal_id = ${person} AND o.role = 'owner' AND o.status = 'active'))`
 
 /** Only an app that has really signed in, and still can, is ready. */
-const appState = (person: string, shared: string) => `CASE
+export const APP_STATE = (person: string, shared: string) => `CASE
   WHEN a.state = 'off' OR s.state <> 'active' OR NOT ${offered(person, shared)} THEN 'off'
   WHEN a.last_seen_at IS NULL THEN 'waiting'
   WHEN a.identity_ends_at <= now() THEN 'ended'
@@ -74,12 +79,12 @@ interface HandoffRow {
   sort_at: string
 }
 const SELECT = `SELECT h.id, h.file_id, e.display_name AS file_name, h.version_id, ${VERSION_NUMBER}, h.app_scope_id AS app_id,
-    s.label AS app_name, ${appState('h.created_by', '$2')} AS app_state, h.note, h.created_by AS by_id, p.display_name AS by_name,
+    s.label AS app_name, ${APP_STATE('h.created_by', '$2')} AS app_state, h.note, h.created_by AS by_id, p.display_name AS by_name,
     h.created_at, h.expires_at, h.ended_at, h.fetched_at, ${SORT_AT}
   FROM file_handoff h JOIN entry e ON e.scope_id = h.scope_id AND e.id = h.file_id
   JOIN connected_app a ON a.scope_id = h.app_scope_id JOIN storage_scope s ON s.id = a.scope_id
   JOIN principal p ON p.id = h.created_by`
-const toHandoff = (h: HandoffRow) => ({
+const toHandoff = (h: HandoffRow, records: { label: string; url?: string }[] = []) => ({
   id: h.id,
   fileId: h.file_id,
   fileName: h.file_name,
@@ -93,6 +98,7 @@ const toHandoff = (h: HandoffRow) => ({
   expiresAt: iso(h.expires_at),
   ...(h.ended_at ? { endedAt: iso(h.ended_at) } : {}),
   ...(h.fetched_at ? { fetchedAt: iso(h.fetched_at) } : {}),
+  ...(records.length ? { records } : {}),
 })
 
 /** The apps that can download these files now, for the owner's listing. */
@@ -106,6 +112,7 @@ export async function handoffsFor(q: Queryable, scopeId: string, ids: string[]) 
      ORDER BY h.created_at, h.id`,
     [scopeId, ids],
   )
+  const records = await recordsFor(q, scopeId, r.rows.map((h) => h.id))
   for (const h of r.rows)
     out.set(h.file_id, [
       ...(out.get(h.file_id) ?? []),
@@ -116,6 +123,7 @@ export async function handoffsFor(q: Queryable, scopeId: string, ids: string[]) 
         versionNumber: h.version_number,
         ...(h.note ? { note: h.note } : {}),
         expiresAt: iso(h.expires_at),
+        ...(records.has(h.id) ? { records: records.get(h.id) } : {}),
       },
     ])
   return out
@@ -134,7 +142,7 @@ export const handoffRoutes =
     app.get('/handoff-apps', async (req) => {
       const actor = actorOf(req)
       const r = await db.query<{ id: string; name: string; state: string; last_seen_at: Date | null }>(
-        `SELECT a.scope_id AS id, s.label AS name, ${appState('$1', '$2')} AS state, a.last_seen_at
+        `SELECT a.scope_id AS id, s.label AS name, ${APP_STATE('$1', '$2')} AS state, a.last_seen_at
          FROM connected_app a JOIN storage_scope s ON s.id = a.scope_id
          WHERE s.state = 'active' AND ${offered('$1', '$2')} ORDER BY lower(s.label), a.scope_id`,
         [actor.principalId, shared()],
@@ -159,30 +167,43 @@ export const handoffRoutes =
           await lockTree(q, scopeId)
           const file = await liveEntry(q, scopeId, itemId)
           if (file.kind !== 'file') throw badRequest('not_a_file', 'Only files can be handed to an app.')
-          await liveVersion(q, scopeId, file.id, body.versionId)
+          const { version } = await liveVersion(q, scopeId, file.id, body.versionId)
           const to = await q.query<{ name: string; state: string }>(
-            `SELECT s.label AS name, ${appState('$1', '$2')} AS state FROM connected_app a JOIN storage_scope s ON s.id = a.scope_id
+            `SELECT s.label AS name, ${APP_STATE('$1', '$2')} AS state FROM connected_app a JOIN storage_scope s ON s.id = a.scope_id
              WHERE a.scope_id = $3 AND ${offered('$1', '$2')}`,
             [actor.principalId, shared(), body.appId],
           )
           const target = to.rows[0]
           if (!target) throw notFound()
           if (target.state !== 'ready') throw conflict('app_not_ready', `${target.name} can’t receive files now. It is not connected.`)
+          const pick = body.pickId ? await openPick(q, body.pickId, body.appId, version.media_type) : null
           // Handing the same version to the same app again replaces the earlier end date and note.
-          await q.query(
-            `UPDATE file_handoff SET ended_at = now() WHERE scope_id = $1 AND version_id = $2 AND app_scope_id = $3 AND ended_at IS NULL`,
+          // What the app's records use it for moves along.
+          const old = await q.query<{ id: string }>(
+            `SELECT id FROM file_handoff WHERE scope_id = $1 AND version_id = $2 AND app_scope_id = $3 AND ended_at IS NULL FOR UPDATE`,
             [scopeId, body.versionId, body.appId],
           )
+          await endHandoffs(q, 'h.scope_id = $1 AND h.id = ANY($2::uuid[])', [scopeId, old.rows.map((x) => x.id)])
           const made = await q.query<{ id: string }>(
             `INSERT INTO file_handoff (scope_id, file_id, version_id, app_scope_id, note, created_by, expires_at)
              VALUES ($1, $2, $3, $4, $5, $6, now() + make_interval(days => $7::int)) RETURNING id`,
-            [scopeId, file.id, body.versionId, body.appId, body.note ?? null, actor.principalId, body.days],
+            [scopeId, file.id, body.versionId, body.appId, body.note ?? pick?.note ?? null, actor.principalId, body.days],
           )
           const id = made.rows[0]!.id
+          await q.query('UPDATE file_reference SET handoff_id = $3 WHERE handoff_scope_id = $1 AND handoff_id = ANY($2::uuid[])', [
+            scopeId,
+            old.rows.map((x) => x.id),
+            id,
+          ])
+          if (pick) await answerPick(q, pick, scopeId, id)
+          await emit(q, body.appId, 'handoff.created', id, {
+            ...(old.rows[0] ? { replaces: old.rows[0].id } : {}),
+            ...(pick ? { pickId: pick.id } : {}),
+          })
           await audit(q, scopeId, actor.principalId, 'handoff.create', id, req.id)
           await noteActivity(q, scopeId, actor.principalId, 'handoff.created', file.id, { app: target.name })
           const h = await q.query<HandoffRow>(`${SELECT} WHERE h.scope_id = $1 AND h.id = $3`, [scopeId, shared(), id])
-          return { status: 201, body: toHandoff(h.rows[0]!) }
+          return { status: 201, body: toHandoff(h.rows[0]!, (await recordsFor(q, scopeId, [id])).get(id)) }
         })
       })
       return reply.code(out.status).send(out.body)
@@ -202,8 +223,9 @@ export const handoffRoutes =
         )
         const rows = r.rows.slice(0, p.limit)
         const last = rows.at(-1)
+        const records = await recordsFor(q, req.params.scopeId, rows.map((h) => h.id))
         return {
-          items: rows.map(toHandoff),
+          items: rows.map((h) => toHandoff(h, records.get(h.id))),
           ...(r.rows.length > p.limit && last ? { nextCursor: encodeCursor([last.sort_at, last.id]) } : {}),
         }
       })
@@ -224,7 +246,7 @@ export const handoffRoutes =
         const row = h.rows[0]
         if (!row) throw notFound()
         if (row.ended_at) return
-        await q.query('UPDATE file_handoff SET ended_at = now() WHERE scope_id = $1 AND id = $2', [scopeId, id.data])
+        await endHandoffs(q, 'h.scope_id = $1 AND h.id = $2', [scopeId, id.data])
         await audit(q, scopeId, actor.principalId, 'handoff.end', id.data, req.id)
         await noteActivity(q, scopeId, actor.principalId, 'handoff.ended', row.file_id, { app: row.app })
       })

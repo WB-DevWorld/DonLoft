@@ -36,6 +36,11 @@ export const EVENT_GROUPS: { label: string; detail: string; types: string[] }[] 
       'upload.failed',
     ],
   },
+  {
+    label: 'Files people give an app',
+    detail: 'Given or stopped. Only an app’s own webhooks get these',
+    types: ['handoff.created', 'handoff.ended'],
+  },
 ]
 
 /** Whether all, some or none of a group's types are chosen. */
@@ -76,6 +81,8 @@ const EVENT_WORDS: Record<string, string> = {
   'upload.rejected': 'Upload refused',
   'upload.conflict': 'Upload conflicted',
   'upload.failed': 'Upload failed',
+  'handoff.created': 'File given to the app',
+  'handoff.ended': 'File no longer given to the app',
   'webhook.test': 'Test message',
 }
 export const eventWords = (type: string) => EVENT_WORDS[type] ?? type

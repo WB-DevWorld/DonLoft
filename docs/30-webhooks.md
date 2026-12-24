@@ -31,12 +31,15 @@ webhook-signature: v1,K5oZ…=   one or more signatures, separated by spaces
 | `review.ended` | the file | |
 | `page.published` | the file | `versionId` |
 | `page.withdrawn` | the file | |
+| `handoff.created` | the received file | `replaces` when it takes the place of an earlier one, `pickId` when the app asked for it |
+| `handoff.ended` | the received file | |
 | `upload.aborted`, `.expired`, `.rejected`, `.conflict`, `.failed` | the upload | |
 | `webhook.test` | none | sent only when the owner asks |
 
 - A new file sends `version.created` with `newFile: true`, not `entry.created`.
 - Trashing, restoring or purging a folder is **one** event. `itemIds` lists everything it covers, up to 1,000; when `complete` is false, list the scope again.
 - Trashing also ends all sharing of everything it covers (people, invitations, review links, public pages, galleries and file requests), without separate events. Restoring does not bring any of it back. Treat `entry.trashed` as a withdrawal.
+- `handoff` events go to the app that was given a file, not to the person's own webhooks. `resourceId` is the ID to use with `/received`.
 - A link or access that reaches its own expiry date sends nothing. Gallery (collection) changes are not reported yet.
 - New types and fields can be added. Ignore what you do not know.
 
@@ -84,6 +87,15 @@ Owners can do all of this in DonLoft under Settings, Webhooks (`components/Webho
 - **Addresses are chosen by people, and DonLoft calls them from inside its own network.** Only `https://` on port 443 is allowed, and never a private, local or special-purpose address. The name is resolved and checked on every send, the connection uses the checked address, and redirects are not followed. `DONLOFT_WEBHOOKS_ALLOW_LOCAL=1` lifts this for local testing and is ignored in production.
 - Signing secrets are stored readable in the database, because signing needs them. Someone holding a database backup could forge messages to a receiver, but not read files. The receiver answer's body is never stored.
 
+## The event list
+
+`GET /v1/scopes/{scope}/events` gives the same events in order, for an app that missed webhooks or does not use them. A connected app reads its own storage's list, and an owner reads theirs.
+
+- Start with `?from=end` to get a `cursor` for now (changes from the last few seconds may still follow it), or with nothing for the oldest event still kept. Save `cursor` after handling the `items`, and send it next time. `more` says whether to ask again at once.
+- Each item has the webhook's ID, type, timestamp and data. Handle each ID once, whichever way it came first.
+- An event is in the list within a few seconds of the change. One that appears later never gets a place before a saved cursor.
+- Events are kept 30 days. `410 events_gone` means some after your cursor are gone, or DonLoft was restored from a backup. List the scope again, then start with `?from=end`.
+
 ## Not built yet
 
-Webhooks that an app sets for itself instead of the person who connected it, and an event feed to read by cursor (`listEvents` in the contract).
+Webhooks that an app sets for itself instead of the person who connected it.

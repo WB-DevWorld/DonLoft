@@ -20,7 +20,6 @@ x-built-differently:
   createPublication: publish makes a file's public page from a whole version. Publishing a rendition, or for a peer application, is not built.
   createCollection, publishCollection, withdrawCollection: saveCollection does all of these in one call, without a revision check.
   startExport and the other export jobs: listExport and readExportBytes let the owner take everything away. An archive made by the server is not built.
-  listEvents: Webhooks send the same events (30-webhooks.md). A feed to read them from is not built.
 x-planned-changes:
   # Planned additions to operations that exist in 06-api.yaml.
   listItems: sort (name, updatedAt or bytes) and direction (asc or desc). The shared, public and recent views, which are empty today.
@@ -369,25 +368,6 @@ paths:
                 type: string
       description: Recheck every selected right before delivery. Ready or explicitly partial archives only.
         Rebuild if the selected permissions changed.
-  /v1/scopes/{scopeId}/events:
-    get:
-      operationId: listEvents
-      summary: Reconcile events for this actor or registered application
-      parameters:
-      - $ref: '#/components/parameters/scopeId'
-      - $ref: '#/components/parameters/Request'
-      - $ref: '#/components/parameters/Cursor'
-      - $ref: '#/components/parameters/Limit'
-      responses:
-        '200':
-          description: Reconcile events for this actor or registered application
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Feed'
-        default:
-          $ref: '#/components/responses/Error'
-      description: Consume by opaque cursor. Dedupe by event ID. Re-list authorized items if the cursor expires.
 components:
   securitySchemes:
     accessToken:
@@ -986,17 +966,3 @@ components:
       - scopeId
       - resourceId
       - revision
-    Feed:
-      type: object
-      additionalProperties: false
-      properties:
-        items:
-          type: array
-          items:
-            $ref: '#/components/schemas/Fact'
-        nextCursor:
-          type: string
-          minLength: 1
-          maxLength: 4096
-      required:
-      - items
