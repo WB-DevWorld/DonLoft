@@ -2,7 +2,7 @@
 
 **Live copy: [on the working branch](https://github.com/WB-DevWorld/DonLoft/blob/claude/project-thread-95hy5z/docs/handoff/STATUS.md)**, updated every 15 minutes while work is under way. `main` gets a copy with each merge.
 
-**Updated: 24 December 2026, 16:57 UTC** · main `d4bb535`
+**Updated: 24 December 2026, 17:32 UTC** · main `d4bb535`
 
 **Not ready for real users.** Staging works and is healthy. A production launch waits for the owner's items below. Items marked *not checked* have no evidence yet.
 
@@ -130,16 +130,16 @@ Older and technical decisions: [technical decisions](../knowledge/TECHNICAL_DECI
 
 ## Other teams
 
-Main branches read on 24 December, 16:33 UTC, with the Medusa, ERPNext and Tool Tracker live status files searched for DonLoft.
+Main branches read on 24 December, 17:32 UTC, with the Medusa, ERPNext and Tool Tracker live status files searched for DonLoft.
 
 | Team | Read at | What it means for DonLoft |
 | --- | --- | --- |
-| AccessLobby | `3538be0` | Guests and suppliers of an organization now have an end date; DonLoft asks AccessLobby who belongs to a team, so an ended guest loses the team. Also offers 12-hour session receipts and one chosen organization per app (memberships v0.3). A move of its production to three servers is prepared, not installed. Its production still runs the 14 December release and refuses v0.3. |
+| AccessLobby | `27be19c` | Guests and suppliers of an organization now have an end date; DonLoft asks AccessLobby who belongs to a team, so an ended guest loses the team. Also offers 12-hour session receipts and one chosen organization per app (memberships v0.3). A move of its production to three servers is prepared, not installed. Its production still runs the 14 December release and refuses v0.3. |
 | Matlao (ContentDomains) | `d27ebe0` | Now has code to take plan payments through Medusa. Uses its own media storage. No DonLoft dependency for the launch. |
-| [CETECH_Medusa](https://github.com/WB-DevWorld/CETECH_Medusa/blob/claude/project-thread-vemhgr/docs/handover/LAUNCH-STATUS.md) | `1e249a5` | Its record says the shop launches on three new production servers, which are set up and passed their crash tests; the shop itself is not open yet. Asks nothing of DonLoft. |
-| [ERPNext](https://github.com/WB-DevWorld/CETECH-ERPNext/blob/claude/launch-status/docs/status/LAUNCH_STATUS.md), commerce bridge, PIM | `44fbb57`, `8ade17c`, `e6974f7` | Shop launch. Product pictures now go to their own shared picture store on Cloudflare R2, not to DonLoft. No dependency found. |
+| [CETECH_Medusa](https://github.com/WB-DevWorld/CETECH_Medusa/blob/claude/project-thread-vemhgr/docs/handover/LAUNCH-STATUS.md) | `1e249a5` | Its record says the owner moved the opening of the Matlao and CETECH shops to Monday 28 December (17:21 UTC, 24 December); it says nothing about DonLoft, whose date stays 26 December. The shop launches on three new production servers, which are set up and passed their crash tests; the shop itself is not open yet. Asks nothing of DonLoft. |
+| [ERPNext](https://github.com/WB-DevWorld/CETECH-ERPNext/blob/claude/launch-status/docs/status/LAUNCH_STATUS.md), commerce bridge, PIM | `77baa8a`, `9b0659f`, `44e71a6` | Shop launch. Product pictures now go to their own shared picture store on Cloudflare R2, not to DonLoft. No dependency found. |
 | [Tool Tracker](https://github.com/WB-DevWorld/Tool-Tracker/blob/claude/project-thread-7tqevz/docs/handoff/LAUNCH-STATUS.md) | `1e3bb8a` | By its own record, the owner signed in to its staging with AccessLobby at 13:04 UTC on 24 December, and it worked. Its file attachments through DonLoft are merged, off until connected, and not part of its launch. Next for DonLoft: its registration as a service, then the connection on our Developers page. |
-| POII, Monitoring-Stack | `cee92c0`, `09bf598` | No dependency found. Monitoring does not watch DonLoft. |
+| POII, Monitoring-Stack | `2eb1984`, `09bf598` | No dependency found. Monitoring does not watch DonLoft. |
 
 **Dependencies: what DonLoft needs from others**
 
@@ -156,6 +156,7 @@ Main branches read on 24 December, 16:33 UTC, with the Medusa, ERPNext and Tool 
 
 ## Update log
 
+- 24 December, 17:32 UTC: other teams read again; no new request. The shops' opening moved to 28 December, by Medusa's record. No report from the owner's walk through staging since 16:17. Merges still wait for 23:50 UTC.
 - 24 December, 16:57 UTC: every full check passed on PR 120 with the sign-in fix, WebKit included. It waits for the clean-up at 23:50 UTC.
 - 24 December, 16:33 UTC: other teams read again; no new request. The shared staging server has 14 GB free. PR 120's full checks passed except one step of its new browser test in WebKit, where the test tool can't cut a request; the test now cuts it at the server, and all checks run again. Merges still wait for the clean-up at 23:50 UTC.
 - 24 December, 16:25 UTC: the owner found the sign-in button dead on staging. Repeated, fixed and tested in a browser; the fix is in PR 120 and waits for its checks and for room on the staging server. Staging itself passed its check at 16:19.
@@ -165,7 +166,6 @@ Main branches read on 24 December, 16:33 UTC, with the Medusa, ERPNext and Tool 
 - 24 December, 14:13 UTC: PRs 117, 114 and 115 are green and merge next, in that order. CI on `main` failed for `7d536d8` because of a faulty test, explained above. Other teams read again; no new request.
 - 24 December, 13:51 UTC: PR 107 merged; staging passed with `7d536d8`. Four pull requests are open. Other teams read again; no new request.
 - 24 December, 13:32 UTC: staging passed with `2eb667f` (PR 103). Five pull requests are open; 107 is close to done with its checks. Other teams read again; no new request.
-- 24 December, 13:22 UTC: PR 103 merged at 13:14; its staging check is running. Four pull requests are open. Other teams read again; no new request.
 
 ## How this file is updated
 
