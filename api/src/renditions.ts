@@ -93,7 +93,9 @@ export async function makePhotoRenditions(input: Buffer): Promise<MadeRendition[
   return out
 }
 
-const SOURCE_TYPE = /DigitalSourceType(?:="|>)\s*(https?:\/\/cv\.iptc\.org\/newscodes\/digitalsourcetype\/[a-zA-Z]{1,60})\s*(?:"|<)/
+// The attribute (either quote), the element, or the element with rdf:resource.
+const SOURCE_TYPE =
+  /DigitalSourceType(?:\s*=\s*["']|\s*>\s*|\s+rdf:resource\s*=\s*["'])(https?:\/\/cv\.iptc\.org\/newscodes\/digitalsourcetype\/[a-zA-Z]{1,60})\s*["'<]/
 
 /** The IPTC digital source type in a picture's XMP, such as trainedAlgorithmicMedia, if any. */
 export function digitalSourceType(xmp: Buffer | undefined): string | null {

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { createHash, randomUUID } from 'node:crypto'
 import { after, before, describe, test } from 'node:test'
 import sharp from 'sharp'
-import { makePhotoRenditions, processMediaJobs, removeOrphanRenditions } from '../src/renditions.ts'
+import { digitalSourceType, makePhotoRenditions, processMediaJobs, removeOrphanRenditions } from '../src/renditions.ts'
 import { removeRetired } from '../src/routes/lifecycle.ts'
 import { setup, type MemoryStore } from './helpers.ts'
 
@@ -62,6 +62,19 @@ describe('photo sizes', () => {
       assert.doesNotMatch(kept, /Someone private/)
     }
     for (const r of await makePhotoRenditions(await photo(800, 600))) assert.equal((await sharp(r.body).metadata()).xmp, undefined)
+  })
+
+  test('the digital source type is read in every way XMP writes it', () => {
+    const t = 'http://cv.iptc.org/newscodes/digitalsourcetype/trainedAlgorithmicMedia'
+    for (const form of [
+      `Iptc4xmpExt:DigitalSourceType="${t}"`,
+      `Iptc4xmpExt:DigitalSourceType='${t}'`,
+      `<Iptc4xmpExt:DigitalSourceType>${t}</Iptc4xmpExt:DigitalSourceType>`,
+      `<Iptc4xmpExt:DigitalSourceType rdf:resource="${t}"/>`,
+    ])
+      assert.equal(digitalSourceType(Buffer.from(`<rdf:Description ${form}/>`)), t, form)
+    assert.equal(digitalSourceType(Buffer.from('Iptc4xmpExt:DigitalSourceType="https://example.com/x"')), null)
+    assert.equal(digitalSourceType(undefined), null)
   })
 
   test('a small photo is never enlarged and gets no duplicate sizes', async () => {
