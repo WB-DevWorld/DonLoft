@@ -541,10 +541,10 @@ publish() {
   # A day's grace, so a check that is merely due is not a failure.
   if fresh && ! older "$DIR/LAST_RESTORE_CHECK" "$((CHECK_INTERVAL + 86400))"; then status=ok; fi
   [ "$(offsite)" != failing ] || status=failing
-  printf '{"status":"%s","at":"%s","lastBackup":"%s","lastRestoreCheck":"%s","kept":%d,"unreadable":%s,"offsite":"%s","lastOffsite":"%s"}\n' "$status" "$(now)" \
+  printf '{"status":"%s","at":"%s","lastBackup":"%s","lastRestoreCheck":"%s","kept":%d,"unreadable":%s,"offsite":"%s","lastOffsite":"%s","logsSince":"%s"}\n' "$status" "$(now)" \
     "$(cat "$DIR/LAST_SUCCESS" 2>/dev/null || true)" "$(cat "$DIR/LAST_RESTORE_CHECK" 2>/dev/null || true)" \
     "$(dumps | wc -l)" "$(cat "$DIR/UNREADABLE" 2>/dev/null || echo null)" \
-    "$(offsite)" "$(cat "$DIR/LAST_OFFSITE" 2>/dev/null || true)" >"$STATUS/.backups.json"
+    "$(offsite)" "$(cat "$DIR/LAST_OFFSITE" 2>/dev/null || true)" "$(cat "$DIR/LOGS_SINCE" 2>/dev/null || true)" >"$STATUS/.backups.json"
   mv "$STATUS/.backups.json" "$STATUS/backups.json"
 }
 
@@ -582,6 +582,8 @@ case "${1:-loop}" in
   once) take ;;
   record) record ;;
   check) check; publish ;;
+  # After deploy/production/renew-logs.sh wrote LOGS_SINCE.
+  publish) publish ;;
   verify) verify "${2:-$(newest)}" ;;
   restore) restore "${2:?usage: backup.sh restore FILE [--keep-access | --close-access]}" "${3:-}" ;;
   fresh) fresh ;;

@@ -91,7 +91,7 @@ const jobs = [
   ...(scanner ? [{ name: 'virus-scanner', everyMs: 600_000, run: () => checkScanner(scanner) }] : []),
   minutely('prune-exports', () => pruneExports(db)),
   // Accounts whose waiting time is over, and accounts a restored backup brought back.
-  minutely('close-accounts', () => closeDueAccounts(db, store)),
+  minutely('close-accounts', () => closeDueAccounts(db, store, config)),
   minutely('prune-reports', () => pruneReports(db)),
   // Compares storage with the records and only counts (src/inventory.ts).
   { name: 'storage-report', everyMs: 24 * 3600_000, run: async () => app.log.info({ stores: await recordInventory(db, store) }, 'storage report') },

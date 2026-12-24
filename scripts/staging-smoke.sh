@@ -8,7 +8,7 @@
 #   4. a connected app's request reaches the API, which refuses a fake token (docs/31-apps.md),
 #   5. the nightly backup is recent and the weekly restore check passed (/health/backups).
 # Production has no gate, so there: the site is open and asks browsers to stay on HTTPS, /metrics does
-# not exist, and the backups must also have copies off the server. Production is deployed by hand, so
+# not exist, the backups must also have copies off the server, and no log may be older than 90 days. Production is deployed by hand, so
 # the version it runs is printed, not compared.
 # Usage: scripts/staging-smoke.sh https://staging.donloft.com
 #        scripts/staging-smoke.sh https://PRODUCTION production
@@ -68,6 +68,11 @@ if [ -s /tmp/backups.json ]; then head -c 400 /tmp/backups.json; fi
 check "backups restore" "$backups" ok
 if [ "$kind" = production ]; then
   check "backups off the server" "$(node -p 'JSON.parse(require("fs").readFileSync("/tmp/backups.json", "utf8")).offsite' 2>/dev/null || echo "no answer")" ok
+  # The privacy notice says up to 90 days. deploy/production/renew-logs.sh notes how old the oldest log is.
+  check "logs end within 90 days" "$(node -p '
+    const since = JSON.parse(require("fs").readFileSync("/tmp/backups.json", "utf8")).logsSince
+    since ? (Date.now() - Date.parse(since) < 90 * 86400_000 ? "yes" : `the oldest is from ${since}`) : "renew-logs.sh has not run"
+  ' 2>/dev/null || echo "no answer")" yes
 fi
 
 exit $fail

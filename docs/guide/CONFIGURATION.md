@@ -85,6 +85,7 @@ How to register and test: [AccessLobby runbook](../ops/accesslobby.md).
 | `DONLOFT_MEDIA_SIGNING_SECRET` 🔑 | made once, kept in the database | At least 32 characters. Signs short-lived addresses of picture sizes. The media edge needs the same value. Set it to keep it out of database backups; changing it ends every address and app key |
 | `DONLOFT_MEDIA_BASE` | the API's `/v1/media` | Address of the media edge, once it is switched on ([media](../29-media.md)) |
 | `DONLOFT_SECRETS_KEY` 🔑 | new at each start | At least 32 characters. Seals keys customers lend while their files are copied out. Without it a copy pauses at each deploy |
+| `DONLOFT_MEDIA_SIGNING_SECRET` 🔑 | one kept in the database | At least 32 characters. Signs [media addresses](../29-media.md). Without it the key is in every database backup, so the production kit requires it |
 
 Order of steps: [storage runbook](../ops/storage.md#turning-it-on).
 

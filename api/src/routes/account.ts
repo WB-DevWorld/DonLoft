@@ -12,9 +12,9 @@ export const accountRoutes =
     app.get('/account', async (req) => describeAccount(db, actorOf(req).principalId, days))
 
     app.put('/account/closing', async (req) => {
-      const id = actorOf(req).principalId
+      const { principalId: id, verifiedEmail: email } = actorOf(req)
       return db.tx(async (q) => {
-        await startClosing(q, id, days, by(req))
+        await startClosing(q, config, id, { ...by(req), ...(email ? { email } : {}) })
         return describeAccount(q, id, days)
       })
     })
