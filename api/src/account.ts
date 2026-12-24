@@ -193,7 +193,7 @@ async function shut(q: Queryable, id: string): Promise<boolean> {
   for (const g of grants.rows) await emit(q, g.scope_id, 'grant.revoked', g.file_id, { accessId: g.id })
   // Whoever invited them typed a name or an address.
   await q.query(`UPDATE access_invite SET label = 'Someone', email = NULL WHERE claimed_by = $1`, [id])
-  for (const table of ['ended_share', 'entry_mark', 'team_membership', 'identity_link', 'browser_session', 'command_receipt'])
+  for (const table of ['access_request', 'ended_share', 'entry_mark', 'team_membership', 'identity_link', 'browser_session', 'command_receipt'])
     await q.query(`DELETE FROM ${table} WHERE principal_id = $1`, [id])
 
   // An app's place in AccessLobby is free again for whoever connects it next.
@@ -257,7 +257,7 @@ async function erase(q: Queryable, scopeId: string): Promise<boolean> {
   )
   if (gone.rows.length) await purgeEntries(q, scopeId, gone.rows.map((e) => e.id))
 
-  for (const table of ['activity', 'entry_mark', 'ended_share', 'email_message', 'collection', 'file_request', 'webhook_endpoint', 'version_rule', 'public_page', 'page_view', 'command_receipt'])
+  for (const table of ['access_request', 'share_cut', 'activity', 'entry_mark', 'ended_share', 'email_message', 'collection', 'file_request', 'webhook_endpoint', 'version_rule', 'public_page', 'page_view', 'command_receipt'])
     await q.query(`DELETE FROM ${table} WHERE scope_id = $1`, [scopeId])
   await q.query(`UPDATE entry SET display_name = 'Deleted', normalized_name = 'deleted' WHERE scope_id = $1 AND state = 'purged' AND display_name <> 'Deleted'`, [scopeId])
   // Whoever has a file could otherwise tell from its fingerprint that it was here.

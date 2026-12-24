@@ -26,7 +26,7 @@ IDs, types, sizes, states, times and the workspace's name and owner. Never file 
 
 | What | Effect |
 | --- | --- |
-| File | Nobody outside the workspace can open it: links, public page, galleries, people it was shared with, apps. It cannot be shared again, and neither can a copy with the same contents in that workspace. Its owner can still open it, and can move it to Trash, but it is held as evidence and not deleted for good until the block is lifted ([32-evidence.md](32-evidence.md)). |
+| File | Nobody outside the workspace can open it: links, public page, galleries, people it was shared with, alone or in a folder, apps. It cannot be shared again, and neither can a copy with the same contents in that workspace. Its owner can still open it, and can move it to Trash, but it is held as evidence and not deleted for good until the block is lifted ([32-evidence.md](32-evidence.md)). |
 | Collection or file request | Its page closes and cannot be opened again. The files in it stay as they were. |
 | Workspace | Suspended. Members can read, download and export, and change nothing. Everything outside is closed. A suspended person or team cannot open a second workspace. |
 

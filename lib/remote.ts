@@ -12,6 +12,7 @@ import {
   unanswered,
   ANSWER_MS,
   readContent,
+  type Access,
   type Api,
   type Author,
   type Blocked,
@@ -23,6 +24,7 @@ import {
   type Scope,
   type ServerActivity,
   type ServerThread,
+  type SharedEntry,
   type SharedItem,
 } from './api'
 import {
@@ -189,7 +191,15 @@ export const THUMB_MAX_BYTES = 8 * 1024 * 1024
 const sizes = new Map<string, number>()
 
 export const fileSrc = (fileId: string, versionId: string) => `api:${fileId}/${versionId}`
-export const sharedSrc = (accessId: string) => `shared:${accessId}`
+/** A file shared with me. Someone who may only view it reads what the page shows, not the file. */
+export const sharedSrc = (
+  accessId: string,
+  itemId: string,
+  versionId: string,
+  role: Access['role'],
+) => `shared:${accessId}/${itemId}/${versionId}/${role === 'viewer' ? 'preview' : 'content'}`
+/** Whether this is a file its viewer may look at but was not given to download. */
+export const isLook = (src: string) => src.startsWith('shared:') && src.endsWith('/preview')
 
 let current: RemoteSession | null = null
 function bindBlobs(session: RemoteSession | null) {
@@ -250,7 +260,8 @@ function deviceId(make = false) {
 }
 /** Remove shared files from this page's memory: these, or all of them. */
 function evict(accessIds?: string[]) {
-  const gone = accessIds?.map(sharedSrc) ?? [...cache.keys()].filter((k) => k.startsWith('shared:'))
+  const starts = accessIds?.map((id) => `shared:${id}/`) ?? ['shared:']
+  const gone = [...cache.keys()].filter((k) => starts.some((s) => k.startsWith(s)))
   for (const src of gone) {
     const held = cache.get(src)
     if (!held) continue
@@ -423,9 +434,6 @@ export async function reportLink(path: string, body: ReportBody) {
       : (p.message ?? 'The report could not be sent. Try again.'),
   )
 }
-/** The share behind a file on the Shared page, for reporting it. */
-export const accessOf = (x: Item) => (x.id.startsWith(sharedId) ? x.id.slice(sharedId.length) : '')
-
 /** One key per chosen file, so pressing Send again never delivers a file twice. */
 const dropKeys = new WeakMap<File, string>()
 /** Send files to a file request, one at a time. */
@@ -469,7 +477,8 @@ async function browserAddress(src: string): Promise<string | undefined> {
       configuredApi,
       `/scopes/${current.scope}/items/${a}/versions/${b}/content`,
     )
-  if (kind === 'shared') return contentAddress(configuredApi, `/shared/${a}/content`)
+  if (kind === 'shared' && !isLook(src))
+    return contentAddress(configuredApi, `/shared/${a}/items/${b}/content`)
 }
 if (connected)
   setRemoteBlobs(async (src, thumb) => {
@@ -495,7 +504,9 @@ if (connected)
         const [fileId, versionId] = src.slice(4).split('/')
         p = session.api.download(session.scope, fileId!, versionId!)
       } else if (src.startsWith('shared:')) {
-        p = session.api.downloadShared(src.slice(7), deviceId(true))
+        const [access, itemId] = src.slice(7).split('/')
+        const read = isLook(src) ? session.api.sharedPreview : session.api.sharedContent
+        p = read(access!, itemId!, deviceId(true))
       } else throw Error('Unknown content')
       cache.set(src, p)
       p.then(
@@ -683,6 +694,7 @@ export function itemOf(e: Entry, history?: Revision[], whose?: Partial<Whose>): 
     id: e.id,
     space,
     ...(space === 'cetech' ? { addedBy: authorIn(whose, e.addedBy) } : {}),
+    ...(space === 'cetech' && e.responsible ? { keeper: authorIn(whose, e.responsible) } : {}),
     parent: e.parentId,
     name: e.name,
     folder: e.kind === 'folder' || undefined,
@@ -742,26 +754,63 @@ export function itemOf(e: Entry, history?: Revision[], whose?: Partial<Whose>): 
 }
 
 export function sharedItemOf(x: SharedItem): Item {
-  const src = sharedSrc(x.access.id)
-  sizes.set(src, x.bytes)
+  const { id: access, fileId, role } = x.access
   return {
-    id: sharedId + x.access.id,
+    id: sharedId + access,
     space: 'personal',
     parent: null,
     name: x.name,
+    folder: x.kind === 'folder' || undefined,
     date: Date.parse(x.sharedAt),
     from: x.sharedBy,
-    versions: [
-      {
-        id: x.access.versionId,
-        src,
-        mime: x.mediaType,
-        size: x.bytes,
-        date: Date.parse(x.sharedAt),
-        by: x.sharedBy,
-        about: x.about,
-      },
-    ],
+    share: { access, item: fileId, role, ...(x.revision ? { revision: x.revision } : {}) },
+    versions: sharedVersion(access, fileId, role, { ...x, by: x.sharedBy, date: x.sharedAt }),
+  }
+}
+/** The one version of a shared file its recipient sees; none for a folder. */
+function sharedVersion(
+  access: string,
+  itemId: string,
+  role: Access['role'],
+  x: Pick<SharedItem, 'versionId' | 'bytes' | 'mediaType' | 'about'> & {
+    by: string
+    date: string
+    safety?: Safety
+  },
+): Item['versions'] {
+  if (!x.versionId) return []
+  const src = sharedSrc(access, itemId, x.versionId, role)
+  sizes.set(src, x.bytes ?? 0)
+  return [
+    {
+      id: x.versionId,
+      src,
+      mime: x.mediaType ?? '',
+      size: x.bytes ?? 0,
+      date: Date.parse(x.date),
+      by: x.by,
+      about: x.about,
+      ...heldBy(x.safety),
+    },
+  ]
+}
+/** Something inside a folder shared with me, as the pages show it. */
+export function sharedEntryOf(root: Item, e: SharedEntry): Item {
+  const { access, item, role } = root.share!
+  return {
+    id: e.id,
+    space: 'personal',
+    parent: e.parentId === item ? root.id : e.parentId,
+    name: e.name,
+    folder: e.kind === 'folder' || undefined,
+    date: Date.parse(e.updatedAt),
+    from: root.from,
+    share: { access, item: e.id, role, revision: e.revision },
+    versions: sharedVersion(access, e.id, role, {
+      ...e,
+      by: e.by ?? root.from ?? '',
+      date: e.updatedAt,
+    }),
   }
 }
 
@@ -867,6 +916,7 @@ export function activityOf(a: ServerActivity, space: Space = 'personal'): Activi
     'version.described': verb('updated the source and description of ' + name),
     'access.granted': verb('shared ' + name),
     'access.removed': verb('removed access to ' + name),
+    'access.left': verb('gave up access to ' + name),
     'invite.created': verb('created an invitation link for ' + name),
     'invite.claimed': verb('accepted an invitation to ' + name),
     'review.created': verb('created a review link for ' + name),
@@ -900,6 +950,9 @@ export function activityOf(a: ServerActivity, space: Space = 'personal'): Activi
       a.by === 'guest' || a.by === name
         ? name + ' left the workspace'
         : verb('removed ' + name + ' from the workspace'),
+    'member.handover': verb(
+      'gave what ' + name + ' looked after to ' + (a.detail.to ?? 'someone else'),
+    ),
     'member.changed': verb(
       'gave ' + name + (a.detail.access === 'editor' ? ' editing' : ' viewing') + ' access',
     ),
@@ -1424,10 +1477,13 @@ export function plan(prev: Item[], next: Item[]): Op[] | string {
   return [...ops, ...later]
 }
 
+/** IDs made in this browser → the server's, for whoever still holds the old one, such as an open page. */
+const saved = new Map<string, string>()
+export const savedId = (id: string) => saved.get(id) ?? id
+
 /** Run planned commands in order. Folder IDs made in this browser are swapped for the server's. */
 export async function run(s: RemoteSession, entries: Map<string, Entry>, ops: Op[]) {
-  const ids = new Map<string, string>()
-  const real = (id: string | null) => (id ? (ids.get(id) ?? id) : null)
+  const real = (id: string | null) => (id ? savedId(id) : null)
   const entry = (id: string) => {
     const e = entries.get(real(id)!)
     if (!e) throw new ApiProblem(404, 'not_found', 'This item changed. Reload and try again.')
@@ -1441,13 +1497,13 @@ export async function run(s: RemoteSession, entries: Map<string, Entry>, ops: Op
     switch (op.kind) {
       case 'folder': {
         const e = keep(await s.api.createFolder(s.scope, op.name, real(op.parent)))
-        ids.set(op.id, e.id)
+        saved.set(op.id, e.id)
         if (op.color) await s.api.marks(s.scope, e.id, { color: op.color })
         break
       }
       case 'copy': {
         const e = keep(await s.api.copy(s.scope, real(op.source)!, real(op.parent), op.name))
-        ids.set(op.id, e.id)
+        saved.set(op.id, e.id)
         break
       }
       case 'rename':

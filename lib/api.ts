@@ -50,6 +50,8 @@ export type Entry = {
   updatedAt: string
   /** Who added it, and who added its current version. */
   addedBy?: Author
+  /** In a team, who looks after it since it was handed over. */
+  responsible?: Author
   versionBy?: Author
   versionId?: string
   bytes?: number
@@ -122,14 +124,18 @@ export type Revision = {
   safety?: Safety
   about?: About
 }
+/** What a person may do with something shared with them. Everyone can look at it. */
+export type ShareRole = 'viewer' | 'downloader' | 'editor'
 export type Access = {
   id: string
   kind: 'grant'
+  /** The shared file or folder. */
   fileId: string
-  versionId: string
+  /** Without one: always the latest version, or a folder. */
+  versionId?: string
   state: 'active' | 'revoked' | 'expired' | 'unavailable'
   principalId: string
-  role: 'viewer' | 'downloader'
+  role: ShareRole
   expiresAt?: string
   name?: string
   /** Access that has ended: browsers that opened the file and have not confirmed removing it. */
@@ -137,6 +143,23 @@ export type Access = {
   /** Access that has ended: browsers known to have opened the file, those included. */
   openedDevices?: number
   endedAt?: string
+}
+/** Access that comes from a shared folder above the item. It is ended on that folder. */
+export type Inherited = Access & { folderName: string }
+/** Someone outside the workspace who asks for access to an item in it. */
+export type AccessRequest = {
+  id: string
+  itemId: string
+  itemName: string
+  itemKind: 'file' | 'folder'
+  /** What they ask for, and what they have now. */
+  role: ShareRole
+  currentRole?: ShareRole
+  /** Chosen by themselves; the address is verified by AccessLobby. */
+  name: string
+  email?: string
+  message?: string
+  createdAt: string
 }
 /** Something that was shared until its file went to Trash. */
 export type EndedShare = {
@@ -148,6 +171,8 @@ export type EndedShare = {
   label: string
   principalId?: string
   versionId?: string
+  /** What the person could do. */
+  role?: ShareRole
   endedAt: string
 }
 export type Me = {
@@ -160,23 +185,44 @@ export type Me = {
 }
 export type SharedItem = {
   access: Access
+  kind: 'file' | 'folder'
   name: string
-  bytes: number
-  mediaType: string
+  /** For a file: the version shown now, its size and type. */
+  versionId?: string
+  bytes?: number
+  mediaType?: string
+  /** For someone who may edit it. */
+  revision?: number
   sharedBy: string
   sharedAt: string
+  about?: About
+}
+/** An item inside a folder shared with me. */
+export type SharedEntry = {
+  id: string
+  parentId: string
+  name: string
+  kind: 'file' | 'folder'
+  revision: number
+  updatedAt: string
+  by?: string
+  versionId?: string
+  /** Set while it can't be opened. */
+  safety?: 'pending' | 'blocked'
+  bytes?: number
+  mediaType?: string
   about?: About
 }
 export type Invite = {
   id: string
   kind: 'invite'
   fileId: string
-  versionId: string
+  versionId?: string
   label: string
   /** The only address that can use it; without one, the first person with the link can. */
   email?: string
   emailed?: 'waiting' | 'sent' | 'failed'
-  role: string
+  role: ShareRole
   state: 'pending' | 'claimed' | 'expired' | 'revoked'
   createdAt: string
   expiresAt: string
@@ -228,6 +274,8 @@ export type ServerActivity = {
     days?: number
     access?: string
     app?: string
+    /** Who took over. */
+    to?: string
     off?: boolean
     keepLatest?: number
     keepDays?: number
@@ -662,6 +710,9 @@ export type TeamMember = {
   organizationRole?: 'owner' | 'administrator' | 'member'
   confirmedAt?: string
 }
+/** What one person looks after in a team workspace, whether they are still in it or not. */
+export type Held = { files: number; folders: number; requests: number; shares: number }
+export type Responsible = Held & { id: string; name: string; left: boolean }
 export type Team = { role: Role; settings: TeamSettings; members: TeamMember[] }
 type Upload = {
   id: string
@@ -771,6 +822,8 @@ export interface ApiOptions {
   fetch?: typeof fetch
 }
 
+type Rest<F> = F extends (first: string, ...rest: infer R) => unknown ? R : never
+
 export function apiClient({ base, person, csrf, onEnded, fetch: f = fetch }: ApiOptions) {
   const key = () => crypto.randomUUID()
   async function call(
@@ -821,6 +874,103 @@ export function apiClient({ base, person, csrf, onEnded, fetch: f = fetch }: Api
     ...(revision ? { 'If-Match': `"${revision}"` } : {}),
   })
 
+  /**
+   * Upload a file in the server's part size. Each part is hashed in the browser and checked on
+   * arrival; only one part is in memory at a time. Parts go straight to storage when the server
+   * offers it, and through the server otherwise or when the storage cannot be reached from here.
+   * Pass `replace` to add a new version.
+   */
+  async function uploadTo(
+    /** A workspace, or something shared with this person for editing. */
+    at: string,
+    file: Blob & { name?: string },
+    target:
+      { name: string; parentId: string | null } | { replace: { id: string; revision: number } },
+    onProgress?: (sent: number, total: number) => void,
+    signal?: AbortSignal,
+  ) {
+    const intent =
+      'replace' in target
+        ? {
+            fileId: target.replace.id,
+            expectedRevision: target.replace.revision,
+            bytes: file.size,
+          }
+        : { name: target.name, parentId: target.parentId, bytes: file.size }
+    const up = await json<Upload>('POST', `${at}/uploads`, {
+      body: intent,
+      headers: cmd(),
+    })
+    const parts: Upload['parts'] = []
+    const partPath = (index: number) => `${at}/uploads/${up.id}/parts/${index}`
+    const cancelled = () => {
+      if (signal?.aborted) throw new DOMException('Upload cancelled', 'AbortError')
+    }
+    /** Send one part straight to storage; false means send it through the server. */
+    const sendDirect = async (index: number, bytes: Uint8Array, digest: string) => {
+      if (!up.direct || storageBlocked.has(base)) return false
+      const a = await json<{ url: string; headers: Record<string, string> }>(
+        'POST',
+        `${partPath(index)}/address`,
+        { body: { sha256: digest } },
+      )
+      try {
+        const r = await f(a.url, {
+          method: 'PUT',
+          headers: a.headers,
+          body: bytes as BodyInit,
+          credentials: 'omit',
+          referrerPolicy: 'no-referrer',
+          signal,
+        })
+        return r.ok
+      } catch {
+        cancelled()
+        storageBlocked.add(base)
+        return false
+      }
+    }
+    // The whole file's SHA-256, so the server need not read a large file back to compute it.
+    const whole = up.partCount > 1 ? sha256Stream() : null
+    try {
+      let sent = 0
+      onProgress?.(0, file.size)
+      for (let i = 0; i < up.partCount; i++) {
+        cancelled()
+        const bytes = new Uint8Array(
+          await file.slice(i * up.partSize, (i + 1) * up.partSize).arrayBuffer(),
+        )
+        const digest = await sha256(bytes)
+        for (let at = 0; whole && at < bytes.length; at += 1024 * 1024) {
+          whole.update(bytes.subarray(at, at + 1024 * 1024))
+          await breathe()
+        }
+        if (!(await sendDirect(i + 1, bytes, digest)))
+          await call('PUT', partPath(i + 1), {
+            raw: bytes as BodyInit,
+            headers: { 'Content-Type': 'application/octet-stream', 'X-Part-SHA256': digest },
+          })
+        parts.push({ index: i + 1, bytes: bytes.length, sha256: digest })
+        sent += bytes.length
+        onProgress?.(sent, file.size)
+      }
+      const done = await json<Upload>('POST', `${at}/uploads/${up.id}/complete`, {
+        body: { parts, ...(whole ? { sha256: whole.hex() } : {}) },
+        headers: cmd(),
+      })
+      if (done.stage !== 'ready')
+        throw new ApiProblem(
+          409,
+          done.reasonCode ?? done.stage,
+          'The upload could not be finished.',
+        )
+      return done
+    } catch (e) {
+      await call('DELETE', `${at}/uploads/${up.id}`).catch(() => {})
+      throw e
+    }
+  }
+
   return {
     scopes: () => json<Scope[]>('GET', '/scopes'),
     account: () => json<Account>('GET', '/account'),
@@ -835,6 +985,10 @@ export function apiClient({ base, person, csrf, onEnded, fetch: f = fetch }: Api
     async teamMember(s: string, memberId: string, access: 'viewer' | 'editor' | 'none') {
       await call('PUT', `/scopes/${s}/team/members/${memberId}`, { body: { access } })
     },
+    responsibilities: async (s: string) =>
+      (await json<{ people: Responsible[] }>('GET', `/scopes/${s}/team/responsibilities`)).people,
+    takeOver: (s: string, memberId: string, to: string) =>
+      json<Held>('POST', `/scopes/${s}/team/members/${memberId}/handover`, { body: { to } }),
     usage: (s: string) => json<Usage>('GET', `/scopes/${s}/usage`),
     usageMonths: (s: string) => json<UsageHistory>('GET', `/scopes/${s}/usage/months`),
     cleanup: (s: string) => json<Cleanup>('GET', `/scopes/${s}/cleanup`),
@@ -896,7 +1050,7 @@ export function apiClient({ base, person, csrf, onEnded, fetch: f = fetch }: Api
         'GET',
         '/operator/audit?' + new URLSearchParams(query),
       ),
-    reportShared: (accessId: string, body: ReportBody) =>
+    reportShared: (accessId: string, body: ReportBody & { itemId: string }) =>
       call('POST', `/shared/${accessId}/report`, { body }),
     removeBill: (id: string) => call('DELETE', `/operator/costs/${id}`),
     async list(
@@ -932,11 +1086,12 @@ export function apiClient({ base, person, csrf, onEnded, fetch: f = fetch }: Api
     invite: (
       s: string,
       fileId: string,
-      versionId: string,
+      /** What they may do, and with which version: without one, always the latest. */
+      what: { role?: ShareRole; versionId?: string },
       who: { email: string } | { anyone: true; label?: string },
     ) =>
       json<Invite & { token: string }>('POST', `/scopes/${s}/items/${fileId}/invites`, {
-        body: { versionId, ...who },
+        body: { ...what, ...who },
         headers: cmd(),
       }),
     invites: async (s: string, fileId: string) =>
@@ -945,10 +1100,15 @@ export function apiClient({ base, person, csrf, onEnded, fetch: f = fetch }: Api
       call('DELETE', `/scopes/${s}/items/${fileId}/invites/${inviteId}`),
     claimInvite: (token: string) =>
       json<{ accessId: string; fileId: string }>('POST', '/invites/claim', { body: { token } }),
-    /** Give a person who already has access the given version instead. */
-    grant: (s: string, e: Entry, principalId: string, versionId: string) =>
+    /** Give a known person access. It replaces what they had to the same version, or to the latest. */
+    grant: (
+      s: string,
+      e: Entry,
+      principalId: string,
+      what: { role: ShareRole; versionId?: string },
+    ) =>
       json<Access>('POST', `/scopes/${s}/items/${e.id}/grants`, {
-        body: { principalId, versionId, role: 'downloader' },
+        body: { principalId, ...what },
         headers: cmd(e.revision),
       }),
     setReview: (
@@ -1196,6 +1356,9 @@ export function apiClient({ base, person, csrf, onEnded, fetch: f = fetch }: Api
         `/scopes/${s}/items/${fileId}/access/${accessId}`,
         { headers: cmd() },
       ),
+    /** The people an item is shared with, and those who reach it through a folder above it. */
+    accessAll: (s: string, id: string) =>
+      json<{ items: Access[]; inherited: Inherited[] }>('GET', `/scopes/${s}/items/${id}/access`),
     /**
      * Everything shared with me, or an error: never only some of it, since a file missing from
      * this list loses its offline copy.
@@ -1218,6 +1381,76 @@ export function apiClient({ base, person, csrf, onEnded, fetch: f = fetch }: Api
       } while (cursor)
       return items
     },
+    /** What is in a shared folder, or in a folder inside it, and the folders in between. */
+    async sharedFolder(accessId: string, parentId?: string) {
+      const items: SharedEntry[] = []
+      let path: { id: string; name: string }[] = []
+      let cursor: string | undefined
+      do {
+        const q = new URLSearchParams()
+        if (parentId) q.set('parentId', parentId)
+        if (cursor) q.set('cursor', cursor)
+        const page = await json<{ items: SharedEntry[]; path: typeof path; nextCursor?: string }>(
+          'GET',
+          `/shared/${accessId}/items?${q}`,
+        )
+        items.push(...page.items)
+        path = page.path
+        cursor = page.nextCursor
+      } while (cursor)
+      return { items, path }
+    },
+    /** A file shared with me, or one in a folder shared with me. `deviceId` as for downloadShared. */
+    sharedContent: async (accessId: string, itemId: string, deviceId: string) =>
+      readContent(
+        base,
+        (query) =>
+          call('GET', `/shared/${accessId}/items/${itemId}/content${query}`, {
+            headers: { 'X-Device-ID': deviceId },
+          }),
+        f,
+      ),
+    /** The same file to look at, for someone who may not download it. */
+    sharedPreview: async (accessId: string, itemId: string, deviceId: string) =>
+      (
+        await call('GET', `/shared/${accessId}/items/${itemId}/preview`, {
+          headers: { 'X-Device-ID': deviceId },
+        })
+      ).blob(),
+    createSharedFolder: (accessId: string, name: string, parentId: string | null) =>
+      json<SharedEntry>('POST', `/shared/${accessId}/folders`, {
+        body: { name, parentId },
+        headers: cmd(),
+      }),
+    renameShared: (accessId: string, e: SharedEntry, name: string) =>
+      json<SharedEntry>('PATCH', `/shared/${accessId}/items/${e.id}`, {
+        body: { name },
+        headers: cmd(e.revision),
+      }),
+    /** Ask the owner for access. The answer never says whether the item exists. */
+    askAccess: (
+      ask: ({ itemId: string } | { inviteToken: string } | { accessId: string }) & {
+        role: ShareRole
+        message?: string
+      },
+    ) => call('POST', '/access-requests', { body: ask }),
+    accessRequests: async (s: string) =>
+      (await json<{ items: AccessRequest[] }>('GET', `/scopes/${s}/access-requests`)).items,
+    approveAccess: (s: string, id: string, role: ShareRole) =>
+      call('POST', `/scopes/${s}/access-requests/${id}/approve`, {
+        body: { role },
+        headers: cmd(),
+      }),
+    declineAccess: (s: string, id: string) =>
+      call('POST', `/scopes/${s}/access-requests/${id}/decline`),
+    /** Which of my shares opens an item, and the folder in it to go to. */
+    findShared: (itemId: string) =>
+      json<{ accessId: string; kind: 'file' | 'folder'; folderId?: string }>(
+        'GET',
+        `/shared/find/${itemId}`,
+      ),
+    /** Give up my own access. */
+    leaveShared: (accessId: string) => call('DELETE', `/shared/${accessId}`),
     /** `deviceId` lets the owner see, after withdrawing a file this page keeps, that it let go. */
     downloadShared: async (accessId: string, deviceId?: string) =>
       readContent(
@@ -1250,100 +1483,11 @@ export function apiClient({ base, person, csrf, onEnded, fetch: f = fetch }: Api
         f,
       ),
 
-    /**
-     * Upload a file in the server's part size. Each part is hashed in the browser and checked on
-     * arrival; only one part is in memory at a time. Parts go straight to storage when the server
-     * offers it, and through the server otherwise or when the storage cannot be reached from here.
-     * Pass `replace` to add a new version.
-     */
-    async upload(
-      s: string,
-      file: Blob & { name?: string },
-      target: { name: string; parentId: string | null } | { replace: Entry },
-      onProgress?: (sent: number, total: number) => void,
-      signal?: AbortSignal,
-    ) {
-      const intent =
-        'replace' in target
-          ? {
-              fileId: target.replace.id,
-              expectedRevision: target.replace.revision,
-              bytes: file.size,
-            }
-          : { name: target.name, parentId: target.parentId, bytes: file.size }
-      const up = await json<Upload>('POST', `/scopes/${s}/uploads`, {
-        body: intent,
-        headers: cmd(),
-      })
-      const parts: Upload['parts'] = []
-      const partPath = (index: number) => `/scopes/${s}/uploads/${up.id}/parts/${index}`
-      const cancelled = () => {
-        if (signal?.aborted) throw new DOMException('Upload cancelled', 'AbortError')
-      }
-      /** Send one part straight to storage; false means send it through the server. */
-      const sendDirect = async (index: number, bytes: Uint8Array, digest: string) => {
-        if (!up.direct || storageBlocked.has(base)) return false
-        const a = await json<{ url: string; headers: Record<string, string> }>(
-          'POST',
-          `${partPath(index)}/address`,
-          { body: { sha256: digest } },
-        )
-        try {
-          const r = await f(a.url, {
-            method: 'PUT',
-            headers: a.headers,
-            body: bytes as BodyInit,
-            credentials: 'omit',
-            referrerPolicy: 'no-referrer',
-            signal,
-          })
-          return r.ok
-        } catch {
-          cancelled()
-          storageBlocked.add(base)
-          return false
-        }
-      }
-      // The whole file's SHA-256, so the server need not read a large file back to compute it.
-      const whole = up.partCount > 1 ? sha256Stream() : null
-      try {
-        let sent = 0
-        onProgress?.(0, file.size)
-        for (let i = 0; i < up.partCount; i++) {
-          cancelled()
-          const bytes = new Uint8Array(
-            await file.slice(i * up.partSize, (i + 1) * up.partSize).arrayBuffer(),
-          )
-          const digest = await sha256(bytes)
-          for (let at = 0; whole && at < bytes.length; at += 1024 * 1024) {
-            whole.update(bytes.subarray(at, at + 1024 * 1024))
-            await breathe()
-          }
-          if (!(await sendDirect(i + 1, bytes, digest)))
-            await call('PUT', partPath(i + 1), {
-              raw: bytes as BodyInit,
-              headers: { 'Content-Type': 'application/octet-stream', 'X-Part-SHA256': digest },
-            })
-          parts.push({ index: i + 1, bytes: bytes.length, sha256: digest })
-          sent += bytes.length
-          onProgress?.(sent, file.size)
-        }
-        const done = await json<Upload>('POST', `/scopes/${s}/uploads/${up.id}/complete`, {
-          body: { parts, ...(whole ? { sha256: whole.hex() } : {}) },
-          headers: cmd(),
-        })
-        if (done.stage !== 'ready')
-          throw new ApiProblem(
-            409,
-            done.reasonCode ?? done.stage,
-            'The upload could not be finished.',
-          )
-        return done
-      } catch (e) {
-        await call('DELETE', `/scopes/${s}/uploads/${up.id}`).catch(() => {})
-        throw e
-      }
-    },
+    /** Add a file, or with `replace` a new version, to a workspace. */
+    upload: (s: string, ...rest: Rest<typeof uploadTo>) => uploadTo(`/scopes/${s}`, ...rest),
+    /** The same, in a folder or file shared with me for editing. It belongs to that workspace. */
+    uploadShared: (accessId: string, ...rest: Rest<typeof uploadTo>) =>
+      uploadTo(`/shared/${accessId}`, ...rest),
   }
 }
 export type Api = ReturnType<typeof apiClient>

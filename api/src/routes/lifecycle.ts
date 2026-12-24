@@ -4,7 +4,7 @@ import { z } from 'zod'
 import { carryAbout } from '../about.ts'
 import { noteActivity } from '../activity.ts'
 import { actorOf, parse, type Deps } from '../app.ts'
-import { requireRole, type Actor, type Role } from '../auth.ts'
+import { requireRole, requireSharing, type Actor, type Role } from '../auth.ts'
 import { EXPIRED, TRASH_PLAN, trashDays, trashDaysNow } from '../cleanup.ts'
 import type { Db, Queryable } from '../db.ts'
 import { ENTRY_COLUMNS, ENTRY_FROM, liveEntry, lockTree, requireFolder, toEntry, type EntryRow } from '../entries.ts'
@@ -16,6 +16,7 @@ import { once, type Outcome } from '../idempotency.ts'
 import { cleanName } from '../names.ts'
 import { commit } from '../quota.ts'
 import { assertSafe, type Safety } from '../safety.ts'
+import { cutAbove, newlyReached, rejoin } from '../shares.ts'
 import { accountsOf, storeOf, type BlobStore } from '../storage.ts'
 import { assertNameFree } from './items.ts'
 import { toRevision, VERSION_SELECT, type VersionRow } from './versions.ts'
@@ -37,7 +38,7 @@ function ifMatch(req: FastifyRequest): number {
   if (!m) throw badRequest('invalid_revision', 'If-Match must be a quoted revision, for example "7".')
   return Number(m[1])
 }
-function checkRevision(e: EntryRow, expected: number) {
+export function checkRevision(e: EntryRow, expected: number) {
   if (e.revision !== expected) throw new ApiError(412, 'stale_revision', 'This item changed since you opened it.')
 }
 
@@ -93,6 +94,58 @@ async function freeName(q: Queryable, scopeId: string, parentId: string | null, 
   return `${stem} (${randomUUID().slice(0, 8)})${ext}`
 }
 
+/**
+ * Rename or move a live item, with its revision checked and the tree locked. `mayShare` refuses when
+ * the move would show the item to people a folder above its new place is shared with.
+ */
+export async function changeItem(
+  q: Queryable,
+  actor: Actor,
+  scopeId: string,
+  item: EntryRow,
+  change: { name?: string; parentId?: string | null; expiresAt?: null },
+  mayShare: () => Promise<unknown>,
+): Promise<EntryRow> {
+  const name = change.name === undefined ? { display: item.display_name, normalized: item.normalized_name } : cleanName(change.name)
+  let parentId = item.parent_id
+  if (change.parentId !== undefined) {
+    parentId = await requireFolder(q, scopeId, change.parentId)
+    if (parentId) {
+      // Refuse moving a folder into itself or anything below it.
+      const cycle = await q.query(
+        `WITH RECURSIVE up AS (
+           SELECT id, parent_id FROM entry WHERE scope_id = $1 AND id = $2
+           UNION ALL
+           SELECT p.id, p.parent_id FROM entry p JOIN up ON p.scope_id = $1 AND p.id = up.parent_id
+         ) SELECT 1 FROM up WHERE id = $3`,
+        [scopeId, parentId, item.id],
+      )
+      if (cycle.rowCount > 0) throw conflict('cycle', 'A folder cannot move inside itself.')
+    }
+  }
+  if (name.normalized !== item.normalized_name || parentId !== item.parent_id)
+    await assertNameFree(q, scopeId, parentId, name.normalized, item.id)
+  if (parentId !== item.parent_id) {
+    const shown = await newlyReached(q, scopeId, item.id, parentId)
+    if (shown.length) {
+      await mayShare()
+      await rejoin(q, scopeId, item.id, shown)
+    }
+  }
+  await q.query(
+    `UPDATE entry SET display_name = $3, normalized_name = $4, parent_id = $5,
+       expires_at = CASE WHEN $6 THEN NULL ELSE expires_at END, revision = revision + 1, modified_at = now()
+     WHERE scope_id = $1 AND id = $2`,
+    [scopeId, item.id, name.display, name.normalized, parentId, change.expiresAt === null],
+  )
+  const e = await reload(q, scopeId, item.id)
+  if (name.display !== item.display_name)
+    await noteActivity(q, scopeId, actor.principalId, 'item.renamed', item.id, { from: item.display_name })
+  if (parentId !== item.parent_id) await noteActivity(q, scopeId, actor.principalId, 'item.moved', item.id)
+  await emit(q, scopeId, 'entry.updated', e.id)
+  return e
+}
+
 export const lifecycleRoutes =
   ({ db, config, store }: Deps): FastifyPluginAsync =>
   async (app) => {
@@ -126,36 +179,7 @@ export const lifecycleRoutes =
         const { scopeId, itemId } = req.params
         const item = await liveEntry(q, scopeId, itemId)
         checkRevision(item, expected)
-        const name = change.name === undefined ? { display: item.display_name, normalized: item.normalized_name } : cleanName(change.name)
-        let parentId = item.parent_id
-        if (change.parentId !== undefined) {
-          parentId = await requireFolder(q, scopeId, change.parentId)
-          if (parentId) {
-            // Refuse moving a folder into itself or anything below it.
-            const cycle = await q.query(
-              `WITH RECURSIVE up AS (
-                 SELECT id, parent_id FROM entry WHERE scope_id = $1 AND id = $2
-                 UNION ALL
-                 SELECT p.id, p.parent_id FROM entry p JOIN up ON p.scope_id = $1 AND p.id = up.parent_id
-               ) SELECT 1 FROM up WHERE id = $3`,
-              [scopeId, parentId, item.id],
-            )
-            if (cycle.rowCount > 0) throw conflict('cycle', 'A folder cannot move inside itself.')
-          }
-        }
-        if (name.normalized !== item.normalized_name || parentId !== item.parent_id)
-          await assertNameFree(q, scopeId, parentId, name.normalized, item.id)
-        await q.query(
-          `UPDATE entry SET display_name = $3, normalized_name = $4, parent_id = $5,
-             expires_at = CASE WHEN $6 THEN NULL ELSE expires_at END, revision = revision + 1, modified_at = now()
-           WHERE scope_id = $1 AND id = $2`,
-          [scopeId, item.id, name.display, name.normalized, parentId, change.expiresAt === null],
-        )
-        const e = await reload(q, scopeId, item.id)
-        if (name.display !== item.display_name)
-          await noteActivity(q, scopeId, actor.principalId, 'item.renamed', item.id, { from: item.display_name })
-        if (parentId !== item.parent_id) await noteActivity(q, scopeId, actor.principalId, 'item.moved', item.id)
-        await emit(q, scopeId, 'entry.updated', e.id)
+        const e = await changeItem(q, actor, scopeId, item, change, () => requireSharing(q, actor, scopeId))
         return { status: 200, body: toEntry(e, 'editor') }
       }),
     )
@@ -208,6 +232,8 @@ export const lifecycleRoutes =
            WHERE scope_id = $1 AND id = $2`,
           [scopeId, item.id, name.display, name.normalized],
         )
+        // Folders above it may be shared, perhaps only since: this item stays out of that.
+        await cutAbove(q, scopeId, item.id)
         const e = await reload(q, scopeId, item.id)
         await noteActivity(q, scopeId, actor.principalId, 'item.restored', item.id)
         await emit(q, scopeId, 'entry.restored', e.id, affected(await activeBelow(q, scopeId, item.id)))

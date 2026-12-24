@@ -226,6 +226,21 @@ says "since this backup: 1 share"
 says "as it was before that restore: 1 member, 1 share, 1 webhook"
 is "newer access works, what was withdrawn in between does not" "$(open_now) $(team)" "1 1 0 1 0 1 1 3 3 owner-active editor-removed owner-active viewer editors"
 
+# Something taken out of a shared folder since: the folder stays shared, without it
+G=00000000-0000-4000-8000-000000000010 H=00000000-0000-4000-8000-000000000011 I=00000000-0000-4000-8000-000000000012
+sql <<SQL
+insert into entry (scope_id, id, kind, display_name, normalized_name, created_by) values ('$S', '$G', 'folder', 'Shared', 'shared', '$A');
+insert into entry (scope_id, id, parent_id, kind, display_name, normalized_name, created_by) values ('$S', '$H', '$G', 'folder', 'Stays', 'stays', '$A'), ('$S', '$I', '$G', 'folder', 'Goes', 'goes', '$A');
+insert into access_grant (scope_id, file_id, principal_id, role, created_by) values ('$S', '$G', '$E', 'editor', '$A');
+SQL
+sleep 1
+backup.sh once >/dev/null
+is "a shared folder reaches what is in it" "$(sql -c "select count(*) from share_reach")" 2
+sql -c "update entry set parent_id = null where id = '$I'"
+passes "a restore after something left a shared folder" backup.sh restore "$(newest)"
+says "since this backup: 1 shared-item$"
+is "it is back in the folder, but not shared again" "$(sql -c "select parent_id = '$G' from entry where id = '$I'") $(sql -c "select string_agg(entry_id::text, ' ') from share_reach")" "t $H"
+
 # A comparison that cannot run is a failed check, not an empty answer
 sql -c "alter table file_link rename column revoked_at to gone_at"
 refuses "access that cannot be compared fails the check" "revoked_at" backup.sh verify

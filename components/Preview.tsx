@@ -42,7 +42,7 @@ import {
 import { bytes, latest, stamp, versionNumber, type Item, type Version } from '../lib/types'
 import { label } from '../lib/model'
 import { audience, appUses } from '../lib/usage'
-import { connected } from '../lib/remote'
+import { connected, isLook } from '../lib/remote'
 import { ApiProblem } from '../lib/api'
 import { getBlob, downloadVersion, saveAs } from '../lib/blobs'
 import { spoken, type About } from '../lib/about'
@@ -205,12 +205,12 @@ function readRows(text: string) {
   return { rows, truncated }
 }
 
-function Sheet({ text, limited }: { text: string; limited?: boolean }) {
+function Sheet({ text, limited, look }: { text: string; limited?: boolean; look?: boolean }) {
   const { rows, truncated } = readRows(text)
   return (
     <div className="pv-sheet" tabIndex={0} role="region" aria-label="Spreadsheet preview">
       {(limited || truncated) && (
-        <p>Showing a partial preview. Download for all rows and columns.</p>
+        <p>Showing the first rows and columns.{!look && ' Download for all rows and columns.'}</p>
       )}
       <table>
         <thead>
@@ -367,7 +367,11 @@ function Viewer({
 }) {
   const [resource, setResource] = useState<Resource>()
   const [failure, setFailure] = useState<'missing' | 'format' | 'checking' | 'blocked'>()
+  // Why the server did not send the file, when it said so.
+  const [reason, setReason] = useState('')
   const [attempt, setAttempt] = useState(0)
+  // Shared for viewing only: what comes is a copy to look at, with nothing to download.
+  const look = isLook(version.src)
   const kind = kindOf(version, name)
   const Icon = glyph(kind)
   useEffect(() => {
@@ -375,6 +379,7 @@ function Viewer({
       active = true,
       later: ReturnType<typeof setTimeout> | undefined
     setFailure((f) => (f === 'checking' ? f : undefined))
+    setReason('')
     setResource(undefined)
     report(null)
     getBlob(version.src)
@@ -387,12 +392,16 @@ function Viewer({
           if (active) setResource({ blob, text, kind, url: '', limited: blob.size > TEXT_LIMIT })
         } else {
           url = URL.createObjectURL(blob)
-          setResource({ blob, url, kind })
+          // A photo to look at may come in another format than the original.
+          const seen = look ? kindOf({ ...version, mime: blob.type || version.mime }, name) : kind
+          setResource({ blob, url, kind: seen })
         }
       })
       .catch((e) => {
         if (!active) return
         const code = e instanceof ApiProblem ? e.code : ''
+        if (['preview_unavailable', 'preview_pending'].includes(code))
+          setReason((e as Error).message)
         setFailure(
           code === 'being_checked' ? 'checking' : code === 'file_blocked' ? 'blocked' : 'missing',
         )
@@ -426,8 +435,8 @@ function Viewer({
         <ShieldAlert size={34} />
         <h2>File blocked</h2>
         <p>
-          It did not pass the safety check, so it cannot be opened or shared. You can move it to
-          Trash.
+          It did not pass the safety check, so it cannot be opened or shared.
+          {!version.src.startsWith('shared:') && ' You can move it to Trash.'}
         </p>
       </div>
     )
@@ -435,8 +444,8 @@ function Viewer({
     return (
       <div className="pv-fallback" role="alert">
         <AlertCircle size={34} />
-        <h2>File unavailable</h2>
-        <p>Check your connection or the copy saved in this browser.</p>
+        <h2>{reason ? 'No preview' : 'File unavailable'}</h2>
+        <p>{reason || 'Check your connection or the copy saved in this browser.'}</p>
         <button className="pv-primary" onClick={() => setAttempt((n) => n + 1)}>
           <RefreshCcw />
           Try again
@@ -450,11 +459,11 @@ function Viewer({
         Loading preview…
       </div>
     )
-  const { url, blob, text, limited } = resource
+  const { url, blob, text, limited, kind: shown } = resource
   const heard = spoken(name, version.about)
   if (blob.size && !failure) {
-    if (kind === 'image') return <Photo name={heard} url={url} onError={fail} />
-    if (kind === 'video')
+    if (shown === 'image') return <Photo name={heard} url={url} onError={fail} />
+    if (shown === 'video')
       return (
         <video
           className="pv-video"
@@ -466,7 +475,7 @@ function Viewer({
           onError={fail}
         />
       )
-    if (kind === 'audio')
+    if (shown === 'audio')
       return (
         <div className="pv-audio">
           <div className="pv-record">
@@ -476,20 +485,20 @@ function Viewer({
           <audio src={url} aria-label={heard} controls preload="metadata" onError={fail} />
         </div>
       )
-    if (kind === 'text')
+    if (shown === 'text')
       return (
         <article className="pv-paper" tabIndex={0}>
-          {limited && <p>Showing the first 512 KB. Download for the full file.</p>}
+          {limited && <p>Showing the first 512 KB.{!look && ' Download for the full file.'}</p>}
           <pre>{text}</pre>
         </article>
       )
-    if (kind === 'csv') return <Sheet text={text ?? ''} limited={limited} />
+    if (shown === 'csv') return <Sheet text={text ?? ''} {...{ limited, look }} />
     // Show the packaged pages consistently on phones with no PDF plug-in.
     // Other PDFs are parsed as local bytes and drawn to inert canvases.
     const pages = samplePages.get(version.src)
-    if (kind === 'pdf' && pages)
+    if (shown === 'pdf' && pages)
       return <SampleDocument src={version.src} pages={pages} onError={fail} />
-    if (kind === 'pdf') return <LocalPDF blob={blob} name={name} />
+    if (shown === 'pdf') return <LocalPDF blob={blob} name={name} />
   }
   return (
     <div className="pv-fallback">
@@ -497,13 +506,17 @@ function Viewer({
       <h2>{!blob.size ? 'This file is empty' : 'Preview unavailable'}</h2>
       <p>
         {blob.size
-          ? 'Download this file to open it with an app on your device.'
+          ? look
+            ? 'This file cannot be shown here, and it was shared for viewing only.'
+            : 'Download this file to open it with an app on your device.'
           : 'The saved copy contains no data.'}
       </p>
-      <button className="pv-primary" onClick={() => saveAs(blob, name)}>
-        <Download />
-        Download file
-      </button>
+      {!look && (
+        <button className="pv-primary" onClick={() => saveAs(blob, name)}>
+          <Download />
+          Download file
+        </button>
+      )}
     </div>
   )
 }
@@ -848,10 +861,14 @@ function FileDialog({
                 </Tool>
               )}
               {!readOnly && <span className="pv-rule" />}
-              <Tool label="Download" action={download} disabled={!selected} extra="pv-download">
-                <Download />
-                <span>Download</span>
-              </Tool>
+              {selected && isLook(selected.src) ? (
+                <span className="pv-look">View only</span>
+              ) : (
+                <Tool label="Download" action={download} disabled={!selected} extra="pv-download">
+                  <Download />
+                  <span>Download</span>
+                </Tool>
+              )}
               {allowManage && !previous && (
                 <button className="pv-primary pv-share" aria-label="Share" onClick={onShare}>
                   <Share2 />

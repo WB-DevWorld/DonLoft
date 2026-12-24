@@ -115,11 +115,13 @@ checksum() {
 
 # Everything that lets somebody in, one kind a line:
 #   kind ~ table ~ row ~ detail ~ open ~ rows ~ how to close it
+# A shared-item is one that people reach through a shared folder above it (share_reach is a view).
 # `row` names the thing and `detail` how far it goes, so a lower role or a picture taken out of a
 # gallery counts too (every open gallery has a detail '/' besides its pictures). `rows` says what a missing row means: `kept` tables never lose one through the
 # app, so a row the live database lacks is damage, not a withdrawal; `deleted` ones do.
 KINDS=$(cat <<'KINDS'
 share~access_grant~id~''~revoked_at is null and (expires_at is null or expires_at > now())~kept~update public.access_grant set revoked_at = now() where id::text in (CLOSING)
+shared-item~share_reach~grant_id || '/' || entry_id~''~true~deleted~insert into public.share_cut (scope_id, grant_id, entry_id) select scope_id, grant_id, entry_id from public.share_reach where grant_id || '/' || entry_id in (CLOSING) on conflict do nothing
 invitation~access_invite~id~''~revoked_at is null and claimed_at is null and expires_at > now()~kept~update public.access_invite set revoked_at = now() where id::text in (CLOSING)
 link~file_link~id~coalesce(version_id::text, 'latest')~revoked_at is null and (expires_at is null or expires_at > now())~kept~update public.file_link set revoked_at = now() where id::text in (CLOSING)
 gallery~collection~token~concat(jsonb_array_elements(coalesce(published -> 'pins', '[]') || '[{}]') ->> 'itemId', '/', jsonb_array_elements(coalesce(published -> 'pins', '[]') || '[{}]') ->> 'versionId')~token is not null~deleted~update public.collection c set draft = coalesce(draft, published), published = jsonb_set(published, '{pins}', coalesce((select jsonb_agg(p order by n) from jsonb_array_elements(published -> 'pins') with ordinality x (p, n) where not exists (select 1 from pg_temp.closing k where k.kind = 'gallery' and k.row = c.token and k.detail = (p ->> 'itemId') || '/' || (p ->> 'versionId'))), '[]')) where token in (CLOSING); update public.collection set published = null, token = null, published_at = null where published -> 'pins' = '[]'

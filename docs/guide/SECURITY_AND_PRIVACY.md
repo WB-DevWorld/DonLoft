@@ -46,6 +46,7 @@
 | Verified email in a session | To open invitations sent to it | With the session, 8 hours at most by default |
 | Files, names, versions | The service | Until deleted for good, or the account closes; Trash 30 days |
 | Invitation and notice addresses | To send them | Sent messages 30 days. The address on an invitation goes when its sender, or the person who used it, closes their account |
+| Requests for access: verified email, message, answer | So whoever may share knows who asks | Until the asker or the workspace's owner closes their account |
 | Devices that opened a shared file | To show whether a withdrawal arrived. A random number | Until the owner closes their account |
 | Activity | To show what happened | Until the account closes. In a team: no end |
 | Audit records | To explain what was done. IDs, no names | No end |

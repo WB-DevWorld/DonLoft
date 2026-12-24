@@ -26,7 +26,7 @@ const sections: Section[] = [
       [
         'Your account identifier from AccessLobby, the sign-in service DonLoft uses. With your permission AccessLobby can also share your name and email address. We never see your AccessLobby password.',
         'The files you upload and their details: names, folders, sizes, file types, checksums, versions and the times you changed them.',
-        'Sharing records: who you shared an item with, what they may do and when the access ends. An invitation holds the email address you send it to.',
+        'Sharing records: who you shared an item with, what they may do and when the access ends. An invitation holds the email address you send it to. When you ask for access, the people who can give it see your name, your email address and your message.',
         'For files shared with you: a random number for each browser that opened them, so the owner can see whether a withdrawn file has been let go. It is removed when you sign out.',
         'Storage usage, so we can apply your storage limit.',
         'Security and service records: sign-in sessions, the IP address and browser of each request, errors and an audit trail of important actions, such as deleting a file or changing access.',

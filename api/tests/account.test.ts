@@ -279,6 +279,39 @@ test('media addresses stop at once, come back unless they were public, and leave
   assert.equal((await s.db.query('SELECT 1 FROM media_public WHERE scope_id = $1', [f.scope])).rowCount, 0)
 })
 
+test('a shared folder closes with the account, for editors too, and requests for access go', async () => {
+  const scope = await s.as('adjoa').scope()
+  const folder = (await send('adjoa', 'POST', `/scopes/${scope}/folders`, { name: 'Together', parentId: null })).json()
+  const at = `/scopes/${scope}/items/${folder.id}`
+  const g = await send('adjoa', 'POST', `${at}/grants`, { principalId: await idOf('yaw'), role: 'editor' }, { 'if-match': `"${folder.revision}"` })
+  assert.ok(g.statusCode < 300, g.body)
+  const shared = `/shared/${g.json().id}`
+  assert.equal((await send('yaw', 'POST', `${shared}/folders`, { name: 'From yaw', parentId: null })).statusCode, 201)
+  // One person asked for something here, and the owner asked somewhere else.
+  const other = await addFile('kofi', 'kofi-file')
+  for (const [asker, where, item] of [
+    ['yaw', scope, folder.id],
+    ['adjoa', other.scope, other.id],
+  ])
+    await s.db.query(`INSERT INTO access_request (scope_id, item_id, principal_id, email, role, message) VALUES ($1, $2, $3, 'ask@example.com', 'viewer', 'Please')`, [
+      where,
+      item,
+      await idOf(asker!),
+    ])
+  await s.db.query('INSERT INTO share_cut (scope_id, grant_id, entry_id) VALUES ($1, $2, $3)', [scope, g.json().id, folder.id])
+
+  await close('adjoa')
+  assert.equal((await send('yaw', 'GET', `${shared}/items`)).statusCode, 404)
+  assert.equal((await send('yaw', 'POST', `${shared}/folders`, { name: 'Late', parentId: null })).statusCode, 404)
+  await send('adjoa', 'DELETE', '/account/closing')
+  assert.equal((await send('yaw', 'GET', `${shared}/items`)).json().items.length, 1, 'back when the account is kept')
+
+  await close('adjoa')
+  await timePasses(await idOf('adjoa'))
+  assert.equal(await closeDueAccounts(s.db, s.store), 1)
+  assert.deepEqual((await everything()).filter((l) => /ask@example|Together|From yaw|^share_cut/.test(l)), [])
+})
+
 /** Tables that closing an account leaves alone, and why. */
 const STAYS: Record<string, string> = {
   comment_message: 'gone with the thread; on team files it belongs to the team, and the name is gone',
@@ -289,6 +322,7 @@ const STAYS: Record<string, string> = {
   rendition: 'deleted with its file by the job remove-orphan-renditions',
   running_cost: 'bills of the operators',
   scan_job: 'IDs only',
+  share_reach: 'a view',
   storage_problem: 'IDs only',
   storage_rule: 'written by the operators',
   usage_transfer: 'amounts, for the bills',
