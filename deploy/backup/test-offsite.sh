@@ -77,4 +77,12 @@ backup.sh once >/dev/null
 date >"$BACKUP_DIR/LAST_OFFSITE"
 loop
 is "and the public status is failing" "$(published offsite)" failing
+# The copy made before an update goes too, and does not take the place of the newest nightly one.
+sql -c "create table if not exists schema_migration (name text primary key, applied_at timestamptz not null default now())"
+rm -rf "$BACKUP_DIR"
+mkdir "$BACKUP_DIR"
+backup.sh before-update 77 >/dev/null
+passes "the copy made before an update leaves the server" offsite.sh push
+is "with its checksum and fingerprints" "$(s3 lsf t:offsite-test/donloft --include 'before-update-*' | wc -l)" 3
+
 echo "All off-server tests passed"

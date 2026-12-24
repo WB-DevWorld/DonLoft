@@ -1,0 +1,128 @@
+name: Release to staging
+
+# After CI passes on main: build the images here, publish them, move the branch deploy-staging, which
+# Dokploy follows, read staging from outside, and put the release before back if that fails.
+# Nothing is built on the staging server. Set-up, going back and the data: docs/ops/releases.md.
+#   STAGING_RELEASES   repository variable; "off" holds releases (for example while the server is full)
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "release the newest main that passed CI, or go back"
+        type: choice
+        options: [release, back]
+        default: release
+      commit:
+        description: "back: an earlier release (empty: the one before)"
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-staging
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/wb-devworld/donloft
+  SITE_URL: https://staging.donloft.com
+
+jobs:
+  release:
+    # Only a finished, green run on this repository's own main; never a pull request's.
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (vars.STAGING_RELEASES != 'off' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      actions: read
+      contents: write
+      issues: write
+      packages: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      ACTION: ${{ inputs.action || 'release' }}
+      WANTED: ${{ inputs.commit }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - name: What to release, and what is there now
+        id: plan
+        run: |
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          now=$(node deploy/release/release.mjs now); echo "Staging was given: ${now:-nothing yet}"
+          curl -s --max-time 20 "$SITE_URL/health" | grep -q '"status":"ok"' && echo "healthy=yes" >> "$GITHUB_OUTPUT"
+          [ "$ACTION" = release ] || exit 0
+          # The newest commit of main whose CI passed. Checks can finish out of order on a busy day.
+          for green in $(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=main&event=push&status=success&per_page=30" --jq '.workflow_runs[].head_sha'); do
+            if ! git merge-base --is-ancestor "$green" origin/main; then continue; fi
+            if [ -z "${commit:-}" ] || git merge-base --is-ancestor "$commit" "$green"; then commit=$green; fi
+          done
+          [ -n "${commit:-}" ] || { echo "No commit of main has passed CI."; exit 1; }
+          # A release that was put back is not released again by an old run: only something newer is.
+          if [ -n "$now" ] && git log --format=%s origin/deploy-staging | grep -qx "Release $commit to staging"; then
+            echo "$commit was released before."; [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] || exit 0
+          fi
+          if [ "$now" = "$commit" ]; then echo "Staging already has it."; exit 0; fi
+          if [ -n "$now" ] && git diff --quiet "$now" "$commit" -- . ':!docs' ':!tests' ':!kit' ':!.github' ':!*.md'; then echo "Nothing that runs on staging changed."; exit 0; fi
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+      - name: Build and publish the images
+        id: images
+        if: steps.plan.outputs.commit != ''
+        env:
+          COMMIT: ${{ steps.plan.outputs.commit }}
+          CACHE: "1"
+        run: |
+          set -o pipefail
+          git checkout -q "$COMMIT"
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker buildx create --use --driver docker-container >/dev/null
+          deploy/release/images.sh | tee -a "$GITHUB_OUTPUT"
+          docker logout ghcr.io
+      - name: The server can fetch them without signing in
+        if: steps.images.outcome == 'success'
+        run: |
+          for image in "${{ steps.images.outputs.api }}" "${{ steps.images.outputs.web }}" "${{ steps.images.outputs.backup }}"; do
+            docker manifest inspect "$image" >/dev/null || { echo "::error::$image is not public"; exit 1; }
+          done
+      - name: Move the branch
+        id: move
+        if: steps.images.outcome == 'success' || inputs.action == 'back'
+        env:
+          COMMIT: ${{ steps.plan.outputs.commit }}
+          API: ${{ steps.images.outputs.api }}
+          WEB: ${{ steps.images.outputs.web }}
+          BACKUP: ${{ steps.images.outputs.backup }}
+        run: |
+          if [ "$ACTION" = back ]; then now=$(node deploy/release/release.mjs back ${WANTED:+"$WANTED"}); else now=$(node deploy/release/release.mjs publish "$COMMIT" "$API" "$WEB" "$BACKUP"); fi
+          echo "commit=$now" | tee -a "$GITHUB_OUTPUT"
+      - name: Read staging from outside
+        id: check
+        if: steps.move.outcome == 'success'
+        run: scripts/staging-wait.sh "$SITE_URL" "${{ steps.move.outputs.commit }}"
+      - name: Put the release before back
+        # Not when staging was already failing: this release did not cause that.
+        if: failure() && steps.check.conclusion == 'failure' && inputs.action != 'back' && steps.plan.outputs.healthy == 'yes'
+        run: |
+          commit=$(node deploy/release/release.mjs back)
+          scripts/staging-wait.sh "$SITE_URL" "$commit"
+      - name: Report a failure
+        if: failure()
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/issues" -f title="Release to staging failed" \
+            -f body="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID (docs/ops/releases.md)" -f "labels[]=staging-down" >/dev/null

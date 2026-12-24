@@ -40,8 +40,8 @@ newest() {
 case "${1:-}" in
   push)
     # The checksum goes last, so a copy that has one is complete. --immutable refuses to replace a copy.
-    rc copy --immutable --include 'donloft-*.dump' --include 'donloft-*.dump.tables' "$DIR" "$REMOTE"
-    rc copy --immutable --include 'donloft-*.dump.sha256' "$DIR" "$REMOTE"
+    rc copy --immutable --include '{donloft,before-update}-*.dump' --include '{donloft,before-update}-*.dump.tables' "$DIR" "$REMOTE"
+    rc copy --immutable --include '{donloft,before-update}-*.dump.sha256' "$DIR" "$REMOTE"
     # The accounts that people closed, under a name made from the contents: a copy is never replaced.
     if [ -s "$DIR/closed-accounts" ]; then
       rc copyto --immutable "$DIR/closed-accounts" "$REMOTE/closed-accounts-$(sha256sum "$DIR/closed-accounts" | cut -c1-16)"
@@ -60,7 +60,7 @@ case "${1:-}" in
     rm -f "$DIR/OFFSITE_CHECK_FAILED"
     log "the newest copy, $name, restores"
     ;;
-  list) rc lsl --include 'donloft-*.dump' "$REMOTE" ;;
+  list) rc lsl --include '{donloft,before-update}-*.dump' "$REMOTE" ;;
   fetch)
     name=${2:-$(newest)}
     fetch_to "$name" "$DIR"
