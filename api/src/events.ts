@@ -24,6 +24,7 @@ export const EVENT_TYPES = [
   'upload.rejected',
   'upload.conflict',
   'upload.failed',
+  'retention.changed',
 ] as const
 export type EventType = (typeof EVENT_TYPES)[number]
 

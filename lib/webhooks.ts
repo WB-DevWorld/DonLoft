@@ -19,6 +19,11 @@ export const EVENT_GROUPS: { label: string; detail: string; types: string[] }[] 
     types: ['version.removed'],
   },
   {
+    label: 'Files that must be kept',
+    detail: 'An app or DonLoft started or stopped keeping a file as evidence',
+    types: ['retention.changed'],
+  },
+  {
     label: 'Sharing',
     detail: 'Access, review links and public pages, given or ended',
     types: [
@@ -82,6 +87,7 @@ const EVENT_WORDS: Record<string, string> = {
   'upload.rejected': 'Upload refused',
   'upload.conflict': 'Upload conflicted',
   'upload.failed': 'Upload failed',
+  'retention.changed': 'Rule for keeping a file changed',
   'webhook.test': 'Test message',
 }
 export const eventWords = (type: string) => EVENT_WORDS[type] ?? type

@@ -10,7 +10,7 @@ What DonLoft deletes for good, when, and who decides. The code is in `api/src/cl
 | Items in Trash | After 30 days, or the days in the workspace's plan | The operator |
 | Temporary files | When their time is over | The app that stored them, in its own storage only |
 
-A **hold** (`api/src/holds.ts`) always wins: a protected file is not deleted by any of these.
+A [hold](32-evidence.md) (`api/src/holds.ts`) always wins: a protected file is not deleted by any of these.
 
 ## Earlier versions
 

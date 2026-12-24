@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { createHash, randomUUID } from 'node:crypto'
 import { after, before, describe, test } from 'node:test'
 import { applyVersionRules } from '../src/cleanup.ts'
+import { placeHold, releaseHold } from '../src/holds.ts'
 import { emptyExpiredTrash, removeRetired } from '../src/routes/lifecycle.ts'
 import { setup, type MemoryStore } from './helpers.ts'
 
@@ -260,4 +261,46 @@ test('a plan can keep Trash longer; a shorter one never shortens what is already
   const plans = (await boss.call('GET', '/v1/operator/plans')).json()
   assert.equal(plans.standard.trashDays, 30)
   assert.equal(plans.items.find((p: { id: string }) => p.id === short).trashDays, 5)
+})
+
+test('a hold wins over every clean-up, and its end lets clean-up go on', async () => {
+  const me = await client('held')
+  const f = await withVersions(me, 'proof.txt', '1', '22', '333')
+  const actorId = (await t.db.query<{ id: string }>('SELECT principal_id AS id FROM scope_binding WHERE scope_id = $1', [me.scope])).rows[0]!.id
+  const hold = await t.db.tx((q) => placeHold(q, { scopeId: me.scope, fileId: f.id, kind: 'legal_hold', reason: 'Court order', actorId }))
+  await me.age(400)
+
+  // Neither a limit nor the owner by hand.
+  const seen = await me.preview('keepLatest=1')
+  assert.deepEqual([seen.versions, seen.keptVersions], [0, 2])
+  await me.call('PUT', '/cleanup/rule', { keepLatest: 1, keepDays: 1, expectedVersions: 0 })
+  await me.startRule()
+  assert.equal(await applyVersionRules(t.db), 0)
+  const byHand = await me.call('POST', `/items/${f.id}/versions/remove`, { keepLatest: 1, expectedVersions: 2 })
+  assert.deepEqual(byHand.json(), { versions: 0, bytes: 0 })
+  assert.equal((await me.versions(f.id)).length, 3)
+  // Nor the time in Trash.
+  await me.trash(f)
+  await me.age(400)
+  assert.equal(await emptyExpiredTrash(t.db, t.store, 30), 0)
+  const [inTrash] = (await me.call('GET', '/items?view=trash')).json().items
+  assert.equal(inTrash.deletesAt, undefined, 'no date is promised for it')
+
+  await t.db.tx((q) => releaseHold(q, me.scope, hold.id, actorId, 'Withdrawn'))
+  assert.equal(await emptyExpiredTrash(t.db, t.store, 30), 1)
+  assert.equal(await me.used(), 0)
+})
+
+test('a hold does not stop a copy of an already removed version from being deleted', async () => {
+  const me = await client('copies')
+  const f = await withVersions(me, 'a.txt', 'first')
+  const copy = (await me.call('POST', `/items/${f.id}/copy`, { parentId: null, name: 'copy.txt' })).json() as { id: string }
+  await me.put(f, 'second')
+  assert.equal((await me.call('POST', `/items/${f.id}/versions/remove`, { keepLatest: 1, expectedVersions: 1 })).json().versions, 1)
+  const actorId = (await t.db.query<{ id: string }>('SELECT principal_id AS id FROM scope_binding WHERE scope_id = $1', [me.scope])).rows[0]!.id
+  await t.db.tx((q) => placeHold(q, { scopeId: me.scope, fileId: f.id, kind: 'legal_hold', reason: 'Court order', actorId }))
+  await me.trash(copy)
+  await me.age(40)
+  assert.equal(await emptyExpiredTrash(t.db, t.store, 30), 1)
+  assert.equal(await me.used(), 6)
 })

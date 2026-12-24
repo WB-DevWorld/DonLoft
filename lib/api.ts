@@ -26,6 +26,8 @@ export type Entry = {
   trashedAt?: string
   /** In the trash list: when it will be deleted for good. */
   deletesAt?: string
+  /** Set while the file may not be deleted for good; without `until`, no end is known. */
+  kept?: { until?: string }
   sharedWith?: string[]
   review?: {
     token: string

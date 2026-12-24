@@ -11,7 +11,7 @@ import { ENTRY_COLUMNS, ENTRY_FROM, liveEntry, lockTree, requireFolder, toEntry,
 import { endedSharing, endSharing, forgetEnded } from '../ended.ts'
 import { ApiError, badRequest, conflict, notFound } from '../errors.ts'
 import { affected, emit } from '../events.ts'
-import { heldBelow } from '../holds.ts'
+import { assertNotHeld, heldBelow } from '../holds.ts'
 import { once, type Outcome } from '../idempotency.ts'
 import { cleanName } from '../names.ts'
 import { commit } from '../quota.ts'
@@ -245,6 +245,7 @@ export const lifecycleRoutes =
           await lockTree(q, scopeId)
           const item = await trashedRoot(q, scopeId, itemId)
           checkRevision(item, expected)
+          await assertNotHeld(q, scopeId, item.id)
           await noteActivity(q, scopeId, actor.principalId, 'item.purged', item.id)
           await purgeTree(q, scopeId, item.id, 'owner')
           return { status: 202, body: toEntry(await reload(q, scopeId, item.id), 'owner') }

@@ -23,3 +23,14 @@ ALTER TABLE plan ADD COLUMN trash_days integer CHECK (trash_days BETWEEN 1 AND 3
 -- later never shortens them. Null for items trashed before this migration: the server's number.
 ALTER TABLE entry ADD COLUMN trash_days integer CHECK (trash_days >= 0);
 CREATE INDEX entry_in_trash ON entry (trashed_at) WHERE state = 'trashed';
+
+-- A held file no longer needs the contents of versions removed before the hold (0033 looked at all of
+-- them, so deleting a copy that shares those contents would have been refused).
+CREATE OR REPLACE FUNCTION refuse_retiring_held() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM file_version v WHERE v.scope_id = OLD.scope_id AND v.content_id = OLD.content_id
+      AND v.removed_at IS NULL AND file_is_held(v.scope_id, v.file_id)) THEN
+    RAISE EXCEPTION 'file is held' USING ERRCODE = 'DL001';
+  END IF;
+  RETURN NEW;
+END $$;
