@@ -29,7 +29,7 @@ What changed for people, newest first. DonLoft has **no public release**: everyt
 - Higher request limits for each address ([93](https://github.com/WB-DevWorld/DonLoft/pull/93))
 
 **Fixed**
-- The sign-in button could stay grey without a reason; it now always works, and the page says what is wrong ([120](https://github.com/WB-DevWorld/DonLoft/pull/120))
+- The sign-in button could stay grey without a reason; it now always works, and the page says what is wrong. After a refusal you can use another account ([120](https://github.com/WB-DevWorld/DonLoft/pull/120))
 - A file added right after making a folder could land outside it ([107](https://github.com/WB-DevWorld/DonLoft/pull/107))
 - Adding several files at once could fail; very large workspaces opened slowly; offline copies in Safari's private windows ([93](https://github.com/WB-DevWorld/DonLoft/pull/93))
 - "Make private" left an unused invitation open ([89](https://github.com/WB-DevWorld/DonLoft/pull/89))

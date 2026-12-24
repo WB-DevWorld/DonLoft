@@ -1,4 +1,11 @@
-import { ApiProblem, noAnswer, SIGN_IN_REFUSALS } from '../lib/api'
+import {
+  ApiProblem,
+  configuredApi,
+  noAnswer,
+  SIGN_IN_REFUSALS,
+  switchAccountUrl,
+  SWITCHING_KEY,
+} from '../lib/api'
 import { faqsFor } from '../lib/help'
 import { connected, signInMode } from '../lib/remote'
 import type { AnnotationAccess } from '../lib/annotations'
@@ -157,6 +164,19 @@ function ConnectedEntry({
                 ? 'Create account with AccessLobby'
                 : 'Continue with AccessLobby'}
           </button>
+          {(refusal === 'denied' || refusal === 'suspended') && (
+            <a
+              className="plain-link"
+              href={switchAccountUrl(configuredApi)}
+              onClick={() => {
+                try {
+                  sessionStorage.setItem(SWITCHING_KEY, '1')
+                } catch {}
+              }}
+            >
+              Use another account
+            </a>
+          )}
           <button
             type="button"
             className="plain-link"

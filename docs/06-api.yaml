@@ -137,7 +137,9 @@ paths:
         schema: {type: string, maxLength: 501}
       - name: intent
         in: query
-        description: join opens the sign-up form.
+        description: >-
+          join opens the sign-up form. switch signs the browser out of AccessLobby, after asking, so that
+          the person can sign in with another account.
         schema: {type: string}
       responses:
         '302': {$ref: '#/components/responses/Redirect'}

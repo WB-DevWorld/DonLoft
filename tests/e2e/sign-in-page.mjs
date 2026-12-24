@@ -35,6 +35,9 @@ const site = createServer((req, res) => {
     res.writeHead(200, { 'Content-Type': 'application/json' })
     return res.end('{"mode":"oidc","signedIn":false}')
   }
+  // Another account: AccessLobby signs the browser out and sends it back to /server/.
+  if (req.url === '/auth/login?intent=switch')
+    return res.writeHead(302, { Location: '/server/' }).end()
   if (path === '/auth/login') return res.writeHead(302, { Location: '/accesslobby' }).end()
   if (path === '/accesslobby') return res.end('AccessLobby')
   let p = resolve(root, '.' + path)
@@ -101,7 +104,20 @@ try {
   await alert.waitFor({ state: 'detached' })
   await button.click()
   await page.waitForURL(SITE + '/accesslobby')
-  console.log('Sign-in page: password in front, server in trouble, no answer. All good.')
+
+  // An account without access can be changed for another one, and only then is that offered.
+  await page.goto(SITE + '/#signin')
+  await button.waitFor()
+  assert.equal(await page.locator('a:has-text("Use another account")').count(), 0)
+  await page.goto(SITE + '/?signin=denied#signin')
+  await alert.filter({ hasText: 'does not have access to DonLoft yet' }).waitFor()
+  await page.click('a:has-text("Use another account")')
+  await page.waitForURL(SITE + '/#signin')
+  await button.waitFor()
+  assert.equal(await page.locator('a:has-text("Use another account")').count(), 0)
+  console.log(
+    'Sign-in page: password in front, server in trouble, no answer, another account. All good.',
+  )
 } finally {
   await browser?.close()
   site.closeAllConnections()

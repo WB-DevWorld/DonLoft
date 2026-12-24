@@ -1106,6 +1106,10 @@
 .entry-copy [role='alert'] {
   margin: 0 0 18px;
 }
+.entry-copy a.plain-link {
+  display: block;
+  width: fit-content;
+}
 .entry-copy > form {
   width: 100%;
   max-width: 434px;

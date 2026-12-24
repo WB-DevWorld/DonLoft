@@ -2,7 +2,7 @@
 
 **Live copy: [on the working branch](https://github.com/WB-DevWorld/DonLoft/blob/claude/project-thread-95hy5z/docs/handoff/STATUS.md)**, updated every 15 minutes while work is under way. `main` gets a copy with each merge.
 
-**Updated: 24 December 2026, 17:32 UTC** · main `d4bb535`
+**Updated: 24 December 2026, 18:30 UTC** · main `d4bb535`
 
 **Not ready for real users.** Staging works and is healthy. A production launch waits for the owner's items below. Items marked *not checked* have no evidence yet.
 
@@ -30,7 +30,7 @@ On 24 December, 08:33 UTC, the owner asked for everything in ten design document
 | Work | State |
 | --- | --- |
 | Operators can change the daily limit for links and public pages | [115](https://github.com/WB-DevWorld/DonLoft/pull/115): All checks passed. It goes in with 120, so that staging builds once less |
-| **Launch fix:** the sign-in button always works and says what is wrong. Also builds that leave less behind on the staging server | [120](https://github.com/WB-DevWorld/DonLoft/pull/120): Holds 115; the checks that ran passed. It holds the sign-in fix too. Every full check passed on `03730f2`; ready, on hold for disk space |
+| **Launch fix:** the sign-in button always works and says what is wrong. Also builds that leave less behind on the staging server | [120](https://github.com/WB-DevWorld/DonLoft/pull/120): Holds 115; the checks that ran passed. It holds the sign-in fix too. Every full check passed on `03730f2`. Since then it also got "Use another account", and all full checks run again. On hold for disk space |
 | The knowledge base covers the new pieces, and a missing document stops a merge | [116](https://github.com/WB-DevWorld/DonLoft/pull/116): Holds 115 and 120; all checks that ran passed |
 | Video clips, audio and PDF previews for apps | [119](https://github.com/WB-DevWorld/DonLoft/pull/119): Holds the others, without the sign-in fix; every full check passed |
 
@@ -38,7 +38,7 @@ GitHub starts only a few of our checks at a time, so they queue. They merge in t
 
 ### Signed-in check of staging
 
-The owner began connecting and checking AccessLobby sign-in on staging at 12:01 UTC on 24 December. At 16:17 UTC the owner was stuck at the first step: "Continue with AccessLobby" was grey, without a message. The page asked the server once how to sign in, and stayed that way when the answer was refused or did not come. We could repeat it with a page opened from the browser's own copy when the staging password is missing; that this is what happened to the owner is likely, not confirmed. The fix is in [120](https://github.com/WB-DevWorld/DonLoft/pull/120) and not on staging yet. The rest of the walk has no result yet.
+The owner began connecting and checking AccessLobby sign-in on staging at 12:01 UTC on 24 December. At 16:17 UTC the owner was stuck at the first step: "Continue with AccessLobby" was grey, without a message. The page asked the server once how to sign in, and stayed that way when the answer was refused or did not come. We could repeat it with a page opened from the browser's own copy when the staging password is missing; that this is what happened to the owner is likely, not confirmed. The fix is in [120](https://github.com/WB-DevWorld/DonLoft/pull/120) and not on staging yet. At 18:14 UTC the direct sign-in address opened for the owner, but AccessLobby refused the account ("denied"). By DonLoft's code that means the account has no current access to DonLoft on AccessLobby staging, where only listed accounts may enter; the server's log was not read. The owner has the steps to give that account access. The rest of the walk has no result yet.
 
 | Checked before it | Result |
 | --- | --- |
@@ -126,7 +126,7 @@ Older and technical decisions: [technical decisions](../knowledge/TECHNICAL_DECI
 | Company name, country, address, contact emails; approval of the Terms and Privacy texts. Matlao's approved terms name BPA CETECH GLOBAL LTD in Accra; the owner has not said whether DonLoft uses the same company | Public legal pages, and the production build, which refuses drafts |
 | Optional: the virus scanner switched on in Dokploy, after reading the staging server's free memory. It uses about 1 GB of memory at rest, may use up to 3 GB, and about 1 GB of disk ([steps](../33-file-safety.md)) | Virus scanning on staging; the other file checks work without it |
 | Optional: "Watch Paths" on DonLoft's staging service in Dokploy, so that a documents-only merge does not build there | Less use of the shared server |
-| One signed-in walk through staging: sign in, choose an organization, open the team workspace, share a file, sign out | Proof of sign-in and team workspaces with a real account |
+| Access to DonLoft on AccessLobby staging for the account the owner uses, then one signed-in walk through staging: sign in, choose an organization, open the team workspace, share a file, sign out | Proof of sign-in and team workspaces with a real account |
 
 ## Other teams
 
@@ -156,6 +156,7 @@ Main branches read on 24 December, 17:32 UTC, with the Medusa, ERPNext and Tool 
 
 ## Update log
 
+- 24 December, 18:30 UTC: the owner's account was refused by AccessLobby staging; the steps that give it access are with the owner. PR 120 also lets a refused person use another account. No merge or deployment from 18:40 until AccessLobby has finished updating Dokploy.
 - 24 December, 17:32 UTC: other teams read again; no new request. The shops' opening moved to 28 December, by Medusa's record. No report from the owner's walk through staging since 16:17. Merges still wait for 23:50 UTC.
 - 24 December, 16:57 UTC: every full check passed on PR 120 with the sign-in fix, WebKit included. It waits for the clean-up at 23:50 UTC.
 - 24 December, 16:33 UTC: other teams read again; no new request. The shared staging server has 14 GB free. PR 120's full checks passed except one step of its new browser test in WebKit, where the test tool can't cut a request; the test now cuts it at the server, and all checks run again. Merges still wait for the clean-up at 23:50 UTC.
@@ -165,7 +166,6 @@ Main branches read on 24 December, 17:32 UTC, with the Medusa, ERPNext and Tool 
 - 24 December, 14:31 UTC: PRs 117 and 114 merged; their staging check is running. All other merges are on hold: 9.5 GB free on the shared staging server. Other teams read again; no new request.
 - 24 December, 14:13 UTC: PRs 117, 114 and 115 are green and merge next, in that order. CI on `main` failed for `7d536d8` because of a faulty test, explained above. Other teams read again; no new request.
 - 24 December, 13:51 UTC: PR 107 merged; staging passed with `7d536d8`. Four pull requests are open. Other teams read again; no new request.
-- 24 December, 13:32 UTC: staging passed with `2eb667f` (PR 103). Five pull requests are open; 107 is close to done with its checks. Other teams read again; no new request.
 
 ## How this file is updated
 
