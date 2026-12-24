@@ -205,6 +205,17 @@ describe('moving out', { skip }, () => {
     await t.close()
   })
 
+  test('earlier versions the owner deleted are not copied', async () => {
+    const t = await world()
+    const doc = await t.put('notes.txt', 'one')
+    await t.api.upload(t.s, new Blob(['two']), { replace: doc })
+    await t.api.removeVersions(t.s, doc.id, 1)
+    const r = await t.start()
+    assert.equal(r.statusCode, 201, r.body)
+    assert.equal(r.json().versions, 1)
+    await t.close()
+  })
+
   test('wrong keys, a wrong bucket and a silent address are told apart before anything is saved', async () => {
     const t = await world()
     await t.put('a.txt', 'a')

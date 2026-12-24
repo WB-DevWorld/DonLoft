@@ -50,6 +50,7 @@ export const WANTED = `WITH RECURSIVE trashed AS (
         WHEN bool_or(t.id IS NULL AND e.current_version_id = v.id) THEN 'current' ELSE 'old' END AS state,
       max(t.trashed_at) AS trashed_at, bool_or(p.version_id IS NOT NULL) AS public
     FROM file_version v JOIN entry e ON e.scope_id = v.scope_id AND e.id = v.file_id AND e.state <> 'purged'
+      AND v.removed_at IS NULL
     LEFT JOIN trashed t ON t.scope_id = e.scope_id AND t.id = e.id
     LEFT JOIN published p ON p.scope_id = v.scope_id AND p.version_id = v.id
     GROUP BY v.scope_id, v.content_id
