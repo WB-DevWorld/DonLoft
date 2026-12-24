@@ -2,7 +2,7 @@
 
 **Live copy: [on the working branch](https://github.com/WB-DevWorld/DonLoft/blob/claude/project-thread-95hy5z/docs/handoff/STATUS.md)**, updated every 15 minutes while work is under way. `main` gets a copy with each merge.
 
-**Updated: 24 December 2026, 21:58 UTC** · main `726a0d2`
+**Updated: 24 December 2026, 22:07 UTC** · main `726a0d2`
 
 **Not ready for real users.** Staging works and is healthy. A production launch waits for the owner's items below. Items marked *not checked* have no evidence yet.
 
@@ -29,12 +29,15 @@ On 24 December, 08:33 UTC, the owner asked for everything in ten design document
 
 | Work | State |
 | --- | --- |
-| The knowledge base covers the new pieces, and a missing document stops a merge | [116](https://github.com/WB-DevWorld/DonLoft/pull/116): goes in with 119, so that staging builds once less |
-| Video clips, audio and PDF previews for apps | [119](https://github.com/WB-DevWorld/DonLoft/pull/119): holds 116 and the newest `main`. Every full check passed before that; they run again |
-| A size limit on every container's log, and a first step towards building images in GitHub | [124](https://github.com/WB-DevWorld/DonLoft/pull/124): checks are waiting. The log limit is promised to the other teams by 31 December |
-| Withdrawn shares stay closed after a restore | [125](https://github.com/WB-DevWorld/DonLoft/pull/125): its checks have not finished |
+| Video clips, audio and PDF previews for apps | [119](https://github.com/WB-DevWorld/DonLoft/pull/119): in the joined branch |
+| The knowledge base covers the new pieces, and a missing document stops a merge | [116](https://github.com/WB-DevWorld/DonLoft/pull/116): in the joined branch |
+| A size limit on every container's log. Images built in GitHub, a backup before each update and a way back: prepared, not switched on | [124](https://github.com/WB-DevWorld/DonLoft/pull/124): in the joined branch |
+| Withdrawn access stays closed after a restore, also when the database itself was lost | [125](https://github.com/WB-DevWorld/DonLoft/pull/125): in the joined branch |
+| Moved files stay as long as backups need them; a sample of the stored files is read again every day | [126](https://github.com/WB-DevWorld/DonLoft/pull/126): in the joined branch |
+| Emails when an account closes, once email is on; stricter production settings | [127](https://github.com/WB-DevWorld/DonLoft/pull/127): in the joined branch |
+| Small pictures for all photos, never the whole original | [128](https://github.com/WB-DevWorld/DonLoft/pull/128): in the joined branch |
 
-The owner said again at 21:35 UTC that pending pull requests are to be merged, for the next eight hours. Each one goes in when its checks pass, more than 10 GB is free on the shared staging server, and the other teams know. Next is 119, then 124 and 125. Nothing is deployed on 25 December from 06:00 to 09:00 UTC, or on 26 December from 08:00 to 14:00 UTC.
+These seven are joined in one branch, so that they are checked in full once and staging builds once. On our machine all 267 web tests, 368 API tests and both backup tests pass on the joined code (the API tests ran before the last piece, 124, went in; it changes nothing in the API). GitHub's full checks come next. The owner said again at 21:35 UTC that pending pull requests are to be merged, for the next eight hours. The merge waits for green checks, for more than 10 GB free on the shared staging server, and for a slot agreed with the other teams. Nothing is deployed on 25 December from 06:00 to 09:00 UTC, or on 26 December from 08:00 to 14:00 UTC.
 
 ### Signed-in check of staging
 
@@ -91,7 +94,7 @@ The owner began connecting and checking AccessLobby sign-in on staging at 12:01 
 
 ## Next steps
 
-1. When a reading shows more than 10 GB free on the staging server, merge 119 (with 116), 124 and 125, one at a time, and check staging after each.
+1. When a reading shows more than 10 GB free on the staging server and the checks are green, merge the joined branch, then check staging.
 2. Read the other teams' records and answer what they ask of DonLoft.
 3. Once the owner has given the web address, server and keys: send the AccessLobby production request, set up storage and off-server backups, then deploy production by its [seven gates](../ops/production.md).
 4. After the signed-in walk through staging, fix what it shows.
@@ -112,7 +115,6 @@ Older and technical decisions: [technical decisions](../knowledge/TECHNICAL_DECI
 
 ## Outstanding
 
-- Before files are moved between storages for real: the old copy is deleted after 15 days, but off-server backups are planned to live 90. A database restored from an older one could look for files that are gone. Nothing has been moved, and neither is switched on yet.
 - Payments are not built: plans have limits, no prices.
 - Uploaded files on staging's disk are not backed up; only the database is.
 - **The shared staging server is short of space: 9.6 GB free at 21:56 UTC on 24 December**, after our build, which took about 0.9 GB. Two teams moved old backups to the server's new second disk. It had 5.2 GB at 12:36 and 17.7 GB at 13:04 after a clean-up. All teams on it are agreeing one plan in [AccessLobby issue 367](https://github.com/WB-DevWorld/AccessLobby/issues/367): builds that can wait do wait below 10 GB. At 15:25 the owner allowed one trim of the shared build cache today; more space was free half an hour later, but we have not seen it reported as done. PR 120 repairs DonLoft's part.
@@ -132,7 +134,7 @@ Older and technical decisions: [technical decisions](../knowledge/TECHNICAL_DECI
 
 ## Other teams
 
-Main branches read on 24 December, 21:58 UTC, with the Medusa, ERPNext and Tool Tracker live status files searched for DonLoft.
+Main branches read on 24 December, 22:07 UTC, with the Medusa, ERPNext and Tool Tracker live status files searched for DonLoft.
 
 | Team | Read at | What it means for DonLoft |
 | --- | --- | --- |
@@ -158,6 +160,7 @@ Main branches read on 24 December, 21:58 UTC, with the Medusa, ERPNext and Tool 
 
 ## Update log
 
+- 24 December, 22:07 UTC: seven waiting pull requests (116, 119, 124 to 128) are joined in one branch and tested on our machine; GitHub's full checks follow. The staging server has 9.6 GB free, so nothing merges yet. GitHub's machines are shared by all our teams and slow tonight.
 - 24 December, 21:58 UTC: PRs 120 and 123 are live on staging since 21:45, read on the server at 21:56. 9.6 GB is free there, so the next merge waits for more than 10 GB. GitHub is not stuck, as we wrote before: all our teams share a limited number of machines, and about 127 jobs waited at 21:57.
 - 24 December, 21:55 UTC: PR 120 merged at 21:33 and 123 at 21:44. The text of 120 told GitHub and Dokploy to skip the build, so 123 starts it. Staging is not confirmed yet: GitHub's machines have been stuck for all our teams since about 21:40, and our check waits with them. Other teams read again: they agreed on the storage plan and take turns on the staging server; no new request.
 - 24 December, 20:33 UTC: after the crash, AccessLobby's staging answers again: its API, website and the sign-in page for DonLoft were checked at 20:32. All ten DonLoft staging checks passed at 20:33. Nobody has signed in with an account since. Merges wait for 10 GB free; PR 120 goes first, alone. Other teams read again; no new request.
@@ -167,7 +170,6 @@ Main branches read on 24 December, 21:58 UTC, with the Medusa, ERPNext and Tool 
 - 24 December, 18:30 UTC: the owner's account was refused by AccessLobby staging; the steps that give it access are with the owner. PR 120 also lets a refused person use another account. No merge or deployment from 18:40 until AccessLobby has finished updating Dokploy.
 - 24 December, 17:32 UTC: other teams read again; no new request. The shops' opening moved to 28 December, by Medusa's record. No report from the owner's walk through staging since 16:17. Merges still wait for 23:50 UTC.
 - 24 December, 16:57 UTC: every full check passed on PR 120 with the sign-in fix, WebKit included. It waits for the clean-up at 23:50 UTC.
-- 24 December, 16:33 UTC: other teams read again; no new request. The shared staging server has 14 GB free. PR 120's full checks passed except one step of its new browser test in WebKit, where the test tool can't cut a request; the test now cuts it at the server, and all checks run again. Merges still wait for the clean-up at 23:50 UTC.
 
 ## How this file is updated
 
