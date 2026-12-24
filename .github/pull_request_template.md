@@ -17,6 +17,10 @@
 - **Q09 Control:** can people undo it, and see who has their data?
 - **Q10 Learning:** findings opened or closed (DL numbers)?
 
+## Documents
+
+<!-- Which documents did this make untrue, and did you correct them? "None" is fine. What to update when: DOCUMENTATION_MAINTENANCE.md. A lesson for others goes in docs/knowledge/LESSONS_LEARNED.md. -->
+
 ## Checks
 
 <!-- What ran, and what you did not check. -->

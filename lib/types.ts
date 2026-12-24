@@ -53,6 +53,9 @@ export type Item = {
   reviewRoom?: string
   /** From the server: every open discussion on a review link, and the version it is about. */
   reviewRooms?: Record<string, string>
+  /** Seen on a public page: the title and description its owner gave it. */
+  pageTitle?: string
+  pageDescription?: string
   /** Seen through a link with a download limit: read the contents only when asked to. */
   limited?: boolean
   reviewMode?: ReviewMode

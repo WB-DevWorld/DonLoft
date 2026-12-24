@@ -1,5 +1,7 @@
 # PostgreSQL data design and API handoff
 
+> **HISTORICAL: a design from before the server was built.** What exists is in [the database as built](guide/DATABASE.md).
+
 **0.3.0 · 16 December 2026 · Design only.** The browser preview runs without PostgreSQL. These table names and the [planned API](06-api-planned.yaml) are proposals for review. They are independent of fixture IDs, current UI state and actual AccessLobby or peer endpoints.
 
 ## 1. Mapping from the preview

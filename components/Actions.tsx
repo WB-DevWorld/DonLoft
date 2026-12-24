@@ -14,7 +14,7 @@ import {
   revokeHandoff,
 } from '../lib/usage'
 import type { Peer } from '../lib/usage'
-import { connected, type Op } from '../lib/remote'
+import { connected, publicAddress, type Op } from '../lib/remote'
 import {
   clearAccessIntent,
   endHandoffIntent,
@@ -68,6 +68,8 @@ type Props = {
   people?: React.ReactNode
   /** Connected mode: the file's review links on the server, in place of the local one. */
   links?: React.ReactNode
+  /** Connected mode: how the file's public page is found and shown. */
+  page?: React.ReactNode
 }
 const icons = {
   MindMesh: ScanText,
@@ -95,6 +97,7 @@ export function Actions({
   collections = [],
   people,
   links,
+  page,
 }: Props) {
   const x = chosen[0],
     v = x && latest(x)
@@ -396,6 +399,7 @@ export function Actions({
           close={close}
           people={people}
           links={links}
+          page={page}
         />
       )}
       {mode === 'peer' &&
@@ -599,7 +603,10 @@ export function LocalLink({ token, published = false }: { token: string; publish
     const timer = setTimeout(() => setState('idle'), 2500)
     return () => clearTimeout(timer)
   }, [state])
-  const url = location.origin + location.pathname + (published ? '#public/' : '#review/') + token
+  const url =
+    connected && published
+      ? publicAddress(token)
+      : location.origin + location.pathname + (published ? '#public/' : '#review/') + token
   return (
     <>
       <div className="dl-link-controls">
@@ -648,7 +655,8 @@ function AccessInspector({
   close,
   people,
   links,
-}: Pick<Props, 'patch' | 'saving' | 'settled' | 'close' | 'people' | 'links'> & {
+  page,
+}: Pick<Props, 'patch' | 'saving' | 'settled' | 'close' | 'people' | 'links' | 'page'> & {
   item: Item
   publishOnly: boolean
   collections: Collection[]
@@ -992,7 +1000,10 @@ function AccessInspector({
               {saving ? (
                 <p>Getting the link…</p>
               ) : (
-                <LocalLink key={x.publicId} published token={x.publicId} />
+                <>
+                  <LocalLink key={x.publicId} published token={x.publicId} />
+                  {page}
+                </>
               )}
             </>
           ) : (

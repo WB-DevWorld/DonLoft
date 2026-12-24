@@ -11,6 +11,8 @@ Checked on 24 December 2026 against `main` at [`01b7bc1`](https://github.com/WB-
 | Production has never been deployed | Nothing is proven there | The [seven gates](../ops/production.md) |
 | Files on staging's disk have no backup | A lost disk loses them | A bucket, then the copy command ([storage](../ops/storage.md)) |
 | Storage never tried with the real provider | Differences in deletes, headers and signatures may appear | The storage check in the runbook, on a throwaway bucket |
+| Moving between storages and second copies were tried only with an S3 stand-in ([runbook](../ops/storage.md)) | A real provider may be slower, charge for reads or answer differently | A second bucket with real keys on staging, and a few files moved there and back |
+| The storage check cannot tell a provider that accepts files but loses them later | A lost file shows only in the daily comparison | A sample of stored files read back and compared each day |
 | Copying a workspace to the owner's own storage was tried only with an S3 stand-in ([guide](../32-moving-out.md)) | A real service may answer differently | One copy to a throwaway bucket at each service we name |
 | `DONLOFT_SECRETS_KEY` is not set on staging | A copy under way pauses at each deploy, and the owner types the key again | Set it once in the staging settings |
 | Team workspaces never tried by a real AccessLobby person | Choosing an organization and opening its workspace may fail | Two people from one organization on staging |
@@ -32,7 +34,7 @@ Checked on 24 December 2026 against `main` at [`01b7bc1`](https://github.com/WB-
 | Safari itself, real phones and screen readers untested. The main journeys run in Safari's engine (WebKit) in CI | Unknown | People and devices |
 | Safari's engine keeps an export in memory: 2 GB took 5 GB of memory on a computer, and 4.3 GB failed. Single files over 32 MB go straight to disk instead (`contentAddress` in `lib/api.ts`); for signed-in people that is not yet tried on staging | A large export may fail in Safari, above all on a phone | A signed-in person downloads one large file; exports advise a computer with another browser |
 | Email never sent through a real provider ([runbook](../ops/email.md)) | Invitations must be copied by hand until then | A provider and one real message |
-| Downloads are counted, not limited; with direct storage, a handed-out address counts as one full download | Costs can grow without a stop | A decision on limits, then a check against the provider's own numbers |
+| What one workspace's links and public pages send in a day has a ceiling (`DONLOFT_PUBLIC_DAILY_BYTES`, 50 GB); what signed-in people and apps download is counted, not limited. With direct storage, a handed-out address counts as one full download, and each API copy notices the ceiling up to 10 seconds late | Costs can still grow through signed-in use | Real numbers from the first weeks, a limit per plan, then a check against the provider's own numbers |
 | [Load test](../ops/load.md) measured one copy on one computer, without Cloudflare, AccessLobby or the storage provider | An upper bound, not a promise | Watch [the metrics](../ops/monitoring.md) as people arrive; add a second copy before it is needed |
 
 ## Later

@@ -1,5 +1,7 @@
 # DonLoft
 
+**New here? Start with the [knowledge index](PROJECT_KNOWLEDGE_INDEX.md): it leads to everything known about DonLoft.** To change something, read [contributing](CONTRIBUTING.md). To report a security problem, read [SECURITY](SECURITY.md).
+
 **Launch status for all teams: [docs/handoff/STATUS.md](docs/handoff/STATUS.md)** ([live copy](https://github.com/WB-DevWorld/DonLoft/blob/claude/project-thread-95hy5z/docs/handoff/STATUS.md), updated through the day)
 
 **Updated 24 December 2026 · web app 0.3.3 · API 0.4.0**
@@ -38,37 +40,23 @@ Use Node 24 and npm. Run `npm ci` and `npm run verify` for type checks, tests, t
 
 ## Project map
 
+The [knowledge index](PROJECT_KNOWLEDGE_INDEX.md) is the complete list. These come first:
+
 | Document | Contents |
 | --- | --- |
+| [Overview](docs/guide/OVERVIEW.md) | What DonLoft is, for whom, and what it is not |
+| [Architecture](docs/guide/ARCHITECTURE.md), [database](docs/guide/DATABASE.md) | How it is built today |
+| [Development](docs/guide/DEVELOPMENT.md), [configuration](docs/guide/CONFIGURATION.md) | Running, testing, changing it; every setting |
+| [Security and privacy](docs/guide/SECURITY_AND_PRIVACY.md) | Protections, personal data, gaps |
+| [Incidents and recovery](docs/ops/incidents.md) | When something goes wrong |
 | [Product](docs/01-product.md) | Intelligence report, evidence limits, decisions, vision, requirements, roadmap |
-| [Competition](docs/02-competition.md) | Research on six products and opportunities for DonLoft |
 | [Ecosystem](docs/03-ecosystem.md) | Ownership and evidence for possible integrations |
 | [Experience quality](docs/quality/README.md) | What DonLoft promises people, one list of what went wrong for them, and what is proven |
-| [Experience](docs/04-experience.md) | 0.2 navigation and design baseline |
-| [Technical architecture](docs/05-architecture.md) | Backend boundaries and connected workflows (partly built: see the status page) |
 | [OpenAPI](docs/06-api.yaml) | What the server answers today; tests keep it in step |
 | [Planned API](docs/06-api-planned.yaml) | Designed operations that are not built |
-| [Database](docs/07-data.md) | Planned PostgreSQL schema, operations and invariants |
-| [Operations](docs/08-operations.md) | Deployment, rollback, testing and production gates |
-| [QA history](docs/09-review.md) | Automated checks by version and archived 0.1.1 results |
-| [Registry and journeys](docs/10-ecosystem-and-journeys.md) | Ecosystem evidence and preview boundaries |
-| [0.2.0 review guide](docs/11-review-guide.md) | Historical comparison steps |
-| [0.3.0 review](docs/12-review.md) | Earlier journeys and browser evidence |
-| [Matlao pilot](docs/13-matlao-pilot.md) | Proposed acceptance and rollback checks |
-| [0.3.2 walkthrough](docs/15-review-and-costs.md) | Review permissions, cost scenarios, forecasts, verification and limitations |
-| [Regional providers](docs/16-regional-pricing.md) | Six regional storage price lists and usage policies |
-| [European cloud regions](docs/17-cloud-pricing.md) | AWS, Azure and Google Cloud rates and metering |
-| [Competitor study](docs/18-competitors.md) | Review tools, pricing and operator practices |
-| [Public lookup](docs/19-lookup.md) | AWS and Azure scripts, examples and review process |
-| [0.3.1 comparison](docs/14-compare.md) | New controls, walkthrough, QA evidence and limits |
-| [Profitability](docs/20-profitability.md) | Decision guide, portfolio walkthrough, worked numbers and QA |
-| [Rates](docs/23-rates.md) | All 21 launch estimates and formula caveats |
-| [Cloud research](docs/24-cloud.md) | OCI, IBM, Alibaba and IONOS |
-| [Delivery research](docs/25-edge.md) | Akamai, Vultr, Storj, Tigris and bunny.net |
-| [Benchmarking](docs/26-benchmarks.md) | Competitors, finance and allocation practices |
-| [Inventory](docs/27-connectors.md) | Read-only local workflow and tests |
-| [Evidence](docs/28-provider-guide.md) | Setup, unit conversion and billing evidence by provider |
 | [Media](docs/29-media.md) | Photo sizes and media delivery |
 | [Operations runbooks](docs/ops/deploy.md) | Staging deploy, [AccessLobby](docs/ops/accesslobby.md), [production kit](docs/ops/production.md) |
 | [Handoff](docs/handoff/README.md) | Current status and how to continue |
 | [What DonLoft learned](docs/knowledge/README.md) | History, retrospective, lessons, decisions, known issues and advice for other teams and AI agents |
+
+Designs, research and reviews from before the server was built are listed [in the index](PROJECT_KNOWLEDGE_INDEX.md#plans-and-research-from-before-the-server).

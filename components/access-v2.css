@@ -485,3 +485,30 @@
 .dl-link-limits .field + .field {
   margin-top: 12px;
 }
+
+.dl-page-settings {
+  display: grid;
+  gap: 12px;
+  margin-top: 14px;
+}
+.dl-page-settings svg {
+  vertical-align: -2px;
+}
+.dl-page-settings small {
+  display: block;
+  color: var(--muted);
+  font-weight: 420;
+}
+.dl-page-settings textarea {
+  display: block;
+  width: 100%;
+  margin-top: 7px;
+  padding: 11px 13px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  color: var(--ink);
+  background: var(--surface);
+  font: inherit;
+  font-weight: 400;
+  resize: vertical;
+}

@@ -23,6 +23,19 @@ export interface ReviewLink {
   downloads: number
   maxDownloads?: number
 }
+/** How one public page is found and shown, and how often it was opened. */
+export interface PublicPageSettings {
+  token: string
+  kind: 'file' | 'gallery'
+  title: string | null
+  description: string | null
+  alt: string | null
+  searchable: boolean
+  embed: 'off' | 'sites' | 'anywhere'
+  sites: string[]
+  views: { today: number; last30Days: number; total: number; embedded: number }
+  traffic: { bytesToday: number; dailyLimit?: number }
+}
 export interface ManagedLink extends ReviewLink {
   createdAt: string
   lastDownloadAt?: string
@@ -442,12 +455,21 @@ export type Operations = {
   accounts: {
     id: string
     adapter: string
-    use: 'new' | 'reading' | 'missing'
+    use: 'new' | 'rules' | 'reading' | 'missing'
     files: number
     fileBytes: number
     previewBytes: number
     freeBytes?: number
     totalBytes?: number
+    /** The last write, read and delete of a small object. `failures` counts bad ones in a row. */
+    health?: {
+      at: string
+      milliseconds: number
+      failures: number
+      failingSince?: string
+      lastOkAt?: string
+      error?: string
+    }
     check?: {
       at: string
       leftovers: number
@@ -459,6 +481,33 @@ export type Operations = {
   uploads: { stage: string; count: number }[]
   queues: { name: string; waiting: number; failed: number; oldestSeconds: number }[]
   jobs: { name: string; failures: number; finishedSecondsAgo?: number; lastError?: string }[]
+}
+/** Which storage keeps which files. Every condition that is not null has to be true. */
+export type StorageRule = {
+  id: string
+  name: string
+  storage: string
+  secondCopy: string | null
+  what: 'files' | 'previews'
+  workspaceId: string | null
+  workspaceKind: 'personal' | 'organization' | 'application' | null
+  planId: string | null
+  media: 'image' | 'video' | 'audio' | 'other' | null
+  minBytes: number | null
+  state: 'current' | 'old' | 'trash' | null
+  publicOnly: boolean
+  minAgeDays: number | null
+}
+type Amount = { files: number; bytes: number }
+export type StorageRules = {
+  revision: number
+  moving: boolean
+  stores: { id: string; adapter: string; main: boolean }[]
+  rules: StorageRule[]
+  toDo: { move: Amount; copy: Amount; previews: Amount }
+  secondCopies: Amount
+  leftBehind: Amount
+  problems: { reason: string; count: number }[]
 }
 export type WorkspaceUsage = {
   scopeId: string
@@ -953,6 +1002,11 @@ export function apiClient({ base, person, csrf, onEnded, fetch: f = fetch }: Api
     operations: () => json<Operations>('GET', '/operator/overview'),
     allUsage: (month?: string) =>
       json<OperatorUsage>('GET', '/operator/usage' + (month ? '?month=' + month : '')),
+    storageRules: () => json<StorageRules>('GET', '/operator/storage'),
+    saveStorageRules: (revision: number, rules: StorageRule[]) =>
+      json<StorageRules>('PUT', '/operator/storage/rules', { body: { revision, rules } }),
+    moveStorage: (revision: number, moving: boolean) =>
+      json<StorageRules>('PUT', '/operator/storage/moving', { body: { revision, moving } }),
     plans: () => json<PlanList>('GET', '/operator/plans'),
     savePlan: (id: string, body: PlanLimits) =>
       json<PlanRecord>('PUT', `/operator/plans/${id}`, { body }),
@@ -1075,6 +1129,15 @@ export function apiClient({ base, person, csrf, onEnded, fetch: f = fetch }: Api
       json<Entry['publication']>('PUT', `/scopes/${s}/items/${id}/publication`, {
         body: { versionId, ...(name ? { name } : {}) },
       }),
+    publicPage: (s: string, token: string) =>
+      json<PublicPageSettings>('GET', `/scopes/${s}/pages/${token}`),
+    /** Replaces every choice; a title, description or alt text left out is removed. */
+    savePublicPage: (
+      s: string,
+      token: string,
+      body: Partial<Pick<PublicPageSettings, 'title' | 'description' | 'alt'>> &
+        Pick<PublicPageSettings, 'searchable' | 'embed' | 'sites'>,
+    ) => json<PublicPageSettings>('PUT', `/scopes/${s}/pages/${token}`, { body }),
     unpublish: (s: string, id: string) => call('DELETE', `/scopes/${s}/items/${id}/publication`),
     collections: async (s: string) =>
       (await json<{ items: ServerCollection[] }>('GET', `/scopes/${s}/collections`)).items,
