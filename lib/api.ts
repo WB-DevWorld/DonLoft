@@ -394,12 +394,21 @@ export type Operations = {
   accounts: {
     id: string
     adapter: string
-    use: 'new' | 'reading' | 'missing'
+    use: 'new' | 'rules' | 'reading' | 'missing'
     files: number
     fileBytes: number
     previewBytes: number
     freeBytes?: number
     totalBytes?: number
+    /** The last write, read and delete of a small object. `failures` counts bad ones in a row. */
+    health?: {
+      at: string
+      milliseconds: number
+      failures: number
+      failingSince?: string
+      lastOkAt?: string
+      error?: string
+    }
     check?: {
       at: string
       leftovers: number
@@ -411,6 +420,33 @@ export type Operations = {
   uploads: { stage: string; count: number }[]
   queues: { name: string; waiting: number; failed: number; oldestSeconds: number }[]
   jobs: { name: string; failures: number; finishedSecondsAgo?: number; lastError?: string }[]
+}
+/** Which storage keeps which files. Every condition that is not null has to be true. */
+export type StorageRule = {
+  id: string
+  name: string
+  storage: string
+  secondCopy: string | null
+  what: 'files' | 'previews'
+  workspaceId: string | null
+  workspaceKind: 'personal' | 'organization' | 'application' | null
+  planId: string | null
+  media: 'image' | 'video' | 'audio' | 'other' | null
+  minBytes: number | null
+  state: 'current' | 'old' | 'trash' | null
+  publicOnly: boolean
+  minAgeDays: number | null
+}
+type Amount = { files: number; bytes: number }
+export type StorageRules = {
+  revision: number
+  moving: boolean
+  stores: { id: string; adapter: string; main: boolean }[]
+  rules: StorageRule[]
+  toDo: { move: Amount; copy: Amount; previews: Amount }
+  secondCopies: Amount
+  leftBehind: Amount
+  problems: { reason: string; count: number }[]
 }
 export type WorkspaceUsage = {
   scopeId: string
@@ -799,6 +835,11 @@ export function apiClient({ base, person, csrf, onEnded, fetch: f = fetch }: Api
     operations: () => json<Operations>('GET', '/operator/overview'),
     allUsage: (month?: string) =>
       json<OperatorUsage>('GET', '/operator/usage' + (month ? '?month=' + month : '')),
+    storageRules: () => json<StorageRules>('GET', '/operator/storage'),
+    saveStorageRules: (revision: number, rules: StorageRule[]) =>
+      json<StorageRules>('PUT', '/operator/storage/rules', { body: { revision, rules } }),
+    moveStorage: (revision: number, moving: boolean) =>
+      json<StorageRules>('PUT', '/operator/storage/moving', { body: { revision, moving } }),
     plans: () => json<PlanList>('GET', '/operator/plans'),
     savePlan: (id: string, body: PlanLimits) =>
       json<PlanRecord>('PUT', `/operator/plans/${id}`, { body }),

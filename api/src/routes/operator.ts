@@ -9,6 +9,8 @@ import { placeHold, releaseHold, type HoldRow } from '../holds.ts'
 import type { Inventory } from '../inventory.ts'
 import type { Meter } from '../meter.ts'
 import { JOBS, QUEUES, scrub } from '../observe.ts'
+import { activeStores, allStores } from '../storage.ts'
+import { storageRuleRoutes } from './operator-storage.ts'
 import { monthOf, transfersSince, usageIn } from '../usage.ts'
 import { HoldBody, ReleaseBody, toHold } from './holds.ts'
 
@@ -73,6 +75,16 @@ const toPlan = (p: PlanRow) => ({
 const PLANS = `SELECT p.id, p.name, p.storage_bytes, p.max_upload_bytes, p.trash_days,
   (SELECT count(*)::int FROM quota q WHERE q.plan_id = p.id) AS workspaces FROM plan p`
 
+interface HealthRow {
+  account_id: string
+  checked_at: Date
+  failures: number
+  failing_since: Date | null
+  last_ok_at: Date | null
+  milliseconds: number
+  last_error: string | null
+}
+
 interface CostRow {
   id: string
   month: string
@@ -97,8 +109,9 @@ const COSTS = `SELECT id, to_char(month, 'YYYY-MM') AS month, supplier, note, cu
  * contents and links never appear here.
  */
 export const operatorRoutes =
-  ({ db, config, store }: Deps, meter: Meter): FastifyPluginAsync =>
+  (deps: Deps, meter: Meter): FastifyPluginAsync =>
   async (app) => {
+    const { db, config, store } = deps
     // Any signed-in person may ask about themselves. The ID is what goes into DONLOFT_OPERATORS.
     app.get('/operator/access', async (req) => {
       const actor = actorOf(req)
@@ -107,14 +120,16 @@ export const operatorRoutes =
 
     await app.register(async (own) => {
       operatorsOnly(own, config)
-      const audit = (q: Queryable, req: FastifyRequest, action: string, target: string, scopeId: string | null = null) =>
+      const audit = (q: Queryable, req: FastifyRequest, action: string, target: string | null, scopeId: string | null = null) =>
         q.query(
           `INSERT INTO audit_event (scope_id, actor_id, action, target_id, decision, request_id) VALUES ($1, $2, $3, $4, 'allowed', $5)`,
           [scopeId, actorOf(req).principalId, action, target, req.id],
         )
 
+      storageRuleRoutes(own, deps, audit)
+
       own.get('/operator/overview', async () => {
-        const [totals, accounts, uploads, queues, jobs, reports] = await Promise.all([
+        const [totals, accounts, uploads, queues, jobs, reports, health] = await Promise.all([
           db.query<{
             people: number
             workspaces: number
@@ -151,9 +166,10 @@ export const operatorRoutes =
           db.query<{ queue: string; waiting: number; failed: number; oldest: number | null }>(QUEUES),
           db.query<{ job: string; failures: number; since: number | null; last_error: string | null }>(JOBS),
           db.query<{ account_id: string; at: Date; counts: Omit<Inventory, 'account'> }>(`SELECT account_id, at, counts FROM storage_report`),
+          db.query<HealthRow>(`SELECT account_id, checked_at, failures, failing_since, last_ok_at, milliseconds, last_error FROM storage_health`),
         ])
         const t = totals.rows[0]!
-        const stores = [store, ...(store.older ?? [])]
+        const stores = allStores(store)
         const known = new Map(accounts.rows.map((a) => [a.id, a]))
         const checked = new Map(reports.rows.map((r) => [r.account_id, r]))
         const listed = [...new Set([...stores.map((s) => s.account), ...known.keys()])]
@@ -171,16 +187,33 @@ export const operatorRoutes =
               const s = stores.find((x) => x.account === id)
               const a = known.get(id)
               const check = checked.get(id)
+              const h = s && health.rows.find((x) => x.account_id === id)
               const space = await s?.space?.().catch(() => null)
               return {
                 id,
                 adapter: s?.adapter ?? a!.adapter,
-                /** new: new files go here; reading: older files are read from here; missing: not set up now. */
-                use: s === store ? 'new' : s ? 'reading' : 'missing',
+                /**
+                 * new: new files go here unless a rule says otherwise; rules: only what rules send here;
+                 * reading: older files are read from here; missing: not set up now.
+                 */
+                use: s === store ? 'new' : s && activeStores(store).includes(s) ? 'rules' : s ? 'reading' : 'missing',
                 files: a?.files ?? 0,
                 fileBytes: a?.file_bytes ?? 0,
                 previewBytes: a?.size_bytes ?? 0,
                 ...(space ? { freeBytes: space.free, totalBytes: space.total } : {}),
+                // The last write, read and delete of a small object (src/store-health.ts).
+                ...(h
+                  ? {
+                      health: {
+                        at: new Date(h.checked_at).toISOString(),
+                        milliseconds: h.milliseconds,
+                        failures: h.failures,
+                        ...(h.failing_since ? { failingSince: new Date(h.failing_since).toISOString() } : {}),
+                        ...(h.last_ok_at ? { lastOkAt: new Date(h.last_ok_at).toISOString() } : {}),
+                        ...(h.last_error ? { error: h.last_error } : {}),
+                      },
+                    }
+                  : {}),
                 // Yesterday's comparison of this storage with the records (src/inventory.ts).
                 ...(check
                   ? {
@@ -316,6 +349,9 @@ export const operatorRoutes =
           if (!plan.rowCount) throw notFound()
           if ((await q.query('SELECT 1 FROM quota WHERE plan_id = $1 LIMIT 1', [id])).rowCount)
             throw conflict('plan_in_use', 'Workspaces still have this plan. Give them another one first.')
+          // Dropping the rule with it would move files nobody asked to move.
+          if ((await q.query('SELECT 1 FROM storage_rule WHERE plan_id = $1 LIMIT 1', [id])).rowCount)
+            throw conflict('plan_in_use', 'A storage rule names this plan. Change that rule first.')
           await q.query('DELETE FROM plan WHERE id = $1', [id])
           await audit(q, req, 'plan.delete', id)
         })
