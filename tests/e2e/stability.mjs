@@ -117,6 +117,23 @@ try {
   await guest.waitForSelector('text=24 B')
   assert.equal(await guest.locator('text=poster draft one').count(), 0)
 
+  // A large file goes to disk from the API itself: Safari would keep the page's own copy in memory.
+  const film = Buffer.alloc(40 * 1024 ** 2, 'film')
+  await api.upload(scope, new Blob([film]), { name: 'film.bin', parentId: null })
+  const link = await api.setReview(scope, (await entry('film.bin')).id, {
+    mode: 'latest',
+    days: 1,
+    comments: false,
+  })
+  await guest.goto(`${WEB}/#review/${link.token}`)
+  const [large] = await Promise.all([
+    guest.waitForEvent('download'),
+    guest.click('button:has-text("Download")'),
+  ])
+  assert.ok(large.url().startsWith(`${API}/v1/links/${link.token}/content`), large.url())
+  assert.equal(large.suggestedFilename(), 'film.bin')
+  assert.ok(film.equals(readFileSync(await large.path())), 'the large file came whole')
+
   // Files kept offline, from the owner's workspace.
   const friend = apiClient({ base: API, person: 'friend' })
   const friendScope = (await friend.scopes())[0].id

@@ -128,9 +128,12 @@ export async function forgetDevice() {
 }
 type RemoteBlobs = (src: string, thumb: boolean) => Promise<Blob>
 let remote: RemoteBlobs | undefined
+/** Where the browser can fetch a large file by itself; undefined when the page should. */
+let addressOf: ((src: string) => Promise<string | undefined>) | undefined
 /** Connected mode: contents named api:… or shared:… come from the DonLoft API. */
-export function setRemoteBlobs(f: RemoteBlobs | undefined) {
+export function setRemoteBlobs(f: RemoteBlobs | undefined, address?: typeof addressOf) {
   remote = f
+  addressOf = address
 }
 export const isRemoteSrc = (src: string) =>
   src.startsWith('api:') ||
@@ -157,16 +160,22 @@ export async function getBlob(src: string, thumb = false): Promise<Blob> {
   if (!b) throw Error('Local content is missing')
   return b
 }
-export function saveAs(b: Blob, name: string) {
-  const u = URL.createObjectURL(b),
-    a = document.createElement('a')
-  a.href = u
+function follow(href: string, name: string) {
+  const a = document.createElement('a')
+  a.href = href
   a.download = name
   document.body.append(a)
   a.click()
   a.remove()
+}
+export function saveAs(b: Blob, name: string) {
+  const u = URL.createObjectURL(b)
+  follow(u, name)
   setTimeout(() => URL.revokeObjectURL(u), 30000)
 }
 export async function downloadVersion(v: Version, name: string) {
-  saveAs(await getBlob(v.src), name)
+  // Safari keeps what a page downloads in memory, too much for a phone when the file is large.
+  const address = pinned.has(v.src) ? undefined : await addressOf?.(v.src)
+  if (address) follow(address, name)
+  else saveAs(await getBlob(v.src), name)
 }

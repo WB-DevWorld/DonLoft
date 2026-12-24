@@ -399,6 +399,26 @@ export async function readContent(
   return (await get('')).blob()
 }
 
+/**
+ * An address the browser can download a file from by itself, straight to disk and without the page
+ * holding it. Asking for one byte first means a refusal is still an answer the page can explain.
+ */
+export async function contentAddress(base: string, path: string, f: typeof fetch = fetch) {
+  const direct = storageBlocked.has(base) ? '' : (path.includes('?') ? '&' : '?') + 'address=1'
+  const r = await f(base + '/v1' + path + direct, {
+    credentials: 'include',
+    headers: { Range: 'bytes=0-0' },
+  })
+  if (!r.ok) {
+    const p = (await r.json().catch(() => ({}))) as { code?: string; message?: string }
+    throw new ApiProblem(r.status, p.code ?? 'error', p.message ?? 'Could not open this file.')
+  }
+  if (r.headers.get('content-type')?.startsWith(ADDRESS_TYPE))
+    return ((await r.json()) as { url: string }).url
+  await r.body?.cancel()
+  return base + '/v1' + path
+}
+
 export interface ApiOptions {
   base: string
   /** Test sign-in name, sent as X-Dev-Person on servers that use test sign-in. */
