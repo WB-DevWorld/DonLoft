@@ -214,7 +214,7 @@ The five that would help another team most: [1](#1-build-one-real-journey-before
 - **Outcome:** Results appear after the server agrees, and a journey cuts the connection on purpose.
 - **Do this:** for each action that people rely on, test a refusal, no answer, and an answer lost on its way back. Look at what the screen claims each time. Give automatic checks pages with real content and open dialogs.
 
-## Added on 24 December, from pull requests 88 to 106
+## Added on 24 December, from pull requests 88 to 110
 
 ### 26. A restore can undo a decision
 
@@ -279,3 +279,11 @@ The five that would help another team most: [1](#1-build-one-real-journey-before
 - **Cause (VERIFIED):** they were written before the server, and nothing tied them to the code afterwards.
 - **Outcome:** each design now says that it is one and points to the page about what exists. [Rules](../../DOCUMENTATION_MAINTENANCE.md) say which document changes with which code, and a test finds broken links.
 - **Do this:** date every document and say "plan" or "built" in its first line. Write the page about what exists as soon as the first part does. Compare legal texts with the code before approving them.
+
+### 34. A warning in a document does not stop anyone
+
+- **From:** checking media addresses ([PR 103](https://github.com/WB-DevWorld/DonLoft/pull/103)) against this knowledge base.
+- **What happened:** the [architecture page](../guide/ARCHITECTURE.md#sharing-and-taking-it-back) names four places where every new way of sharing must be added. The new addresses ended in Trash and when staff blocked a file. The list that closes things after a backup is restored did not have them.
+- **Cause (INFERRED):** the work began before the page existed, and the four places are in different files and languages. No test asks whether a new table that opens something is in all of them.
+- **Outcome:** written down as a [known issue](KNOWN_ISSUES_AND_TECHNICAL_DEBT.md#before-real-users) the same day. Not yet corrected when this was written.
+- **Do this:** if forgetting a step reopens someone's files, let a test fail when it is forgotten. A checklist is for the time until then.

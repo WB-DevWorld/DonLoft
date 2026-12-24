@@ -7,6 +7,8 @@ What changed for people, newest first. DonLoft has **no public release**: everyt
 ### 24 December 2026
 
 **Added**
+- Picture sizes have their own addresses: short-lived ones for apps and websites, lasting ones for published photos. Apps can add sizes they made ([103](https://github.com/WB-DevWorld/DonLoft/pull/103))
+- Public pages have a title, description and picture text, an owner's choice about search engines and other websites, and view counts. Links and pages have a daily limit ([109](https://github.com/WB-DevWorld/DonLoft/pull/109))
 - Operators can keep files in several storages by rule, move them, and keep second copies ([110](https://github.com/WB-DevWorld/DonLoft/pull/110))
 - Files are checked before anyone can open them: real type, disguised programs, archive bombs, and viruses once the scanner is switched on ([108](https://github.com/WB-DevWorld/DonLoft/pull/108))
 - An app kit, a file picker, record links and a list of events for other apps ([102](https://github.com/WB-DevWorld/DonLoft/pull/102))

@@ -20,6 +20,8 @@ Checked on 24 December 2026 against `main` at [`01b7bc1`](https://github.com/WB-
 | Someone who leaves an organization is noticed only when they next use DonLoft | Their review links stay open until then, or until a manager removes them | A message from AccessLobby when a membership ends |
 | New sign-in behaviour ([PR 76](https://github.com/WB-DevWorld/DonLoft/pull/76)) not tried by a signed-in person | Unknown | A two-minute check on staging |
 | The virus scanner is off on staging ([file safety](../33-file-safety.md)) | Files are not scanned for viruses | Check the server has 2 GB of free memory, then set `COMPOSE_PROFILES=scanner` |
+| A restored backup does not close media addresses that were ended after it was made: `media_key` and `media_public` are not in the list in [`backup.sh`](../../deploy/backup/backup.sh). Found by reading on 24 December, not tried | An app's ended signing key would work again. Public sizes would be listed again, mostly without their stored copy | Two lines in that list, and a case in its test |
+| The secret that signs media addresses is stored readable in the database unless `DONLOFT_MEDIA_SIGNING_SECRET` is set | Whoever gets a database backup can sign addresses of picture sizes | Set it in the settings before real users ([settings](../guide/CONFIGURATION.md#api-storage-and-file-safety)) |
 | Terms and privacy are drafts | Production refuses to build with them | The company's details and approval |
 
 ## Soon
@@ -41,7 +43,7 @@ Checked on 24 December 2026 against `main` at [`01b7bc1`](https://github.com/WB-
 
 | Issue | Effect | What would close it |
 | --- | --- | --- |
-| Video, sound and document delivery designed, not built | Apps cannot rely on DonLoft for them | The owner's decision ([media](../29-media.md)) |
+| Video clips, sound and page previews are not made by DonLoft ([media](../29-media.md)) | Apps must make their own and register them | The next media step |
 | No command to move files from a bucket back to disk | One-way move | Build it if it is ever needed |
 | TypeScript 7 and newer Node type packages held back ([PR 6](https://github.com/WB-DevWorld/DonLoft/pull/6), [PR 7](https://github.com/WB-DevWorld/DonLoft/pull/7)) | The gap grows | A planned upgrade |
 | Version tags exist only as a list | `git checkout v0.3.3` does not work until they are made | The owner or a maintainer creates them from [VERSIONS.md](../../VERSIONS.md) |

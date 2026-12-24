@@ -133,6 +133,8 @@ The browser goes to AccessLobby and comes back with a code. The API exchanges it
 | Public page | `file_link` (`public`) | Anyone | When unpublished or trashed |
 | Collection | `collection` | Anyone with the address | When unpublished |
 | File request | `file_request` | Anyone may add files, not read them | By date or by hand |
+| Signed picture address | none; key in `media_key` | Whoever has the address | After 5 minutes, or up to an hour if an app signed it; at once when the file is blocked or the key is ended |
+| Public picture sizes | `media_public` | Anyone with the address | When unpublished or trashed. A device may keep one for a day |
 | Given to an app | `file_handoff` | One app, one version | By date, by hand, in Trash, or when the app is switched off |
 
 Moving a file to Trash ends all of them for good (`api/src/ended.ts`). Every way also refuses a file that is waiting for, or was blocked by, the [safety check](../33-file-safety.md).

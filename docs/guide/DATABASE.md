@@ -1,6 +1,6 @@
 # The database as built
 
-**Checked against the migrations on `main` at [`ea4fb4a`](https://github.com/WB-DevWorld/DonLoft/commit/ea4fb4a), 24 December 2026.** The files in [`api/migrations`](../../api/migrations) are the source of truth. This page says what each table is for; `tests/docs.test.ts` reports a table that is missing here. The plan written before the server existed is in [07-data](../07-data.md).
+**Checked against the migrations on `main` at [`2eb667f`](https://github.com/WB-DevWorld/DonLoft/commit/2eb667f), 24 December 2026.** The files in [`api/migrations`](../../api/migrations) are the source of truth. This page says what each table is for; `tests/docs.test.ts` fails when a table is missing here. The plan written before the server existed is in [07-data](../07-data.md).
 
 ## Rules that hold everywhere
 
@@ -10,7 +10,7 @@
 | Migrations only add. A merged file is never edited | The previous version of the API must run on the newer database |
 | Files are applied once, in name order, under a lock (`api/src/db.ts`) | Several copies can start together |
 | Lock a workspace's tree with `lockTree` (`FOR NO KEY UPDATE`), never plain `FOR UPDATE` | Several files added at once would end each other ([lesson 27](../knowledge/LESSONS_LEARNED.md#27-put-load-on-it-before-people-do)) |
-| Secrets are stored as digests or encrypted | A stolen backup should not open anything |
+| Secrets are stored as digests or encrypted. One exception: `media_secret` | A stolen backup should not open anything |
 | Numbers are reserved before parallel work | Two files start with `0008`. Harmless, and confusing |
 
 ## How the core fits together
@@ -63,7 +63,8 @@ A **scope** is a workspace. An **entry** is a file or folder. A **version** poin
 | **Uploads and sizes** | | |
 | `upload`, `upload_part` | 0001, 0012 | An upload under way and its parts |
 | `scan_job` | 0034 | Files waiting for the virus scanner |
-| `rendition` | 0008 | Smaller pictures made from a file |
+| `rendition` | 0008, 0044 | Smaller pictures made from a file, by DonLoft or by the app in `made_by` |
+| `media_profile` | 0044 | Named size recipes: DonLoft's `photo`, and those apps declare |
 | `processing_job` | 0008 | Photos waiting for their sizes |
 | **Sharing** | | |
 | `access_grant` | 0002 | One person may download one version |
@@ -71,6 +72,8 @@ A **scope** is a workspace. An **entry** is a file or folder. A **version** poin
 | `file_link` | 0007, 0052 | Review links and public pages, with password, limit and count |
 | `public_page` | 0053 | What an owner chose for a public page: title, description, picture text, search engines, other websites |
 | `page_view` | 0057 | How often a public page was opened, by day. Never who |
+| `media_public` | 0044 | Public copies of a published photo's sizes, and when they were withdrawn |
+| `media_withdrawal` | 0044 | Media addresses that must be refused, here and by the media edge |
 | `collection` | 0008 | A set of versions: the draft and the published edition |
 | `file_request` | 0008 | A link through which others add files |
 | `file_handoff` | 0027 | A version given to an app until a date |
@@ -93,6 +96,8 @@ A **scope** is a workspace. An **entry** is a file or folder. A **version** poin
 | **Sign-in** | | |
 | `auth_attempt` | 0003 | A sign-in under way. Digests only |
 | `browser_session` | 0003, 0004, 0016, 0020, 0023 | A signed-in browser. The cookie is stored as a digest; AccessLobby's receipt and tokens are encrypted |
+| `media_secret` | 0044 | The secret behind signed media addresses, if the settings give none. **Stored readable, so it is in every backup** |
+| `media_key` | 0044 | Names of signing keys, DonLoft's and each app's, and when one was ended |
 | `logout_token_seen` | 0004 | Logout messages already used |
 | **Messages out** | | |
 | `outbox` | 0001, 0039 | Events written with the change, and their position in the list apps read |

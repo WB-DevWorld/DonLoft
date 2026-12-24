@@ -182,10 +182,10 @@
 
 ## 19. What a public service needs
 
-- **PRs:** [PR 96](https://github.com/WB-DevWorld/DonLoft/pull/96) media edge, switched off, [PR 98](https://github.com/WB-DevWorld/DonLoft/pull/98) and [PR 105](https://github.com/WB-DevWorld/DonLoft/pull/105) reports, blocks and support, [PR 99](https://github.com/WB-DevWorld/DonLoft/pull/99) evidence, [PR 100](https://github.com/WB-DevWorld/DonLoft/pull/100) link limits, [PR 101](https://github.com/WB-DevWorld/DonLoft/pull/101) copy to own storage, [PR 102](https://github.com/WB-DevWorld/DonLoft/pull/102) app kit, [PR 104](https://github.com/WB-DevWorld/DonLoft/pull/104) clean-up, [PR 108](https://github.com/WB-DevWorld/DonLoft/pull/108) file safety, [PR 110](https://github.com/WB-DevWorld/DonLoft/pull/110) several storages.
+- **PRs:** [PR 96](https://github.com/WB-DevWorld/DonLoft/pull/96) media edge, switched off, [PR 98](https://github.com/WB-DevWorld/DonLoft/pull/98) and [PR 105](https://github.com/WB-DevWorld/DonLoft/pull/105) reports, blocks and support, [PR 99](https://github.com/WB-DevWorld/DonLoft/pull/99) evidence, [PR 100](https://github.com/WB-DevWorld/DonLoft/pull/100) link limits, [PR 101](https://github.com/WB-DevWorld/DonLoft/pull/101) copy to own storage, [PR 102](https://github.com/WB-DevWorld/DonLoft/pull/102) app kit, [PR 104](https://github.com/WB-DevWorld/DonLoft/pull/104) clean-up, [PR 108](https://github.com/WB-DevWorld/DonLoft/pull/108) file safety, [PR 103](https://github.com/WB-DevWorld/DonLoft/pull/103) media addresses, [PR 109](https://github.com/WB-DevWorld/DonLoft/pull/109) public page settings, [PR 110](https://github.com/WB-DevWorld/DonLoft/pull/110) several storages.
 - **What and why:** the owner's requirement files were compared with the code line by line, and the gaps were built in parallel.
 - **Approach:** reserved migration numbers and an agreed merge order, after [lesson 20](LESSONS_LEARNED.md#20-parallel-work-needs-reserved-numbers-and-one-owner-per-shared-file).
-- **Outcome:** merged from 08:42 on. Folder sharing, public page settings and media addresses were still open then.
+- **Outcome:** merged from 08:42 on. Folder sharing and closing an account were still open at 13:15.
 - **Unfinished:** none of it has been used by a signed-in person on staging, a real app or a real provider.
 
 ## 20. Honest screens and one knowledge base
@@ -197,4 +197,4 @@
 
 ## Designed, not built
 
-Media delivery for video, sound and documents was researched on 17 December ([summary](../29-media.md)). Only photo sizes ([PR 34](https://github.com/WB-DevWorld/DonLoft/pull/34)) exist. The rest waits for the owner's decision. Guest editing, view-only sharing and payments are not built either; [planned operations](../06-api-planned.yaml) lists the designed ones.
+Media delivery for video, sound and documents was researched on 17 December ([summary](../29-media.md)). Photo sizes ([PR 34](https://github.com/WB-DevWorld/DonLoft/pull/34)) and their addresses ([PR 103](https://github.com/WB-DevWorld/DonLoft/pull/103)) exist. The owner has since chosen media as a capability of DonLoft; clips, sound and page previews are not made yet. Guest editing, view-only sharing and payments are not built either; [planned operations](../06-api-planned.yaml) lists the designed ones.
