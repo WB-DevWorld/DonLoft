@@ -123,6 +123,9 @@ export function buildApp(deps: Deps, opts: AppOptions = {}): FastifyInstance {
     // Immutable sizes set their own caching; everything else is never stored.
     if (!reply.hasHeader('Cache-Control')) reply.header('Cache-Control', 'no-store')
     reply.header('X-Content-Type-Options', 'nosniff')
+    // Search engines must not list shared files. Whoever adds a "let search engines list this
+    // page" choice sets the header themselves on that page's answers.
+    if (!reply.hasHeader('X-Robots-Tag')) reply.header('X-Robots-Tag', 'noindex, nofollow')
   })
 
   app.setErrorHandler((err, req, reply) => {

@@ -16,3 +16,16 @@ Never add a workflow that runs an outside pull request's code with secrets or a 
 - Read the [guide for AI agents](docs/knowledge/AI_AGENT_GUIDE.md) and the [known issues](docs/knowledge/KNOWN_ISSUES_AND_TECHNICAL_DEBT.md).
 - When you learn something another team could use, add it to the [lessons learned](docs/knowledge/LESSONS_LEARNED.md), with the task, the evidence and what to do.
 - This repository is public. Never write keys, passwords, server addresses, account numbers, personal names, private plans or unpublished business figures in it. Write "the owner".
+
+## What belongs to DonLoft, and what does not
+
+DonLoft is one app among equals. It is not above the other apps, and neither is AccessLobby.
+
+- DonLoft owns files: storage, versions, sharing, sizes made from a file, storage limits, and the record of who opened what.
+- The app that uses a file owns what the file is for: the product, order, post, course or payment. Never put another app's business rules here.
+- AccessLobby owns sign-in. DonLoft links that identity to its own person record and makes its own decisions about files.
+- Reach other apps only through their published API, events or a client library. Never read or write another app's database.
+- Give an app access only to its own files and the versions people gave it. Never add a key that opens everything.
+- Any change to who can open a file needs a test that the wrong person is refused.
+
+More detail: [what crosses the DonLoft boundary](docs/03-ecosystem.md).
