@@ -57,6 +57,7 @@ const actionWords: Record<string, string> = {
   'team.member.remove': 'Took a member’s access away',
   'plan.save': 'Added or changed a plan',
   'plan.delete': 'Deleted a plan',
+  'public-limit.save': 'Changed the daily limit for links and public pages',
   'plan.assign': 'Changed a workspace’s plan',
   'cost.save': 'Recorded a bill',
   'cost.remove': 'Removed a bill',

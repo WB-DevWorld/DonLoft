@@ -210,6 +210,15 @@
 .op-form select {
   width: 100%;
 }
+.op-form .op-check {
+  grid-template-columns: auto 1fr;
+  align-items: center;
+}
+.op-form .op-check input {
+  width: 18px;
+  min-height: 0;
+  height: 18px;
+}
 .op-form small {
   color: var(--text);
   font-weight: 400;

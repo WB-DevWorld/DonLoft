@@ -120,6 +120,10 @@ export async function oidcRoutes(app: FastifyInstance, db: Db, config: Config, c
     if (config.authMode !== 'oidc' || !o) throw new ApiError(404, 'not_found', 'Sign-in is not set up on this server.')
     returns.set(req, safeReturn(req.query.returnTo))
     const cfg = await provider(o)
+    // AccessLobby keeps one account per browser, and signing in as someone else fails until that one is
+    // signed out. Without an ID token it asks the person before it does so, then sends them back here.
+    if (req.query.intent === 'switch' && cfg.serverMetadata().end_session_endpoint)
+      return reply.redirect(client.buildEndSessionUrl(cfg, { post_logout_redirect_uri: o.postLogoutRedirectUri }).href, 302)
     const verifier = client.randomPKCECodeVerifier()
     const state = client.randomState()
     const nonce = client.randomNonce()

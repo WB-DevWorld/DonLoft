@@ -11,6 +11,7 @@ import type { Meter } from '../meter.ts'
 import { JOBS, QUEUES, scrub } from '../observe.ts'
 import { activeStores, allStores } from '../storage.ts'
 import { storageRuleRoutes } from './operator-storage.ts'
+import { publicDailyLimit } from '../traffic.ts'
 import { monthOf, transfersSince, usageIn } from '../usage.ts'
 import { HoldBody, ReleaseBody, toHold } from './holds.ts'
 
@@ -41,6 +42,7 @@ const Bytes = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER)
 const PlanBody = z
   .object({ name: z.string().trim().min(1).max(60), storageBytes: Bytes, maxUploadBytes: Bytes.min(1).nullable(), trashDays: z.number().int().min(1).max(3650).nullable().optional() })
   .strict()
+const PublicLimitBody = z.object({ dailyBytes: Bytes }).strict()
 const AssignBody = z.object({ planId: z.uuid().nullable() }).strict()
 const CostBody = z
   .object({
@@ -313,8 +315,23 @@ export const operatorRoutes =
 
       own.get('/operator/plans', async () => ({
         standard: { storageBytes: config.defaultQuotaBytes, maxUploadBytes: config.maxUploadBytes, trashDays: config.trashRetentionDays || null },
+        publicDailyBytes: await publicDailyLimit(db, config),
         items: (await db.query<PlanRow>(`${PLANS} ORDER BY p.storage_bytes, p.name`)).rows.map(toPlan),
       }))
+
+      // For every workspace, from the next download on. 0 is no limit.
+      own.put('/operator/public-limit', async (req) => {
+        const { dailyBytes } = parse(PublicLimitBody, req.body)
+        await db.tx(async (q) => {
+          await q.query(
+            `INSERT INTO public_limit (daily_bytes) VALUES ($1)
+             ON CONFLICT (one) DO UPDATE SET daily_bytes = EXCLUDED.daily_bytes, updated_at = now()`,
+            [dailyBytes],
+          )
+          await audit(q, req, 'public-limit.save', null)
+        })
+        return { dailyBytes }
+      })
 
       // The caller chooses the ID, so sending the same plan twice makes one.
       own.put<{ Params: { id: string } }>('/operator/plans/:id', async (req) => {
