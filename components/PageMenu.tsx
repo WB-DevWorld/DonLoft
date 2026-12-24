@@ -14,6 +14,7 @@ import {
   Copy,
   Download,
   FilePlus2,
+  Flag,
   FolderInput,
   FolderPlus,
   FolderUp,
@@ -71,6 +72,8 @@ export function PageMenu(p: {
   star: () => void
   offline: () => void
   inspect: () => void
+  /** Tell DonLoft about a file someone shared with this person. */
+  report: () => void
   /** Open the file with its versions, or with two of them side by side. */
   view: (what: 'versions' | 'compare') => void
   ask: (a: Action, ids: string[]) => void
@@ -239,6 +242,10 @@ export function PageMenu(p: {
               {cur.share &&
                 cur.share.role !== 'editor' &&
                 menuBtn(<Hand />, 'Ask for more access', () => p.more())}
+              {connected &&
+                cur.share &&
+                !cur.folder &&
+                menuBtn(<Flag />, 'Report to DonLoft', () => p.report())}
               {cur.share && menuBtn(<X />, 'Remove from my list', () => p.leave())}
               {!cur.from &&
                 publicView &&

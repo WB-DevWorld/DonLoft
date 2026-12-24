@@ -118,7 +118,7 @@ try {
   await ama.click('button[aria-label="New folder"]')
   await ama.fill('dialog[open] input', 'Harbour')
   await ama.click('dialog[open] button:has-text("Create folder")')
-  await ama.waitForSelector('text=Created Harbour')
+  // Opened and filled at once, before the server answers: the file must land inside.
   await file(ama, 'Harbour').click()
   await ama.waitForSelector('h1:has-text("Harbour")')
   await add(ama, [['plan.txt', 'The plan']])
@@ -152,6 +152,9 @@ try {
   await kofi.waitForSelector('dialog[open] >> text=View only')
   assert.equal(await kofi.locator('dialog[open] button[aria-label="Download"]').count(), 0)
   await kofi.click('button[aria-label="Close preview"]')
+  await kofi.click('button[aria-label="Report plan.txt to DonLoft"]')
+  await kofi.waitForSelector('dialog[open] >> text=/report/i')
+  await kofi.keyboard.press('Escape')
 
   // Ama lets Kofi edit. The access is a new one, so Kofi opens the folder again.
   await share(ama)

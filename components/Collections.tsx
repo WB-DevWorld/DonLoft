@@ -37,6 +37,7 @@ import { Logo, Modal, Thumb, TypeIcon } from './Visual'
 import Preview from './Preview'
 import { connected } from '../lib/remote'
 import './collections.css'
+import { ReportLink } from './Report'
 
 type Props = {
   items: Item[]
@@ -233,6 +234,13 @@ export function Gallery({
           {connected
             ? 'Shared with DonLoft. The owner can withdraw this link at any time.'
             : 'This gallery is a local preview. Files can be downloaded in this browser profile.'}
+          {connected && (
+            <ReportLink
+              what="collection"
+              path={'gallery/' + token}
+              files={published.files.map((f) => ({ versionId: f.versions[0]!.id, name: f.name }))}
+            />
+          )}
         </footer>
       )}
     </main>

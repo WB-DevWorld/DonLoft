@@ -2,7 +2,16 @@
 // Connected mode: a folder somebody shared with me. Its files belong to the workspace that shared
 // it; what I can do here is what I was given: look, download, or also add and change files.
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ArrowLeft, ChevronRight, Download, FolderPlus, Info, PenLine, Upload } from 'lucide-react'
+import {
+  ArrowLeft,
+  ChevronRight,
+  Download,
+  Flag,
+  FolderPlus,
+  Info,
+  PenLine,
+  Upload,
+} from 'lucide-react'
 import { ApiProblem, type ShareRole } from '../lib/api'
 import { download } from '../lib/download'
 import { clean, unique } from '../lib/model'
@@ -43,6 +52,8 @@ export default function SharedFolder(p: {
   leave: () => void
   /** Ask the owner for more than I have. */
   ask: () => void
+  /** Tell DonLoft's staff about a file in here. */
+  report: (x: Item) => void
   notify: (message: string) => void
 }) {
   const { session, root, inside, go, notify } = p
@@ -358,6 +369,16 @@ export default function SharedFolder(p: {
                     onClick={() => save(x)}
                   >
                     <Download />
+                  </button>
+                )}
+                {!x.folder && (
+                  <button
+                    className="icon"
+                    title="Report to DonLoft"
+                    aria-label={'Report ' + x.name + ' to DonLoft'}
+                    onClick={() => p.report(x)}
+                  >
+                    <Flag />
                   </button>
                 )}
               </li>

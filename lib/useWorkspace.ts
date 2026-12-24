@@ -23,7 +23,9 @@ import {
   plan,
   planExtras,
   run,
+  savedId,
   roleIn,
+  suspendedIn,
   sessionIn,
   teamClosed,
   teamIn,
@@ -401,6 +403,11 @@ export function useWorkspace({ view, online, busy, notify, closed, remember }: P
       const parts = target.path.split('/').map(clean),
         leaf = parts.pop()!
       let parent = target.parent
+      // A folder made just now: wait until the server has it, and use its ID there.
+      if (parent && !entries.current.has(parent)) {
+        await settled.current
+        parent = savedId(parent)
+      }
       for (const part of parts) {
         const found = state.current.items.find(
           (x) =>
@@ -470,11 +477,17 @@ export function useWorkspace({ view, online, busy, notify, closed, remember }: P
       notify('Could not open the local copy.')
     }
   }
-  const role = connected && space === 'cetech' ? (team?.role ?? 'viewer') : 'owner'
+  const suspended = connected ? suspendedIn(remote.current) : undefined
+  const role = suspended
+    ? 'viewer'
+    : connected && space === 'cetech'
+      ? (team?.role ?? 'viewer')
+      : 'owner'
   const mayEdit = role !== 'viewer'
   const mayManage = role === 'owner'
-  const viewOnly =
-    'You can view files in ' + label(space) + '. Ask a workspace manager for editing access.'
+  const viewOnly = suspended
+    ? 'DonLoft suspended this workspace. You can open and download its files, and change nothing.'
+    : 'You can view files in ' + label(space) + '. Ask a workspace manager for editing access.'
   /** Why the server would refuse these changes in a team's workspace, or nothing. */
   function notAllowed(ops: Op[]) {
     const now = roleIn(remote.current)
@@ -521,6 +534,7 @@ export function useWorkspace({ view, online, busy, notify, closed, remember }: P
     commit,
     mayEdit,
     mayManage,
+    suspended,
     viewOnly,
   }
 }

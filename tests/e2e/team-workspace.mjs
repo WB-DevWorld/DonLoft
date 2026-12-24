@@ -264,6 +264,7 @@ try {
   await go(kojo, 'team')
   await kojo.waitForSelector('text=You don’t have access to this workspace')
   await go(ama, 'private')
+  await ama.reload()
   await file(ama, 'report.txt').waitFor()
   await ama.click('button[aria-label="Actions for report.txt"]')
   await ama.click('.popup >> text=/^(Share|Manage access)$/')
