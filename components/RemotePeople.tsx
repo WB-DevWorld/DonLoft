@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Copy, History, Link2, ShieldCheck, Trash2, UsersRound } from 'lucide-react'
 import type { Access, EndedShare, Entry, Invite } from '../lib/api'
 import type { RemoteSession } from '../lib/remote'
-import type { Item } from '../lib/types'
+import { versionNumber, type Item } from '../lib/types'
 import { EndedRows } from './EndedSharing'
 import './access-v2.css'
 
@@ -48,7 +48,7 @@ export default function RemotePeople({ session, entry, item, notify, changed }: 
       !x.waitingDevices &&
       !access.some((y) => y.principalId === x.principalId && y.state === 'active'),
   )
-  const versionNumber = (id: string) => item.versions.findIndex((v) => v.id === id) + 1
+  const numberOf = (id: string) => versionNumber(item, id)
 
   const load = useCallback(async () => {
     try {
@@ -230,7 +230,7 @@ export default function RemotePeople({ session, entry, item, notify, changed }: 
           <span className="muted">Owner</span>
         </div>
         {people.map((g) => {
-          const n = versionNumber(g.versionId)
+          const n = numberOf(g.versionId)
           const behind = g.versionId !== entry.versionId
           return (
             <div className="dl-person" key={g.id}>
@@ -334,7 +334,7 @@ export default function RemotePeople({ session, entry, item, notify, changed }: 
               <span className="grow">
                 {g.name || 'Someone'}
                 <small>
-                  Version {versionNumber(g.versionId) || '?'}{' '}
+                  Version {numberOf(g.versionId) || '?'}{' '}
                   {g.state === 'expired' ? 'ended' : 'withdrawn'}, waiting for{' '}
                   {devices(g.waitingDevices!)}
                 </small>
@@ -358,7 +358,7 @@ export default function RemotePeople({ session, entry, item, notify, changed }: 
               <span className="grow">
                 {g.name || 'Someone'}
                 <small>
-                  Version {versionNumber(g.versionId) || '?'}{' '}
+                  Version {numberOf(g.versionId) || '?'}{' '}
                   {g.state === 'expired' ? 'ended' : 'withdrawn'}
                   {g.endedAt && ' on ' + day(g.endedAt)}
                   {g.openedDevices

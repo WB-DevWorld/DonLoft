@@ -35,12 +35,15 @@ Changes an operator makes are written to `audit_event`. File names, contents and
 
 ## Plan limits
 
-A plan has a name, a storage limit and an optional largest file. A workspace without one has the
+A plan has a name, a storage limit, an optional largest file and an optional number of days in Trash. A workspace without one has the
 server's `DONLOFT_DEFAULT_QUOTA_BYTES` and `DONLOFT_MAX_UPLOAD_BYTES`; a plan never lifts the latter.
+Without days in Trash the server's `DONLOFT_TRASH_RETENTION_DAYS` applies (30).
 
 - Changing a plan changes every workspace that has it, at once.
 - After a limit is lowered below what a workspace holds, its files stay readable and new uploads are
   refused with `quota_exceeded`.
+- Fewer days in Trash apply to what is trashed from then on. More days apply at once. Either way, an
+  item never gets less time than it was promised ([keeping files](32-keeping-files.md)).
 - Downloads are measured, not limited.
 
 `quota.entitlement_revision` goes up with each change, for the day Shop sends plan changes itself.

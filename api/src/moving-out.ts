@@ -90,7 +90,7 @@ export async function listItems(q: Queryable, scopeId: string, jobId: string, s:
        SELECT v.id, 'version', p.id, p.parent_id, p.display_name,
          CASE WHEN v.id = p.current_version_id THEN p.path ELSE 'Versions/v' || v.sequence || '/' || p.path END,
          p.trashed, v.id = p.current_version_id, c.byte_length, 'pending'
-       FROM picked p JOIN file_version v ON v.scope_id = $1 AND v.file_id = p.id
+       FROM picked p JOIN file_version v ON v.scope_id = $1 AND v.file_id = p.id AND v.removed_at IS NULL
        JOIN content c ON c.scope_id = $1 AND c.id = v.content_id
        WHERE p.kind = 'file' AND ($5::boolean OR v.id = p.current_version_id)
          AND ($6::text[] IS NULL OR CASE split_part(c.media_type, '/', 1) WHEN 'image' THEN 'images' WHEN 'video' THEN 'video'
@@ -289,7 +289,7 @@ async function copyOne(d: Deps, job: JobRow, target: OpenTarget, x: Item) {
      JOIN entry e ON e.scope_id = v.scope_id AND e.id = v.file_id AND e.state <> 'purged'
      JOIN content c ON c.scope_id = v.scope_id AND c.id = v.content_id
      JOIN placement p ON p.scope_id = c.scope_id AND p.content_id = c.id AND p.preferred AND p.status = 'verified'
-     WHERE v.scope_id = $1 AND v.id = $2`,
+     WHERE v.scope_id = $1 AND v.id = $2 AND v.removed_at IS NULL`,
     [job.scope_id, x.ref],
   )
   const v = r.rows[0]

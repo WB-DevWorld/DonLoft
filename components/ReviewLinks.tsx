@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link2, LockKeyhole } from 'lucide-react'
 import { noAnswer, type Entry, type ManagedLink } from '../lib/api'
 import type { RemoteSession } from '../lib/remote'
-import type { Item } from '../lib/types'
+import { versionNumber, type Item } from '../lib/types'
 import { pinnedNumber } from '../lib/usage'
 import { LocalLink, dateTime, reviewChoices } from './Actions'
 import ReviewPermission from './ReviewPermission'
@@ -93,7 +93,7 @@ export default function ReviewLinks({ session, entry, item, notify, changed }: P
   const [limits, setLimits] = useState(none)
   const [editing, edit] = useState<{ id: string; limits: Limits; dropPassword: boolean }>()
   const mode = reviewChoices[policy as keyof typeof reviewChoices]
-  const current = item.versions.length
+  const current = versionNumber(item)
   const pinned = pinnedNumber(item)
 
   // The page being withdrawn ends some links on the server, so read them again when it changes.
@@ -180,7 +180,7 @@ export default function ReviewLinks({ session, entry, item, notify, changed }: P
   }
   const shows = (l: ManagedLink) =>
     l.mode === 'pinned'
-      ? 'Version ' + (item.versions.findIndex((v) => v.id === l.versionId) + 1 || '?') + ' only'
+      ? 'Version ' + (versionNumber(item, l.versionId ?? '') || '?') + ' only'
       : l.mode === 'approved'
         ? 'Follows published versions'
         : 'Follows edits, drafts included'

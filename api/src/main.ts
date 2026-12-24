@@ -1,4 +1,5 @@
 import { buildApp } from './app.ts'
+import { applyVersionRules } from './cleanup.ts'
 import { loadConfig } from './config.ts'
 import { embedded, migrate, postgres } from './db.ts'
 import { Meter } from './meter.ts'
@@ -9,8 +10,8 @@ import { pruneExports, runExports } from './moving-out.ts'
 import { sealerFor } from './sealed.ts'
 import { jobRunner, registerJobs, type Job } from './jobs.ts'
 import { pruneRateLimits } from './ratelimit.ts'
+import { emptyExpiredTrash, removeExpiredFiles, removeRetired } from './routes/lifecycle.ts'
 import { pruneReports } from './routes/moderation.ts'
-import { emptyExpiredTrash, removeRetired } from './routes/lifecycle.ts'
 import { expireUploads } from './routes/uploads.ts'
 import { processMediaJobs, removeOrphanRenditions } from './renditions.ts'
 import { storeFromEnv } from './s3.ts'
@@ -60,6 +61,9 @@ const jobs = [
   minutely('expire-uploads', () => expireUploads(db, store)),
   minutely('remove-retired-files', () => removeRetired(db, store)),
   minutely('empty-expired-trash', () => emptyExpiredTrash(db, store, config.trashRetentionDays)),
+  minutely('remove-expired-app-files', () => removeExpiredFiles(db, store)),
+  // Only in workspaces whose owner chose a rule. Bytes go with remove-retired-files.
+  { name: 'remove-old-versions', everyMs: 10 * 60_000, run: () => applyVersionRules(db) },
   minutely('remove-orphan-renditions', () => removeOrphanRenditions(db, store)),
   minutely('prune-sessions', () => db.query(`DELETE FROM browser_session WHERE expires_at < now() - interval '1 day'`)),
   minutely('prune-sign-ins', () => db.query(`DELETE FROM auth_attempt WHERE expires_at < now()`)),

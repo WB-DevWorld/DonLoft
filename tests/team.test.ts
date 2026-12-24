@@ -154,6 +154,7 @@ test('a file read again after its virus check is no longer held by its older his
   const old = {
     id: plan.versionId!,
     fileId: plan.id,
+    number: 1,
     bytes: 1,
     sha256: '',
     mediaType: 'text/plain',

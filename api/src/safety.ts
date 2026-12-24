@@ -108,7 +108,7 @@ export async function setSafety(
   if (opened || closed) {
     const versions = await q.query<{ id: string; file_id: string }>(
       `SELECT v.id, v.file_id FROM file_version v JOIN entry e ON e.scope_id = v.scope_id AND e.id = v.file_id AND e.state <> 'purged'
-       WHERE v.scope_id = $1 AND v.content_id = $2 ORDER BY v.file_id, v.sequence`,
+       WHERE v.scope_id = $1 AND v.content_id = $2 AND v.removed_at IS NULL ORDER BY v.file_id, v.sequence`,
       [scopeId, contentId],
     )
     for (const v of versions.rows)

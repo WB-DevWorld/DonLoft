@@ -203,6 +203,7 @@ test('a connected export has earlier versions and trashed folders, and checks wh
   const version = (id: string, fileId: string) => ({
     id,
     fileId,
+    number: 1,
     bytes: 3,
     sha256: sum(id + '!'),
     mediaType: 'text/plain',

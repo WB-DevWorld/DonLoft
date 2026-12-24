@@ -643,6 +643,7 @@ export function itemOf(e: Entry, history?: Revision[], whose?: Partial<Whose>): 
           sizes.set(src, r.bytes)
           return {
             id: r.id,
+            n: r.number,
             src,
             mime: r.mediaType,
             size: r.bytes,
@@ -674,6 +675,7 @@ export function itemOf(e: Entry, history?: Revision[], whose?: Partial<Whose>): 
     star: e.starred || undefined,
     tags: e.tags?.length ? e.tags : undefined,
     trash: e.trashedAt ? Date.parse(e.trashedAt) : undefined,
+    ...(e.deletesAt ? { deletes: Date.parse(e.deletesAt) } : {}),
     ...(e.takenDown ? { takenDown: e.takenDown } : {}),
     ...(e.kept ? { kept: e.kept.until ? Date.parse(e.kept.until) : ('open' as const) } : {}),
     grants: e.sharedWith?.map((name) => ({ email: name, role: 'Viewer' as const })),
@@ -835,6 +837,15 @@ export function activityOf(a: ServerActivity, space: Space = 'personal'): Activi
     'item.restored': verb('restored ' + name),
     'item.purged': verb('deleted ' + name + ' forever'),
     'version.restored': verb('restored an earlier version of ' + name),
+    'versions.removed':
+      a.by === 'guest'
+        ? 'Earlier versions of ' + name + ' passed this workspace’s limit and were deleted'
+        : verb('deleted earlier versions of ' + name),
+    'cleanup.rule': verb(
+      a.detail.off
+        ? 'ended the limit on earlier versions'
+        : 'limited how long earlier versions stay',
+    ),
     'version.described': verb('updated the source and description of ' + name),
     'access.granted': verb('shared ' + name),
     'access.removed': verb('removed access to ' + name),

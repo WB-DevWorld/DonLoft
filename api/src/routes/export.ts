@@ -52,7 +52,7 @@ export const exportRoutes =
         const ids = rows.map((e) => e.id)
         const marks = await decorate(q, scopeId, actor.principalId, ids)
         const versions = new Map<string, ReturnType<typeof toRevision>[]>()
-        const v = await q.query<VersionRow>(`${VERSION_SELECT} WHERE v.scope_id = $1 AND v.file_id = ANY($2::uuid[]) ORDER BY v.sequence`, [scopeId, ids])
+        const v = await q.query<VersionRow>(`${VERSION_SELECT} WHERE v.scope_id = $1 AND v.file_id = ANY($2::uuid[]) AND v.removed_at IS NULL ORDER BY v.sequence`, [scopeId, ids])
         for (const row of v.rows) versions.set(row.file_id, [...(versions.get(row.file_id) ?? []), toRevision(row)])
         return {
           items: rows.map((e) => ({
@@ -77,7 +77,7 @@ export const exportRoutes =
            JOIN content c ON c.scope_id = v.scope_id AND c.id = v.content_id AND c.verified_at IS NOT NULL
            JOIN placement p ON p.scope_id = c.scope_id AND p.content_id = c.id AND p.preferred AND p.status = 'verified'
            CROSS JOIN ${KEPT}
-           WHERE v.scope_id = $1 AND v.id = $2 AND NOT kept.gone`,
+           WHERE v.scope_id = $1 AND v.id = $2 AND v.removed_at IS NULL AND NOT kept.gone`,
           [scopeId, versionId],
         )
         if (!r.rows[0]) throw notFound()

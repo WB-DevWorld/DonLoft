@@ -157,7 +157,7 @@ export async function resolveLink(q: Queryable, req: FastifyRequest, t: string) 
     // A version that is being checked or blocked does not take the place of the one before it.
     const safe = await q.query<{ id: string }>(
       `SELECT v.id FROM file_version v JOIN content c ON c.scope_id = v.scope_id AND c.id = v.content_id
-       WHERE v.scope_id = $1 AND v.file_id = $2 AND ${safeSql('c')} ORDER BY v.sequence DESC LIMIT 1`,
+       WHERE v.scope_id = $1 AND v.file_id = $2 AND v.removed_at IS NULL AND ${safeSql('c')} ORDER BY v.sequence DESC LIMIT 1`,
       [l.scope_id, l.file_id],
     )
     versionId = safe.rows[0]?.id ?? versionId

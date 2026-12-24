@@ -6,6 +6,8 @@ export type Version = {
   size: number
   date: number
   by: string
+  /** The server's number for it, which stays when earlier versions are removed. */
+  n?: number
   /** The server's checksum of the contents, where it has one. */
   sha256?: string
   /** It cannot be opened or shared: still being checked for viruses, or refused by that check. */
@@ -39,6 +41,8 @@ export type Item = {
   star?: boolean
   offline?: boolean
   trash?: number
+  /** In Trash: when the server deletes it for good. */
+  deletes?: number
   /** The file must be kept until this time, or until further notice. It cannot be deleted for good. */
   kept?: number | 'open'
   grants?: Grant[]
@@ -97,6 +101,16 @@ export type Page =
   | 'Webhooks'
   | 'Apps'
 export const latest = (x: Item) => x.versions.at(-1)
+/** The number people see for one version of a file. 0 when it is not there. */
+export function versionNumber(x: Pick<Item, 'versions'>, id = x.versions.at(-1)?.id) {
+  const at = x.versions.findIndex((v) => v.id === id)
+  for (let i = at; i >= 0; i--) {
+    const n = x.versions[i]!.n
+    // One added here a moment ago counts on from the last the server numbered.
+    if (n) return n + at - i
+  }
+  return at + 1
+}
 export const bytes = (n: number) =>
   n < 1024
     ? n + ' B'
