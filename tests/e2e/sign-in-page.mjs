@@ -22,6 +22,7 @@ const types = {
 const password = 'Basic ' + Buffer.from('staging:secret').toString('base64')
 let locked = false,
   down = false,
+  cut = false,
   seen = []
 const site = createServer((req, res) => {
   const path = decodeURIComponent(new URL(req.url, SITE).pathname)
@@ -29,6 +30,7 @@ const site = createServer((req, res) => {
   if (locked && req.headers.authorization !== password)
     return res.writeHead(401, { 'WWW-Authenticate': 'Basic realm="restricted"' }).end()
   if (path === '/auth/session') {
+    if (cut) return req.socket.destroy()
     if (down) return res.writeHead(503).end()
     res.writeHead(200, { 'Content-Type': 'application/json' })
     return res.end('{"mode":"oidc","signedIn":false}')
@@ -89,17 +91,17 @@ try {
   await page.evaluate(() => window.dispatchEvent(new Event('focus')))
   await alert.waitFor({ state: 'detached' })
 
-  // The same without any connection.
-  await page.route(SITE + '/auth/session', (r) => r.abort())
+  // The same when the connection breaks off without an answer.
+  cut = true
   await page.reload()
   await alert.filter({ hasText: 'did not answer' }).waitFor()
-  assert.ok(await button.isEnabled(), 'the button works without a connection')
-  await page.unroute(SITE + '/auth/session')
+  assert.ok(await button.isEnabled(), 'the button works without an answer')
+  cut = false
   await page.evaluate(() => window.dispatchEvent(new Event('online')))
   await alert.waitFor({ state: 'detached' })
   await button.click()
   await page.waitForURL(SITE + '/accesslobby')
-  console.log('Sign-in page: password in front, server in trouble, no connection. All good.')
+  console.log('Sign-in page: password in front, server in trouble, no answer. All good.')
 } finally {
   await browser?.close()
   site.closeAllConnections()
