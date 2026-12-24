@@ -23,12 +23,21 @@ import { connected } from '../lib/remote'
 import { saveAs } from '../lib/blobs'
 import { workspaceExport, exportLimit } from '../lib/export'
 import type { UsageHistory } from '../lib/api'
+import type { RemoteSession } from '../lib/remote'
+import CleanUp from './CleanUp'
 import UsageMonths from './UsageMonths'
 import './operator.css'
 import { Modal, TypeIcon } from './Visual'
 import './storage-plan.css'
 
-export type Quota = { used: number; limit: number; maxUpload?: number; plan?: string }
+export type Quota = {
+  used: number
+  limit: number
+  maxUpload?: number
+  plan?: string
+  /** Days in Trash; null when nothing leaves it by itself. */
+  trashDays?: number | null
+}
 
 type Props = {
   items: Item[]
@@ -39,6 +48,8 @@ type Props = {
   onOpen?: (id: string) => void
   /** Connected mode: what the server counts for this workspace. */
   quota?: Quota
+  /** Connected mode: the session, and how to read a file again whose earlier versions are gone. */
+  cleanup?: { session: RemoteSession; changed: (fileId: string) => Promise<void> }
   /** Connected mode: usage by month, as the server measured it. */
   loadMonths?: () => Promise<UsageHistory>
   /** Connected mode: everything to export, read from the server when the export opens. */
@@ -292,6 +303,7 @@ function WorkspaceStorage({
   onOpen,
   billing,
   quota,
+  cleanup,
   loadMonths,
   loadExport,
   exportBy,
@@ -381,7 +393,8 @@ function WorkspaceStorage({
               ? 'New uploads are refused. '
               : 'Uploads that do not fit are refused. '}
             To make room, {trash > 0 ? 'empty Trash or ' : ''}move files you no longer need to Trash
-            and delete them there forever.
+            and delete them there forever
+            {connected && previous > 0 && ', or delete earlier versions below'}.
           </p>
         )}
       </section>
@@ -520,6 +533,19 @@ function WorkspaceStorage({
               )}
             </section>
           </div>
+          {cleanup && (
+            <CleanUp
+              key={cleanup.session.scope}
+              {...cleanup}
+              trash={{
+                // What someone put in Trash: the contents of a trashed folder go with it.
+                items: owned.filter((x) => x.trash).length,
+                bytes: trash,
+              }}
+              notify={notify}
+              go={go}
+            />
+          )}
           {!connected && (
             <p className="dl-storage-local">
               Files stay in this browser. Your device may have less space than the preview allows.

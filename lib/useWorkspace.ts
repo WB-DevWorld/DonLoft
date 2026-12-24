@@ -134,6 +134,7 @@ export function useWorkspace({ view, online, busy, notify, closed, remember }: P
         limit: u.limitBytes,
         maxUpload: u.maxUploadBytes,
         plan: u.plan,
+        trashDays: u.trashDays,
       })
     entries.current = r.entries
     const val = {

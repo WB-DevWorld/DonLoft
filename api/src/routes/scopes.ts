@@ -1,5 +1,6 @@
 import type { FastifyPluginAsync } from 'fastify'
 import { actorOf, type Deps } from '../app.ts'
+import { trashDaysNow } from '../cleanup.ts'
 import { CONFIRMED, requireRole } from '../auth.ts'
 import type { Meter } from '../meter.ts'
 import { readCookie, SESSION_COOKIE } from '../oidc.ts'
@@ -36,6 +37,7 @@ export const scopeRoutes =
           reservedBytes: u.reserved_bytes,
           limitBytes: u.limit_bytes,
           maxUploadBytes: await uploadLimit(q, config, req.params.scopeId),
+          trashDays: (await trashDaysNow(q, config, req.params.scopeId)) || null,
           ...(u.plan ? { plan: u.plan } : {}),
           asOf: new Date().toISOString(),
         }

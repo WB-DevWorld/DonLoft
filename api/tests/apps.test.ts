@@ -8,6 +8,7 @@ import { after, before, beforeEach, test } from 'node:test'
 import { donloft } from '../../docs/examples/donloft-app.mjs'
 import { APP_ROUTES, appSignIn } from '../src/apps.ts'
 import { loadConfig } from '../src/config.ts'
+import { removeExpiredFiles } from '../src/routes/lifecycle.ts'
 import { built, operations, routeKey } from './contract.ts'
 import { setup } from './helpers.ts'
 
@@ -132,6 +133,70 @@ test('the example client signs in with its key, stores a file, reads that versio
 
   await app.remove(file.fileId)
   await assert.rejects(app.get(file.fileId, file.versionId), { status: 404 })
+})
+
+test('a temporary file goes when its time is over, unless it is kept or shared', async () => {
+  const own = await connect()
+  const app = donloft({
+    url: base,
+    issuer,
+    appId: own.accessLobbyId,
+    privateKey: appKey.privateKey.export({ type: 'pkcs8', format: 'pem' }) as string,
+    // The stand-in signs in one app only, so this one brings its own tokens.
+    fetch: (url: string, init: RequestInit) => {
+      const headers = new Headers(init?.headers)
+      if (headers.has('authorization')) headers.set('authorization', `Bearer ${token(own.accessLobbyId)}`)
+      if (url.endsWith('/token')) return Promise.resolve(Response.json({ access_token: 'x', expires_in: 300 }))
+      return fetch(url, { ...init, headers })
+    },
+  })
+  const temp = await app.put('export.zip', 'zip', { keepHours: 24 })
+  const kept = await app.put('kept.zip', 'kept', { keepHours: 24 })
+  const linked = await app.put('linked.zip', 'linked', { keepHours: 24 })
+  const plain = await app.put('plain.zip', 'plain')
+  const item = async (f: { fileId: string }) => (await asApp(own.accessLobbyId, `/v1/scopes/${own.id}/items/${f.fileId}`)).json()
+  assert.ok(Math.abs(Date.parse((await item(temp)).expiresAt) - Date.now() - 86400_000) < 60_000)
+  assert.equal((await item(plain)).expiresAt, undefined)
+  await app.keep(kept.fileId)
+  assert.equal((await item(kept)).expiresAt, undefined)
+  const link = await t.app.inject({
+    method: 'PUT',
+    url: `/v1/scopes/${own.id}/items/${linked.fileId}/review-link`,
+    payload: { mode: 'latest', days: 7, comments: false },
+    headers: { 'x-dev-person': 'jane' },
+  })
+  assert.equal(link.statusCode, 200, link.body)
+
+  assert.equal(await removeExpiredFiles(t.db, t.store), 0, 'not yet')
+  await t.db.query(`UPDATE entry SET expires_at = now() - interval '1 minute' WHERE scope_id = $1 AND expires_at IS NOT NULL`, [own.id])
+  assert.equal(await removeExpiredFiles(t.db, t.store), 1)
+  assert.equal((await item(temp)).code, 'not_found')
+  for (const f of [kept, linked, plain]) assert.equal((await item(f)).state, 'ready')
+  assert.equal((await jane().get(`/v1/scopes/${own.id}/usage`)).json().usedBytes, 15)
+  assert.equal((await jane().get(`/v1/scopes/${own.id}/cleanup`)).json().temporary.files, 1)
+
+  // Brought back from Trash after its time: someone wants it.
+  await app.remove(linked.fileId)
+  assert.equal(await removeExpiredFiles(t.db, t.store), 0, 'Trash has its own time')
+  const back = await asApp(own.accessLobbyId, `/v1/scopes/${own.id}/items/${linked.fileId}/restore`, { method: 'POST', payload: {}, headers: { 'if-match': '"2"' } })
+  assert.equal(back.statusCode, 200, back.body)
+  assert.equal(await removeExpiredFiles(t.db, t.store), 0)
+})
+
+test('people’s own files are never temporary, and an app cannot make a stored file so', async () => {
+  const s = await jane().scope()
+  const r = await jane().post(`/v1/scopes/${s}/uploads`, { name: 'x', parentId: null, bytes: 1, keepHours: 1 })
+  assert.equal(r.json().code, 'temporary_apps_only')
+  const own = await connect()
+  const f = (await asApp(own.accessLobbyId, `/v1/scopes/${own.id}/folders`, { method: 'POST', payload: { name: 'F', parentId: null } })).json()
+  const soon = await t.app.inject({
+    method: 'PATCH',
+    url: `/v1/scopes/${own.id}/items/${f.id}`,
+    payload: { expiresAt: new Date().toISOString() },
+    headers: { authorization: `Bearer ${token(own.accessLobbyId)}`, 'idempotency-key': randomUUID(), 'if-match': '"1"' },
+  })
+  assert.equal(soon.statusCode, 400)
+  assert.ok(!Object.keys(APP_ROUTES).some((k) => /cleanup|versions\/remove/.test(k)), 'cleaning up is for people')
 })
 
 test('a wrong key gets no token', async () => {

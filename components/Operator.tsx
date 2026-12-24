@@ -362,7 +362,7 @@ function Workspaces({ api, notify }: PageProps) {
             </dt>
             <dd>
               {bytes(plans.standard.storageBytes)}, files up to{' '}
-              {bytes(plans.standard.maxUploadBytes)}
+              {bytes(plans.standard.maxUploadBytes)}, {inTrash(plans.standard.trashDays)}
             </dd>
           </div>
           {plans.items.map((p) => (
@@ -375,7 +375,8 @@ function Workspaces({ api, notify }: PageProps) {
               </dt>
               <dd>
                 {bytes(p.storageBytes)}, files up to{' '}
-                {bytes(Math.min(p.maxUploadBytes ?? Infinity, plans.standard.maxUploadBytes))}{' '}
+                {bytes(Math.min(p.maxUploadBytes ?? Infinity, plans.standard.maxUploadBytes))},{' '}
+                {inTrash(p.trashDays ?? plans.standard.trashDays)}{' '}
                 <button className="textbtn" aria-label={'Change ' + p.name} onClick={() => edit(p)}>
                   Change
                 </button>
@@ -448,7 +449,7 @@ function Workspaces({ api, notify }: PageProps) {
         <PlanEditor
           api={api}
           plan={editing === 'new' ? undefined : editing}
-          server={plans.standard.maxUploadBytes}
+          server={plans.standard}
           close={() => edit(undefined)}
           saved={async (message) => {
             edit(undefined)
@@ -461,6 +462,11 @@ function Workspaces({ api, notify }: PageProps) {
   )
 }
 
+const inTrash = (days: number | null) =>
+  days === null
+    ? 'Trash is never emptied'
+    : days.toLocaleString() + (days === 1 ? ' day' : ' days') + ' in Trash'
+
 function PlanEditor({
   api,
   plan,
@@ -470,7 +476,7 @@ function PlanEditor({
 }: {
   api: Api
   plan?: PlanRecord
-  server: number
+  server: PlanList['standard']
   close: () => void
   saved: (message: string) => Promise<void>
 }) {
@@ -479,6 +485,7 @@ function PlanEditor({
   const [name, setName] = useState(plan?.name ?? '')
   const [storage, setStorage] = useState(plan ? inGB(plan.storageBytes) : '')
   const [largest, setLargest] = useState(plan?.maxUploadBytes ? inGB(plan.maxUploadBytes) : '')
+  const [kept, setKept] = useState(plan?.trashDays ? String(plan.trashDays) : '')
   const [error, fail] = useState('')
   const [busy, setBusy] = useState(false)
   async function run(work: () => Promise<unknown>, message: string) {
@@ -499,8 +506,11 @@ function PlanEditor({
     if (storageBytes === undefined) return fail('Give the storage in GB, such as 10.')
     if (maxUploadBytes === undefined || maxUploadBytes === 0)
       return fail('Give the largest file in GB, or leave it empty.')
+    const trashDays = kept.trim() ? Number(kept) : null
+    if (trashDays !== null && !(Number.isInteger(trashDays) && trashDays >= 1 && trashDays <= 3650))
+      return fail('Give the days in Trash as a whole number from 1 to 3650, or leave it empty.')
     void run(
-      () => api.savePlan(id, { name: name.trim(), storageBytes, maxUploadBytes }),
+      () => api.savePlan(id, { name: name.trim(), storageBytes, maxUploadBytes, trashDays }),
       'Plan saved',
     )
   }
@@ -530,7 +540,15 @@ function PlanEditor({
         <label>
           Largest file (GB)
           <input inputMode="decimal" value={largest} onChange={(e) => setLargest(e.target.value)} />
-          <small>Empty means the server’s limit, {bytes(server)}.</small>
+          <small>Empty means the server’s limit, {bytes(server.maxUploadBytes)}.</small>
+        </label>
+        <label>
+          Days in Trash
+          <input inputMode="numeric" value={kept} onChange={(e) => setKept(e.target.value)} />
+          <small>
+            Empty means the server’s number: {inTrash(server.trashDays)}. Items already in Trash
+            never get less time than they were promised.
+          </small>
         </label>
         {plan && plan.workspaces > 0 && (
           <p>

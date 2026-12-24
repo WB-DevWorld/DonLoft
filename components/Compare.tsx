@@ -20,7 +20,7 @@ import {
   MoveHorizontal,
   MessageSquareText,
 } from 'lucide-react'
-import { type Item, type Version, bytes, stamp, latest } from '../lib/types'
+import { type Item, type Version, bytes, stamp, latest, versionNumber } from '../lib/types'
 import { getBlob, saveAs } from '../lib/blobs'
 import { liveReview, reviewedVersion } from '../lib/access'
 import {
@@ -58,7 +58,7 @@ const viewTypes = [
   ['split', 'Split', MoveHorizontal],
 ] as const
 const limit = 512 * 1024
-const num = (item: Item, v: Version) => item.versions.findIndex((r) => r.id === v.id) + 1
+const num = (item: Item, v: Version) => versionNumber(item, v.id)
 const displayDate = (v: Version) =>
   stamp(v.date) +
   ' · ' +
@@ -225,7 +225,7 @@ function Confirmation({
   close: () => void
 }) {
   const { kind, snapshot: x, target, ids } = request
-  const n = x.versions.findIndex((v) => v.id === target) + 1
+  const n = versionNumber(x, target)
   const [comments, allowComments] = useState(false)
   const [replace, startOver] = useState(false)
   const [days, expiry] = useState(7)
@@ -248,7 +248,7 @@ function Confirmation({
         : undefined)
   const title = (restore ? 'Restore' : share ? 'Share' : 'Publish') + ' version ' + n
   const action = restore
-    ? 'Restore as v' + (x.versions.length + 1)
+    ? 'Restore as v' + (versionNumber(x) + 1)
     : share
       ? live
         ? 'Replace review link'
@@ -308,7 +308,7 @@ function Confirmation({
                   ? 'Add version ' +
                     n +
                     ' as v' +
-                    (x.versions.length + 1) +
+                    (versionNumber(x) + 1) +
                     '. This keeps the full history and leaves pinned links and publications unchanged.'
                   : share
                     ? 'Create a viewing and download link for version ' +

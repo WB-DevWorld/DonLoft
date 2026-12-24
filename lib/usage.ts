@@ -1,4 +1,4 @@
-import { Item, latest, uid, type AppUse } from './types'
+import { Item, latest, uid, versionNumber, type AppUse } from './types'
 import { endReview, liveReview } from './access'
 
 // In the browser-only preview, app use records model explicit consent and nothing leaves this browser.
@@ -115,7 +115,7 @@ export function revokeHandoff(x: Item, idOrEntry: string): Partial<Item> {
 
 export function pinnedNumber(x: Item) {
   if (!x.publicId || !x.publishedVersion || x.trash) return 0
-  return x.versions.findIndex((y) => y.id === x.publishedVersion) + 1
+  return versionNumber(x, x.publishedVersion)
 }
 
 export function clearAccess(): Partial<Item> {

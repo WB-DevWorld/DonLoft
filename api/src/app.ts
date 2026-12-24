@@ -13,6 +13,7 @@ import { createMetrics, logOptions, metricsRoute, observeRequests } from './obse
 import { oidcRoutes, readCookie, SESSION_COOKIE } from './oidc.ts'
 import { operatorRoutes } from './routes/operator.ts'
 import { itemRoutes } from './routes/items.ts'
+import { cleanupRoutes } from './routes/cleanup.ts'
 import { lifecycleRoutes } from './routes/lifecycle.ts'
 import { appRoutes } from './routes/apps.ts'
 import { handoffRoutes } from './routes/handoffs.ts'
@@ -180,6 +181,7 @@ export function buildApp(deps: Deps, opts: AppOptions = {}): FastifyInstance {
       await v1.register(versionRoutes(deps))
       await v1.register(exportRoutes(deps))
       await v1.register(lifecycleRoutes(deps))
+      await v1.register(cleanupRoutes(deps))
       await v1.register(sharingRoutes(deps))
       await v1.register(inviteRoutes(deps))
       await v1.register(linkRoutes(deps))

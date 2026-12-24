@@ -56,8 +56,13 @@ await files.remove(saved.fileId)
 - **Repeat safely.** Pass the same `once` when an answer was lost, and nothing is stored twice.
 - **Keep both `fileId` and `versionId`.** A version never changes, so that pair always gives the same
   bytes. `put` checks the SHA-256 of the file on arrival.
-- **Removing** moves the file to Trash. DonLoft deletes it for good after 30 days. Until then the app
-  can restore it.
+- **Removing** moves the file to Trash. DonLoft deletes it for good after 30 days, or after the time in
+  the storage's plan (`trashDays` in `GET /v1/scopes/{scope}/usage`). Until then the app can restore it.
+- **Temporary files.** `put(name, data, { once, keepHours: 24 })` stores a file that DonLoft deletes by
+  itself after that many hours (1 to 8,760). It is deleted for good, not moved to Trash. `keep(fileId)`
+  keeps it after all. A time can only be set when a file is first stored, so nothing that was meant to
+  stay can expire. A temporary file stays past its time while it is shared or protected. Each file shows
+  its time as `expiresAt`.
 
 `put` holds the whole file in memory. For very large files, send the parts yourself with `files.call`
 and the [upload operations](06-api.yaml).

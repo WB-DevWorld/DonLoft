@@ -28,7 +28,7 @@ export function isOperator(config: Config, actor: Actor) {
 
 const Bytes = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER)
 const PlanBody = z
-  .object({ name: z.string().trim().min(1).max(60), storageBytes: Bytes, maxUploadBytes: Bytes.min(1).nullable() })
+  .object({ name: z.string().trim().min(1).max(60), storageBytes: Bytes, maxUploadBytes: Bytes.min(1).nullable(), trashDays: z.number().int().min(1).max(3650).nullable().optional() })
   .strict()
 const AssignBody = z.object({ planId: z.uuid().nullable() }).strict()
 const CostBody = z
@@ -48,6 +48,7 @@ interface PlanRow {
   name: string
   storage_bytes: number
   max_upload_bytes: number | null
+  trash_days: number | null
   workspaces: number
 }
 const toPlan = (p: PlanRow) => ({
@@ -55,9 +56,10 @@ const toPlan = (p: PlanRow) => ({
   name: p.name,
   storageBytes: p.storage_bytes,
   maxUploadBytes: p.max_upload_bytes,
+  trashDays: p.trash_days,
   workspaces: p.workspaces,
 })
-const PLANS = `SELECT p.id, p.name, p.storage_bytes, p.max_upload_bytes,
+const PLANS = `SELECT p.id, p.name, p.storage_bytes, p.max_upload_bytes, p.trash_days,
   (SELECT count(*)::int FROM quota q WHERE q.plan_id = p.id) AS workspaces FROM plan p`
 
 interface CostRow {
@@ -267,7 +269,7 @@ export const operatorRoutes =
       })
 
       own.get('/operator/plans', async () => ({
-        standard: { storageBytes: config.defaultQuotaBytes, maxUploadBytes: config.maxUploadBytes },
+        standard: { storageBytes: config.defaultQuotaBytes, maxUploadBytes: config.maxUploadBytes, trashDays: config.trashRetentionDays || null },
         items: (await db.query<PlanRow>(`${PLANS} ORDER BY p.storage_bytes, p.name`)).rows.map(toPlan),
       }))
 
@@ -279,10 +281,12 @@ export const operatorRoutes =
           const taken = await q.query('SELECT 1 FROM plan WHERE lower(name) = lower($2) AND id <> $1', [id, p.name])
           if (taken.rowCount) throw conflict('name_taken', 'Another plan has this name.')
           await q.query(
-            `INSERT INTO plan (id, name, storage_bytes, max_upload_bytes) VALUES ($1, $2, $3, $4)
+            `INSERT INTO plan (id, name, storage_bytes, max_upload_bytes, trash_days) VALUES ($1, $2, $3, $4, $5)
              ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, storage_bytes = EXCLUDED.storage_bytes,
-               max_upload_bytes = EXCLUDED.max_upload_bytes, updated_at = now()`,
-            [id, p.name, p.storageBytes, p.maxUploadBytes],
+               max_upload_bytes = EXCLUDED.max_upload_bytes,
+               -- Left out: unchanged.
+               trash_days = CASE WHEN $6 THEN EXCLUDED.trash_days ELSE plan.trash_days END, updated_at = now()`,
+            [id, p.name, p.storageBytes, p.maxUploadBytes, p.trashDays ?? null, p.trashDays !== undefined],
           )
           // Workspaces above a lowered limit keep their files and can read them; they cannot add more.
           await q.query(

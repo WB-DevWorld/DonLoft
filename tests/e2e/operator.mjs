@@ -1,6 +1,6 @@
 // End-to-end: Operations, plan limits, costs and the plan page in connected mode against the built API, in a real browser.
 // Prerequisites: `npm run build` with NEXT_PUBLIC_API_URL=http://127.0.0.1:8797, `npm run build`
-// in api/, and Playwright with Chromium. CI runs this in the e2e job.
+// in api/, and Playwright with Chromium. Run with `node --import tsx tests/e2e/operator.mjs`. CI runs this in the e2e job.
 import { spawn } from 'node:child_process'
 import { createReadStream, existsSync, mkdtempSync, statSync } from 'node:fs'
 import { createServer } from 'node:http'
@@ -9,6 +9,7 @@ import { extname, join, resolve } from 'node:path'
 import assert from 'node:assert/strict'
 import { browserType, isFault } from './browser.mjs'
 import { cspWithApi } from '../../scripts/csp.mjs'
+import { apiClient } from '../../lib/api.ts'
 
 const API = 'http://127.0.0.1:8797'
 const WEB_PORT = 8796
@@ -104,6 +105,51 @@ try {
   await upload(ama, 'big.txt', 3 * 1024 * 1024)
   await ama.waitForSelector('text=Uploaded big.txt')
   assert.equal(await ama.locator('.sidebar nav button:has-text("Operations")').count(), 0)
+
+  // Clean up: nothing limits earlier versions until the owner has seen what would go.
+  const mine = apiClient({ base: API, person: 'ama' })
+  const scope = (await mine.scopes())[0].id
+  const note = async () =>
+    (await mine.list(scope, { view: 'all' })).find((x) => x.name === 'note.txt')
+  await mine.upload(scope, new Blob(['note 1']), { name: 'note.txt', parentId: null })
+  for (let n = 2; n < 13; n++)
+    await mine.upload(scope, new Blob(['note ' + n]), { replace: await note() })
+  await open(ama, 'storage', 'There is no limit')
+  await ama.waitForSelector('.dl-cleanup dd:has-text("11 versions")')
+  await ama.click('button:has-text("Set a limit")')
+  const dialog = ama.locator('dialog[open]')
+  // All of them were replaced a moment ago, so no choice would delete one today.
+  await dialog.locator('text=Today this would delete nothing').waitFor()
+  await dialog.locator('label:has-text("Always keep") select').selectOption('5')
+  await dialog.locator('text=Today this would delete nothing').waitFor()
+  await shot(ama, 'clean-up-limit')
+  await dialog.locator('button:has-text("Save limit")').click()
+  await ama.waitForSelector('text=Nothing is deleted before')
+  await ama.click('button:has-text("Change limit")')
+  await dialog.locator('button:has-text("End limit")').click()
+  await ama.waitForSelector('text=There is no limit')
+  assert.equal((await mine.versions(scope, (await note()).id)).length, 12)
+
+  // One file's earlier versions, now. The current one stays and keeps its number.
+  await ama.click('.dl-cleanup summary')
+  await shot(ama, 'clean-up')
+  await ama.click('button[aria-label="Delete earlier versions of note.txt"]')
+  await dialog.locator('text=11 earlier versions of note.txt').waitFor()
+  await shot(ama, 'clean-up-file')
+  await dialog.locator('button:has-text("Delete versions")').click()
+  await ama.waitForSelector('text=11 versions deleted')
+  await ama.waitForSelector('.dl-cleanup dd:has-text("Nothing to remove")')
+  assert.deepEqual(
+    (await mine.versions(scope, (await note()).id)).map((v) => v.number),
+    [12],
+  )
+  await open(ama, 'activity', 'deleted earlier versions of')
+
+  // Trash says how long each item has left.
+  await mine.trash(scope, await note())
+  await ama.goto('about:blank')
+  await open(ama, 'trash', 'Deletes in 30 days')
+  await shot(ama, 'trash')
   for (const route of [
     'operations',
     'limits',
@@ -127,8 +173,11 @@ try {
   await jane.click('button:has-text("Add plan")')
   await jane.fill('dialog[open] label:has-text("Name") input', 'Tiny')
   await jane.fill('dialog[open] label:has-text("Storage") input', '0.002')
+  await jane.fill('dialog[open] label:has-text("Days in Trash") input', '60')
+  await shot(jane, 'plan')
   await jane.click('dialog[open] button:has-text("Save plan")')
   await jane.waitForSelector('.op-list dt:has-text("Tiny")')
+  await jane.waitForSelector('.op-list dd:has-text("60 days in Trash")')
   const row = jane.locator('tr', { hasText: 'ama' })
   await row.locator('select').selectOption({ label: 'Tiny (2 MB)' })
   await row.locator('.op-high').waitFor()
@@ -159,6 +208,8 @@ try {
   await open(ama, 'billing', 'Stored on average')
   await ama.waitForSelector('.dl-billing h2:has-text("Tiny")')
   await shot(ama, 'billing')
+  // The larger plan's time in Trash counts at once.
+  await open(ama, 'trash', 'Deletes in 60 days')
   await open(ama, 'private', 'big.txt')
   await upload(ama, 'more.txt', 10)
   await ama.waitForSelector('text=/not enough storage/i')
@@ -166,7 +217,7 @@ try {
 
   assert.deepEqual(errors, [])
   console.log(
-    'Operator journey passed: refusal, health, plan limit, bill, profit, calculator, plan page.',
+    'Operator journey passed: refusal, clean-up, time in Trash, health, plan limit, bill, profit, calculator, plan page.',
   )
 } finally {
   await browser?.close()

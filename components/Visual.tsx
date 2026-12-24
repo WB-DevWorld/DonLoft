@@ -23,6 +23,7 @@ import {
 } from 'lucide-react'
 import { Item, latest, stamp, bytes } from '../lib/types'
 import { category, mediaType } from '../lib/model'
+import { deletesIn } from '../lib/cleanup'
 import { getBlob } from '../lib/blobs'
 export function Logo() {
   return (
@@ -314,7 +315,7 @@ export function Tile({
               )}
             </div>
             <div className="subline">
-              {x.from ? 'From ' + x.from : text}
+              {x.from ? 'From ' + x.from : x.trash && x.deletes ? deletesIn(x.deletes) : text}
               {!x.folder && !x.from && (
                 <>
                   <i />{' '}

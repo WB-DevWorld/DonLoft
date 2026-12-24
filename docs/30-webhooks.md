@@ -25,7 +25,8 @@ webhook-signature: v1,K5oZ…=   one or more signatures, separated by spaces
 | `version.restored` | the file | `versionId`, `restoredFrom` |
 | `entry.updated` | the renamed or moved item | |
 | `entry.trashed`, `entry.restored` | the item | `itemCount`, `itemIds`, `complete` |
-| `entry.purged` | the item | the same, plus `bytes` and `reason` (`owner` or `retention`) |
+| `entry.purged` | the item | the same, plus `bytes` and `reason` (`owner`, `retention` when its time in Trash was over, or `expired` for a temporary app file) |
+| `version.removed` | the file | `versionIds` of earlier versions deleted for good, `bytes` freed, `reason` (`owner`, or `retention` for the workspace's limit). The current version is never among them |
 | `grant.created`, `grant.revoked` | the file | `accessId`, `versionId` |
 | `review.created` (replaces any earlier review link) | the file | `mode`, `versionId` when pinned |
 | `review.ended` | the file | |
