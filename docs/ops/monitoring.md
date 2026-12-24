@@ -41,7 +41,8 @@ docker compose logs api --no-log-prefix | grep '<Request-ID>'       # one reques
 | `donloft_database_up` | 0 when the database did not answer within 2 seconds |
 | `donloft_queue_waiting`, `_failed`, `_oldest_seconds` | Photo sizes, webhook deliveries and emails: how many wait, how many were given up on, how old the oldest is. A failed photo waits a few minutes on purpose before its next try. |
 | `donloft_job_failures` | Timed jobs: runs failed since the last good one. Above 0 is a problem; the log says `timed job failed` |
-| `donloft_job_since_finished_seconds` | Timed jobs: time since the last run ended. They run about once a minute, so many minutes means they stopped |
+| `donloft_job_since_finished_seconds` | Timed jobs: time since the last run ended. They run about once a minute (`storage-report` once a day), so much longer means they stopped |
+| `donloft_storage_report`, `_age_seconds` | What the daily comparison of storage with the records counted. `missing` and `wrongSize` should be 0 ([storage](storage.md#is-everything-stored-accounted-for)) |
 | `nodejs_*`, `process_*` | Memory, CPU and event loop delay |
 
 Counts start at zero when the API restarts. They belong to one API process: with several copies,

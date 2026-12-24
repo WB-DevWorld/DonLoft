@@ -1,5 +1,5 @@
 import { createReadStream, createWriteStream } from 'node:fs'
-import { mkdir, rename, rm, stat, statfs } from 'node:fs/promises'
+import { mkdir, opendir, rename, rm, stat, statfs } from 'node:fs/promises'
 import { dirname, join, resolve, sep } from 'node:path'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
@@ -9,6 +9,18 @@ export interface ByteRange {
   start: number
   /** Inclusive, as in HTTP Range. */
   end: number
+}
+
+/** Something found in a store by list(), whether or not DonLoft has a record of it. */
+export interface Listed {
+  key: string
+  bytes: number
+  modified: Date
+  /**
+   * object: what a read of this key returns. hidden: an earlier copy of the key that the provider
+   * keeps, or its marker for a deleted one. unfinished: a write that never ended.
+   */
+  kind: 'object' | 'hidden' | 'unfinished'
 }
 
 /**
@@ -24,6 +36,8 @@ export interface BlobStore {
   read(key: string, range?: ByteRange): Promise<Readable>
   size(key: string): Promise<number | null>
   remove(key: string): Promise<void>
+  /** Everything there is, in no particular order. An unfinished provider upload has 0 bytes: its size is not listed. */
+  list(): AsyncIterable<Listed>
   /** Room on the disk it writes to. Absent where there is no fixed size, as in a bucket. */
   space?(): Promise<{ free: number; total: number }>
   /** Present when the provider can assemble numbered parts itself, so nothing is read back. */
@@ -123,18 +137,40 @@ export function diskStore(root: string, account = 'local-disk'): BlobStore {
     async remove(key) {
       await rm(path(key), { force: true })
     },
+    async *list() {
+      async function* walk(dir: string): AsyncGenerator<Listed> {
+        // A folder or file that goes away meanwhile is not an error; anything else is.
+        const gone = (e: { code?: string }) => {
+          if (e.code !== 'ENOENT') throw e
+          return null
+        }
+        const d = await opendir(dir === '' ? base : join(base, dir)).catch(gone)
+        if (!d) return
+        for await (const e of d) {
+          const key = dir ? `${dir}/${e.name}` : e.name
+          if (e.isDirectory()) yield* walk(key)
+          else {
+            const s = await stat(join(base, key)).catch(gone)
+            if (s) yield { key, bytes: s.size, modified: s.mtime, kind: e.name.startsWith('.tmp-') ? 'unfinished' : 'object' }
+          }
+        }
+      }
+      yield* walk('')
+    },
   }
 }
 
 /** In-memory store for tests. */
 export function memoryStore(account = 'memory'): BlobStore & { keys(): string[] } {
   const data = new Map<string, Buffer>()
+  const written = new Map<string, Date>()
   return {
     account,
     adapter: 'memory',
     keys: () => [...data.keys()],
     async put(key, body) {
       checkKey(key)
+      written.set(key, new Date())
       if (Buffer.isBuffer(body)) data.set(key, Buffer.from(body))
       else {
         const chunks: Buffer[] = []
@@ -152,6 +188,9 @@ export function memoryStore(account = 'memory'): BlobStore & { keys(): string[] 
     },
     async remove(key) {
       data.delete(key)
+    },
+    async *list() {
+      for (const [key, b] of [...data]) yield { key, bytes: b.length, modified: written.get(key)!, kind: 'object' }
     },
   }
 }

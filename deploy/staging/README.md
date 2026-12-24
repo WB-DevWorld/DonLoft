@@ -54,10 +54,19 @@ with times and pass or fail, and the staging smoke test (every 3 hours) opens a 
 the backup is old, the check failed or the container stopped. CI runs [test.sh](../backup/test.sh),
 which feeds it damaged, cut-off and altered backups, and restores one for real under the app.
 
-**Restoring brings back withdrawn access.** A backup holds the shares, links, invitations,
-memberships, sign-ins and webhooks of its own moment, so anything withdrawn since is open again after a
-restore. The check and `restore` both log how many of each (`WARNING ... access withdrawn since`).
-Nothing closes them automatically yet: until that is decided, review them before starting `api`.
+**A restore closes withdrawn access again.** A backup holds the shares, links, invitations,
+galleries, memberships, sign-ins, apps and webhooks of its own moment. Whatever the live database no
+longer allowed is closed in the same step that restores the data: a lower role stays low, a picture
+taken out of a gallery stays out, and a deleted webhook comes back paused. The log says how many of
+each. Two cases need a person, and the log then has a `WARNING` with what is open:
+
+- **Another database, such as a new server.** Nothing there says what was withdrawn after the backup.
+  Everyone is signed out and the rest stays open: review it before starting `api`.
+- **Rows that vanished.** The app never deletes shares, links, invitations, accounts or memberships, so
+  if the live database lacks one that the backup has, it was lost, not withdrawn. It comes back open.
+
+If the live database closed access by mistake, and that is why you restore, add `--keep-access`.
+The weekly check rehearses the closing step on its throwaway copy.
 The database as it was stays in `/backups/before-restore-<time>.dump` to compare with; delete that
 file by hand when the restore is accepted.
 
@@ -67,7 +76,7 @@ file by hand when the restore is accepted.
 | List backups | `docker compose exec backup ls -l /backups` |
 | Run the weekly restore check now (live data untouched) | `docker compose exec backup backup.sh check` |
 | Check one backup | `docker compose exec backup backup.sh verify /backups/donloft-<time>.dump` |
-| Restore into the live database | `docker compose stop api && docker compose exec backup backup.sh restore /backups/donloft-<time>.dump`, review the access it lists as open again, then `docker compose start api` |
+| Restore into the live database | `docker compose stop api && docker compose exec backup backup.sh restore /backups/donloft-<time>.dump`, read what the log says about access, then `docker compose start api` |
 | Copy a backup off the server | `docker compose cp backup:/backups/donloft-<time>.dump .` |
 
 Settings: `BACKUP_INTERVAL_SECONDS` (default 86400), `BACKUP_KEEP` (default 14) and

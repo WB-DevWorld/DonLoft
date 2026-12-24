@@ -241,16 +241,22 @@ test('a connected export has earlier versions and trashed folders, and checks wh
 
 test('a file over the part size gets a part to itself when the server has its checksum', async () => {
   const size = exportLimit + 1
-  const big = { ...first, src: 'export:big', size, sha256: 'server-checksum' }
+  const bytes = new Uint8Array(size)
+  const sha256 = createHash('sha256').update(bytes).digest('hex')
+  const big = { ...first, src: 'export:big', size, sha256 }
   const small = { ...latest, src: 'export:small' }
   const plan = workspaceExport([folder, { ...file, versions: [big, small] }], 'personal')
   assert.deepEqual(plan.parts, [
     { bytes: size, versions: 1 },
     { bytes: 4, versions: 1 },
   ])
-  setRemoteBlobs(async () => new Blob([new Uint8Array(size)]))
+  setRemoteBlobs(async () => new Blob([bytes]))
   const zip = await plan.archive(1)
   assert.ok(zip.size > size)
   const tail = strFromU8(new Uint8Array(await zip.slice(size).arrayBuffer()), true)
-  assert.match(tail, /server-checksum/)
+  assert.ok(tail.includes(sha256))
+  // Its contents are checked too, not only its length.
+  bytes[size - 1] = 1
+  setRemoteBlobs(async () => new Blob([bytes]))
+  await assert.rejects(plan.archive(1), /arrived damaged/)
 })

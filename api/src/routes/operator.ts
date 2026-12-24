@@ -5,6 +5,7 @@ import type { Actor } from '../auth.ts'
 import type { Config } from '../config.ts'
 import type { Queryable } from '../db.ts'
 import { ApiError, conflict, notFound } from '../errors.ts'
+import type { Inventory } from '../inventory.ts'
 import type { Meter } from '../meter.ts'
 import { JOBS, QUEUES, scrub } from '../observe.ts'
 import { monthOf, transfersSince, usageIn } from '../usage.ts'
@@ -104,7 +105,7 @@ export const operatorRoutes =
         )
 
       own.get('/operator/overview', async () => {
-        const [totals, accounts, uploads, queues, jobs] = await Promise.all([
+        const [totals, accounts, uploads, queues, jobs, reports] = await Promise.all([
           db.query<{
             people: number
             workspaces: number
@@ -138,10 +139,12 @@ export const operatorRoutes =
           ),
           db.query<{ queue: string; waiting: number; failed: number; oldest: number | null }>(QUEUES),
           db.query<{ job: string; failures: number; since: number | null; last_error: string | null }>(JOBS),
+          db.query<{ account_id: string; at: Date; counts: Omit<Inventory, 'account'> }>(`SELECT account_id, at, counts FROM storage_report`),
         ])
         const t = totals.rows[0]!
         const stores = [store, ...(store.older ?? [])]
         const known = new Map(accounts.rows.map((a) => [a.id, a]))
+        const checked = new Map(reports.rows.map((r) => [r.account_id, r]))
         const listed = [...new Set([...stores.map((s) => s.account), ...known.keys()])]
         return {
           asOf: new Date().toISOString(),
@@ -155,6 +158,7 @@ export const operatorRoutes =
             listed.map(async (id) => {
               const s = stores.find((x) => x.account === id)
               const a = known.get(id)
+              const check = checked.get(id)
               const space = await s?.space?.().catch(() => null)
               return {
                 id,
@@ -165,6 +169,18 @@ export const operatorRoutes =
                 fileBytes: a?.file_bytes ?? 0,
                 previewBytes: a?.size_bytes ?? 0,
                 ...(space ? { freeBytes: space.free, totalBytes: space.total } : {}),
+                // Yesterday's comparison of this storage with the records (src/inventory.ts).
+                ...(check
+                  ? {
+                      check: {
+                        at: new Date(check.at).toISOString(),
+                        leftovers: check.counts.leftovers,
+                        leftoverBytes: check.counts.leftoverBytes,
+                        missing: check.counts.missing,
+                        wrongSize: check.counts.wrongSize,
+                      },
+                    }
+                  : {}),
               }
             }),
           ),
