@@ -2449,7 +2449,7 @@ export default function Home() {
             if (page === 'Apps' && slug) go('apps')
           }}
           apply={apply}
-          patch={(p, msg) => patch(acting[0], p, msg)}
+          patch={(p, msg, intents) => patch(acting[0], p, msg, intents)}
         />
       )}
       {active && !active.trash && (!publicView || publication(active)) && (
@@ -2471,7 +2471,7 @@ export default function Home() {
               Date.now(),
               comments,
             )
-            if (!patch(item, change.patch, change.message))
+            if (!patch(item, change.patch, change.message, change.intents))
               throw Error('Could not save this change. Check local storage and reload the file.')
             return { ...item, ...change.patch }
           }}

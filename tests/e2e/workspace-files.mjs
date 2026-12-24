@@ -236,6 +236,35 @@ try {
   await page.waitForSelector(`dialog[open] a[href$="#public/${publication.id}"]`)
   await page.click('dialog[open] >> text=Done')
 
+  // Make private ends everything at once, an invitation nobody has accepted yet included.
+  const original = (await server()).find((x) => x.name === 'note.txt').id
+  const invites = async () =>
+    (
+      await (
+        await fetch(`${API}/v1/scopes/${scope}/items/${original}/invites`, { headers: H })
+      ).json()
+    ).items
+  await menu('note.txt', 'Publish')
+  await page.click('dialog[open] button:has-text("Publish v1")')
+  await until(
+    async () => (await server()).some((x) => x.id === original && x.publication),
+    'the second public page',
+  )
+  await page.click('dialog[open] >> text=Done')
+  await menu('note.txt', 'Manage access')
+  await page.click('dialog[open] >> text=Anyone with the link')
+  await page.click('dialog[open] >> text=Create link')
+  await until(async () => (await invites()).some((i) => i.state === 'pending'), 'the invitation')
+  await page.click('dialog[open] button:has-text("Make private")')
+  await page.click('dialog[open] button:has-text("Remove all")')
+  await until(
+    async () =>
+      !(await server()).find((x) => x.id === original).publication &&
+      !(await invites()).some((i) => i.state === 'pending'),
+    'everything to end',
+  )
+  await page.click('dialog[open] >> text=Done')
+
   // A private note on the copy, from the preview's comment panel.
   const threads = async () =>
     (await (await fetch(`${API}/v1/scopes/${scope}/threads`, { headers: H })).json()).items
