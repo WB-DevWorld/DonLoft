@@ -49,6 +49,10 @@ export const demoFaqs = [
     'What happens if an upload stops?',
     'In Transfers, resume a paused upload. After a reload, choose the original file again to restart a transfer. If storage is full, export your files and free space before retrying.',
   ],
+  [
+    'How do I report something harmful?',
+    'This preview stays in your browser, so there is nothing to report here. On DonLoft itself, every page opened from a link has a Report button.',
+  ],
 ]
 // Connected DonLoft: the same questions, answered for files kept on the server.
 export const serverAnswers: Record<string, string> = {
@@ -70,6 +74,8 @@ export const serverAnswers: Record<string, string> = {
     'Open Storage and choose Export workspace for a ZIP of your files, their versions and a list of what is inside. Files shared with you belong to their owners and stay out.',
   'What happens if an upload stops?':
     'Open Transfers and retry it. If you closed or reloaded the page, choose the same file again. If your storage is full, empty Trash or delete files first.',
+  'How do I report something harmful?':
+    'Choose Report on the page the link opened. For a file someone shared with you, use Report to DonLoft in its menu. A person at DonLoft looks at it. The owner is not told who reported it.',
 }
 /** The questions and answers for this kind of build. */
 export const faqsFor = (connected: boolean) =>

@@ -39,6 +39,7 @@ import { sampleFiles } from '../lib/journeys'
 import { sourceLine } from '../lib/about'
 import { downloadVersion } from '../lib/blobs'
 import { peers } from './Actions'
+import { ReportLink } from './Report'
 import './front.css'
 
 export type DoorProps = {
@@ -311,11 +312,14 @@ export function Recipient({
   review,
   go,
   signed,
+  token,
 }: {
   item?: Item
   /** Why the link did not open. */
   problem?: ApiProblem
   unlock?: (password: string) => Promise<void>
+  /** The link's own code, to report what it shows. */
+  token?: string
   annotations?: AnnotationAccess
   review: boolean
   go: (s: string) => void
@@ -408,6 +412,7 @@ export function Recipient({
               </button>
             </div>
             {error && <p role="alert">{error}</p>}
+            {connected && token && <ReportLink what="file" path={token} hidden={review} />}
             {read && (
               <Reader
                 key={v.id}

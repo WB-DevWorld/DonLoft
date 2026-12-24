@@ -145,6 +145,9 @@ try {
         ['limits', 'For every workspace without a plan'],
         ['costs', 'What was sent out'],
         ['profit', 'What each workspace costs'],
+        ['reports', 'Nothing is blocked'],
+        ['support', 'Find what a customer asks about'],
+        ['records', 'Who did what, newest first'],
         ['billing', 'Stored on average'],
       ].map(([route, text]) => [
         route,
