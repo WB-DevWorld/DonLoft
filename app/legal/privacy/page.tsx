@@ -101,6 +101,7 @@ const sections: Section[] = [
         'Reports of harmful content: the details, contact address and link until 180 days after we decide. We keep the reason and the decision.',
         'Security logs: up to [90] days, longer only while we investigate an incident.',
         `Your account: until you close it. It ends ${CLOSING_DAYS} days after you ask; until then you can change your mind. Then we delete your name, your sign-in link to AccessLobby and the files in your own workspace. Files you added to a team stay with the organization, without your name.`,
+        `If your AccessLobby account ends, we are not told, and your DonLoft account stays until you ask us to close it. Write to ${LEGAL.privacyEmail}.`,
         'Files we must keep by law or as evidence: until that ends, closed to everyone, also when your account has closed.',
         'The record of important actions, such as sharing a file or closing an account: it has no end date. It holds no names of people or files. After your account closes it shows a random number that no longer leads to you.',
       ],

@@ -94,6 +94,7 @@ const sections: Section[] = [
       `You can stop using DonLoft and close your account at any time, in Settings. It closes ${CLOSING_DAYS} days after you ask. Until then nobody else can open your files, you can open and download them, and you can change your mind.`,
       'When it closes, the files in your own workspace, their earlier versions and what apps stored for you are deleted for good. Files you added to a team belong to the organization and stay there, without your name. A file we must keep by law or as evidence stays closed to everyone and is deleted when that ends.',
       'This closes your DonLoft account only. Your AccessLobby account, which you may use for other services, is not ours to close.',
+      `If your AccessLobby account ends first, you can no longer sign in to DonLoft, and AccessLobby does not tell us. Your files stay here, and what you shared stays shared, until you ask us to close your DonLoft account: write to ${LEGAL.supportEmail}.`,
       'We may suspend or close an account that seriously or repeatedly breaks these terms, puts others at risk, or where the law requires it. Where we can, we will tell you why and give you a chance to respond first.',
     ],
   },
