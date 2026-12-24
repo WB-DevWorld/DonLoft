@@ -146,7 +146,7 @@ try {
   await upload('plan.txt', 'plan version one')
   const page = await visit()
   const toast = (text) => page.waitForSelector(`text=${text}`)
-  const shown = (name) => page.waitForSelector(`button[aria-label="Open ${name}"]`)
+  const shown = (name) => page.waitForSelector(`.tile-main[title="${name}"]`)
   const ready = () => page.waitForSelector('text=Welcome back, owner')
   const show = (hash) => page.evaluate((h) => (location.hash = h), hash)
   const keep = async (name) => {
@@ -162,7 +162,7 @@ try {
   await toast('Kept on this device')
   // Files from others open, and are never kept.
   await show('shared')
-  await page.click('button[aria-label="Open shared.txt"]')
+  await page.click('.tile-main[title="shared.txt"]')
   await toast('from a friend')
   await page.keyboard.press('Escape')
   await page.click('button[aria-label="Actions for shared.txt"]')
@@ -180,14 +180,14 @@ try {
   await shown('shared.txt')
   await show('offline')
   await page.waitForSelector('text=Files others share with you cannot be kept')
-  assert.equal(await page.locator('button[aria-label="Open plan.txt"]').count(), 0, 'not current')
+  assert.equal(await page.locator('.tile-main[title="plan.txt"]').count(), 0, 'not current')
 
   // Without a connection both still open; the edited file as the older version this device has.
   await page.route(API + '/**', (r) => r.abort())
   await page.reload()
   await toast('Showing your files from your last visit')
   await show('private')
-  await page.click('button[aria-label="Open plan.txt"]')
+  await page.click('.tile-main[title="plan.txt"]')
   await toast('plan version one')
   await page.keyboard.press('Escape')
 
@@ -200,7 +200,7 @@ try {
   await shown('plan.txt')
   await page.route(API + '/**', (r) => r.abort())
   await page.reload()
-  await page.click('button[aria-label="Open plan.txt"]')
+  await page.click('.tile-main[title="plan.txt"]')
   await toast('plan version two')
   await page.keyboard.press('Escape')
   await page.unroute(API + '/**')
@@ -218,7 +218,7 @@ try {
   // then does the friend see that this browser let go.
   const second = await page.context().newPage()
   await second.goto(WEB + '/#shared')
-  await second.click('button[aria-label="Open shared.txt"]')
+  await second.click('.tile-main[title="shared.txt"]')
   await second.waitForSelector('text=from a friend')
   assert.equal((await friend.revoke(friendScope, theirs.id, given.id)).state, 'pending')
   const waiting = async () =>
@@ -277,7 +277,7 @@ try {
   await stranger.close()
   const reader = await follow('friend')
   await reader.waitForSelector('text=What was shared with you is ready under Shared')
-  await reader.click('button[aria-label="Open plan.txt"]')
+  await reader.click('.tile-main[title="plan.txt"]')
   await reader.waitForSelector('text=plan version two')
   await reader.keyboard.press('Escape')
 
@@ -405,7 +405,7 @@ try {
       : r.continue({ headers: { ...r.request().headers(), 'x-dev-person': 'owner' } }),
   )
   await member.goto(WEB + '/#private')
-  await member.waitForSelector('button[aria-label="Open plan.txt"]')
+  await member.waitForSelector('.tile-main[title="plan.txt"]')
   ended = true
   await member.click('button[aria-label="Actions for plan.txt"]')
   // The whole menu fits on the screen, its last action included.
@@ -418,8 +418,47 @@ try {
   await member.goto(WEB + '/?signin=setup#signin')
   await member.waitForSelector('[role=alert]:has-text("This is not about your account")')
 
+  // Small pictures are drawn from whole files: only those near the screen are fetched, and with
+  // "Use less data" only the small ones. Settings has an address of its own.
+  const gallery = apiClient({ base: API, person: 'gallery' })
+  const pictures = (await gallery.scopes())[0].id
+  const dot = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+    'base64',
+  )
+  for (let i = 0; i < 60; i++)
+    await gallery.upload(pictures, new Blob([dot], { type: 'image/png' }), {
+      name: `dot-${String(i).padStart(2, '0')}.png`,
+      parentId: null,
+    })
+  const heavy = new Blob([dot, new Uint8Array(400 * 1024)], { type: 'image/png' })
+  await gallery.upload(pictures, heavy, { name: 'a-heavy.png', parentId: null })
+  const looking = await (await browser.newContext(ownAnswers)).newPage()
+  let fetched = 0
+  looking.on('request', (r) => {
+    if (r.method() === 'GET' && /\/versions\/[^/]+\/content/.test(r.url())) fetched++
+  })
+  await looking.goto(WEB + '/#signin')
+  await looking.fill('input', 'gallery')
+  await looking.click('button:has-text("Continue")')
+  await looking.waitForSelector('text=Welcome back, gallery')
+  await looking.goto(WEB + '/#private')
+  await looking.waitForSelector('.tile-main[title="a-heavy.png"] img')
+  await looking.waitForTimeout(500)
+  assert.ok(fetched > 0 && fetched < 45, `only pictures near the screen are fetched: ${fetched}`)
+  await looking.goto(WEB + '/#settings')
+  await looking.waitForSelector('dialog[open] >> text=Use less data')
+  assert.equal(new URL(looking.url()).hash, '#home', 'Settings opens over Home')
+  await looking.click('[role=switch][aria-label="Use less data"]')
+  await looking.waitForSelector('[aria-label="Use less data"][aria-checked=true]')
+  await looking.goto(WEB + '/#private')
+  await looking.reload()
+  await looking.waitForSelector('.tile-main[title^="dot-"] img')
+  await looking.waitForTimeout(500)
+  assert.equal(await looking.locator('.tile-main[title="a-heavy.png"] img').count(), 0)
+
   console.log(
-    'Stability journey passed: link moved on while open, failed copy refresh, unreadable shared list, withdrawal across tabs, invitation by email, private restore, export, sign-out during a copy, sign-in ended elsewhere.',
+    'Stability journey passed: link moved on while open, failed copy refresh, unreadable shared list, withdrawal across tabs, invitation by email, private restore, export, sign-out during a copy, sign-in ended elsewhere, pictures fetched when seen, less data.',
   )
 } finally {
   await browser?.close()

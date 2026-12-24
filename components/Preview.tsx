@@ -101,7 +101,7 @@ const samplePages = new Map<string, string[]>([
   ],
 ])
 const atTime = (n: number) =>
-  new Date(n).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
+  new Date(n).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
 const zoomLevels = [50, 75, 100, 125, 150, 200, 250, 300, 400]
 
 function kindOf(version: Version, name: string) {
@@ -596,8 +596,8 @@ function SidePanel({
           )}
           <p className="pv-caption">
             {compare
-              ? 'Compare two revisions or choose a version'
-              : 'Upload a second revision to compare. Choose a version'}{' '}
+              ? 'Compare two versions or choose a version'
+              : 'Upload a second version to compare. Choose a version'}{' '}
             to preview or download it. Restoring adds a new version and keeps your history.
           </p>
           <div className="pv-versions">

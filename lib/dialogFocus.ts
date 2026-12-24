@@ -1,5 +1,5 @@
 // Where the keyboard goes when a dialog closes: back to the control that opened it.
-import { useLayoutEffect, type RefObject } from 'react'
+import { useLayoutEffect, useSyncExternalStore, type RefObject } from 'react'
 
 // The control last used on the page. Menus close as their dialog opens, so a menu row is never
 // remembered: focus returns to the button that opened the menu.
@@ -30,6 +30,24 @@ function rememberFocus() {
   }
 }
 
+// Dialogs open now, the one on top last.
+let open: HTMLDialogElement[] = []
+const watchers = new Set<() => void>()
+function setOpen(next: HTMLDialogElement[]) {
+  open = next
+  watchers.forEach((f) => f())
+}
+/** The dialog on top, if any. Nothing outside it can be used or read while it is open. */
+export const useTopDialog = () =>
+  useSyncExternalStore(
+    (f) => {
+      watchers.add(f)
+      return () => watchers.delete(f)
+    },
+    () => open.at(-1),
+    () => undefined,
+  )
+
 /**
  * Open a dialog element as a modal while it is mounted. The clean-up has to be a layout effect:
  * a passive one runs after the dialog has left the page, too late for focus to return.
@@ -39,7 +57,9 @@ export function useModalDialog(ref: RefObject<HTMLDialogElement | null>) {
     const d = ref.current!
     const back = rememberFocus()
     d.showModal()
+    setOpen([...open, d])
     return () => {
+      setOpen(open.filter((x) => x !== d))
       d.close()
       back()
     }

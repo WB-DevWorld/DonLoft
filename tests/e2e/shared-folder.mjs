@@ -100,7 +100,8 @@ try {
       'input[type=file][multiple]:not([webkitdirectory])',
       files.map(([name, text]) => ({ name, mimeType: 'text/plain', buffer: Buffer.from(text) })),
     )
-  const file = (page, name) => page.locator(`button[aria-label="Open ${name}"]`)
+  const file = (page, name) =>
+    page.locator(`.tile-main[title="${name}"], button[aria-label="Open ${name}"]`)
   const share = async (page) => {
     await go(page, 'private')
     await page.click('button[aria-label="Actions for Harbour"]')

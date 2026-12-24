@@ -208,7 +208,7 @@ try {
   // The file no longer passes as private, and Manage access can stop the app too.
   await menuFor('Manage access')
   await page.waitForSelector('dialog[open] >> text=Tool Tracker · Receipt for the drill')
-  await page.click('dialog[open] section[aria-label="App access"] button:has-text("Revoke")')
+  await page.click('dialog[open] section[aria-label="App access"] button:has-text("Stop")')
   await page.waitForSelector('dialog[open] section[aria-label="App access"]', { state: 'detached' })
   await page.click('dialog[open] button:has-text("Done")')
   await go('apps')

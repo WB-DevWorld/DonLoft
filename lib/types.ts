@@ -109,5 +109,5 @@ export const bytes = (n: number) =>
         ? +(n / 1048576).toFixed(1) + ' MB'
         : +(n / 1073741824).toFixed(2) + ' GB'
 export const stamp = (t: number) =>
-  new Date(t).toLocaleDateString('en-GB', { month: 'short', day: 'numeric', year: 'numeric' })
+  new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
 export const uid = () => crypto.randomUUID()

@@ -57,6 +57,10 @@ type Props = {
   apply: (value: string, extra?: string) => void
   /** Save a change to the file. `intents` names the server commands it means. */
   patch: (props: Partial<Item>, msg: string, intents?: Op[]) => boolean | void
+  /** A change is on its way to the server. */
+  saving: boolean
+  /** What went wrong with the latest change once the server has answered, or ''. */
+  settled: () => Promise<string>
   preferredApp?: string
   collections?: Collection[]
   /** Connected mode: the server's people panel, in place of the local one. */
@@ -84,6 +88,8 @@ export function Actions({
   close,
   apply,
   patch,
+  saving,
+  settled,
   preferredApp,
   collections = [],
   people,
@@ -112,7 +118,7 @@ export function Actions({
     move: 'Move to',
     copy: 'Copy to',
     share: 'Manage access',
-    publish: 'Public access',
+    publish: x?.publicId ? 'Manage publication' : 'Publish',
     peer: 'Use in another app',
     purge: 'Delete forever?',
     details: 'Details',
@@ -354,6 +360,8 @@ export function Actions({
           collections={collections}
           publishOnly={mode === 'publish'}
           patch={patch}
+          saving={saving}
+          settled={settled}
           close={close}
           people={people}
           links={links}
@@ -426,7 +434,7 @@ export function Actions({
             {alreadyUsed ? (
               <p role="status">
                 This destination already uses version {x.versions.length}. Choose another
-                destination or revoke the current use in Manage access.
+                destination or stop the current use in Manage access.
               </p>
             ) : (
               isPeer(app) && (
@@ -437,8 +445,8 @@ export function Actions({
                     </strong>
                     <p>
                       {target.trim() || 'Enter a destination'} · {label(x.space)} · v
-                      {x.versions.length} only · {term}. Future edits are excluded. Revoke in Manage
-                      access.
+                      {x.versions.length} only · {term}. Future edits are excluded. Stop it in
+                      Manage access.
                     </p>
                   </div>
                   <label className="confirm">
@@ -543,7 +551,7 @@ export function Actions({
   )
 }
 export function dateTime(t: number) {
-  return new Date(t).toLocaleString('en-GB', {
+  return new Date(t).toLocaleString(undefined, {
     day: 'numeric',
     month: 'short',
     year: 'numeric',
@@ -604,10 +612,12 @@ function AccessInspector({
   item: x,
   publishOnly,
   patch,
+  saving,
+  settled,
   close,
   people,
   links,
-}: Pick<Props, 'patch' | 'close' | 'people' | 'links'> & {
+}: Pick<Props, 'patch' | 'saving' | 'settled' | 'close' | 'people' | 'links'> & {
   item: Item
   publishOnly: boolean
   collections: Collection[]
@@ -660,7 +670,12 @@ function AccessInspector({
       say('Unable to save. Reopen the file and try again.')
       return false
     }
-    say(message)
+    // On a server the change is only true once the server has agreed. The message at the bottom of
+    // the dialog then says so, or says why not.
+    if (connected) {
+      say('Saving…')
+      void settled().then(() => say(''))
+    } else say(message)
     // Revocation and publication can remove the control the keyboard user just activated.
     requestAnimationFrame(() => {
       if (done.current && !done.current.closest('dialog')?.contains(document.activeElement))
@@ -784,9 +799,11 @@ function AccessInspector({
                 {!!x.link && (
                   <button
                     className="dl-revoke"
-                    onClick={() => update(endReview(), 'Revoked review link', endReviewIntent(x))}
+                    onClick={() =>
+                      update(endReview(), 'Withdrew the review link', endReviewIntent(x))
+                    }
                   >
-                    {review ? 'Revoke link' : 'Clear link'}
+                    {review ? 'Withdraw link' : 'Clear link'}
                   </button>
                 )}
               </div>
@@ -813,7 +830,7 @@ function AccessInspector({
                       : 'Viewing and download only.'}
                   </p>
                   <div className="dl-expires">Expires {dateTime(x.expires!)}</div>
-                  <LocalLink key={x.link} token={x.link!} />
+                  {saving ? <p>Getting the link…</p> : <LocalLink key={x.link} token={x.link!} />}
                 </>
               ) : (
                 <>
@@ -821,7 +838,7 @@ function AccessInspector({
                     <p>
                       {Number(x.expires) <= Date.now()
                         ? 'The previous link expired.'
-                        : 'The shared revision is unavailable.'}{' '}
+                        : 'The shared version is unavailable.'}{' '}
                       Creating a link replaces it.
                     </p>
                   )}
@@ -941,7 +958,11 @@ function AccessInspector({
                     pinned +
                     '.'}
               </p>
-              <LocalLink key={x.publicId} published token={x.publicId} />
+              {saving ? (
+                <p>Getting the link…</p>
+              ) : (
+                <LocalLink key={x.publicId} published token={x.publicId} />
+              )}
             </>
           ) : (
             <p>
@@ -988,7 +1009,7 @@ function AccessInspector({
           </h3>
           {grants.map((use) => {
             const active = use.status === 'Active'
-            const action = active ? 'Revoke' : 'Remove'
+            const action = active ? 'Stop' : 'Remove'
             return (
               <div key={use.id} className="dl-access-row dl-used-app">
                 <div className="grow">
@@ -1011,7 +1032,7 @@ function AccessInspector({
                   onClick={() =>
                     update(
                       revokeHandoff(x, use.id),
-                      (active ? 'Revoked ' : 'Removed ') +
+                      (active ? 'Stopped ' : 'Removed ') +
                         use.app +
                         ' v' +
                         use.revision +
@@ -1039,7 +1060,7 @@ function AccessInspector({
           <strong>Remove all access?</strong>
           <p>{routes.join(' · ')}</p>
           <p>
-            This revokes invitations, links, publications and app access for this{' '}
+            This ends invitations, links, publications and app access for this{' '}
             {x.folder ? 'folder' : 'file'}.
             {publishedUses.length ? ' It also removes it from published collections.' : ''} Your
             versions stay in Private.

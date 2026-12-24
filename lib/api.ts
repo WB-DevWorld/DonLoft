@@ -115,6 +115,9 @@ export type Access = {
   name?: string
   /** Access that has ended: browsers that opened the file and have not confirmed removing it. */
   waitingDevices?: number
+  /** Access that has ended: browsers known to have opened the file, those included. */
+  openedDevices?: number
+  endedAt?: string
 }
 /** Access that comes from a shared folder above the item. It is ended on that folder. */
 export type Inherited = Access & { folderName: string }
@@ -262,6 +265,38 @@ export type Webhook = {
   failures: number
   lastSuccessAt?: string
   createdAt: string
+}
+/** A copy of the workspace to its owner's own storage (docs/32-moving-out.md). */
+export type MoveOut = {
+  id: string
+  state: 'running' | 'paused' | 'done' | 'cancelled'
+  reason?: string
+  /** The other storage did not answer; the server tries again by itself. */
+  waiting?: boolean
+  target: { endpoint: string; region: string; bucket: string; folder: string }
+  createdAt: string
+  finishedAt?: string
+  versions: number
+  files: number
+  folders: number
+  bytes: number
+  copied: number
+  copiedBytes: number
+  failed: number
+  skipped: number
+  problems?: { path: string; state: string; reason: string }[]
+}
+export type MoveOutStart = {
+  endpoint: string
+  region: string
+  bucket: string
+  prefix: string
+  accessKeyId: string
+  secretAccessKey: string
+  versions: 'all' | 'current'
+  trash: boolean
+  folderIds: string[] | null
+  kinds: string[] | null
 }
 export type WebhookDelivery = {
   eventId: string
@@ -579,6 +614,15 @@ export class ApiProblem extends Error {
   }
 }
 
+/** No answer at all: no connection, or nothing within the time limit. The change may have arrived. */
+export const noAnswer = (e: unknown) => e instanceof ApiProblem && e.status === 0
+export const unanswered = () =>
+  new ApiProblem(0, 'no_answer', 'DonLoft did not answer. Check your connection and try again.')
+/** How long a list or a change to sharing may take. File contents and long jobs have no limit. */
+export const ANSWER_MS = 45_000
+const SHARING =
+  /\/(access|invites|grants|review-links?|publication|handoffs|collections|requests|marks)(\/|$)/
+
 /** The API address baked in at build time; empty means the Server page shows setup help. */
 export const configuredApi = (process.env.NEXT_PUBLIC_API_URL ?? '').replace(/\/+$/, '')
 
@@ -660,18 +704,26 @@ export function apiClient({ base, person, csrf, onEnded, fetch: f = fetch }: Api
   async function call(
     method: string,
     path: string,
-    init: { body?: unknown; headers?: Record<string, string>; raw?: BodyInit } = {},
+    init: {
+      body?: unknown
+      headers?: Record<string, string>
+      raw?: BodyInit
+      /** Give up after a while. Only for answers that are quick to make. */
+      limited?: boolean
+    } = {},
   ) {
     const headers: Record<string, string> = { ...(init.headers ?? {}) }
     if (person) headers['X-Dev-Person'] = person
     if (csrf && method !== 'GET') headers['X-CSRF-Token'] = csrf
     if (init.body !== undefined) headers['Content-Type'] = 'application/json'
+    const limited = init.limited || (method !== 'GET' && SHARING.test(path))
     const r = await f(base + '/v1' + path, {
       method,
       headers,
       body: init.raw ?? (init.body === undefined ? undefined : JSON.stringify(init.body)),
       credentials: 'include',
-    })
+      ...(limited ? { signal: AbortSignal.timeout(ANSWER_MS) } : {}),
+    }).catch(() => Promise.reject(unanswered()))
     if (!r.ok) {
       let code = 'error',
         message = `The server answered ${r.status}.`
@@ -686,7 +738,12 @@ export function apiClient({ base, person, csrf, onEnded, fetch: f = fetch }: Api
     return r
   }
   const json = async <T>(method: string, path: string, init?: Parameters<typeof call>[2]) =>
-    (await (await call(method, path, init)).json()) as T
+    (await (
+      await call(method, path, { limited: method === 'GET', ...init })
+    )
+      .json()
+      // The connection can also be lost, or the time run out, halfway through an answer.
+      .catch((e) => Promise.reject(e instanceof SyntaxError ? e : unanswered()))) as T
   const cmd = (revision?: number) => ({
     'Idempotency-Key': key(),
     ...(revision ? { 'If-Match': `"${revision}"` } : {}),
@@ -972,6 +1029,18 @@ export function apiClient({ base, person, csrf, onEnded, fetch: f = fetch }: Api
       json<{ id: string }>('PUT', `/scopes/${s}/threads/${thread}`, { body: { resolved } }),
     activity: async (s: string) =>
       (await json<{ items: ServerActivity[] }>('GET', `/scopes/${s}/activity`)).items,
+    moveOuts: async (s: string) =>
+      (await json<{ items: MoveOut[] }>('GET', `/scopes/${s}/exports`)).items,
+    moveOut: (s: string, id: string) => json<MoveOut>('GET', `/scopes/${s}/exports/${id}`),
+    startMoveOut: (s: string, body: MoveOutStart) =>
+      json<MoveOut>('POST', `/scopes/${s}/exports`, { body, headers: cmd() }),
+    resumeMoveOut: (
+      s: string,
+      id: string,
+      body: { accessKeyId: string; secretAccessKey: string },
+    ) => json<MoveOut>('POST', `/scopes/${s}/exports/${id}/resume`, { body }),
+    stopMoveOut: (s: string, id: string) =>
+      json<MoveOut>('POST', `/scopes/${s}/exports/${id}/cancel`),
     webhooks: async (s: string) =>
       (await json<{ items: Webhook[] }>('GET', `/scopes/${s}/webhooks`)).items,
     addWebhook: (s: string, body: { url: string; events: string[] }) =>

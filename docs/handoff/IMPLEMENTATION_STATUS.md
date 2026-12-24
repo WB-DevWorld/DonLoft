@@ -13,6 +13,7 @@
 | Sharing | `api/src/routes/sharing.ts`, `invites.ts`, `links.ts`, `shared.ts`, `components/SharedFolder.tsx`, [guide](../33-sharing.md) | Files and folders for named people who can view, download or edit, as one version or always the latest, invitations for one verified email or for anyone with the link, public pages, and several review links per file, each with an optional password and download limit (`linkpass.ts`). A withdrawal waits for each browser that opened the file to confirm. |
 | Team workspaces | `api/src/teams.ts`, `api/src/routes/teams.ts`, `components/Team.tsx` | Owned by an AccessLobby organization. New members wait for a manager; only managers share outside, delete forever, export or set webhooks. When someone leaves, a manager hands what they looked after to another member. Tested with test sign-in; no real person has chosen an organization yet. |
 | Email | `api/src/email.ts`, [runbook](../ops/email.md) | Invitations and file-request notices over any SMTP service. Off until a provider is set; not yet tried with a real one. |
+| Copy to the owner's own storage | `api/src/moving-out.ts`, `api/src/target.ts`, `components/MoveOut.tsx`, [guide](../32-moving-out.md) | An owner copies the whole workspace, or chosen kinds of files, to their own S3-compatible bucket, with checksums, manifests and a report. Tested with an S3 stand-in; no real provider tried yet. |
 | Collections, file requests, comments, activity | `api/src/routes/collections.ts`, `comments.ts`, `api/src/activity.ts` | Working end to end. |
 | Usage, plan limits, costs | `api/src/meter.ts`, `usage.ts`, `routes/operator.ts`, [guide](../31-usage-and-plans.md) | Measured storage and downloads per workspace, plan limits, recorded bills. Operations, Costs and Profit (`components/Operator.tsx`) are for named operators only. No prices, payments or income. |
 | Webhooks | `api/src/webhooks.ts`, `api/src/routes/webhooks.ts`, [contract](../30-webhooks.md) | Signed change messages with retries, set by the owner under Settings, Webhooks (`components/Webhooks.tsx`). No app connected yet. |
@@ -46,7 +47,7 @@ Payments and prices, a live S3/B2 bucket, media delivery for video, sound and do
 | Files and media | `lib/model.ts`, `lib/media.ts`, `lib/blobs.ts`, `components/Transfers.tsx` | Browser catalogue and IndexedDB, local transfers only |
 | Sharing and usage | `components/Actions.tsx`, `lib/access.ts`, `lib/usage.ts` | Per-use consent and expiry are simulated. No third party receives a file. |
 | Collections | `components/Collections.tsx`, `lib/collections.ts` | Editable drafts and pinned local editions. Check reconciliation after revocation. |
-| Export and quota | `lib/download.ts`, `lib/export.ts`, `components/StoragePlan.tsx` | Portable archive, optional inert access report and local quota estimates. No automatic migration. |
+| Export and quota | `lib/download.ts`, `lib/export.ts`, `components/StoragePlan.tsx` | Portable archive, optional inert access report and local quota estimates. Copying to another storage service needs the real server. |
 | Consoles | `components/Console.tsx`, `lib/console.ts` | Policy, event and availability simulations. No credentials, team changes or authenticated provider traffic. |
 
 

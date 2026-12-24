@@ -36,6 +36,8 @@ export type ActivityAction =
   | 'member.handover'
   | 'handoff.created'
   | 'handoff.ended'
+  | 'export.started'
+  | 'export.finished'
   | 'staff.blocked'
   | 'staff.unblocked'
 

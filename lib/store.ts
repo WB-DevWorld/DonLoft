@@ -83,6 +83,33 @@ export function changedModel(
   }
 }
 
+/** One list with a change taken back: what `tried` did to `before` is undone in `now`. */
+function takenBack<T extends { id: string }>(now: T[] = [], before: T[] = [], tried: T[] = []) {
+  const was = new Map(before.map((x) => [x.id, x]))
+  const did = new Map(tried.map((x) => [x.id, x]))
+  const here = new Set(now.map((x) => x.id))
+  return [
+    ...now
+      .filter((x) => was.has(x.id) || !did.has(x.id))
+      .map((x) => (did.get(x.id) === was.get(x.id) ? x : (was.get(x.id) ?? x))),
+    ...before.filter((x) => !did.has(x.id) && !here.has(x.id)),
+  ]
+}
+/**
+ * The model without one change that the server did not confirm. Anything that happened since then
+ * stays: a page must never go on showing a file as private when that is not known.
+ */
+export function undone(now: Model, before: Model, tried: Model): Model {
+  return {
+    ...now,
+    items: takenBack(now.items, before.items, tried.items),
+    collections: takenBack(now.collections, before.collections, tried.collections),
+    requests: takenBack(now.requests, before.requests, tried.requests),
+    threads: takenBack(now.threads, before.threads, tried.threads),
+    events: now.events.filter((e) => before.events.includes(e) || !tried.events.includes(e)),
+  }
+}
+
 /**
  * "Reset local preview" in Settings: remove everything this browser keeps for DonLoft (stored
  * file bytes, preferences, both models, the transfer list and the preview session). The caller

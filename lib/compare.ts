@@ -83,7 +83,7 @@ export type CommitComparison = (
   kind: CompareAction,
   days: number,
   comments?: boolean,
-) => Item
+) => Item | Promise<Item>
 
 // Compare bytes in bounded chunks. Selected revisions can share a blob after restore.
 export async function sameBytes(a: Blob, b: Blob, signal?: AbortSignal) {

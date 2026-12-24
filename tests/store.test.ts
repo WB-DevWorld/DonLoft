@@ -7,6 +7,7 @@ import {
   changedModel,
   keepModel,
   openModel,
+  undone,
 } from '../lib/store'
 import type { Model } from '../lib/types'
 
@@ -78,4 +79,21 @@ test('one change: history first and capped, comments of lost versions go, the re
     changedModel(prev, prev.items, { views: [] }, [], { message: 'm', space: 'personal' }).views,
     [],
   )
+})
+
+test('a change the server did not confirm is taken back, and later changes stay', () => {
+  const item = (id: string, more = {}) => ({ ...file, id, ...more })
+  const shared = item('a', { link: 'open' }),
+    gone = item('b')
+  const before = { items: [shared, gone], events: [{ message: 'old' }] } as unknown as Model
+  // The change ended a link, deleted a file and made a folder. Then another file was uploaded.
+  const tried = {
+    items: [item('a'), item('folder')],
+    events: [{ message: 'withdrew' }, before.events[0]],
+  } as unknown as Model
+  const now = { ...tried, items: [...tried.items, item('later')] } as unknown as Model
+  const back = undone(now, before, tried)
+  assert.deepEqual(back.items.map((x) => x.id).sort(), ['a', 'b', 'later'])
+  assert.equal(back.items.find((x) => x.id === 'a')!.link, 'open')
+  assert.deepEqual(back.events, before.events)
 })
