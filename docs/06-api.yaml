@@ -421,6 +421,136 @@ paths:
             application/json:
               schema: {type: object, additionalProperties: false, required: [transfersSince, items], properties: {transfersSince: {type: string, format: date-time, description: Transfers were not counted before this.}, items: {type: array, items: {$ref: '#/components/schemas/MonthUsage'}}}}
         default: {$ref: '#/components/responses/Error'}
+  /v1/scopes/{scopeId}/cleanup:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
+    get:
+      operationId: readCleanup
+      tags: [Files]
+      summary: What takes up room, and what is deleted automatically
+      description: >-
+        Viewer. earlierVersions is every version that is not a file's current one and that nothing needs: not
+        shared, published, given to an app, in a gallery or discussed, and not protected.
+      responses:
+        '200':
+          description: Clean-up
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [trashDays, rule, ruleWaitDays, earlierVersions, temporary]
+                properties:
+                  trashDays: {$ref: '#/components/schemas/TrashDays'}
+                  rule:
+                    oneOf:
+                    - {$ref: '#/components/schemas/VersionRule'}
+                    - {type: 'null'}
+                    description: null keeps every version, which is how each workspace starts.
+                  ruleWaitDays: {type: integer, minimum: 0, description: Days between choosing a rule and the first removal.}
+                  earlierVersions: {$ref: '#/components/schemas/VersionPreview'}
+                  temporary:
+                    type: object
+                    description: Files a connected app stored for a limited time.
+                    additionalProperties: false
+                    required: [files, bytes]
+                    properties:
+                      files: {type: integer, minimum: 0}
+                      bytes: {$ref: '#/components/schemas/Bytes'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/scopes/{scopeId}/cleanup/versions:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
+    get:
+      operationId: previewVersions
+      tags: [Files]
+      summary: What keeping fewer earlier versions would remove now
+      description: Owner. Changes nothing.
+      parameters:
+      - {name: keepLatest, in: query, required: true, description: 'The newest versions of each file that stay, the current one included.', schema: {type: integer, minimum: 1, maximum: 1000}}
+      - {name: keepDays, in: query, description: Versions replaced in the last so many days stay too., schema: {type: integer, minimum: 0, maximum: 3650, default: 0}}
+      - {name: fileId, in: query, description: Only this file., schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: What would go
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/VersionPreview'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/scopes/{scopeId}/cleanup/rule:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
+    put:
+      operationId: saveVersionRule
+      tags: [Files]
+      summary: Limit how long earlier versions stay
+      description: >-
+        Owner. A version goes only when it is not among the newest keepLatest and was replaced more than keepDays
+        ago. The current version, and any that is shared, published, given to an app, in a gallery, discussed or
+        protected, always stays. Removal starts at startsAt, and cannot be undone. A rule that keeps at least as
+        much as the one before does not wait again. Answers 409 preview_changed when more would go than
+        expectedVersions.
+      security: [{session: [], csrf: []}, {testPerson: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [keepLatest, keepDays, expectedVersions]
+              properties:
+                keepLatest: {type: integer, minimum: 1, maximum: 1000}
+                keepDays: {type: integer, minimum: 1, maximum: 3650}
+                expectedVersions: {type: integer, minimum: 0, description: versions from previewVersions.}
+      responses:
+        '200':
+          description: The rule
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/VersionRule'}
+        default: {$ref: '#/components/responses/Error'}
+    delete:
+      operationId: endVersionRule
+      tags: [Files]
+      summary: Keep every version again
+      description: Owner. Versions already removed do not come back.
+      security: [{session: [], csrf: []}, {testPerson: []}]
+      responses:
+        '204': {description: Done}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/scopes/{scopeId}/items/{itemId}/versions/remove:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
+    - $ref: '#/components/parameters/itemId'
+    post:
+      operationId: removeVersions
+      tags: [Files]
+      summary: Remove one file's earlier versions now
+      description: >-
+        Owner. It cannot be undone. Versions that something still needs stay. Answers 409 preview_changed when more
+        would go than expectedVersions.
+      security: [{session: [], csrf: []}, {testPerson: []}]
+      parameters:
+      - $ref: '#/components/parameters/Key'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [keepLatest, expectedVersions]
+              properties:
+                keepLatest: {type: integer, minimum: 1, maximum: 1000, description: The current version counts as one.}
+                expectedVersions: {type: integer, minimum: 0, description: versions from previewVersions for this file.}
+      responses:
+        '200':
+          description: What was removed
+          content:
+            application/json:
+              schema: {type: object, additionalProperties: false, required: [versions, bytes], properties: {versions: {type: integer, minimum: 0}, bytes: {$ref: '#/components/schemas/Bytes'}}}
+        default: {$ref: '#/components/responses/Error'}
   /v1/scopes/{scopeId}/activity:
     parameters:
     - $ref: '#/components/parameters/scopeId'
@@ -567,8 +697,8 @@ paths:
       tags: [Files]
       summary: Move an item to Trash, with everything inside it
       description: >-
-        Editor. Its review links and public pages end and do not come back on restore. Trash is emptied
-        automatically after the server's retention period, 30 days unless set otherwise.
+        Editor. Its review links and public pages end and do not come back on restore. It is deleted
+        for good after trashDays (readUsage), 30 days unless the workspace's plan says otherwise.
       security: [{session: [], csrf: []}, {testPerson: []}, {appToken: []}]
       parameters:
       - $ref: '#/components/parameters/Key'
@@ -2924,7 +3054,7 @@ paths:
           description: Plans, and what a workspace without a plan gets
           content:
             application/json:
-              schema: {type: object, additionalProperties: false, required: [standard, items], properties: {standard: {type: object, additionalProperties: false, required: [storageBytes, maxUploadBytes], properties: {storageBytes: {$ref: '#/components/schemas/Bytes'}, maxUploadBytes: {$ref: '#/components/schemas/Bytes'}}}, items: {type: array, items: {$ref: '#/components/schemas/Plan'}}}}
+              schema: {type: object, additionalProperties: false, required: [standard, items], properties: {standard: {type: object, additionalProperties: false, required: [storageBytes, maxUploadBytes, trashDays], properties: {storageBytes: {$ref: '#/components/schemas/Bytes'}, maxUploadBytes: {$ref: '#/components/schemas/Bytes'}, trashDays: {$ref: '#/components/schemas/TrashDays'}}}, items: {type: array, items: {$ref: '#/components/schemas/Plan'}}}}
         default: {$ref: '#/components/responses/Error'}
   /v1/operator/holds:
     get:
@@ -3433,10 +3563,47 @@ components:
         lastSeenAt: {type: string, format: date-time, description: 'The last time AccessLobby let it in, to about a minute.'}
         access: {enum: [read, write], description: What AccessLobby allowed then.}
         identityEndsAt: {type: string, format: date-time, description: When its registration in AccessLobby ends.}
+    TrashDays:
+      type: [integer, 'null']
+      minimum: 1
+      description: >-
+        Days an item trashed now stays in Trash. null: until someone deletes it. Items already there keep at least
+        the days they had when they were trashed.
+    VersionRule:
+      type: object
+      additionalProperties: false
+      required: [keepLatest, keepDays, setAt, startsAt]
+      properties:
+        keepLatest: {type: integer, minimum: 1}
+        keepDays: {type: integer, minimum: 1}
+        setAt: {type: string, format: date-time}
+        startsAt: {type: string, format: date-time, description: Nothing is removed before this.}
+        setBy: {type: string, description: The person's name.}
+    VersionPreview:
+      type: object
+      additionalProperties: false
+      required: [versions, bytes, files, keptVersions, largest]
+      properties:
+        versions: {type: integer, minimum: 0}
+        bytes: {$ref: '#/components/schemas/Bytes', description: Room this would free.}
+        files: {type: integer, minimum: 0}
+        keptVersions: {type: integer, minimum: 0, description: 'Old enough to go, but shared, published, discussed or protected.'}
+        largest:
+          type: array
+          maxItems: 10
+          items:
+            type: object
+            additionalProperties: false
+            required: [fileId, name, versions, bytes]
+            properties:
+              fileId: {type: string, format: uuid}
+              name: {type: string}
+              versions: {type: integer, minimum: 1}
+              bytes: {$ref: '#/components/schemas/Bytes'}
     Usage:
       type: object
       additionalProperties: false
-      required: [usedBytes, reservedBytes, limitBytes, maxUploadBytes, asOf]
+      required: [usedBytes, reservedBytes, limitBytes, maxUploadBytes, trashDays, asOf]
       properties:
         usedBytes:
           $ref: '#/components/schemas/Bytes'
@@ -3446,6 +3613,7 @@ components:
         maxUploadBytes:
           $ref: '#/components/schemas/Bytes'
           description: The largest single file this workspace may add.
+        trashDays: {$ref: '#/components/schemas/TrashDays'}
         plan: {type: string, description: Its plan's name. Absent with the standard limits.}
         asOf: {type: string, format: date-time}
     Month:
@@ -3479,15 +3647,17 @@ components:
         name: {type: string, minLength: 1, maxLength: 60}
         storageBytes: {$ref: '#/components/schemas/Bytes'}
         maxUploadBytes: {type: [integer, 'null'], minimum: 1, description: 'Largest single file. null, or anything higher, means the server''s own limit.'}
+        trashDays: {type: [integer, 'null'], minimum: 1, maximum: 3650, description: 'Days in Trash. null means the server''s own number. Left out, it stays as it was.'}
     Plan:
       type: object
       additionalProperties: false
-      required: [id, name, storageBytes, maxUploadBytes, workspaces]
+      required: [id, name, storageBytes, maxUploadBytes, trashDays, workspaces]
       properties:
         id: {type: string, format: uuid}
         name: {type: string}
         storageBytes: {$ref: '#/components/schemas/Bytes'}
         maxUploadBytes: {type: [integer, 'null'], minimum: 1}
+        trashDays: {type: [integer, 'null'], minimum: 1}
         workspaces: {type: integer, minimum: 0}
     CostBody:
       type: object
@@ -3799,6 +3969,8 @@ components:
         versionBy:
           $ref: '#/components/schemas/AddedBy'
         trashedAt: {type: string, format: date-time}
+        deletesAt: {type: string, format: date-time, description: 'In the trash list: when it will be deleted for good. Absent when that is not planned.'}
+        expiresAt: {type: string, format: date-time, description: When a temporary file of an app will be deleted for good.}
         kept:
           type: object
           additionalProperties: false
@@ -3895,6 +4067,7 @@ components:
       properties:
         name: {$ref: '#/components/schemas/Name'}
         parentId: {$ref: '#/components/schemas/ParentId'}
+        expiresAt: {type: 'null', description: Keep a temporary file of an app. A date cannot be set here.}
     UploadIntent:
       oneOf:
       - type: object
@@ -3908,6 +4081,13 @@ components:
           sha256:
             $ref: '#/components/schemas/Sha256'
             description: Of the whole file.
+          keepHours:
+            type: integer
+            minimum: 1
+            maximum: 8760
+            description: >-
+              Only in a connected app's own storage. The file is deleted for good, without going to Trash, this many
+              hours after it is stored, unless someone shares it or the app keeps it (updateItem with expiresAt null).
       - type: object
         title: New version
         additionalProperties: false
@@ -3952,10 +4132,11 @@ components:
       type: object
       additionalProperties: false
       description: One version of a file.
-      required: [id, fileId, bytes, sha256, mediaType, createdAt]
+      required: [id, fileId, number, bytes, sha256, mediaType, createdAt]
       properties:
         id: {type: string, format: uuid}
         fileId: {type: string, format: uuid}
+        number: {type: integer, minimum: 1, description: 'Stays the same when earlier versions are removed, so there can be gaps.'}
         bytes: {$ref: '#/components/schemas/Bytes'}
         sha256: {$ref: '#/components/schemas/Sha256'}
         mediaType: {type: string}
@@ -4348,6 +4529,7 @@ components:
       - entry.purged
       - version.created
       - version.restored
+      - version.removed
       - grant.created
       - grant.revoked
       - review.created

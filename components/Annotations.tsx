@@ -23,7 +23,7 @@ import {
   maxComment,
   visualType,
 } from '../lib/annotations'
-import { type Item, type Version } from '../lib/types'
+import { versionNumber, type Item, type Version } from '../lib/types'
 import ReviewArt from './ReviewArt'
 
 type Props = {
@@ -46,7 +46,7 @@ const where = (a?: Anchor) =>
 export default function Annotations({ access, item, version, close, children, backTo }: Props) {
   const { reviewer } = access
   const versionId = version.id
-  const number = item.versions.findIndex((v) => v.id === versionId) + 1
+  const number = versionNumber(item, versionId)
   const room = access.reviewVersion === versionId ? access.room : undefined
   const threads = access.threads.filter((t) => t.versionId === versionId)
   const [page, turn] = useState(1)

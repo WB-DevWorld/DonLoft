@@ -45,7 +45,7 @@ import {
   Layers3,
 } from 'lucide-react'
 import { Modal, Choice, FolderArt, TypeIcon } from './Visual'
-import { Item, latest, uid, bytes, stamp, Grant } from '../lib/types'
+import { Item, latest, uid, bytes, stamp, versionNumber, Grant } from '../lib/types'
 import { ancestry, colors, descendants, label, ownerOf } from '../lib/model'
 export type Action =
   'new' | 'rename' | 'move' | 'copy' | 'share' | 'publish' | 'peer' | 'purge' | 'details' | 'trash'
@@ -215,7 +215,7 @@ export function Actions({
           <div>
             <strong>{x.name}</strong>
             <small>
-              {label(x.space)} · Version {x.versions.length} · {bytes(v!.size)}
+              {label(x.space)} · Version {versionNumber(x)} · {bytes(v!.size)}
             </small>
           </div>
         </div>
@@ -505,7 +505,7 @@ export function Actions({
                       [
                         'Publication',
                         pinnedNumber(x)
-                          ? 'Pinned to v' + pinnedNumber(x) + ' · Latest v' + x.versions.length
+                          ? 'Pinned to v' + pinnedNumber(x) + ' · Latest v' + versionNumber(x)
                           : x.publicId
                             ? 'Unavailable'
                             : 'Off',
@@ -622,7 +622,7 @@ function AccessInspector({
   collections: Collection[]
 }) {
   const shared = x.grants || []
-  const current = x.versions.length
+  const current = versionNumber(x)
   const pinned = pinnedNumber(x)
   const renamed = Boolean(x.publicId && x.publishedName && x.publishedName !== x.name)
   const [address, setAddress] = useState('')
@@ -636,7 +636,7 @@ function AccessInspector({
     x.id,
   )
   const grants = appUses(x)
-  const pinnedReview = x.versions.findIndex((v) => v.id === x.reviewVersion) + 1
+  const pinnedReview = versionNumber(x, x.reviewVersion ?? '')
   const [error, fail] = useState('')
   const [feedback, say] = useState('')
   const [confirm, setConfirm] = useState('')
@@ -988,7 +988,7 @@ function AccessInspector({
             <Layers3 /> Published collections
           </h3>
           {publishedUses.map((use) => {
-            const revision = x.versions.findIndex((v) => v.id === use.versionId) + 1
+            const revision = versionNumber(x, use.versionId)
             return (
               <p key={use.id}>
                 <strong>{use.title}</strong> · {revision ? 'v' + revision : 'Unavailable'}

@@ -1314,7 +1314,12 @@ export default function Home() {
             />
           )}
           {!searching && (
-            <PageNote {...{ page, connected, space }} inFolder={!!here} offlineReady={shell} />
+            <PageNote
+              {...{ page, connected, space }}
+              inFolder={!!here}
+              offlineReady={shell}
+              trashDays={quota?.trashDays}
+            />
           )}
           {specialty ? (
             home ? (
@@ -1410,6 +1415,17 @@ export default function Home() {
                 key={space + page}
                 {...{ items, space, go, notify, quota }}
                 billing={page === 'Billing'}
+                cleanup={
+                  connected && remote.current
+                    ? {
+                        session: remote.current,
+                        changed: async (id) => {
+                          workspace.history.current.delete(id)
+                          await workspace.reload()
+                        },
+                      }
+                    : undefined
+                }
                 loadMonths={
                   connected
                     ? async () => {
@@ -1669,7 +1685,10 @@ export default function Home() {
               active,
               {
                 date: Date.now(),
-                versions: [...active.versions, { ...v, id: uid(), by: 'You', date: Date.now() }],
+                versions: [
+                  ...active.versions,
+                  { ...v, id: uid(), n: undefined, by: 'You', date: Date.now() },
+                ],
               },
               'Restored as a new version',
               restoreVersionIntent(active, v),

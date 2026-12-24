@@ -92,7 +92,9 @@ const sections: Section[] = [
     heading: 'How long we keep data',
     body: [
       [
-        'Files and their versions: until you delete them. Items in Trash are deleted for good 30 days after you trash them, or sooner if you empty Trash.',
+        'Files and their versions: until you delete them. The owner of a workspace can also set a limit on how long earlier versions stay.',
+        'Items in Trash: deleted for good 30 days after you trash them, unless the Storage page shows another time, or sooner if you empty Trash.',
+        'Temporary files an app stores in its own space: until the time the app set.',
         'Database backups: up to 14 days, then they are overwritten.',
         'Sign-in sessions: until you sign out or they expire.',
         'Reports of harmful content: the details, contact address and link until 180 days after we decide. We keep the reason and the decision.',

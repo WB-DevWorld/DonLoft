@@ -4,6 +4,7 @@ import { carryAbout } from '../about.ts'
 import { noteActivity } from '../activity.ts'
 import { actorOf, parse, type Deps } from '../app.ts'
 import { requireRole } from '../auth.ts'
+import { TRASH_PLAN, trashDays } from '../cleanup.ts'
 import type { Queryable } from '../db.ts'
 import {
   decodeCursor,
@@ -20,6 +21,7 @@ import {
 import { conflict } from '../errors.ts'
 import { emit } from '../events.ts'
 import { once } from '../idempotency.ts'
+import { heldBelow } from '../holds.ts'
 import { cleanName } from '../names.ts'
 import { mediaFor } from '../renditions.ts'
 import { handoffsFor } from './handoffs.ts'
@@ -65,7 +67,7 @@ type ItemParams = { scopeId: string; itemId: string }
 const likeText = (s: string) => s.replace(/[\\%_]/g, (m) => `\\${m}`)
 
 export const itemRoutes =
-  ({ db }: Deps): FastifyPluginAsync =>
+  ({ db, config }: Deps): FastifyPluginAsync =>
   async (app) => {
     app.get<{ Params: ScopeParams; Querystring: Record<string, string> }>('/scopes/:scopeId/items', async (req) => {
       const actor = actorOf(req)
@@ -78,9 +80,13 @@ export const itemRoutes =
         const params: unknown[] = [req.params.scopeId]
         const where: string[] = []
         let from: string
+        let columns = ENTRY_COLUMNS
         if (p.view === 'trash') {
           // Trash lists the items that were trashed directly, not their hidden descendants.
-          from = ENTRY_FROM
+          from = `${ENTRY_FROM} ${TRASH_PLAN}`
+          params.push(config.trashRetentionDays)
+          columns += `, CASE WHEN ${heldBelow('e.scope_id', 'e.id')} THEN NULL
+            ELSE e.trashed_at + make_interval(days => ${trashDays('$2')}) END AS deletes_at`
           where.push('e.scope_id = $1', `e.state = 'trashed'`)
         } else if (live) {
           // Every live item (all, starred, or a search): active, and not under a folder that is in Trash
@@ -124,7 +130,7 @@ export const itemRoutes =
         }
         params.push(p.limit + 1)
         const r = await q.query<EntryRow>(
-          `SELECT ${ENTRY_COLUMNS} FROM ${from} WHERE ${where.join(' AND ')}
+          `SELECT ${columns} FROM ${from} WHERE ${where.join(' AND ')}
            ORDER BY (e.kind = 'file')::int, e.normalized_name, e.id LIMIT $${params.length}`,
           params,
         )

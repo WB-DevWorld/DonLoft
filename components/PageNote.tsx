@@ -3,6 +3,7 @@
 import { Info } from 'lucide-react'
 import type { Space } from '../lib/types'
 import { label } from '../lib/model'
+import { trashNote } from '../lib/cleanup'
 
 export function PageNote(p: {
   page: string
@@ -11,6 +12,8 @@ export function PageNote(p: {
   inFolder: boolean
   /** Whether this browser can open DonLoft without a connection. */
   offlineReady: boolean
+  /** Days the server keeps items in Trash; null when it never empties it. */
+  trashDays?: number | null
 }) {
   const { page, connected, space, offlineReady } = p
   const shared = page === 'Shared',
@@ -35,8 +38,7 @@ export function PageNote(p: {
               : 'Sharing is simulated in this browser. No invitations are sent.'
             : trash
               ? connected
-                ? 'Items here are deleted for good after 30 days. Restoring brings them back for ' +
-                  (space === 'cetech' ? 'the workspace only.' : 'you only.')
+                ? trashNote(p.trashDays === undefined ? 30 : p.trashDays, space === 'cetech')
                 : 'Restore items without old permissions, or delete them permanently.'
               : page === 'Public'
                 ? connected
