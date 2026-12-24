@@ -91,6 +91,7 @@ file by hand when the restore is accepted.
 | Back up now | `docker compose exec backup backup.sh once` |
 | List backups | `docker compose exec backup ls -l /backups` |
 | Run the weekly restore check now (live data untouched) | `docker compose exec backup backup.sh check` |
+| List the copies made before each update ([releases](../../docs/ops/releases.md)) | `docker compose exec backup sh -c 'ls -l /backups/before-update-*'` |
 | Check one backup | `docker compose exec backup backup.sh verify /backups/donloft-<time>.dump` |
 | Restore into the live database | `docker compose stop api && docker compose exec backup backup.sh restore /backups/donloft-<time>.dump`, read what the log says about access, then `docker compose start api` |
 | Copy a backup off the server | `docker compose cp backup:/backups/donloft-<time>.dump .` |

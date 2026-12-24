@@ -55,6 +55,11 @@ squash merge copies the text of every commit in the pull request, so one such co
 build of the whole merge. It happened with pull request 120 on 24 December 2026. Give a merge its own
 title and text, and look afterwards that the checks of `main` started.
 
+## Releases built in GitHub
+
+Prepared, not switched on: [releases](releases.md) describes how staging gets finished images, a backup
+before each update and a way back.
+
 ## Smoke test
 
 `.github/workflows/staging-smoke.yml` checks staging from outside after every merge to `main` (it

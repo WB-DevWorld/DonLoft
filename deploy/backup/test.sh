@@ -306,4 +306,27 @@ dropdb empty
 for _ in 1 2 3; do sleep 1; backup.sh once >/dev/null; done
 is "only the newest backups are kept" "$(find "$BACKUP_DIR" -name 'donloft-*' | wc -l)" 9
 [ -f "$back" ] || fail "rotation removed the copy made before the restore"
+
+# Before an update: one copy for each release, kept apart from the nightly ones
+old=1111111111111111111111111111111111111111 new=2222222222222222222222222222222222222222
+saved() { find "$BACKUP_DIR" -name 'before-update-*.dump' | wc -l; }
+passes "a release saves the database first" backup.sh before-update "$old"
+is "one copy, and the nightly ones stay" "$(saved) $(find "$BACKUP_DIR" -name 'donloft-*' | wc -l)" "1 9"
+passes "the same release again" backup.sh before-update "$old"
+is "saves nothing twice" "$(saved)" 1
+passes "that copy proves itself" backup.sh verify "$(find "$BACKUP_DIR" -name 'before-update-*.dump')"
+refuses "a release without a name" "needs the commit" backup.sh before-update ""
+refuses "a database that does not answer stops the update" "" env PGHOST=/nowhere backup.sh before-update "$new"
+is "and the release is not marked as saved" "$(cat "$BACKUP_DIR/LAST_RELEASE")" "$old"
+sql -c "create table later (id int)"
+passes "the next release saves too" backup.sh before-update "$new"
+sql -c "create table after_update (id int)"
+passes "going back to the data before it" backup.sh restore "$(find "$BACKUP_DIR" -name 'before-update-*-222222222222.dump')"
+is "brings back what was there then, and nothing newer" "$(sql -c "select to_regclass('later') is not null, to_regclass('after_update') is null")" "t|t"
+for n in 3 4 5 6; do sleep 1; backup.sh before-update "$n$n$n$n" >/dev/null; done
+is "the newest five are kept" "$(saved)" 5
+createdb fresh
+passes "a new, empty database has nothing to save" env PGDATABASE=fresh backup.sh before-update 77
+says "nothing to save"
+is "so no copy is made" "$(saved)" 5
 echo "All backup tests passed"

@@ -15,6 +15,10 @@
 #                           whatever is not known to be still allowed, and leaves owners their files.
 #                           Accounts people closed and what staff blocked stay closed in every case
 #   backup.sh record        write down now who may open what (the loop does it every five minutes)
+#   backup.sh before-update RELEASE
+#                           save the database before RELEASE replaces the running one, once for each
+#                           release; the newest BACKUP_KEEP_UPDATES (default 5) stay. The new API starts
+#                           only after it succeeded (deploy/release/release.mjs)
 #   backup.sh fresh         exit 0 when the newest backup and the record of access are recent and the
 #                           last restore check did not fail (health check)
 #
@@ -116,6 +120,29 @@ take() {
     rm -f "$old" "$old.tables" "$old.sha256"
     log "removed $old"
   done
+}
+
+before_update() {
+  case "${1:-}" in '' | *[!0-9a-f]*) die "before-update needs the commit of the release" ;; esac
+  if [ "$(cat "$DIR/LAST_RELEASE" 2>/dev/null || true)" = "$1" ]; then
+    log "release $1 is already here, nothing to save"
+    return 0
+  fi
+  # An assignment, so that a database that does not answer stops the update.
+  there=$(psql -X -At -c "select to_regclass('public.schema_migration') is not null")
+  if [ "$there" = t ]; then
+    out="$DIR/before-update-$(date -u +%Y%m%dT%H%M%SZ)-$(echo "$1" | cut -c1-12).dump"
+    dump_to "$out"
+    record # as in take: who may open what, no older than the copy
+    log "wrote $out, the database before release $1 ($(wc -c <"$out") bytes)"
+    find "$DIR" -maxdepth 1 -name 'before-update-*.dump' | sort -r | tail -n +"$((${BACKUP_KEEP_UPDATES:-5} + 1))" | while read -r old; do
+      rm -f "$old" "$old.tables" "$old.sha256"
+      log "removed $old"
+    done
+  else
+    log "a new database, nothing to save"
+  fi
+  echo "$1" >"$DIR/LAST_RELEASE"
 }
 
 checksum() {
@@ -563,7 +590,8 @@ check_due() {
 
 offsite_due() {
   [ -n "${BACKUP_S3_BUCKET:-}" ] && [ -n "$(newest)" ] || return 1
-  [ ! -f "$DIR/LAST_OFFSITE" ] || [ -n "$(find "$(newest)" -newer "$DIR/LAST_OFFSITE")" ]
+  [ ! -f "$DIR/LAST_OFFSITE" ] ||
+    [ -n "$(find "$DIR" -maxdepth 1 \( -name 'donloft-*.dump' -o -name 'before-update-*.dump' \) -newer "$DIR/LAST_OFFSITE")" ]
 }
 offsite_check_due() {
   [ -n "${BACKUP_S3_BUCKET:-}" ] && [ -f "$DIR/LAST_OFFSITE" ] || return 1
@@ -573,7 +601,7 @@ offsite_check_due() {
 
 mkdir -p "$DIR"
 case "${1:-loop}" in
-  once | check | verify | restore | record)
+  once | check | verify | restore | record | before-update)
     exec 9>"$DIR/.lock"
     flock 9
     ;;
@@ -581,6 +609,7 @@ esac
 case "${1:-loop}" in
   once) take ;;
   record) record ;;
+  before-update) before_update "${2:-}" ;;
   check) check; publish ;;
   # After deploy/production/renew-logs.sh wrote LOGS_SINCE.
   publish) publish ;;

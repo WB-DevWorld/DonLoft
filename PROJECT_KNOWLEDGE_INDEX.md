@@ -56,6 +56,7 @@ DonLoft keeps files for people, teams and other apps. It runs on staging; it has
 | --- | --- |
 | [Incidents and recovery](docs/ops/incidents.md) | What to do, what can be recovered |
 | [Deploy](docs/ops/deploy.md), [staging stack and backups](deploy/staging/README.md) | Staging |
+| [Releases](docs/ops/releases.md) | Images built in GitHub, the backup before each update, going back, the switch |
 | [Production](docs/ops/production.md) | Seven gates, deploy, lost server, rollback |
 | [Monitoring](docs/ops/monitoring.md) | Log and metrics |
 | [Storage](docs/ops/storage.md) | Disk, buckets, moving files, the storage report |

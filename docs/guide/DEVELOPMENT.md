@@ -49,6 +49,7 @@ Result on 24 December at `9a04db0`: web 245 passed, 0 failed, 39 lint warnings a
 | Browser journeys | `tests/e2e/*.mjs` | One after another; they share a port | An API build, `npm run kit`, and a web build with `NEXT_PUBLIC_API_URL=http://127.0.0.1:8797` |
 | Accessibility | `tests/e2e/accessibility.mjs` | Same | Same |
 | Production rehearsal | `deploy/production/rehearse.sh` | By hand or CI | Docker |
+| Release rehearsal | `deploy/release/rehearse.sh` | By hand or CI | Docker |
 | Load | `scripts/load-test.mjs` | By hand | A local database. Never a shared server |
 
 **What we test for.** Any change to who can open something needs a test that the wrong person is refused. An action people rely on needs three failures: refused, no answer, and an answer lost on its way back ([lesson 25](../knowledge/LESSONS_LEARNED.md#25-make-each-action-fail-before-you-believe-its-message)). Write the failing test first. A test that sometimes fails is a fault until shown otherwise.
@@ -84,6 +85,7 @@ Where to put things is in the [guide for AI agents](../knowledge/AI_AGENT_GUIDE.
 | `scanner` | `main`, weekly, or label `full-ci` | The real virus scanner finds the harmless test virus |
 | `e2e` | `main`, weekly, or label `full-ci` | Journeys and accessibility in Chromium |
 | `webkit` | Same | Journeys in Safari's engine |
+| `release-rehearsal` | Same | Staging's releases with real images: update, failed backup, failed start, going back |
 | `staging-kit` | Same | The whole stack starts, opens no host port; the production rehearsal |
 | `report` | After a failure outside a pull request | Opens an issue |
 
@@ -91,6 +93,7 @@ Where to put things is in the [guide for AI agents](../knowledge/AI_AGENT_GUIDE.
 
 | Other workflow | Does |
 | --- | --- |
+| [`release.yml`](../../.github/workflows/release.yml) | After CI passes on `main`: builds the images and moves the branch `deploy-staging` ([releases](../ops/releases.md)) |
 | [`staging-smoke.yml`](../../.github/workflows/staging-smoke.yml) | After each merge and every 3 hours: is staging up, does it run this code, are backups fresh |
 | [`production-smoke.yml`](../../.github/workflows/production-smoke.yml) | Hourly, off until production exists |
 | [`dependabot-automerge.yml`](../../.github/workflows/dependabot-automerge.yml) | Merges small dependency updates that pass |
