@@ -46,7 +46,7 @@ A **scope** is a workspace. An **entry** is a file or folder. A **version** poin
 | `team_settings` | 0020 | A team's own rules |
 | `connected_app` | 0017 | An app and the storage that is its own |
 | **Files** | | |
-| `entry` | 0001 | A file or folder: name, parent, state (`active`, `trashed`, `purged`), revision |
+| `entry` | 0001, 0056 | A file or folder: name, parent, state (`active`, `trashed`, `purged`), revision, and in a team who looks after it when that is not who added it |
 | `file_version` | 0001, 0063 | One saved state of a file. `removed_at` when an earlier version was cleaned up; the row stays |
 | `content` | 0001, 0012, 0034 | The bytes' length and SHA-256, how the digest was checked, and whether the file is safe to open |
 | `file_content_ref` | 0001 | Counts the same contents once for each file when charging space |
@@ -66,8 +66,11 @@ A **scope** is a workspace. An **entry** is a file or folder. A **version** poin
 | `rendition` | 0008 | Smaller pictures made from a file |
 | `processing_job` | 0008 | Photos waiting for their sizes |
 | **Sharing** | | |
-| `access_grant` | 0002 | One person may download one version |
-| `access_invite` | 0006 | An invitation not yet opened |
+| `access_grant` | 0002, 0054 | One person may view, download or edit a file or folder: one version, or always the latest when `version_id` is empty |
+| `access_invite` | 0006, 0054 | An invitation not yet opened |
+| `share_cut` | 0054 | Something inside a shared folder that a share no longer reaches, because it was restored from Trash |
+| `share_reach` | 0054 | A view: everything inside folders that people can reach now. The backup's closing step reads it |
+| `access_request` | 0055 | Someone asked for access, with their verified email and message, and who decided |
 | `file_link` | 0007, 0052 | Review links and public pages, with password, limit and count |
 | `public_page` | 0053 | What an owner chose for a public page: title, description, picture text, search engines, other websites |
 | `page_view` | 0057 | How often a public page was opened, by day. Never who |

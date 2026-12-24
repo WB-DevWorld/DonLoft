@@ -7,11 +7,13 @@ import { placeHold, releaseHolds } from '../holds.ts'
 import { decodeCursor, encodeCursor, lockTree } from '../entries.ts'
 import { badRequest, conflict, notFound } from '../errors.ts'
 import { clientIp, enforce, RateLimiter } from '../ratelimit.ts'
-import { outsideVersion, REASONS } from '../takedown.ts'
 import { mediaTakedown } from '../media-addresses.ts'
+import { openGrant } from '../shares.ts'
+import { REASONS } from '../takedown.ts'
 import { gallery, drop } from './collections.ts'
 import { resolveLink } from './links.ts'
 import { operatorsOnly } from './operator.ts'
+import { shownVersion } from './shared.ts'
 
 /**
  * Abuse reports, takedowns, support lookups and reading the audit trail (docs/32-moderation.md).
@@ -31,6 +33,8 @@ const ReportBody = z
     allowOpen: z.boolean().default(false),
   })
   .strict()
+/** In a shared folder, `itemId` is the file the report is about. */
+const SharedReport = ReportBody.extend({ itemId: z.uuid().optional() })
 type Report = z.infer<typeof ReportBody>
 type Target = 'file' | 'collection' | 'request'
 interface Seen {
@@ -170,24 +174,16 @@ export const reportRoutes =
       await saveReport(db, { scopeId: d.scope_id, kind: 'request', id: d.id, via: 'request', name: d.title, token: req.params.token }, body)
       return reply.code(201).send(received)
     })
-    // A file someone shared with the signed-in person.
+    // A file someone shared with the signed-in person, itself or in a folder.
     app.post<{ Params: { accessId: string } }>('/shared/:accessId/report', async (req, reply) => {
       const actor = actorOf(req)
       await limited(req)
-      const body = parse(ReportBody, req.body)
-      const id = z.uuid().safeParse(req.params.accessId)
-      if (!id.success) throw notFound()
-      const g = await db.query<{ scope_id: string; file_id: string; version_id: string }>(
-        `SELECT g.scope_id, g.file_id, g.version_id FROM access_grant g JOIN storage_scope s ON s.id = g.scope_id AND s.state = 'active'
-         WHERE g.id = $1 AND g.principal_id = $2 AND g.revoked_at IS NULL AND (g.expires_at IS NULL OR g.expires_at > now())`,
-        [id.data, actor.principalId],
-      )
-      const s = g.rows[0]
-      if (!s) throw notFound()
-      const { file } = await outsideVersion(db, s.scope_id, s.file_id, s.version_id)
+      const { itemId, ...body } = parse(SharedReport, req.body)
+      const g = await openGrant(db, actor, req.params.accessId, 'viewer')
+      const { file, version } = await shownVersion(db, g, itemId ?? g.file_id)
       await saveReport(
         db,
-        { scopeId: s.scope_id, kind: 'file', id: s.file_id, versionId: s.version_id, via: 'shared', name: file.display_name, reporter: actor.principalId },
+        { scopeId: g.scope_id, kind: 'file', id: file.id, versionId: version.id, via: 'shared', name: file.display_name, reporter: actor.principalId },
         body,
       )
       return reply.code(201).send(received)

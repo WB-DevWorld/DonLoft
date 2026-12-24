@@ -272,3 +272,56 @@ test('the choose-organization link goes to the right AccessLobby website', () =>
   assert.equal(websiteOf('https://stagingapi.accesslobby.com'), 'https://staging.accesslobby.com')
   assert.equal(websiteOf('https://api.accesslobby.com'), 'https://app.accesslobby.com')
 })
+
+test('what someone looked after goes to another member, and gives nobody access', async () => {
+  const t = await team()
+  try {
+    const scope = await t.open()
+    const at = `/v1/scopes/${scope}`
+    const [ama, kofi, yaw] = [await t.idOf('ama'), await t.idOf('kofi'), await t.idOf('yaw')]
+    await t.call('ama', 'PATCH', `${at}/team`, { outsideSharing: 'editors' })
+    for (const p of ['kofi', 'yaw']) await t.call(p, 'GET', '/v1/team')
+    await t.call('ama', 'PUT', `${at}/team/members/${kofi}`, { access: 'editor' })
+    await t.call('ama', 'PUT', `${at}/team/members/${yaw}`, { access: 'viewer' })
+    const { fileId } = await upload(t, 'kofi', scope, 'plan.txt', 'plan')
+    const folder = (await t.call('kofi', 'POST', `${at}/folders`, { name: 'In', parentId: null })).json().id
+    const mine = await upload(t, 'ama', scope, 'mine.txt', 'mine')
+    const request = await t.call('kofi', 'PUT', `${at}/requests/${randomUUID()}`, {
+      title: 'Receipts', folderId: folder, open: true, expiresAt: new Date(Date.now() + 5 * 86400000).toISOString(),
+    })
+    assert.equal(request.statusCode, 200, request.body)
+    const { token } = (await t.call('kofi', 'POST', `${at}/items/${fileId}/invites`, { anyone: true })).json()
+    assert.equal((await t.call('guest', 'POST', '/v1/invites/claim', { token })).statusCode, 200)
+    const unused = (await t.call('kofi', 'POST', `${at}/items/${fileId}/invites`, { anyone: true })).json().token
+
+    const over = (by: string, from: string, to: string) => t.call(by, 'POST', `${at}/team/members/${from}/handover`, { to })
+    assert.equal((await t.call('kofi', 'GET', `${at}/team/responsibilities`)).statusCode, 404)
+    assert.equal((await over('kofi', kofi, ama)).statusCode, 404)
+    assert.equal((await over('ama', kofi, yaw)).json().code, 'cannot_look_after')
+    assert.equal((await over('ama', kofi, await t.idOf('guest'))).json().code, 'cannot_look_after')
+    assert.equal((await over('ama', kofi, kofi)).json().code, 'same_person')
+    assert.equal((await over('ama', await t.idOf('guest'), ama)).statusCode, 404)
+
+    assert.equal((await t.call('ama', 'PUT', `${at}/team/members/${kofi}`, { access: 'none' })).statusCode, 204)
+    const held = async () => (await t.call('ama', 'GET', `${at}/team/responsibilities`)).json().people
+    assert.deepEqual((await held()).find((p: { id: string }) => p.id === kofi), {
+      id: kofi, name: 'kofi', left: true, files: 1, folders: 1, requests: 1, shares: 1,
+    })
+    const done = await over('ama', kofi, ama)
+    assert.deepEqual([done.statusCode, done.json()], [200, { files: 1, folders: 1, requests: 1, shares: 1 }], done.body)
+    assert.deepEqual((await held()).map((p: { name: string; files: number }) => [p.name, p.files]), [['ama', 2]])
+    assert.deepEqual((await over('ama', kofi, ama)).json(), { files: 0, folders: 0, requests: 0, shares: 0 })
+
+    const items = (await t.call('ama', 'GET', `${at}/items`)).json().items as { id: string; addedBy: { name: string }; responsible?: { name: string } }[]
+    const plan = items.find((x) => x.id === fileId)!
+    assert.deepEqual([plan.addedBy.name, plan.responsible?.name], ['kofi', 'ama'], 'who added it stays written down')
+    assert.equal(items.find((x) => x.id === mine.fileId)!.responsible, undefined)
+    assert.equal((await t.call('guest', 'GET', '/v1/shared')).json().items.length, 1, 'recipients keep what they have')
+    assert.equal((await t.call('kofi', 'GET', `${at}/items`)).statusCode, 404)
+    assert.notEqual((await t.call('kofi', 'POST', '/v1/invites/claim', { token: unused })).statusCode, 200, 'an unused invitation is no way back')
+    const log = (await t.call('ama', 'GET', `${at}/activity`)).json().items as { action: string }[]
+    assert.equal(log.filter((x) => x.action === 'member.handover').length, 1)
+  } finally {
+    await t.close()
+  }
+})

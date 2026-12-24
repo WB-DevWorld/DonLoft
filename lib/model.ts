@@ -10,7 +10,9 @@ export const nameTeam = (name: string) => {
 export const label = (s: Space) => (s === 'personal' ? 'Personal' : teamName)
 /** Who a file belongs to. A team owns its files, whoever added them. */
 export const ownerOf = (x: Item) =>
-  (x.from || label(x.space)) + (x.addedBy ? ' · added by ' + x.addedBy : '')
+  (x.from || label(x.space)) +
+  (x.addedBy ? ' · added by ' + x.addedBy : '') +
+  (x.keeper ? ' · looked after by ' + x.keeper : '')
 export const key = 'donloft.review.v33'
 export const types = ['Images', 'Documents', 'Video', 'Audio', 'Other']
 // Browsers may attach transport parameters such as charset to the same media type.

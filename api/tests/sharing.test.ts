@@ -142,11 +142,11 @@ describe('named sharing', () => {
     assert.equal((await ama.share(file, (await kofi.me()).principalId, { expiresAt: '2000-01-01T00:00:00Z' })).statusCode, 400)
   })
 
-  test('refuses preview-only and edit roles, self-sharing, stale revisions and strangers', async () => {
+  test('refuses unknown roles, editing one version, self-sharing, stale revisions and strangers', async () => {
     const ama = as('rules-owner')
     const kofiId = (await as('rules-reader').me()).principalId
     const file = await ama.file('b.txt', 'b')
-    assert.equal((await ama.share(file, kofiId, { role: 'viewer' })).statusCode, 400)
+    assert.equal((await ama.share(file, kofiId, { role: 'owner' })).statusCode, 400)
     assert.equal((await ama.share(file, kofiId, { role: 'editor' })).statusCode, 400)
     assert.equal((await ama.share(file, (await ama.me()).principalId)).statusCode, 400)
     assert.equal((await ama.share({ ...file, revision: 9 }, kofiId)).statusCode, 412)
@@ -225,7 +225,7 @@ describe('invitation links', () => {
     const file = await owner.file('brief.pdf', 'the brief')
     const s = await owner.scope()
     const make = (body: object) => owner.req('POST', `/v1/scopes/${s}/items/${file.id}/invites`, body)
-    assert.equal((await make({ versionId: file.versionId, anyone: true, label: 'x', role: 'viewer' })).statusCode, 400)
+    assert.equal((await make({ versionId: file.versionId, anyone: true, label: 'x', role: 'editor' })).statusCode, 400)
     const r = await make({ versionId: file.versionId, anyone: true, label: 'Akosua' })
     assert.equal(r.statusCode, 201, r.body)
     const { token, id } = r.json()
