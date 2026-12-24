@@ -109,7 +109,7 @@ PF1 to PF10 as first written on 24 December. What changed since is in [Where the
 
 ## Where the talks stand
 
-**24 December 2026, 19:00 UTC. Not closed.** Seven answers came in writing: [DonLoft media](https://github.com/WB-DevWorld/DonLoft/issues/122#issuecomment-8042770441), [storefront](https://github.com/WB-DevWorld/DonLoft/issues/122#issuecomment-8043011826), [AccessLobby](https://github.com/WB-DevWorld/DonLoft/issues/122#issuecomment-8043107909), [Medusa](https://github.com/WB-DevWorld/DonLoft/issues/122#issuecomment-8043108697), [Tool Tracker](https://github.com/WB-DevWorld/DonLoft/issues/122#issuecomment-8043121039), [Matlao](https://github.com/WB-DevWorld/DonLoft/issues/122#issuecomment-8043128212) and [POII](https://github.com/WB-DevWorld/DonLoft/issues/122#issuecomment-8043206100). **No answer yet from the Commerce Bridge, PIM and ERPNext teams**, who would do most of the work. Silence is not agreement. First answers are asked for by Friday 25 December, 18:00 Ghana time.
+**24 December 2026, 18:55 UTC. Not closed.** Seven answers came in writing: [DonLoft media](https://github.com/WB-DevWorld/DonLoft/issues/122#issuecomment-8042770441), [storefront](https://github.com/WB-DevWorld/DonLoft/issues/122#issuecomment-8043011826), [AccessLobby](https://github.com/WB-DevWorld/DonLoft/issues/122#issuecomment-8043107909), [Medusa](https://github.com/WB-DevWorld/DonLoft/issues/122#issuecomment-8043108697), [Tool Tracker](https://github.com/WB-DevWorld/DonLoft/issues/122#issuecomment-8043121039), [Matlao](https://github.com/WB-DevWorld/DonLoft/issues/122#issuecomment-8043128212) and [POII](https://github.com/WB-DevWorld/DonLoft/issues/122#issuecomment-8043206100). **No answer yet from the Commerce Bridge, PIM and ERPNext teams**, who would do most of the work. Silence is not agreement. First answers are asked for by Friday 25 December, 18:00 Ghana time.
 
 No team that answered objects to a proposal as a whole. What they changed:
 
@@ -128,6 +128,20 @@ No team that answered objects to a proposal as a whole. What they changed:
 | PF11 (new) | **"Take down now"**: a manager can remove a published file at once, Cloudflare's copy included, whatever still uses it | POII. Against it: a wrong press leaves a gap on a page. A tested written procedure that takes minutes would do too | Bridge |
 | PF12 (new) | **Pictures named by an order are kept** for as long as orders need them. Until the Bridge can tell, unused pictures stay 12 months, not 30 days. PF11 goes before this | Medusa. 12 months is a guess, and storage costs money | Bridge |
 | PF13 (new) | Staff read, when they add a PDF, that it goes public with its hidden details | POII | PIM |
+
+## The ideal, for the next 10 to 20 years
+
+The owner asked all teams for a debate about the best architecture, not limited by what exists: [Complicated-Storefront issue 141](https://github.com/WB-DevWorld/Complicated-Storefront/issues/141). It does not change the plan above. RECOMMENDED by DonLoft there, not agreed:
+
+- The product record holds the meaning of a file and a lasting ID. A file service keeps it, and a separate public store delivers it, also while every app of ours is down.
+- Public addresses stand under a name that belongs to the business, with a random ID for each business and file version. The fingerprint stays in the record.
+- A file taken down stays down, also after a restore from a backup.
+- Photos and texts are *contributed*: owned by one business, private unless it shares them, with terms and an end date.
+- One shared file service for all apps, and DonLoft as that service, NEED VALIDATION. DonLoft would fail one test today: its public files are served by its own API.
+
+**One thing to do now:** give the picture store a neutral public name before its first real picture.
+
+DonLoft's part in issue 141: [position](https://github.com/WB-DevWorld/Complicated-Storefront/issues/141#issuecomment-8043437465) (round 1), [changes after the other teams' answers](https://github.com/WB-DevWorld/Complicated-Storefront/issues/141#issuecomment-8043461594) (round 2) and two draft decision records (round 3). The final records are to stand in `docs/adr/` of CETECH-ERPNext, if that team agrees.
 
 ## What in the owner's brief needs a correction
 
