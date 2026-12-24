@@ -703,6 +703,7 @@ export function itemOf(e: Entry, history?: Revision[], whose?: Partial<Whose>): 
             versionId: h.versionId,
             expires: Date.parse(h.expiresAt),
             live: true as const,
+            ...(h.records ? { records: h.records } : {}),
           })),
         }
       : {}),

@@ -1,5 +1,5 @@
-// A small DonLoft client for an app's own server (docs/31-apps.md). Node 22 or later, no packages.
-// Copy it into the app. api/tests/apps.test.ts runs this file against the real API.
+// The first DonLoft client for an app's own server. Node 22 or later, no packages. It keeps working, but
+// new apps should use the kit in kit/, which does all of this and more (docs/31-apps.md).
 // Never run it in a browser: whoever has the private key is the app.
 import { createHash, createPrivateKey, createPublicKey, randomUUID, sign } from 'node:crypto'
 

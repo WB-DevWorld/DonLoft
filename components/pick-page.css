@@ -1,0 +1,122 @@
+.pick {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-width: 640px;
+  height: 100dvh;
+  margin: 0 auto;
+  padding: 24px 20px 0;
+}
+.pick header {
+  display: grid;
+  gap: 8px;
+}
+.pick h1 {
+  font-size: 1.5rem;
+  overflow-wrap: anywhere;
+}
+.pick p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.pick-spaces,
+.pick-find,
+.pick-actions,
+.pick-term {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.pick-spaces .btn[aria-pressed='true'] {
+  border-color: var(--blue);
+  color: var(--blue);
+}
+.pick-find .picker-search {
+  flex: 1;
+  min-width: 0;
+  min-height: 41px;
+  margin: 0;
+}
+.pick-find .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  flex: none;
+  cursor: pointer;
+}
+.pick-upload {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+.pick-find:has(.pick-upload:focus-visible) .btn {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+.pick-files {
+  flex: 1;
+  min-height: 120px;
+  overflow-y: auto;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.pick-files:empty {
+  display: none;
+}
+.pick-files label {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 10px;
+  border-radius: 10px;
+  cursor: pointer;
+}
+.pick-files label:hover,
+.pick-files label:has(:checked) {
+  background: var(--soft);
+}
+.pick-files input {
+  flex: none;
+  width: auto;
+  margin: 0;
+}
+.pick-files span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.pick-files small {
+  display: block;
+  color: var(--muted);
+}
+.pick-none {
+  flex: 1;
+  padding: 20px 0;
+}
+.pick footer {
+  display: grid;
+  gap: 10px;
+  padding: 14px 0 20px;
+  border-top: 1px solid var(--line);
+}
+.pick footer [role='status']:empty {
+  display: none;
+}
+.pick-term {
+  flex-wrap: wrap;
+}
+.pick-actions {
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+.pick-actions .btn {
+  max-width: 100%;
+  white-space: normal;
+}
+@media (max-width: 480px) {
+  .pick-actions .btn {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+}

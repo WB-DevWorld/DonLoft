@@ -29,12 +29,14 @@ The card says *Connected* after the app's first request.
 
 ## Store and fetch files
 
-[`examples/donloft-app.mjs`](examples/donloft-app.mjs) is a client for Node 22 or later without any
-packages. Copy it into the app. The API tests run that same file.
+The [kit](../kit/README.md) (`donloft-app-kit`) is a TypeScript client for Node 22 or later without any
+packages. The API tests run it against the real API. It is not on a public package registry. Install the file attached
+to a [release](https://github.com/WB-DevWorld/DonLoft/releases) of this repository, or copy
+[`kit/src/index.ts`](../kit/src/index.ts) into the app. The older `examples/donloft-app.mjs` still works.
 
 ```js
 import { readFileSync } from 'node:fs'
-import { donloft } from './donloft-app.mjs'
+import { donloft } from 'donloft-app-kit'
 
 const files = donloft({
   url: 'https://staging.donloft.com',
@@ -62,16 +64,80 @@ await files.remove(saved.fileId)
 - **Temporary files.** `put(name, data, { once, keepHours: 24 })` stores a file that DonLoft deletes by
   itself after that many hours (1 to 8,760). It is deleted for good, not moved to Trash. `keep(fileId)`
   keeps it after all. A time can only be set when a file is first stored, so nothing that was meant to
-  stay can expire. A temporary file stays past its time while it is shared or protected. Each file shows
+  stay can expire. A temporary file stays past its time while it is shared, protected or linked to a record. Each file shows
   its time as `expiresAt`.
 
-`put` holds the whole file in memory. For very large files, send the parts yourself with `files.call`
-and the [upload operations](06-api.yaml).
+For a large file on disk, give `put` the result of `openAsBlob(path)` from `node:fs`. It is then read part by
+part. `files.call` reaches every other operation an app may use.
+
+## Ask a person for a file
+
+The app can send a person to DonLoft to choose one file, or upload one, and give it to that app. The app
+sees nothing else of theirs, and gets nothing if they go back.
+
+First, whoever connected the app sets its **website** on its card on the Developers page, such as
+`https://tools.example.com`. DonLoft sends people back only to addresses there.
+
+```js
+// On your server, when your signed-in user presses "Choose from DonLoft":
+const pick = await files.askForFile({
+  note: 'Receipt for Drill 12',
+  days: 30,
+  accept: ['image/*', 'application/pdf'],
+  record: { type: 'tool', id: '12', label: 'Drill 12', url: 'https://tools.example.com/tools/12' },
+  returnUrl: 'https://tools.example.com/donloft-done',
+})
+// Save pick.id with this user and record, and answer { id: pick.id, url: pick.url }.
+```
+
+```js
+// In the browser, straight from the click:
+import { openPicker, finishPick } from 'donloft-app-kit/browser'
+const { pickId, result } = await openPicker(() => post('/ask-donloft'))
+// On the page at returnUrl:
+finishPick()
+```
+
+```js
+// On your server again. Never trust the browser's word that a file was given.
+const answer = await files.pick(pickId)
+if (answer.state === 'given') await files.receive(answer.receivedId)
+```
+
+- **Check that the pick belongs to your signed-in user** before you use its answer.
+- A pick works for an hour and for one file. It needs only *Read only* access.
+- The person chooses how long the app may download the file. `days` is what the app suggests.
+- The picker opens in its own window, never inside the app's page.
+- The app must be offered to that person: see `DONLOFT_SHARED_APPS` below.
+
+## Link a file to your record
+
+`files.link(record, { fileId })` or `files.link(record, { receivedId })` notes which of your records uses a
+file. A pick with a `record` does it by itself. `files.links()` lists them and `files.unlink(id)` removes one.
+
+- For a file a person gave, they see the record on their Apps page, and a warning that names it before
+  they move that file to Trash.
+- A link gives no access and does not stop anyone from deleting the file. DonLoft's own clean-up leaves alone
+  a temporary file with a link, and an earlier version whose `versionId` is in one.
+- `state` is `unavailable` when the file is in Trash or gone, or the permission ended.
+- DonLoft keeps only what you send: type, ID, label, address and purpose. Leave out anything private.
+
+## Hear what changed
+
+Webhooks tell the app within seconds. The event list has the same events, for catching up after a webhook
+was missed, or instead of webhooks:
+
+```js
+await files.catchUp(await loadPosition(), handleEvent, savePosition)
+```
+
+Handle each event ID once: the same event can come by both ways. `handoff.created` says that a person gave
+the app a file, and `handoff.ended` that they stopped it. See [the event list](30-webhooks.md#the-event-list).
 
 ## Files people give to the app
 
 On the Apps page, or with *Give to an app* in a file's menu, a person lets one app download one version of
-a file for 1, 7, 30 or 90 days. The app looks for new files itself. Once a minute is enough.
+a file for 1, 7, 30 or 90 days. A `handoff.created` event tells the app. It can also look for itself:
 
 ```js
 for (const file of await files.received()) {
@@ -96,7 +162,7 @@ that is registered again gets a new ID, which has to be added again.
 
 In a team, giving a file to an app counts as sharing outside the team, so the team's rule for that applies.
 
-## Without the example
+## Without the kit
 
 Ask AccessLobby for a token: `POST <sign-in address>/protocol/openid-connect/token` with
 `grant_type=client_credentials`, `client_id=machine-<app ID>` and a `private_key_jwt` assertion that
@@ -105,7 +171,7 @@ lasts a minute at most. Send the token to DonLoft as `Authorization: Bearer`. It
 
 The operations an app may call list `appToken` in [the API document](06-api.yaml). They cover storage
 use, listing, folders, uploads, versions, downloads, photo sizes, renaming, copying, Trash and
-restoring, and the files people gave the app. Sharing, links, galleries, comments, webhooks and deleting for good are for people.
+restoring, the files people gave the app, asking for a file, links to records, and the event list. Sharing, links, galleries, comments, webhooks and deleting for good are for people.
 
 ## When DonLoft refuses
 
@@ -117,6 +183,9 @@ restoring, and the files people gave the app. Sharing, links, galleries, comment
 | 403 `app_off` | Switched off in DonLoft | Switch it on there |
 | 403 `app_read_only` | AccessLobby gave it *Read only* | Register it again with *Read and change* |
 | 403 `app_not_allowed` | Apps cannot do this | See the list above |
+| 409 `website_needed` | The app sent an address, but has no website set | Set it on the app's card |
+| 400 `not_on_website` | An address is not on the app's website | Use one that is |
+| 410 `events_gone` | Events after the saved position are no longer kept | List the files, then start from the end |
 | 429 | Too many requests | Wait as long as `Retry-After` says |
 | 503 `app_sign_in_unavailable` | AccessLobby did not answer | Try again after `Retry-After` |
 

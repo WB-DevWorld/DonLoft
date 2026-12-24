@@ -26,6 +26,8 @@ export type AppUse = {
   expires: number
   /** From the server: a real app's access, whether or not that version is loaded here. */
   live?: true
+  /** The app's own records that use the file. */
+  records?: import('./api').UsedFor[]
 }
 export type Item = {
   id: string

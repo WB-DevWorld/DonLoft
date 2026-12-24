@@ -1,0 +1,31 @@
+{
+  "name": "donloft-app-kit",
+  "version": "0.1.0",
+  "description": "Store files in DonLoft from your app, and let people give it files they keep there.",
+  "private": true,
+  "license": "UNLICENSED",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/WB-DevWorld/DonLoft.git",
+    "directory": "kit"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./browser": {
+      "types": "./dist/browser.d.ts",
+      "default": "./dist/browser.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ]
+}
