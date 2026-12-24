@@ -225,9 +225,9 @@ export const linkRoutes =
     // Pass ?version= with the version that was shown: a link that has moved on since answers 409
     // instead of sending another version's bytes under the first one's details.
     app.get<{ Params: { token: string }; Querystring: { version?: string } }>('/links/:token/content', async (req, reply) => {
-      const { version, name } = await resolveLink(db, req.params.token)
+      const { link, version, name } = await resolveLink(db, req.params.token)
       if (req.query.version !== undefined && req.query.version !== version.id)
         throw conflict('version_changed', 'This link now shows a newer version. Open it again.')
-      return sendVersion(req, reply, store, version, name)
+      return sendVersion(req, reply, store, version, name, { scopeId: link.scope_id, kind: 'links' })
     })
   }

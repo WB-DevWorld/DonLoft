@@ -70,6 +70,8 @@ export function Sidebar(p: {
   used: number
   limit: number
   connected: boolean
+  /** Operations holds company figures: on the real server only DonLoft's operators get it. */
+  operator: boolean
   go: (dest: string) => void
   switchSpace: (e: MouseEvent<HTMLButtonElement>) => void
   openActivity: () => void
@@ -103,17 +105,21 @@ export function Sidebar(p: {
                 {i === 1 ? 'Library' : i === 2 ? 'Workspace' : 'Consoles'}
               </span>
             )}
-            {g.map(([name, Icon]) => (
-              <button
-                key={name}
-                aria-current={!p.searching && p.page === name ? 'page' : undefined}
-                onClick={() => (name === 'Activity' ? p.openActivity() : p.go(name.toLowerCase()))}
-              >
-                <Icon />
-                {name}
-                {name === 'Shared' && <span className="badge">{p.sharedCount || ''}</span>}
-              </button>
-            ))}
+            {g
+              .filter(([name]) => name !== 'Operations' || !p.connected || p.operator)
+              .map(([name, Icon]) => (
+                <button
+                  key={name}
+                  aria-current={!p.searching && p.page === name ? 'page' : undefined}
+                  onClick={() =>
+                    name === 'Activity' ? p.openActivity() : p.go(name.toLowerCase())
+                  }
+                >
+                  <Icon />
+                  {name}
+                  {name === 'Shared' && <span className="badge">{p.sharedCount || ''}</span>}
+                </button>
+              ))}
             {i === 1 && (
               <button onClick={p.openViews}>
                 <Bookmark />

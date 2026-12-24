@@ -112,6 +112,7 @@ jobs:
       - run: node tests/e2e/server-files.mjs
       - run: node tests/e2e/workspace-files.mjs
       - run: node --import tsx tests/e2e/stability.mjs
+      - run: node tests/e2e/operator.mjs
       # The same journeys with files going straight to storage
       - run: scripts/test-s3.sh
       - run: node tests/e2e/server-files.mjs && node tests/e2e/workspace-files.mjs

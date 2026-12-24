@@ -41,6 +41,8 @@ tags:
 - name: Comments
 - name: Export
 - name: Webhooks
+- name: Operators
+  description: The people who run DonLoft, named on the server by AccessLobby ID. See 31-usage-and-plans.md.
 - name: Apps
   description: Apps that keep their own files in DonLoft (31-apps.md).
 paths:
@@ -289,6 +291,21 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Usage'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/scopes/{scopeId}/usage/months:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
+    get:
+      operationId: readUsageMonths
+      tags: [Files]
+      summary: What the workspace stored and sent, by month
+      description: Viewer. Up to six UTC months, newest first, from the month the workspace was made.
+      responses:
+        '200':
+          description: Usage by month
+          content:
+            application/json:
+              schema: {type: object, additionalProperties: false, required: [transfersSince, items], properties: {transfersSince: {type: string, format: date-time, description: Transfers were not counted before this.}, items: {type: array, items: {$ref: '#/components/schemas/MonthUsage'}}}}
         default: {$ref: '#/components/responses/Error'}
   /v1/scopes/{scopeId}/activity:
     parameters:
@@ -2052,6 +2069,151 @@ paths:
               schema: {$ref: '#/components/schemas/App'}
         default: {$ref: '#/components/responses/Error'}
 
+  /v1/operator/access:
+    get:
+      operationId: readOperatorAccess
+      tags: [Operators]
+      summary: Whether the signed-in person is one of DonLoft's operators
+      description: Anyone signed in. The other operator routes answer 403 operators_only to everyone else.
+      responses:
+        '200':
+          description: The answer, with the ID to add to DONLOFT_OPERATORS
+          content:
+            application/json:
+              schema: {type: object, additionalProperties: false, required: [operator, accountId], properties: {operator: {type: boolean}, accountId: {type: string, description: The person's AccessLobby ID.}}}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/operator/overview:
+    get:
+      operationId: readOperations
+      tags: [Operators]
+      summary: Health, storage and background work of this server
+      description: Operator. Never holds file names.
+      responses:
+        '200':
+          description: Now
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Operations'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/operator/usage:
+    get:
+      operationId: readAllUsage
+      tags: [Operators]
+      summary: Measured usage of every workspace in one month
+      description: Operator. The totals cover every workspace; at most 500 are listed.
+      parameters:
+      - {$ref: '#/components/parameters/Month'}
+      responses:
+        '200':
+          description: Usage
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/OperatorUsage'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/operator/plans:
+    get:
+      operationId: listPlans
+      tags: [Operators]
+      summary: Plan limits
+      description: Operator. A plan holds limits only. DonLoft knows no prices.
+      responses:
+        '200':
+          description: Plans, and what a workspace without a plan gets
+          content:
+            application/json:
+              schema: {type: object, additionalProperties: false, required: [standard, items], properties: {standard: {type: object, additionalProperties: false, required: [storageBytes, maxUploadBytes], properties: {storageBytes: {$ref: '#/components/schemas/Bytes'}, maxUploadBytes: {$ref: '#/components/schemas/Bytes'}}}, items: {type: array, items: {$ref: '#/components/schemas/Plan'}}}}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/operator/plans/{id}:
+    parameters:
+    - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    put:
+      operationId: savePlan
+      tags: [Operators]
+      summary: Add or change a plan
+      description: Operator. The caller chooses the ID. Its workspaces get the new limits at once.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PlanLimits'}
+      responses:
+        '200':
+          description: Saved
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Plan'}
+        default: {$ref: '#/components/responses/Error'}
+    delete:
+      operationId: deletePlan
+      tags: [Operators]
+      summary: Delete a plan no workspace has
+      description: Operator. Answers 409 plan_in_use otherwise.
+      responses:
+        '204': {description: Done}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/operator/workspaces/{id}/plan:
+    parameters:
+    - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    put:
+      operationId: assignPlan
+      tags: [Operators]
+      summary: Give a workspace a plan
+      description: Operator. null returns it to the standard limits.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, additionalProperties: false, required: [planId], properties: {planId: {type: [string, 'null'], format: uuid}}}
+      responses:
+        '200':
+          description: The limits it has now
+          content:
+            application/json:
+              schema: {type: object, additionalProperties: false, required: [scopeId, planId, limitBytes, usedBytes], properties: {scopeId: {type: string, format: uuid}, planId: {type: [string, 'null'], format: uuid}, limitBytes: {$ref: '#/components/schemas/Bytes'}, usedBytes: {$ref: '#/components/schemas/Bytes'}}}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/operator/costs:
+    get:
+      operationId: listCosts
+      tags: [Operators]
+      summary: Bills recorded for one month
+      description: Operator.
+      parameters:
+      - {$ref: '#/components/parameters/Month'}
+      responses:
+        '200':
+          description: Bills
+          content:
+            application/json:
+              schema: {type: object, additionalProperties: false, required: [month, items], properties: {month: {$ref: '#/components/schemas/Month'}, items: {type: array, items: {$ref: '#/components/schemas/Cost'}}}}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/operator/costs/{id}:
+    parameters:
+    - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    put:
+      operationId: saveCost
+      tags: [Operators]
+      summary: Record or correct a bill
+      description: Operator. The caller chooses the ID.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CostBody'}
+      responses:
+        '200':
+          description: Saved
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Cost'}
+        default: {$ref: '#/components/responses/Error'}
+    delete:
+      operationId: removeCost
+      tags: [Operators]
+      summary: Take a bill out of the totals
+      description: Operator.
+      responses:
+        '204': {description: Done}
+        default: {$ref: '#/components/responses/Error'}
 components:
   securitySchemes:
     session:
@@ -2153,6 +2315,11 @@ components:
         1 accepts a short-lived storage address instead of the bytes. The answer is then
         application/vnd.donloft.address+json, or still the file when the storage cannot be reached directly.
       schema: {type: string}
+    Month:
+      name: month
+      in: query
+      description: A UTC month that has begun. This month when absent.
+      schema: {$ref: '#/components/schemas/Month'}
   headers:
     RevisionTag:
       description: The item's quoted revision, for If-Match.
@@ -2177,7 +2344,7 @@ components:
   responses:
     Error:
       description: >-
-        What went wrong. 400 invalid input, 401 not signed in, 403 missing CSRF token, 404 missing or not yours,
+        What went wrong. 400 invalid input, 401 not signed in, 403 missing CSRF token or operators only, 404 missing or not yours,
         409 conflict, 410 expired, 412 changed since, 413 too large or no storage left, 415 wrong type,
         422 SHA-256 mismatch, 428 If-Match missing, 429 too many requests (with Retry-After), 500 a fault in
         DonLoft, 501 not available on this server, 503 storage unreachable.
@@ -2328,8 +2495,153 @@ components:
         limitBytes: {$ref: '#/components/schemas/Bytes'}
         maxUploadBytes:
           $ref: '#/components/schemas/Bytes'
-          description: The largest single file this server takes.
+          description: The largest single file this workspace may add.
+        plan: {type: string, description: Its plan's name. Absent with the standard limits.}
         asOf: {type: string, format: date-time}
+    Month:
+      type: string
+      pattern: '^20\d\d-(0[1-9]|1[0-2])$'
+    TransferUsage:
+      type: object
+      additionalProperties: false
+      required: [kind, bytes, requests]
+      properties:
+        kind:
+          enum: [files, previews, shared, links, export]
+          description: Members' own reads, smaller photo sizes, people it was shared with, links and public pages, exports.
+        bytes: {$ref: '#/components/schemas/Bytes'}
+        requests: {type: integer, minimum: 0}
+    MonthUsage:
+      type: object
+      additionalProperties: false
+      required: [month, complete, averageBytes, addedBytes, transfers]
+      properties:
+        month: {$ref: '#/components/schemas/Month'}
+        complete: {type: boolean}
+        averageBytes: {$ref: '#/components/schemas/Bytes', description: 'Stored bytes, averaged over the whole month so far.'}
+        addedBytes: {$ref: '#/components/schemas/Bytes'}
+        transfers: {type: array, items: {$ref: '#/components/schemas/TransferUsage'}}
+    PlanLimits:
+      type: object
+      additionalProperties: false
+      required: [name, storageBytes, maxUploadBytes]
+      properties:
+        name: {type: string, minLength: 1, maxLength: 60}
+        storageBytes: {$ref: '#/components/schemas/Bytes'}
+        maxUploadBytes: {type: [integer, 'null'], minimum: 1, description: 'Largest single file. null, or anything higher, means the server''s own limit.'}
+    Plan:
+      type: object
+      additionalProperties: false
+      required: [id, name, storageBytes, maxUploadBytes, workspaces]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+        storageBytes: {$ref: '#/components/schemas/Bytes'}
+        maxUploadBytes: {type: [integer, 'null'], minimum: 1}
+        workspaces: {type: integer, minimum: 0}
+    CostBody:
+      type: object
+      additionalProperties: false
+      required: [month, supplier, currency, amountMinor]
+      properties:
+        month: {$ref: '#/components/schemas/Month'}
+        supplier: {type: string, minLength: 1, maxLength: 80}
+        note: {type: string, maxLength: 200}
+        currency: {enum: [USD, EUR, GBP, GHS]}
+        amountMinor: {type: integer, minimum: 1, maximum: 10000000000, description: In cents or pesewas.}
+    Cost:
+      type: object
+      additionalProperties: false
+      required: [id, month, supplier, note, currency, amountMinor]
+      properties:
+        id: {type: string, format: uuid}
+        month: {$ref: '#/components/schemas/Month'}
+        supplier: {type: string}
+        note: {type: string}
+        currency: {enum: [USD, EUR, GBP, GHS]}
+        amountMinor: {type: integer, minimum: 1}
+    Operations:
+      type: object
+      additionalProperties: false
+      required: [asOf, people, workspaces, nearlyFull, storage, countMismatches, webhooksOff, accounts, uploads, queues, jobs]
+      properties:
+        asOf: {type: string, format: date-time}
+        people: {type: integer}
+        workspaces: {type: integer}
+        nearlyFull: {type: integer, description: Workspaces that use at least 90% of their limit.}
+        storage:
+          type: object
+          additionalProperties: false
+          required: [usedBytes, reservedBytes, allowedBytes]
+          properties:
+            usedBytes: {$ref: '#/components/schemas/Bytes'}
+            reservedBytes: {$ref: '#/components/schemas/Bytes'}
+            allowedBytes: {$ref: '#/components/schemas/Bytes'}
+        countMismatches: {type: integer, description: Workspaces whose storage counter differs from its history. It should be 0.}
+        webhooksOff: {type: integer, description: Webhooks switched off after failures.}
+        accounts:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, adapter, use, files, fileBytes, previewBytes]
+            properties:
+              id: {type: string}
+              adapter: {type: string}
+              use: {enum: [new, reading, missing], description: 'New files go there, only read from, or no longer set up.'}
+              files: {type: integer}
+              fileBytes: {$ref: '#/components/schemas/Bytes'}
+              previewBytes: {$ref: '#/components/schemas/Bytes'}
+              freeBytes: {$ref: '#/components/schemas/Bytes'}
+              totalBytes: {$ref: '#/components/schemas/Bytes'}
+        uploads:
+          type: array
+          description: Uploads begun in the last 7 days.
+          items: {type: object, additionalProperties: false, required: [stage, count], properties: {stage: {type: string}, count: {type: integer}}}
+        queues:
+          type: array
+          items: {type: object, additionalProperties: false, required: [name, waiting, failed, oldestSeconds], properties: {name: {type: string}, waiting: {type: integer}, failed: {type: integer}, oldestSeconds: {type: integer}}}
+        jobs:
+          type: array
+          items: {type: object, additionalProperties: false, required: [name, failures], properties: {name: {type: string}, failures: {type: integer}, finishedSecondsAgo: {type: integer}, lastError: {type: string}}}
+    OperatorUsage:
+      type: object
+      additionalProperties: false
+      required: [month, from, to, complete, firstMonth, transfersSince, totals, workspaceCount, workspaces]
+      properties:
+        month: {$ref: '#/components/schemas/Month'}
+        from: {type: string, format: date-time}
+        to: {type: string, format: date-time}
+        complete: {type: boolean}
+        firstMonth: {$ref: '#/components/schemas/Month'}
+        transfersSince: {type: string, format: date-time}
+        totals:
+          type: object
+          additionalProperties: false
+          required: [averageBytes, addedBytes, endBytes, transfers]
+          properties:
+            averageBytes: {$ref: '#/components/schemas/Bytes'}
+            addedBytes: {$ref: '#/components/schemas/Bytes'}
+            endBytes: {$ref: '#/components/schemas/Bytes'}
+            transfers: {type: array, items: {$ref: '#/components/schemas/TransferUsage'}}
+        workspaceCount: {type: integer}
+        workspaces:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [scopeId, kind, label, owner, planId, usedBytes, limitBytes, averageBytes, addedBytes, sentBytes]
+            properties:
+              scopeId: {type: string, format: uuid}
+              kind: {type: string}
+              label: {type: string}
+              owner: {type: [string, 'null']}
+              planId: {type: [string, 'null'], format: uuid}
+              usedBytes: {$ref: '#/components/schemas/Bytes'}
+              limitBytes: {$ref: '#/components/schemas/Bytes'}
+              averageBytes: {$ref: '#/components/schemas/Bytes'}
+              addedBytes: {$ref: '#/components/schemas/Bytes'}
+              sentBytes: {$ref: '#/components/schemas/Bytes'}
     Activity:
       type: object
       additionalProperties: false

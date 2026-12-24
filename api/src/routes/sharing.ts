@@ -348,6 +348,6 @@ export const sharingRoutes =
           )
         return found
       })
-      return sendVersion(req, reply, store, version, file.display_name)
+      return sendVersion(req, reply, store, version, file.display_name, { scopeId: file.scope_id, kind: 'shared' })
     })
   }

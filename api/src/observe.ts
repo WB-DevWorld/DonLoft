@@ -154,7 +154,7 @@ export function observeRequests(app: FastifyInstance, metrics: Metrics) {
   })
 }
 
-const QUEUES = `
+export const QUEUES = `
   SELECT 'photo_sizes' AS queue, count(*) FILTER (WHERE state IN ('pending', 'running')) AS waiting,
     count(*) FILTER (WHERE state = 'failed') AS failed,
     extract(epoch FROM now() - min(created_at) FILTER (WHERE state IN ('pending', 'running')))::float8 AS oldest
@@ -168,8 +168,8 @@ const QUEUES = `
     extract(epoch FROM now() - min(created_at) FILTER (WHERE state = 'pending'))::float8
   FROM email_message`
 
-const JOBS = `
-  SELECT name AS job, failures, extract(epoch FROM now() - last_finished_at)::float8 AS since
+export const JOBS = `
+  SELECT name AS job, failures, last_error, extract(epoch FROM now() - last_finished_at)::float8 AS since
   FROM scheduled_job`
 
 /**

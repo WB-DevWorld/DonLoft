@@ -208,6 +208,85 @@ export type Usage = {
   reservedBytes: number
   limitBytes: number
   maxUploadBytes?: number
+  /** The plan's name; absent with the standard limits. */
+  plan?: string
+}
+export type TransferUsage = {
+  kind: 'files' | 'previews' | 'shared' | 'links' | 'export'
+  bytes: number
+  requests: number
+}
+export type MonthUsage = {
+  month: string
+  complete: boolean
+  averageBytes: number
+  addedBytes: number
+  transfers: TransferUsage[]
+}
+export type UsageHistory = { transfersSince: string; items: MonthUsage[] }
+export type Operations = {
+  asOf: string
+  people: number
+  workspaces: number
+  nearlyFull: number
+  storage: { usedBytes: number; reservedBytes: number; allowedBytes: number }
+  countMismatches: number
+  webhooksOff: number
+  accounts: {
+    id: string
+    adapter: string
+    use: 'new' | 'reading' | 'missing'
+    files: number
+    fileBytes: number
+    previewBytes: number
+    freeBytes?: number
+    totalBytes?: number
+  }[]
+  uploads: { stage: string; count: number }[]
+  queues: { name: string; waiting: number; failed: number; oldestSeconds: number }[]
+  jobs: { name: string; failures: number; finishedSecondsAgo?: number; lastError?: string }[]
+}
+export type WorkspaceUsage = {
+  scopeId: string
+  kind: string
+  label: string
+  owner: string | null
+  planId: string | null
+  usedBytes: number
+  limitBytes: number
+  averageBytes: number
+  addedBytes: number
+  sentBytes: number
+}
+export type OperatorUsage = {
+  month: string
+  from: string
+  to: string
+  complete: boolean
+  firstMonth: string
+  transfersSince: string
+  totals: {
+    averageBytes: number
+    addedBytes: number
+    endBytes: number
+    transfers: TransferUsage[]
+  }
+  workspaceCount: number
+  workspaces: WorkspaceUsage[]
+}
+export type PlanLimits = { name: string; storageBytes: number; maxUploadBytes: number | null }
+export type PlanRecord = PlanLimits & { id: string; workspaces: number }
+export type PlanList = {
+  standard: { storageBytes: number; maxUploadBytes: number }
+  items: PlanRecord[]
+}
+export type Bill = {
+  id: string
+  month: string
+  supplier: string
+  note: string
+  currency: 'USD' | 'EUR' | 'GBP' | 'GHS'
+  amountMinor: number
 }
 export type Scope = { id: string; label: string; kind: string }
 type Upload = {
@@ -329,6 +408,22 @@ export function apiClient({ base, person, csrf, onEnded, fetch: f = fetch }: Api
   return {
     scopes: () => json<Scope[]>('GET', '/scopes'),
     usage: (s: string) => json<Usage>('GET', `/scopes/${s}/usage`),
+    usageMonths: (s: string) => json<UsageHistory>('GET', `/scopes/${s}/usage/months`),
+    /** Whether this person runs DonLoft. Everything else under /operator is refused if not. */
+    operatorAccess: () => json<{ operator: boolean; accountId: string }>('GET', '/operator/access'),
+    operations: () => json<Operations>('GET', '/operator/overview'),
+    allUsage: (month?: string) =>
+      json<OperatorUsage>('GET', '/operator/usage' + (month ? '?month=' + month : '')),
+    plans: () => json<PlanList>('GET', '/operator/plans'),
+    savePlan: (id: string, body: PlanLimits) =>
+      json<PlanRecord>('PUT', `/operator/plans/${id}`, { body }),
+    deletePlan: (id: string) => call('DELETE', `/operator/plans/${id}`),
+    assignPlan: (s: string, planId: string | null) =>
+      json<{ limitBytes: number }>('PUT', `/operator/workspaces/${s}/plan`, { body: { planId } }),
+    bills: async (month: string) =>
+      (await json<{ items: Bill[] }>('GET', `/operator/costs?month=${month}`)).items,
+    saveBill: ({ id, ...body }: Bill) => json<Bill>('PUT', `/operator/costs/${id}`, { body }),
+    removeBill: (id: string) => call('DELETE', `/operator/costs/${id}`),
     async list(
       s: string,
       opts: {
