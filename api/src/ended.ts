@@ -1,34 +1,45 @@
 import type { Queryable } from './db.ts'
+import { grantsAbove } from './shares.ts'
 
 /**
  * Moving something to Trash withdraws it from everyone, for good: people, invitations, review
  * links, apps, public pages, galleries and file requests. Restoring brings it back to its workspace
  * only. What was shared is written to ended_share, so the owner can choose to share it again.
- * Call with the tree locked.
+ * Call with the tree locked, and the item itself first in `ids`.
  */
 export async function endSharing(q: Queryable, scopeId: string, ids: string[]) {
+  const root = ids[0]
   const args = [scopeId, ids]
   const note = (kind: string, columns: string, values: string, from: string) =>
     q.query(
       `INSERT INTO ended_share AS e (scope_id, file_id, kind, ref, ${columns})
        SELECT $1::uuid, x.file_id, '${kind}', ${values} FROM (${from}) x
        ON CONFLICT (scope_id, file_id, kind, ref) DO UPDATE
-         SET ended_at = now(), version_id = EXCLUDED.version_id, label = EXCLUDED.label`,
+         SET ended_at = now(), version_id = EXCLUDED.version_id, label = EXCLUDED.label, role = EXCLUDED.role`,
       args,
     )
   await note(
     'person',
-    'principal_id, version_id',
-    'x.principal_id::text, x.principal_id, x.version_id',
-    `SELECT DISTINCT ON (file_id, principal_id) file_id, principal_id, version_id FROM access_grant
+    'principal_id, version_id, role',
+    'x.principal_id::text, x.principal_id, x.version_id, x.role',
+    `SELECT DISTINCT ON (file_id, principal_id) file_id, principal_id, version_id, role FROM access_grant
      WHERE scope_id = $1 AND file_id = ANY($2::uuid[]) AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > now())
      ORDER BY file_id, principal_id, created_at DESC`,
   )
+  // Whoever could open it through a shared folder above it loses it too, and a restore does not
+  // give it back (cutAbove). Someone it was also shared with directly keeps that line.
+  for (const g of root ? await grantsAbove(q, scopeId, root) : [])
+    await q.query(
+      `INSERT INTO ended_share AS e (scope_id, file_id, kind, ref, principal_id, role) VALUES ($1, $2, 'person', $3::uuid::text, $3, $4)
+       ON CONFLICT (scope_id, file_id, kind, ref) DO UPDATE SET ended_at = now(), version_id = NULL, role = EXCLUDED.role
+         WHERE e.ended_at < now()`,
+      [scopeId, root, g.principal_id, g.role],
+    )
   await note(
     'invite',
-    'version_id, label',
-    'x.label, x.version_id, x.label',
-    `SELECT DISTINCT ON (file_id, label) file_id, label, version_id FROM access_invite
+    'version_id, label, role',
+    'x.label, x.version_id, x.label, x.role',
+    `SELECT DISTINCT ON (file_id, label) file_id, label, version_id, role FROM access_invite
      WHERE scope_id = $1 AND file_id = ANY($2::uuid[]) AND revoked_at IS NULL AND claimed_at IS NULL AND expires_at > now()
      ORDER BY file_id, label, created_at DESC`,
   )
@@ -91,6 +102,7 @@ interface EndedRow {
   principal_id: string | null
   version_id: string | null
   label: string | null
+  role: string | null
   person: string | null
   ended_at: Date | string
 }
@@ -105,7 +117,7 @@ const BELOW = `WITH RECURSIVE down AS (
 export async function endedSharing(q: Queryable, scopeId: string, itemId: string) {
   const r = await q.query<EndedRow>(
     `${BELOW}
-     SELECT s.id, s.file_id, e.display_name AS file_name, s.kind, s.principal_id, s.version_id, s.label, s.ended_at,
+     SELECT s.id, s.file_id, e.display_name AS file_name, s.kind, s.principal_id, s.version_id, s.label, s.role, s.ended_at,
        p.display_name AS person
      FROM ended_share s JOIN down ON down.id = s.file_id
      JOIN entry e ON e.scope_id = s.scope_id AND e.id = s.file_id
@@ -132,6 +144,7 @@ export async function endedSharing(q: Queryable, scopeId: string, itemId: string
     label: (x.kind === 'person' ? x.person : x.label) || 'Someone',
     ...(x.principal_id ? { principalId: x.principal_id } : {}),
     ...(x.version_id ? { versionId: x.version_id } : {}),
+    ...(x.role ? { role: x.role } : {}),
     endedAt: new Date(x.ended_at).toISOString(),
   }))
 }

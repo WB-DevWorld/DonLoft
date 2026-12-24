@@ -19,6 +19,7 @@ import { handoffRoutes } from './routes/handoffs.ts'
 import { scopeRoutes } from './routes/scopes.ts'
 import { sharingRoutes } from './routes/sharing.ts'
 import { inviteRoutes } from './routes/invites.ts'
+import { sharedRoutes } from './routes/shared.ts'
 import { linkRoutes } from './routes/links.ts'
 import { collectionRoutes } from './routes/collections.ts'
 import { commentRoutes } from './routes/comments.ts'
@@ -182,6 +183,7 @@ export function buildApp(deps: Deps, opts: AppOptions = {}): FastifyInstance {
       await v1.register(lifecycleRoutes(deps))
       await v1.register(sharingRoutes(deps))
       await v1.register(inviteRoutes(deps))
+      await v1.register(sharedRoutes(deps))
       await v1.register(linkRoutes(deps))
       await v1.register(collectionRoutes(deps))
       await v1.register(commentRoutes(deps))

@@ -26,7 +26,7 @@ webhook-signature: v1,K5oZ…=   one or more signatures, separated by spaces
 | `entry.updated` | the renamed or moved item | |
 | `entry.trashed`, `entry.restored` | the item | `itemCount`, `itemIds`, `complete` |
 | `entry.purged` | the item | the same, plus `bytes` and `reason` (`owner` or `retention`) |
-| `grant.created`, `grant.revoked` | the file | `accessId`, `versionId` |
+| `grant.created`, `grant.revoked` | the file or folder | `accessId`, and `versionId` when only one version was shared |
 | `review.created` (replaces any earlier review link) | the file | `mode`, `versionId` when pinned |
 | `review.ended` | the file | |
 | `page.published` | the file | `versionId` |

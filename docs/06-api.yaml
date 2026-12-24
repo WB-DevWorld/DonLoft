@@ -1006,8 +1006,10 @@ paths:
     get:
       operationId: listAccess
       tags: [Sharing]
-      summary: The people a file is or was shared with, newest first (at most 200)
-      description: Editor.
+      summary: The people a file or folder is or was shared with, newest first (at most 200)
+      description: >-
+        Editor. inherited lists people who can open it because a folder above it is shared with them. That ends at
+        the folder.
       responses:
         '200':
           description: Grants, ended ones included
@@ -1016,9 +1018,12 @@ paths:
               schema:
                 type: object
                 additionalProperties: false
-                required: [items]
+                required: [items, inherited]
                 properties:
                   items:
+                    type: array
+                    items: {$ref: '#/components/schemas/Access'}
+                  inherited:
                     type: array
                     items: {$ref: '#/components/schemas/Access'}
         default: {$ref: '#/components/responses/Error'}
@@ -1054,9 +1059,11 @@ paths:
     post:
       operationId: createGrant
       tags: [Sharing]
-      summary: Share one version of a file with one person
+      summary: Share a file or a folder with one person
       description: >-
-        Editor. Replaces an earlier grant of the same version to the same person. Folders cannot be shared yet.
+        Editor. Without versionId it is the file as it is now and after every change, or a folder with everything in
+        it, now and later. Replaces an earlier grant of the same version, or of the same item without a version, to
+        the same person. A folder and the editor role take no versionId.
       security: *change
       parameters:
       - $ref: '#/components/parameters/Key'
@@ -1068,7 +1075,7 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [principalId, versionId, role]
+              required: [principalId, role]
               properties:
                 principalId: {type: string, format: uuid}
                 versionId: {type: string, format: uuid}
@@ -1107,11 +1114,11 @@ paths:
     post:
       operationId: createInvite
       tags: [Sharing]
-      summary: Make an invitation to one version for one person
+      summary: Make an invitation to a file or folder for one person
       description: >-
         Editor. With `email`, only someone whose AccessLobby sign-in has that address verified can use it. With
         `anyone`, the first person to sign in with the token gets the access. When the server sends email, a named
-        invitation is also emailed.
+        invitation is also emailed. versionId and role mean the same as in createGrant.
       security: *change
       parameters:
       - $ref: '#/components/parameters/Key'
@@ -1122,7 +1129,6 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [versionId]
               oneOf:
               - required: [email]
               - required: [anyone]
@@ -1167,7 +1173,7 @@ paths:
     post:
       operationId: claimInvite
       tags: [Sharing]
-      summary: Use an invitation, which shares the file with you
+      summary: Use an invitation, which shares the file or folder with you
       description: >-
         An invitation for an email address answers 403 email_not_verified when your sign-in has no verified address,
         and 403 wrong_recipient when it is another one. Neither uses the invitation up.
@@ -1199,7 +1205,7 @@ paths:
     get:
       operationId: listShared
       tags: [Sharing]
-      summary: Files other people shared with you, newest first
+      summary: Files and folders other people shared with you, newest first
       description: >-
         One page at a time. A page can hold fewer items than the limit, or none, and still have a
         nextCursor, because files inside a trashed folder are left out. The list ends where nextCursor is missing.
@@ -1223,9 +1229,11 @@ paths:
                     items:
                       type: object
                       additionalProperties: false
-                      required: [access, name, bytes, mediaType, sharedBy, sharedAt]
+                      required: [access, kind, name, sharedBy, sharedAt]
                       properties:
                         access: {$ref: '#/components/schemas/Access'}
+                        kind: {enum: [file, folder]}
+                        versionId: {type: string, format: uuid, description: 'For a file, the version you get now.'}
                         name: {type: string}
                         bytes: {$ref: '#/components/schemas/Bytes'}
                         mediaType: {type: string}
@@ -1291,6 +1299,7 @@ paths:
       operationId: readSharedBytes
       tags: [Sharing]
       summary: Download a file shared with you
+      description: Downloader or editor. A viewer gets 403 view_only and uses readSharedPreview.
       parameters:
       - name: X-Device-ID
         in: header
@@ -1304,6 +1313,318 @@ paths:
         '200': {$ref: '#/components/responses/File'}
         '206': {$ref: '#/components/responses/FilePart'}
         '416': {$ref: '#/components/responses/BadRange'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /v1/shared/{accessId}:
+    parameters:
+    - $ref: '#/components/parameters/accessId'
+    delete:
+      operationId: leaveShared
+      tags: [Sharing]
+      summary: Take something shared with you out of your list
+      description: It ends your access. Only its workspace can share it with you again.
+      security: *change
+      responses:
+        '204': {description: Gone from your list}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/shared/{accessId}/items:
+    parameters:
+    - $ref: '#/components/parameters/accessId'
+    get:
+      operationId: listSharedFolder
+      tags: [Sharing]
+      summary: What is in a folder shared with you, folders first, then by name
+      parameters:
+      - name: parentId
+        in: query
+        description: A folder inside it. Without it, the shared folder itself.
+        schema: {type: string, format: uuid}
+      - $ref: '#/components/parameters/Cursor'
+      - name: limit
+        in: query
+        schema: {type: integer, minimum: 1, maximum: 200, default: 200}
+      responses:
+        '200':
+          description: One page
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: {$ref: '#/components/schemas/SharedEntry'}
+                  nextCursor: {$ref: '#/components/schemas/NextCursor'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/shared/{accessId}/items/{itemId}:
+    parameters:
+    - $ref: '#/components/parameters/accessId'
+    - $ref: '#/components/parameters/itemId'
+    patch:
+      operationId: changeSharedItem
+      tags: [Sharing]
+      summary: Rename something in a shared folder, or move it within that folder
+      description: >-
+        Shared editor. The shared folder itself stays as it is (403 shared_item_fixed). Moving into a folder that is
+        also shared with others answers 403 sharing_restricted.
+      security: *change
+      parameters:
+      - $ref: '#/components/parameters/Key'
+      - $ref: '#/components/parameters/Revision'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              minProperties: 1
+              properties:
+                name: {$ref: '#/components/schemas/Name'}
+                parentId: {type: string, format: uuid}
+      responses:
+        '200':
+          description: The item
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SharedEntry'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/shared/{accessId}/items/{itemId}/content:
+    parameters:
+    - $ref: '#/components/parameters/accessId'
+    - $ref: '#/components/parameters/itemId'
+    get:
+      operationId: readSharedItem
+      tags: [Sharing]
+      summary: Download a shared file, or a file in a shared folder
+      description: Downloader or editor. A viewer gets 403 view_only.
+      parameters:
+      - $ref: '#/components/parameters/SharedVersion'
+      - $ref: '#/components/parameters/Device'
+      - $ref: '#/components/parameters/Range'
+      - $ref: '#/components/parameters/Address'
+      responses:
+        '200': {$ref: '#/components/responses/File'}
+        '206': {$ref: '#/components/responses/FilePart'}
+        '416': {$ref: '#/components/responses/BadRange'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/shared/{accessId}/items/{itemId}/preview:
+    parameters:
+    - $ref: '#/components/parameters/accessId'
+    - $ref: '#/components/parameters/itemId'
+    get:
+      operationId: readSharedPreview
+      tags: [Sharing]
+      summary: A shared file to look at in the page
+      description: >-
+        For every role. A photo comes in its largest served size; documents, text, sound and video come as they are,
+        because the browser needs them to show them. Other kinds answer 409 preview_unavailable, and a photo whose
+        sizes are still being made 503 preview_pending.
+      parameters:
+      - $ref: '#/components/parameters/SharedVersion'
+      - $ref: '#/components/parameters/Device'
+      - $ref: '#/components/parameters/Range'
+      responses:
+        '200':
+          description: The bytes to show
+          content:
+            '*/*': {}
+        '206': {$ref: '#/components/responses/FilePart'}
+        '416': {$ref: '#/components/responses/BadRange'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/shared/{accessId}/folders:
+    parameters:
+    - $ref: '#/components/parameters/accessId'
+    post:
+      operationId: createSharedFolder
+      tags: [Sharing]
+      summary: Make a folder in a shared folder
+      description: Shared editor. A null parentId is the shared folder itself. The folder belongs to the workspace that shared it.
+      security: *change
+      parameters:
+      - $ref: '#/components/parameters/Key'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/NewFolder'}
+      responses:
+        '201':
+          description: The folder
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SharedEntry'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/shared/{accessId}/uploads:
+    parameters:
+    - $ref: '#/components/parameters/accessId'
+    post:
+      operationId: startSharedUpload
+      tags: [Sharing]
+      summary: Start uploading a new file or a new version of one
+      description: >-
+        Shared editor. The file belongs to the workspace that shared the folder, and uses its space. A null parentId is
+        the shared folder itself. Reserves the space. Then send partCount parts of partSize bytes, the last one shorter, and
+        finish with sealSharedUpload. Unfinished uploads expire at expiresAt and give the space back.
+      security: *change
+      parameters:
+      - $ref: '#/components/parameters/Key'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/UploadIntent'}
+      responses:
+        '201':
+          description: The upload
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Upload'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/shared/{accessId}/uploads/{uploadId}:
+    parameters:
+    - $ref: '#/components/parameters/accessId'
+    - $ref: '#/components/parameters/uploadId'
+    get:
+      operationId: readSharedUpload
+      tags: [Sharing]
+      summary: An upload's stage and the parts that arrived
+      description: Shared editor, and only the person who started it.
+      responses:
+        '200':
+          description: The upload
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Upload'}
+        default: {$ref: '#/components/responses/Error'}
+    delete:
+      operationId: abortSharedUpload
+      tags: [Sharing]
+      summary: Cancel an unfinished upload and give its space back
+      description: Shared editor, and only the person who started it. A finished upload answers 409.
+      security: *change
+      responses:
+        '204': {description: Cancelled}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/shared/{accessId}/uploads/{uploadId}/parts/{partNumber}:
+    parameters:
+    - $ref: '#/components/parameters/accessId'
+    - $ref: '#/components/parameters/uploadId'
+    - $ref: '#/components/parameters/partNumber'
+    put:
+      operationId: putSharedPart
+      tags: [Sharing]
+      summary: Send one part through the server
+      description: >-
+        Shared editor, and only the person who started it. The length must be exact and the bytes must match the
+        SHA-256. Sending the same part again is safe; other bytes under the same number answer 409.
+      security: *change
+      parameters:
+      - name: X-Part-SHA256
+        in: header
+        required: true
+        schema: {$ref: '#/components/schemas/Sha256'}
+      requestBody:
+        required: true
+        content:
+          application/octet-stream: {}
+      responses:
+        '200':
+          description: The part is stored
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Part'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/shared/{accessId}/uploads/{uploadId}/parts/{partNumber}/address:
+    parameters:
+    - $ref: '#/components/parameters/accessId'
+    - $ref: '#/components/parameters/uploadId'
+    - $ref: '#/components/parameters/partNumber'
+    post:
+      operationId: addressSharedPart
+      tags: [Sharing]
+      summary: Get a signed address to send one part straight to storage
+      description: >-
+        Shared editor, and only the person who started it. Offered when the upload has direct set. It fixes the
+        part's SHA-256, and the storage refuses any other bytes. Answers 409 direct_unavailable when parts
+        must go through putSharedPart.
+      security: *change
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [sha256]
+              properties:
+                sha256: {$ref: '#/components/schemas/Sha256'}
+      responses:
+        '200':
+          description: Send a PUT with exactly these headers and the bytes before expiresAt
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [url, headers, expiresAt]
+                properties:
+                  url: {type: string, format: uri}
+                  headers:
+                    type: object
+                    additionalProperties: {type: string}
+                  expiresAt: {type: string, format: date-time}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/shared/{accessId}/uploads/{uploadId}/complete:
+    parameters:
+    - $ref: '#/components/parameters/accessId'
+    - $ref: '#/components/parameters/uploadId'
+    post:
+      operationId: sealSharedUpload
+      tags: [Sharing]
+      summary: Finish an upload
+      description: >-
+        Shared editor, and only the person who started it. List every part in order. The server checks the file and
+        saves the version before it answers, so there is nothing to poll. If the answer is lost, send it again.
+      security: *change
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [parts]
+              properties:
+                parts:
+                  type: array
+                  items: {$ref: '#/components/schemas/Part'}
+                sha256:
+                  $ref: '#/components/schemas/Sha256'
+                  description: Of the whole file.
+      responses:
+        '200':
+          description: It had already finished
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Upload'}
+        '202':
+          description: The version is saved, and stage is ready
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Upload'}
+        '409':
+          description: >-
+            Parts are missing (an error), or the upload ended another way (the upload, with its stage and
+            reasonCode; conflict means the file, folder or name changed meanwhile, or the access ended)
+          content:
+            application/json:
+              schema:
+                anyOf:
+                - $ref: '#/components/schemas/Upload'
+                - $ref: '#/components/schemas/Problem'
         default: {$ref: '#/components/responses/Error'}
 
   /v1/scopes/{scopeId}/items/{itemId}/review-link:
@@ -2498,6 +2819,12 @@ components:
       in: path
       required: true
       schema: {type: string, format: uuid}
+    accessId:
+      name: accessId
+      in: path
+      required: true
+      description: From listShared.
+      schema: {type: string, format: uuid}
     handoffId:
       name: handoffId
       in: path
@@ -2567,6 +2894,18 @@ components:
         1 accepts a short-lived storage address instead of the bytes. The answer is then
         application/vnd.donloft.address+json, or still the file when the storage cannot be reached directly.
       schema: {type: string}
+    SharedVersion:
+      name: version
+      in: query
+      description: The version you expect. Answers 409 version_changed when you would get another one.
+      schema: {type: string, format: uuid}
+    Device:
+      name: X-Device-ID
+      in: header
+      description: >-
+        A random ID the browser made for itself. With it, a later withdrawal waits until this browser says that it
+        removed its copy (confirmCleared).
+      schema: {type: string, format: uuid}
     Month:
       name: month
       in: query
@@ -3177,18 +3516,22 @@ components:
         description: {type: string, minLength: 1, maxLength: 1000, description: What it shows. Read aloud by screen readers.}
         transcript: {type: string, minLength: 1, maxLength: 16000, description: The words spoken in it.}
     ShareRole:
-      const: downloader
-      description: The only role so far. viewer and editor are planned and answer 400 role_unavailable.
+      enum: [viewer, downloader, editor]
+      description: >-
+        viewer can look at it in DonLoft and is offered no download, which does not stop someone from keeping what
+        their screen shows. downloader can also download. editor can also add files and folders, add versions, and
+        rename and move things inside a shared folder. Nobody can share it on, or move anything to Trash.
     Access:
       type: object
       additionalProperties: false
-      description: One version of a file shared with one person.
-      required: [id, kind, fileId, versionId, state, principalId, role]
+      description: A file or folder shared with one person.
+      required: [id, kind, fileId, state, principalId, role]
       properties:
         id: {type: string, format: uuid}
         kind: {const: grant}
-        fileId: {type: string, format: uuid}
-        versionId: {type: string, format: uuid}
+        fileId: {type: string, format: uuid, description: The file or folder.}
+        versionId: {type: string, format: uuid, description: 'The only version shared. Without it, always the latest, or a folder.'}
+        folderName: {type: string, description: 'For inherited access, the folder it comes from. Its ID is fileId.'}
         state: {enum: [active, revoked, expired]}
         principalId: {type: string, format: uuid}
         role: {$ref: '#/components/schemas/ShareRole'}
@@ -3198,6 +3541,23 @@ components:
           type: integer
           minimum: 0
           description: In listAccess, once ended. Browsers that opened the file and have not yet said they removed it.
+    SharedEntry:
+      type: object
+      additionalProperties: false
+      description: An item in a shared folder, as the person it is shared with sees it.
+      required: [id, parentId, name, kind, revision, updatedAt]
+      properties:
+        id: {type: string, format: uuid}
+        parentId: {type: string, format: uuid}
+        name: {$ref: '#/components/schemas/Name'}
+        kind: {enum: [file, folder]}
+        revision: {type: integer, minimum: 1}
+        updatedAt: {type: string, format: date-time}
+        by: {type: string, description: Who added the current version.}
+        versionId: {type: string, format: uuid}
+        bytes: {$ref: '#/components/schemas/Bytes'}
+        mediaType: {type: string}
+        about: {$ref: '#/components/schemas/About'}
     Withdrawal:
       type: object
       additionalProperties: false
@@ -3289,12 +3649,13 @@ components:
         kind: {enum: [person, invite, review, public, collection, request]}
         label: {type: string, description: 'Who or what it was: a person''s name, an invited address, a title.'}
         principalId: {type: string, format: uuid, description: For a person. Share again with createGrant.}
-        versionId: {type: string, format: uuid}
+        versionId: {type: string, format: uuid, description: 'Absent when it was the latest version, or a folder.'}
+        role: {$ref: '#/components/schemas/ShareRole'}
         endedAt: {type: string, format: date-time}
     Invite:
       type: object
       additionalProperties: false
-      required: [id, kind, fileId, versionId, label, role, state, createdAt, expiresAt]
+      required: [id, kind, fileId, label, role, state, createdAt, expiresAt]
       properties:
         id: {type: string, format: uuid}
         kind: {const: invite}

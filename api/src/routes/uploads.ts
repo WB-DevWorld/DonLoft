@@ -1,12 +1,12 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { Readable } from 'node:stream'
-import type { FastifyPluginAsync } from 'fastify'
+import type { FastifyPluginAsync, FastifyRequest } from 'fastify'
 import { z } from 'zod'
 import { noteActivity } from '../activity.ts'
 import { actorOf, parse, type Deps } from '../app.ts'
 import { requireRole, type Actor } from '../auth.ts'
 import type { Db, Queryable } from '../db.ts'
-import { liveEntry, lockTree, requireFolder } from '../entries.ts'
+import { liveEntry, lockTree, requireFolder, type EntryRow } from '../entries.ts'
 import { ApiError, badRequest, conflict, notFound } from '../errors.ts'
 import { emit, type EventType } from '../events.ts'
 import { once } from '../idempotency.ts'
@@ -15,6 +15,7 @@ import { cleanName } from '../names.ts'
 import { commit, release, reserve } from '../quota.ts'
 import { queueMedia } from '../renditions.ts'
 import { SIGNED_WRITE_SECONDS } from '../s3.ts'
+import { openGrant, reached, reachedFolder } from '../shares.ts'
 import { storeOf, type BlobStore } from '../storage.ts'
 import { checkUploadSize } from '../usage.ts'
 import { assertNameFree } from './items.ts'
@@ -266,21 +267,67 @@ async function assembleInPlace(store: BlobStore, u: UploadRow, parts: PartRow[])
   return (await s.size(key)) ?? 0
 }
 
+/** Where an upload goes: a workspace the person may change, or a folder or file shared with them for editing. */
+interface Place {
+  scopeId: string
+  /** The checked folder to put a new file in. */
+  folder(q: Queryable, parentId: string | null): Promise<string | null>
+  /** The checked file to give a new version. */
+  file(q: Queryable, fileId: string, lock?: boolean): Promise<EntryRow>
+  /** Check again, holding the access, that it still allows this. Call with the tree locked. */
+  still?(q: Queryable): Promise<unknown>
+}
+type OpenPlace = (q: Queryable, actor: Actor, id: string) => Promise<Place>
+
+/** A workspace, for its editors. */
+const inWorkspace: OpenPlace = async (q, actor, scopeId) => {
+  await requireRole(q, actor, scopeId, 'editor')
+  return {
+    scopeId,
+    folder: (q, id) => requireFolder(q, scopeId, id),
+    file: (q, id, lock) => liveEntry(q, scopeId, id, lock),
+  }
+}
+/** What was shared with the person for editing. The files belong to the workspace that shared it. */
+const inShare: OpenPlace = async (q, actor, accessId) => {
+  const g = await openGrant(q, actor, accessId, 'editor')
+  return {
+    scopeId: g.scope_id,
+    folder: (q, id) => reachedFolder(q, g, id),
+    file: (q, id, lock) => reached(q, g, id, lock),
+    still: (q) => openGrant(q, actor, accessId, 'editor', true),
+  }
+}
+
 export const uploadRoutes =
-  ({ db, config, store, onMediaQueued }: Deps): FastifyPluginAsync =>
+  (deps: Deps): FastifyPluginAsync =>
   async (app) => {
-    app.addContentTypeParser('application/octet-stream', { parseAs: 'buffer', bodyLimit: config.partSize }, (_req, body, done) =>
+    app.addContentTypeParser('application/octet-stream', { parseAs: 'buffer', bodyLimit: deps.config.partSize }, (_req, body, done) =>
       done(null, body),
     )
+    await app.register(uploadsTo(deps, inWorkspace), { prefix: '/scopes/:scopeId/uploads' })
+    await app.register(uploadsTo(deps, inShare), { prefix: '/shared/:accessId/uploads' })
+  }
 
-    app.post<{ Params: { scopeId: string } }>('/scopes/:scopeId/uploads', async (req, reply) => {
+const uploadsTo =
+  ({ db, config, store, onMediaQueued }: Deps, open: OpenPlace): FastifyPluginAsync =>
+  async (app) => {
+    type Params = { scopeId?: string; accessId?: string; uploadId: string; partNumber: string }
+    type Req = FastifyRequest<{ Params: Params }>
+    const place = (q: Queryable, req: Req, actor: Actor) => open(q, actor, (req.params.scopeId ?? req.params.accessId)!)
+    /** The caller's own upload, in a place they may still change. */
+    const mine = async (q: Queryable, req: Req, actor: Actor, lock = false) => {
+      const to = await place(q, req, actor)
+      return { to, u: await loadUpload(q, actor, to.scopeId, req.params.uploadId, lock) }
+    }
+    app.post<{ Params: Params }>('/', async (req, reply) => {
       const actor = actorOf(req)
-      const scopeId = req.params.scopeId
       const intent = parse(Intent, req.body)
       if (intent.bytes > config.maxUploadBytes)
         throw new ApiError(413, 'too_large', `Files can be up to ${config.maxUploadBytes} bytes.`)
       const out = await db.tx(async (q) => {
-        await requireRole(q, actor, scopeId, 'editor')
+        const to = await place(q, req, actor)
+        const { scopeId } = to
         return once(q, actor, scopeId, 'startUpload', req.headers['idempotency-key'], intent, async () => {
           await checkUploadSize(q, config, scopeId, intent.bytes)
           let fileId: string
@@ -288,12 +335,12 @@ export const uploadRoutes =
           if ('name' in intent) {
             const name = cleanName(intent.name)
             await lockTree(q, scopeId)
-            const parent = await requireFolder(q, scopeId, intent.parentId)
+            const parent = await to.folder(q, intent.parentId)
             await assertNameFree(q, scopeId, parent, name.normalized)
             fileId = randomUUID()
             fields = { name: name.display, parent, expected: null }
           } else {
-            const file = await liveEntry(q, scopeId, intent.fileId)
+            const file = await to.file(q, intent.fileId)
             if (file.kind !== 'file') throw badRequest('not_a_file', 'Only files can get new versions.')
             if (file.revision !== intent.expectedRevision)
               throw new ApiError(412, 'stale_revision', 'This file changed since you opened it.')
@@ -342,12 +389,9 @@ export const uploadRoutes =
       return reply.code(out.status).send(out.body)
     })
 
-    app.get<{ Params: { scopeId: string; uploadId: string } }>('/scopes/:scopeId/uploads/:uploadId', async (req) => {
+    app.get<{ Params: Params }>('/:uploadId', async (req) => {
       const actor = actorOf(req)
-      const u = await db.tx(async (q) => {
-        await requireRole(q, actor, req.params.scopeId, 'editor')
-        return loadUpload(q, actor, req.params.scopeId, req.params.uploadId)
-      })
+      const { u } = await db.tx((q) => mine(q, req, actor))
       await confirmParts(db, store, u).catch((e) => {
         req.log.error(e)
         throw unreachable()
@@ -355,12 +399,9 @@ export const uploadRoutes =
       return toUpload(u, await loadParts(db, u.scope_id, u.id), store)
     })
 
-    app.delete<{ Params: { scopeId: string; uploadId: string } }>('/scopes/:scopeId/uploads/:uploadId', async (req, reply) => {
+    app.delete<{ Params: Params }>('/:uploadId', async (req, reply) => {
       const actor = actorOf(req)
-      const u = await db.tx(async (q) => {
-        await requireRole(q, actor, req.params.scopeId, 'editor')
-        return loadUpload(q, actor, req.params.scopeId, req.params.uploadId)
-      })
+      const { u } = await db.tx((q) => mine(q, req, actor))
       if (u.stage === 'ready') throw conflict('upload_finished', 'This upload has already finished.')
       await finish(db, store, u, 'aborted', 'aborted')
       return reply.code(204).send()
@@ -368,19 +409,18 @@ export const uploadRoutes =
 
     // An address the browser sends one part to, skipping this server. The storage accepts only
     // the exact bytes named here, and the address lapses after SIGNED_WRITE_SECONDS.
-    app.post<{ Params: { scopeId: string; uploadId: string; partNumber: string } }>(
-      '/scopes/:scopeId/uploads/:uploadId/parts/:partNumber/address',
+    app.post<{ Params: Params }>(
+      '/:uploadId/parts/:partNumber/address',
       async (req) => {
         const actor = actorOf(req)
-        const { scopeId, uploadId } = req.params
+        const { uploadId } = req.params
         const index = Number(req.params.partNumber)
         const { sha256 } = parse(PartClaim, req.body)
         const { u, bytes } = await db.tx(async (q) => {
-          await requireRole(q, actor, scopeId, 'editor')
-          const u = await loadUpload(q, actor, scopeId, uploadId)
+          const { u } = await mine(q, req, actor)
           if (!u.object_key || u.account_id !== store.account || !store.direct)
             throw conflict('direct_unavailable', 'Send this part to the server instead.')
-          return claimPart(q, actor, scopeId, uploadId, index, sha256)
+          return claimPart(q, actor, u.scope_id, uploadId, index, sha256)
         })
         const providerId = await providerUpload(db, store, u).catch((e) => {
           if (e instanceof ApiError) throw e
@@ -392,21 +432,19 @@ export const uploadRoutes =
       },
     )
 
-    app.put<{ Params: { scopeId: string; uploadId: string; partNumber: string } }>(
-      '/scopes/:scopeId/uploads/:uploadId/parts/:partNumber',
+    app.put<{ Params: Params }>(
+      '/:uploadId/parts/:partNumber',
       async (req) => {
         const actor = actorOf(req)
-        const { scopeId, uploadId } = req.params
+        const { uploadId } = req.params
         const index = Number(req.params.partNumber)
         const claimed = req.headers['x-part-sha256']
         if (typeof claimed !== 'string' || !/^[a-f0-9]{64}$/.test(claimed))
           throw badRequest('part_digest_required', 'Send X-Part-SHA256 with the lowercase SHA-256 of this part.')
         if (!Buffer.isBuffer(req.body)) throw new ApiError(415, 'unsupported_media_type', 'Send the part as application/octet-stream.')
         const body = req.body
-        const u = await db.tx(async (q) => {
-          await requireRole(q, actor, scopeId, 'editor')
-          return loadUpload(q, actor, scopeId, uploadId)
-        })
+        const { u } = await db.tx((q) => mine(q, req, actor))
+        const scopeId = u.scope_id
         if (!OPEN.includes(u.stage)) throw conflict('upload_closed', 'This upload no longer accepts parts.')
         if (new Date(u.expires_at) <= new Date()) throw new ApiError(410, 'upload_expired', 'This upload has expired. Start again.')
         const expected = Number.isSafeInteger(index) ? partLength(u, index) : null
@@ -463,22 +501,19 @@ export const uploadRoutes =
       },
     )
 
-    app.post<{ Params: { scopeId: string; uploadId: string } }>('/scopes/:scopeId/uploads/:uploadId/complete', async (req, reply) => {
+    app.post<{ Params: Params }>('/:uploadId/complete', async (req, reply) => {
       const actor = actorOf(req)
-      const { scopeId, uploadId } = req.params
+      const { uploadId } = req.params
       const seal = parse(Seal, req.body)
-      const open = await db.tx(async (q) => {
-        await requireRole(q, actor, scopeId, 'editor')
-        return loadUpload(q, actor, scopeId, uploadId)
-      })
-      await confirmParts(db, store, open).catch((e) => {
+      const { u: begun, to } = await db.tx((q) => mine(q, req, actor))
+      const { scopeId } = to
+      await confirmParts(db, store, begun).catch((e) => {
         req.log.error(e)
         throw unreachable()
       })
       // 1. Freeze the part set and enter verification.
       const { u, parts } = await db.tx(async (q) => {
-        await requireRole(q, actor, scopeId, 'editor')
-        const u = await loadUpload(q, actor, scopeId, uploadId, true)
+        const { u } = await mine(q, req, actor, true)
         const parts = (await loadParts(q, scopeId, uploadId)).filter((p) => p.stored)
         if (!OPEN.includes(u.stage)) return { u, parts }
         if (new Date(u.expires_at) <= new Date()) throw new ApiError(410, 'upload_expired', 'This upload has expired. Start again.')
@@ -559,11 +594,17 @@ export const uploadRoutes =
           await release(q, scopeId, u.reserved_bytes, u.id)
           return { stage: 'conflict', versionId: null, reason, committed: false }
         }
+        // Assembling a large file takes minutes, in which what was shared can be withdrawn.
+        try {
+          await to.still?.(q)
+        } catch {
+          return reject('access_ended')
+        }
         let name: string
         if (u.is_new_file) {
           const n = cleanName(u.display_name)
           try {
-            if (u.parent_id) await requireFolder(q, scopeId, u.parent_id)
+            if (u.parent_id) await to.folder(q, u.parent_id)
             await assertNameFree(q, scopeId, u.parent_id, n.normalized)
           } catch {
             return reject('name_or_folder_changed')
@@ -577,7 +618,7 @@ export const uploadRoutes =
         } else {
           let file
           try {
-            file = await liveEntry(q, scopeId, u.file_id, true)
+            file = await to.file(q, u.file_id, true)
           } catch {
             return reject('file_unavailable')
           }

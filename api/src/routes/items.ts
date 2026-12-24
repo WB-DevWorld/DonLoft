@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { carryAbout } from '../about.ts'
 import { noteActivity } from '../activity.ts'
 import { actorOf, parse, type Deps } from '../app.ts'
-import { requireRole } from '../auth.ts'
+import { requireRole, requireSharing, type Actor } from '../auth.ts'
 import type { Queryable } from '../db.ts'
 import {
   decodeCursor,
@@ -25,6 +25,7 @@ import { mediaFor } from '../renditions.ts'
 import { handoffsFor } from './handoffs.ts'
 import { linksFor } from './links.ts'
 import { commit, reserve } from '../quota.ts'
+import { newlyReached } from '../shares.ts'
 import { randomUUID } from 'node:crypto'
 
 /** The caller's marks plus each file's live links and handoffs to apps, by entry id. */
@@ -147,18 +148,7 @@ export const itemRoutes =
         return once(q, actor, req.params.scopeId, 'createFolder', req.headers['idempotency-key'], body, async () => {
           await lockTree(q, req.params.scopeId)
           const parentId = await requireFolder(q, req.params.scopeId, body.parentId)
-          await assertNameFree(q, req.params.scopeId, parentId, name.normalized)
-          const r = await q.query<EntryRow>(
-            `INSERT INTO entry (scope_id, kind, parent_id, display_name, normalized_name, created_by)
-             VALUES ($1, 'folder', $2, $3, $4, $5)
-             RETURNING scope_id, id, kind, parent_id, display_name, normalized_name, state, revision,
-               current_version_id, modified_at`,
-            [req.params.scopeId, parentId, name.display, name.normalized, actor.principalId],
-          )
-          const e = r.rows[0]!
-          await emit(q, e.scope_id, 'entry.created', e.id)
-          await noteActivity(q, e.scope_id, actor.principalId, 'folder.created', e.id)
-          return { status: 201, body: toEntry(await liveEntry(q, e.scope_id, e.id), role) }
+          return { status: 201, body: toEntry(await makeFolder(q, actor, req.params.scopeId, parentId, name), role) }
         })
       })
       reply.header('ETag', `"${(out.body as { revision: number }).revision}"`)
@@ -192,6 +182,8 @@ export const itemRoutes =
           if (src.kind !== 'file' || !src.current_version_id)
             throw conflict('not_a_file', 'Only files can be copied. Make the folder, then copy its files.')
           const parentId = await requireFolder(q, scopeId, body.parentId)
+          // A copy into a shared folder shows the file to the people it is shared with.
+          if ((await newlyReached(q, scopeId, src.id, parentId)).length) await requireSharing(q, actor, scopeId)
           const name = cleanName(body.name ?? src.display_name)
           await assertNameFree(q, scopeId, parentId, name.normalized)
           const v = await q.query<{ content_id: string; byte_length: number }>(
@@ -250,6 +242,26 @@ export const itemRoutes =
       })
     })
   }
+
+/** Make a folder inside a checked parent, with the tree locked. */
+export async function makeFolder(
+  q: Queryable,
+  actor: Actor,
+  scopeId: string,
+  parentId: string | null,
+  name: { display: string; normalized: string },
+): Promise<EntryRow> {
+  await assertNameFree(q, scopeId, parentId, name.normalized)
+  const r = await q.query<{ id: string }>(
+    `INSERT INTO entry (scope_id, kind, parent_id, display_name, normalized_name, created_by)
+     VALUES ($1, 'folder', $2, $3, $4, $5) RETURNING id`,
+    [scopeId, parentId, name.display, name.normalized, actor.principalId],
+  )
+  const id = r.rows[0]!.id
+  await emit(q, scopeId, 'entry.created', id)
+  await noteActivity(q, scopeId, actor.principalId, 'folder.created', id)
+  return liveEntry(q, scopeId, id)
+}
 
 /** Reject an active sibling with the same name, regardless of case. */
 export async function assertNameFree(

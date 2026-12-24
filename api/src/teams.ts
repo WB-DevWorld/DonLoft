@@ -139,11 +139,11 @@ export async function endMembership(q: Queryable, scopeId: string, principalId: 
     [scopeId, principalId, status],
   )
   if (!r.rows[0]) return
-  const grants = await q.query<{ id: string; file_id: string; version_id: string }>(
+  const grants = await q.query<{ id: string; file_id: string; version_id: string | null }>(
     `UPDATE access_grant SET revoked_at = now() WHERE scope_id = $1 AND principal_id = $2 AND revoked_at IS NULL RETURNING id, file_id, version_id`,
     [scopeId, principalId],
   )
-  for (const g of grants.rows) await emit(q, scopeId, 'grant.revoked', g.file_id, { accessId: g.id, versionId: g.version_id })
+  for (const g of grants.rows) await emit(q, scopeId, 'grant.revoked', g.file_id, { accessId: g.id, ...(g.version_id ? { versionId: g.version_id } : {}) })
   await q.query(
     `UPDATE access_invite SET revoked_at = now() WHERE scope_id = $1 AND created_by = $2 AND revoked_at IS NULL AND claimed_at IS NULL`,
     [scopeId, principalId],

@@ -15,6 +15,7 @@ export type ActivityAction =
   | 'version.described'
   | 'access.granted'
   | 'access.removed'
+  | 'access.left'
   | 'invite.created'
   | 'invite.claimed'
   | 'review.created'

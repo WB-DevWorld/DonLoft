@@ -6,15 +6,17 @@ import { actorOf, parse, type Deps } from '../app.ts'
 import { requireRole, requireSharing } from '../auth.ts'
 import type { Queryable } from '../db.ts'
 import { decodeCursor, encodeCursor, liveEntry, lockTree } from '../entries.ts'
-import { ApiError, badRequest, conflict, notFound } from '../errors.ts'
+import { ApiError, badRequest, notFound } from '../errors.ts'
 import { emit } from '../events.ts'
 import { once } from '../idempotency.ts'
+import { checkShare, giveAccess, GRANT_COLUMNS, grantsAbove, LIVE_GRANT, openGrant, type Grant } from '../shares.ts'
 import { liveVersion, sendVersion } from './versions.ts'
 
 const NewGrant = z
   .object({
     principalId: z.uuid(),
-    versionId: z.uuid(),
+    /** Without it: the file as it is now and after every change, or a folder with everything in it. */
+    versionId: z.uuid().optional(),
     role: z.enum(['viewer', 'downloader', 'editor']),
     expiresAt: z.iso.datetime({ offset: true }).optional(),
   })
@@ -28,30 +30,18 @@ const SharedQuery = z.object({
 /** The last row's sort key: when it was shared, as PostgreSQL writes it, and its grant. */
 const SharedAfter = z.tuple([z.string().regex(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{6}Z$/), z.uuid()])
 
-interface GrantRow {
-  scope_id: string
-  id: string
-  file_id: string
-  version_id: string
-  principal_id: string
-  role: 'viewer' | 'downloader'
-  expires_at: Date | string | null
-  revoked_at: Date | string | null
-}
-const GRANT_COLUMNS = 'g.scope_id, g.id, g.file_id, g.version_id, g.principal_id, g.role, g.expires_at, g.revoked_at'
-
 const iso = (d: Date | string) => new Date(d).toISOString()
-function grantState(g: GrantRow, now = new Date()) {
+function grantState(g: Grant, now = new Date()) {
   if (g.revoked_at) return 'revoked'
   if (g.expires_at && new Date(g.expires_at) <= now) return 'expired'
   return 'active'
 }
 /** The API's Access shape for a named grant. */
-const toAccess = (g: GrantRow) => ({
+const toAccess = (g: Grant) => ({
   id: g.id,
   kind: 'grant' as const,
   fileId: g.file_id,
-  versionId: g.version_id,
+  ...(g.version_id ? { versionId: g.version_id } : {}),
   state: grantState(g),
   principalId: g.principal_id,
   role: g.role,
@@ -61,10 +51,10 @@ const toAccess = (g: GrantRow) => ({
 /** Most browsers remembered for one grant, so nobody can fill the table. */
 const MAX_DEVICES = 100
 const COPIES = 'FROM shared_copy s WHERE s.scope_id = g.scope_id AND s.grant_id = g.id AND s.cleared_at IS NULL'
-const Device = z.uuid()
+export const Device = z.uuid()
 const Cleared = z.object({ deviceId: Device, accessIds: z.array(z.uuid()).max(1000).optional() }).strict()
 
-function ifMatch(h: unknown): number {
+export function ifMatch(h: unknown): number {
   if (h === undefined) throw new ApiError(428, 'revision_required', 'Send If-Match with the revision you last saw.')
   const m = typeof h === 'string' ? /^"([1-9][0-9]*)"$/.exec(h) : null
   if (!m) throw badRequest('invalid_revision', 'If-Match must be a quoted revision, for example "7".')
@@ -73,13 +63,24 @@ function ifMatch(h: unknown): number {
 
 async function loadGrant(q: Queryable, scopeId: string, fileId: string, accessId: string) {
   if (!/^[0-9a-f-]{36}$/i.test(accessId)) throw notFound()
-  const r = await q.query<GrantRow>(
+  const r = await q.query<Grant>(
     `SELECT ${GRANT_COLUMNS} FROM access_grant g WHERE g.scope_id = $1 AND g.file_id = $2 AND g.id = $3 FOR UPDATE`,
     [scopeId, fileId, accessId],
   )
   if (!r.rows[0]) throw notFound()
   return r.rows[0]
 }
+
+/** This browser holds content of this grant now. Call in the step that checks it, so a withdrawal never misses a copy. */
+export async function rememberCopy(q: Queryable, g: Grant, device: string) {
+  await q.query(
+    `INSERT INTO shared_copy (scope_id, grant_id, device_id)
+     SELECT $1, $2, $3 WHERE (SELECT count(*) FROM shared_copy WHERE scope_id = $1 AND grant_id = $2 AND device_id <> $3) < $4
+     ON CONFLICT (scope_id, grant_id, device_id) DO UPDATE SET opened_at = now(), cleared_at = NULL`,
+    [g.scope_id, g.id, device, MAX_DEVICES],
+  )
+}
+export const deviceOf = (h: unknown) => (h === undefined ? null : parse(Device, h))
 
 export const sharingRoutes =
   ({ db, config, store }: Deps): FastifyPluginAsync =>
@@ -117,46 +118,33 @@ export const sharingRoutes =
       const expected = ifMatch(req.headers['if-match'])
       const body = parse(NewGrant, req.body)
       const { scopeId, itemId } = req.params
-      if (body.role !== 'downloader')
-        throw badRequest(
-          'role_unavailable',
-          body.role === 'viewer'
-            ? 'Preview-only sharing needs safe previews, which are not available yet. Share with download instead.'
-            : 'Shared editing is not available yet.',
-        )
       if (body.expiresAt && new Date(body.expiresAt) <= new Date()) throw badRequest('invalid_expiry', 'Choose an expiry in the future.')
       const out = await db.tx(async (q) => {
         await requireSharing(q, actor, scopeId)
         return once(q, actor, scopeId, 'createGrant', req.headers['idempotency-key'], { itemId, expected, body }, async () => {
           await lockTree(q, scopeId)
           const file = await liveEntry(q, scopeId, itemId)
-          if (file.kind !== 'file') throw badRequest('not_a_file', 'Only files can be shared for now.')
-          if (file.revision !== expected) throw new ApiError(412, 'stale_revision', 'This file changed since you opened it.')
-          await liveVersion(q, scopeId, file.id, body.versionId)
-          if (body.principalId === actor.principalId) throw badRequest('self_share', 'You already have this file.')
+          const versionId = body.versionId ?? null
+          checkShare(file.kind, versionId, body.role)
+          if (file.revision !== expected) throw new ApiError(412, 'stale_revision', 'This item changed since you opened it.')
+          if (versionId) await liveVersion(q, scopeId, file.id, versionId)
+          if (body.principalId === actor.principalId) throw badRequest('self_share', 'You already have this item.')
           const person = await q.query(`SELECT 1 FROM principal WHERE id = $1 AND status = 'active' AND kind = 'person'`, [body.principalId])
           if (person.rowCount === 0) throw notFound()
-          // A new grant for the same person and version replaces the earlier one.
-          const replaced = await q.query<{ id: string }>(
-            `UPDATE access_grant SET revoked_at = now()
-             WHERE scope_id = $1 AND file_id = $2 AND version_id = $3 AND principal_id = $4 AND revoked_at IS NULL RETURNING id`,
-            [scopeId, file.id, body.versionId, body.principalId],
-          )
-          for (const old of replaced.rows)
-            await emit(q, scopeId, 'grant.revoked', file.id, { accessId: old.id, versionId: body.versionId })
-          const g = await q.query<GrantRow>(
-            `INSERT INTO access_grant (scope_id, file_id, version_id, principal_id, role, created_by, expires_at)
-             VALUES ($1, $2, $3, $4, $5, $6, $7)
-             RETURNING scope_id, id, file_id, version_id, principal_id, role, expires_at, revoked_at`,
-            [scopeId, file.id, body.versionId, body.principalId, body.role, actor.principalId, body.expiresAt ?? null],
-          )
-          const grant = g.rows[0]!
+          const grant = await giveAccess(q, {
+            scopeId,
+            itemId: file.id,
+            versionId,
+            principalId: body.principalId,
+            role: body.role,
+            by: actor.principalId,
+            expiresAt: body.expiresAt ?? null,
+          })
           await q.query(
             `INSERT INTO audit_event (scope_id, actor_id, action, target_id, decision, request_id) VALUES ($1, $2, 'grant.create', $3, 'allowed', $4)`,
             [scopeId, actor.principalId, grant.id, req.id],
           )
           await noteActivity(q, scopeId, actor.principalId, 'access.granted', file.id)
-          await emit(q, scopeId, 'grant.created', file.id, { accessId: grant.id, versionId: grant.version_id })
           return { status: 201, body: toAccess(grant) }
         })
       })
@@ -169,17 +157,20 @@ export const sharingRoutes =
       return db.tx(async (q) => {
         await requireRole(q, actor, scopeId, 'editor')
         const file = await liveEntry(q, scopeId, itemId)
-        const r = await q.query<GrantRow & { name: string | null; waiting: number }>(
+        const r = await q.query<Grant & { name: string | null; waiting: number }>(
           `SELECT ${GRANT_COLUMNS}, p.display_name AS name, (SELECT count(*)::int ${COPIES}) AS waiting FROM access_grant g JOIN principal p ON p.id = g.principal_id
            WHERE g.scope_id = $1 AND g.file_id = $2 ORDER BY g.created_at DESC LIMIT 200`,
           [scopeId, file.id],
         )
+        // People who can open it because a folder above it is shared with them. That ends at the folder.
+        const above = await grantsAbove(q, scopeId, file.id)
         return {
           items: r.rows.map((g) => ({
             ...toAccess(g),
             ...(g.name ? { name: g.name } : {}),
             ...(grantState(g) === 'active' ? {} : { waitingDevices: g.waiting }),
           })),
+          inherited: above.map((g) => ({ ...toAccess(g), ...(g.name ? { name: g.name } : {}), folderName: g.folder })),
         }
       })
     })
@@ -197,7 +188,10 @@ export const sharingRoutes =
             if (!grant.revoked_at) {
               await q.query('UPDATE access_grant SET revoked_at = now() WHERE scope_id = $1 AND id = $2', [scopeId, grant.id])
               await q.query('UPDATE storage_scope SET policy_generation = policy_generation + 1 WHERE id = $1', [scopeId])
-              await emit(q, scopeId, 'grant.revoked', grant.file_id, { accessId: grant.id, versionId: grant.version_id })
+              await emit(q, scopeId, 'grant.revoked', grant.file_id, {
+                accessId: grant.id,
+                ...(grant.version_id ? { versionId: grant.version_id } : {}),
+              })
             }
             const gen = (await q.query<{ g: number }>('SELECT policy_generation AS g FROM storage_scope WHERE id = $1', [scopeId])).rows[0]!.g
             // Reading stopped just now. The withdrawal is complete once every browser that opened the
@@ -242,17 +236,17 @@ export const sharingRoutes =
       const cursor = decodeCursor(p.cursor)
       const after = cursor && SharedAfter.safeParse(cursor)
       if (after && !after.success) throw badRequest('invalid_cursor', 'This page link is no longer valid.')
-      const r = await db.query<GrantRow & { sort_at: string; name: string; bytes: number; media_type: string; owner: string | null; shared_at: Date; about: About | null }>(
-        `SELECT ${GRANT_COLUMNS}, e.display_name AS name, c.byte_length AS bytes, c.media_type, o.display_name AS owner, g.created_at AS shared_at,
+      const r = await db.query<Grant & { sort_at: string; kind: 'file' | 'folder'; name: string; shown_version: string | null; bytes: number | null; media_type: string | null; owner: string | null; shared_at: Date; about: About | null }>(
+        `SELECT ${GRANT_COLUMNS}, e.kind, e.display_name AS name, v.id AS shown_version, c.byte_length AS bytes, c.media_type, o.display_name AS owner, g.created_at AS shared_at,
            to_char(g.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS sort_at,
            ${ABOUT}
          FROM access_grant g
          JOIN storage_scope s ON s.id = g.scope_id AND s.state = 'active'
          JOIN entry e ON e.scope_id = g.scope_id AND e.id = g.file_id AND e.state = 'active'
-         JOIN file_version v ON v.scope_id = g.scope_id AND v.id = g.version_id
-         JOIN content c ON c.scope_id = v.scope_id AND c.id = v.content_id AND c.verified_at IS NOT NULL
+         LEFT JOIN file_version v ON v.scope_id = g.scope_id AND v.id = coalesce(g.version_id, e.current_version_id)
+         LEFT JOIN content c ON c.scope_id = v.scope_id AND c.id = v.content_id AND c.verified_at IS NOT NULL
          JOIN principal o ON o.id = g.created_by
-         WHERE g.principal_id = $1 AND g.revoked_at IS NULL AND (g.expires_at IS NULL OR g.expires_at > now())
+         WHERE g.principal_id = $1 AND ${LIVE_GRANT} AND (e.kind = 'folder' OR c.id IS NOT NULL)
            AND ($2::timestamptz IS NULL OR (g.created_at, g.id) < ($2::timestamptz, $3::uuid))
          ORDER BY g.created_at DESC, g.id DESC LIMIT $4`,
         [actor.principalId, after?.data[0] ?? null, after?.data[1] ?? null, p.limit + 1],
@@ -272,9 +266,9 @@ export const sharingRoutes =
         }
         items.push({
           access: toAccess(g),
+          kind: g.kind,
           name: g.name,
-          bytes: g.bytes,
-          mediaType: g.media_type,
+          ...(g.shown_version ? { versionId: g.shown_version, bytes: g.bytes!, mediaType: g.media_type! } : {}),
           sharedBy: g.owner ?? '',
           sharedAt: iso(g.shared_at),
           ...withAbout(g.about),
@@ -326,26 +320,13 @@ export const sharingRoutes =
     // Separate delivery route for shared files (docs/05: private, shared and public routes differ).
     app.get<{ Params: { accessId: string } }>('/shared/:accessId/content', async (req, reply) => {
       const actor = actorOf(req)
-      const device = req.headers['x-device-id'] === undefined ? null : parse(Device, req.headers['x-device-id'])
+      const device = deviceOf(req.headers['x-device-id'])
       const { file, version } = await db.tx(async (q) => {
-        if (!/^[0-9a-f-]{36}$/i.test(req.params.accessId)) throw notFound()
-        const r = await q.query<GrantRow>(
-          `SELECT ${GRANT_COLUMNS} FROM access_grant g JOIN storage_scope s ON s.id = g.scope_id AND s.state = 'active'
-           WHERE g.id = $1 AND g.principal_id = $2 FOR SHARE OF g`,
-          [req.params.accessId, actor.principalId],
-        )
-        const g = r.rows[0]
-        if (!g || grantState(g) !== 'active') throw notFound()
-        if (g.role !== 'downloader') throw conflict('preview_unavailable', 'Only a preview was shared, and previews are not ready yet.')
-        const found = await liveVersion(q, g.scope_id, g.file_id, g.version_id)
-        // Remembered in the same step as the check, so a withdrawal never misses a copy.
-        if (device)
-          await q.query(
-            `INSERT INTO shared_copy (scope_id, grant_id, device_id)
-             SELECT $1, $2, $3 WHERE (SELECT count(*) FROM shared_copy WHERE scope_id = $1 AND grant_id = $2 AND device_id <> $3) < $4
-             ON CONFLICT (scope_id, grant_id, device_id) DO UPDATE SET opened_at = now(), cleared_at = NULL`,
-            [g.scope_id, g.id, device, MAX_DEVICES],
-          )
+        const g = await openGrant(q, actor, req.params.accessId, 'downloader', true)
+        const versionId = g.version_id ?? (await liveEntry(q, g.scope_id, g.file_id)).current_version_id
+        if (!versionId) throw badRequest('not_a_file', 'This is a folder. Open it and choose a file.')
+        const found = await liveVersion(q, g.scope_id, g.file_id, versionId)
+        if (device) await rememberCopy(q, g, device)
         return found
       })
       return sendVersion(req, reply, store, version, file.display_name, { scopeId: file.scope_id, kind: 'shared' })
