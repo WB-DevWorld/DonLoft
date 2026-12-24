@@ -12,8 +12,8 @@
 #                           Accounts that people closed stay closed in every case
 #   backup.sh before-update RELEASE
 #                           save the database before RELEASE replaces the running one, once for each
-#                           release; the newest BACKUP_KEEP_UPDATES (default 5) stay. A failure stops the
-#                           update (deploy/release/release.mjs)
+#                           release; the newest BACKUP_KEEP_UPDATES (default 5) stay. The new API starts
+#                           only after it succeeded (deploy/release/release.mjs)
 #   backup.sh fresh         exit 0 when the newest backup is recent and the last restore check did
 #                           not fail (health check)
 #

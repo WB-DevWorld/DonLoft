@@ -61,7 +61,7 @@ export function render(compose, { commit, api, web, backup }) {
     out,
     '\nvolumes:\n  db:\n',
     `
-  # Saves the database before this release touches it. If that fails, the running API stays.
+  # Saves the database before this release touches it. If that fails, the API does not start.
   before-update:
     image: ${backup}
     command: [before-update, '${commit}']

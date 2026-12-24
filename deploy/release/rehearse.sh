@@ -104,21 +104,24 @@ is "its migration ran" "$(sql "select to_regclass('rehearsal_later') is not null
 is "the database was saved before it" "$(copies)" 2
 sql "insert into rehearsal values ('from after the update')"
 
-# The backup step cannot finish: the update must not happen.
-api=$(id_of api)
-compose exec -T backup sh -c 'mv /backups/LAST_RELEASE /backups/kept && mkdir /backups/LAST_RELEASE'
-echo "// a third" >>api/src/main.ts
+# The backup step cannot finish: the new version must not touch the database. Compose has taken the
+# old API away by then, so staging stays down until the release before is put back.
+compose exec -T backup mkdir /backups/closed-accounts.new
+echo "create table rehearsal_third (id int);" >api/migrations/9999_rehearsal_third.sql
 release "an update whose backup fails"
 if deploy; then fail "an update went on although its backup failed"; fi
-is "without a backup the running version stays" "$(id_of api) $(running)" "$api $second"
-compose exec -T backup sh -c 'rmdir /backups/LAST_RELEASE && mv /backups/kept /backups/LAST_RELEASE'
+is "without a backup the new version never starts" "$(running)$(sql "select to_regclass('rehearsal_third') is null")" t
+is "back names the release before" "$(node deploy/release/release.mjs back)" "$second_commit"
+deploy || { cat "$here/up"; fail "going back after a failed backup"; }
+wait_for "going back needs no backup, as nothing changed" "$second"
+compose exec -T backup rmdir /backups/closed-accounts.new
 
 sed -i '1i if (process.env.PORT) process.exit(1)' api/src/main.ts
 release "an update that does not start"
 deploy || true
 sleep 5
 is "a version that does not start answers nothing" "$(running)" ""
-is "back names the release before" "$(node deploy/release/release.mjs back "$second_commit")" "$second_commit"
+node deploy/release/release.mjs back >/dev/null
 deploy || { cat "$here/up"; fail "going back"; }
 wait_for "going back brings the version before" "$second"
 is "with everything in it" "$(sql 'select count(*) from rehearsal')" 2
@@ -129,7 +132,7 @@ wait_for "the older version runs on the newer database" "$first"
 is "with everything in it" "$(sql 'select count(*) from rehearsal')" 2
 
 # And with the data as it was, when the update damaged it.
-saved=$(compose exec -T backup sh -c "ls /backups/before-update-*-${second_commit:0:12}.dump")
+saved=$(compose exec -T backup sh -c "ls /backups/before-update-*-${second_commit:0:12}.dump | head -1")
 compose stop api >/dev/null 2>&1
 compose exec -T backup backup.sh restore "$saved" >"$here/restore" 2>&1 || { cat "$here/restore"; fail "restore"; }
 compose start api >/dev/null 2>&1

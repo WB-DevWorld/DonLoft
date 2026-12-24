@@ -11,7 +11,7 @@ Staging shares one disk with other products, and building there is what fills it
 1. CI runs on `main`. Only a green commit goes on.
 2. [`release.yml`](../../.github/workflows/release.yml) builds the images with [`images.sh`](../../deploy/release/images.sh) and publishes them as `ghcr.io/wb-devworld/donloft`. An image is named after its source and the week. A change to the site alone therefore leaves the API as it is, and base images are renewed at least when something is released in a new week.
 3. [`release.mjs`](../../deploy/release/release.mjs) writes the branch `deploy-staging`: the compose file of that commit with exact images (`@sha256:…`) instead of builds. Never edit that branch. Its history is the list of releases.
-4. Dokploy follows that branch and starts the release. First the service `before-update` saves the database. **If that fails, the running version stays.** Then the API and the site are replaced, if they changed.
+4. Dokploy follows that branch and starts the release. Compose takes the old containers away, the service `before-update` saves the database while nobody writes to it, and then the new API and site start. Only what changed is replaced. **If the backup fails, the new version does not start and the database stays untouched**, but staging is down until step 5 puts the release before back. That needs no backup, because nothing changed.
 5. The workflow reads staging from outside for up to ten minutes. If it does not pass, and staging was healthy before, the release before is put back. Either way an issue is opened.
 
 A merge that changes only documents, tests, the kit or workflows makes no release.
@@ -44,6 +44,6 @@ Needs somebody who may change the Dokploy service, and a time agreed with the ot
 
 ## What is proven, and what is not
 
-**VERIFIED** by [`rehearse.sh`](../../deploy/release/rehearse.sh) in CI (job `release-rehearsal`), with real images and the command Dokploy runs: the change from a stack built in place keeps its data; the same release again changes nothing; an update replaces only what changed and runs its migration after the backup; an update whose backup fails does not happen; a version that does not start can be put back; going back one and two releases keeps the data; the data can be put back too.
+**VERIFIED** by [`rehearse.sh`](../../deploy/release/rehearse.sh) in CI (job `release-rehearsal`), with real images and the command Dokploy runs: the change from a stack built in place keeps its data; the same release again changes nothing; an update replaces only what changed and runs its migration after the backup; an update whose backup fails never touches the database, and going back then works; a version that does not start can be put back; going back one and two releases keeps the data; the data can be put back too.
 
-**UNKNOWN** until the switch: Dokploy itself, the shared server, how much disk a real release adds there, and how long it takes. Between the backup and the new API a few seconds pass in which the old API still writes; a restore loses those.
+**UNKNOWN** until the switch: Dokploy itself, the shared server, how much disk a real release adds there, and how long it takes. The API is away for the seconds the backup takes. That is fine for staging; production would need the backup before the containers are replaced.
