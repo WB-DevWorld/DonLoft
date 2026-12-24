@@ -17,6 +17,7 @@ import { moderationRoutes, reportRoutes } from './routes/moderation.ts'
 import { itemRoutes } from './routes/items.ts'
 import { cleanupRoutes } from './routes/cleanup.ts'
 import { lifecycleRoutes } from './routes/lifecycle.ts'
+import { accountRoutes } from './routes/account.ts'
 import { appRoutes } from './routes/apps.ts'
 import { handoffRoutes } from './routes/handoffs.ts'
 import { pickRoutes } from './routes/picks.ts'
@@ -26,6 +27,8 @@ import { holdRoutes } from './routes/holds.ts'
 import { scopeRoutes } from './routes/scopes.ts'
 import { sharingRoutes } from './routes/sharing.ts'
 import { inviteRoutes } from './routes/invites.ts'
+import { sharedRoutes } from './routes/shared.ts'
+import { accessRequestRoutes } from './routes/access-requests.ts'
 import { pageRoutes, publicPageRoutes } from './routes/pages.ts'
 import { linkRoutes } from './routes/links.ts'
 import { collectionRoutes } from './routes/collections.ts'
@@ -192,6 +195,7 @@ export function buildApp(deps: Deps, opts: AppOptions = {}): FastifyInstance {
       })
       await v1.register(scopeRoutes(deps, meter, checkTeam))
       await v1.register(teamRoutes(deps, checkTeam))
+      await v1.register(accountRoutes(deps))
       await v1.register(itemRoutes(deps))
       await v1.register(uploadRoutes(deps))
       await v1.register(versionRoutes(deps))
@@ -201,6 +205,8 @@ export function buildApp(deps: Deps, opts: AppOptions = {}): FastifyInstance {
       await v1.register(cleanupRoutes(deps))
       await v1.register(sharingRoutes(deps))
       await v1.register(inviteRoutes(deps))
+      await v1.register(sharedRoutes(deps))
+      await v1.register(accessRequestRoutes(deps))
       await v1.register(linkRoutes(deps, meter))
       await v1.register(pageRoutes(deps))
       await v1.register(collectionRoutes(deps, meter))

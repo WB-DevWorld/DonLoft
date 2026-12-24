@@ -14,7 +14,7 @@
 | --- | --- | --- | --- | --- |
 | [OWASP Top 10:2025](#owasp-top-102025) | A web service that keeps private files | Partly | No outside test; alerts | High |
 | [OWASP ASVS 5.0](https://owasp.org/www-project-application-security-verification-standard/) | A checklist deeper than the Top 10 | Not started | No walk through level 2 | High, before the public |
-| [Data protection law](#data-protection) (Ghana Act 843, GDPR where it applies) | People's files and identities | Partly | No way to close an account; drafts promise more than the code does | High |
+| [Data protection law](#data-protection) (Ghana Act 843, GDPR where it applies) | People's files and identities | Partly | Accounts can be closed since 24 December, not yet tried by a real person; some records have no end date; the legal texts are drafts | High |
 | [ISO/IEC 27001](#isoiec-27001) | Customers may ask for it | Not started | No management system, owners or risk process | Later; the owner decides |
 | [WCAG 2.2 AA](https://www.w3.org/TR/WCAG22/) | Everyone must be able to use it | Partly | No person has used it with a screen reader | High |
 | [ISO/IEC 25010:2023](#isoiec-250102023) | A shared list of quality areas | Partly | Reliability: files without a backup | As a checklist |
@@ -54,8 +54,8 @@ INFERRED: Ghana's Data Protection Act, 2012 (Act 843) is likely to matter, becau
 | Tell people what is collected | [Draft notice](../../app/legal/privacy/page.tsx) | A draft with open placeholders; production refuses to build with it |
 | Collect little | No analytics; personal fields are [listed](../guide/SECURITY_AND_PRIVACY.md#personal-data) | |
 | Get a copy, move away | Export and [moving out](../32-moving-out.md) | Not tried with a real provider |
-| Be deleted | Files yes | **No closing of an account.** Audit, activity and account rows have no end |
-| Keep no longer than needed | [Rules for files](../32-keeping-files.md) | The draft's log and backup times do not match the code |
+| Be deleted | [Closing an account](../closing-an-account.md), with 30 days to change one's mind | No real person has done it. DonLoft is not told when an AccessLobby account ends |
+| Keep no longer than needed | [Rules for files](../32-keeping-files.md) | The draft's time for security logs is not set anywhere |
 | Tell people about a breach | [First steps](../ops/incidents.md#if-peoples-data-was-exposed) | No named person |
 | Registration as a controller | | UNKNOWN. For the owner |
 

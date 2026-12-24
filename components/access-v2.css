@@ -441,6 +441,20 @@
 .dl-person .grow {
   overflow-wrap: anywhere;
 }
+.dl-access .dl-what {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+.dl-person .option {
+  flex: none;
+}
+@media (max-width: 480px) {
+  .dl-person:has(.option) {
+    flex-wrap: wrap;
+  }
+}
 
 .dl-review-link {
   margin-top: 10px;

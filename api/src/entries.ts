@@ -26,6 +26,8 @@ export interface EntryRow {
   safety_reason?: string | null
   /** Who added it, when read with ENTRY_COLUMNS. */
   added_by?: { id: string; name: string } | null
+  /** Who looks after it, once it was handed over (src/handover.ts). */
+  responsible?: { id: string; name: string } | null
   /** Who added its current version. */
   version_by?: { id: string; name: string } | null
   /** Set while it may not be deleted for good (src/holds.ts). */
@@ -60,6 +62,7 @@ export const ENTRY_COLUMNS = `e.scope_id, e.id, e.kind, e.parent_id, e.display_n
   e.revision, e.current_version_id, e.modified_at, e.trashed_at, e.expires_at, c.byte_length, c.media_type,
   c.id AS content_id, c.safety, c.safety_reason,
   (SELECT json_build_object('id', a.id, 'name', coalesce(a.display_name, '')) FROM principal a WHERE a.id = e.created_by) AS added_by,
+  (SELECT json_build_object('id', a.id, 'name', coalesce(a.display_name, '')) FROM principal a WHERE a.id = e.responsible_id) AS responsible,
   (SELECT json_build_object('id', a.id, 'name', coalesce(a.display_name, '')) FROM file_version w JOIN principal a ON a.id = w.created_by
    WHERE w.scope_id = e.scope_id AND w.id = e.current_version_id) AS version_by,
   ${KEPT_COLUMN}`
@@ -98,6 +101,7 @@ export function toEntry(
     updatedAt: iso(e.modified_at),
     starred: mark?.starred ?? false,
     ...(e.added_by ? { addedBy: e.added_by } : {}),
+    ...(e.responsible ? { responsible: e.responsible } : {}),
     ...(e.version_by ? { versionBy: e.version_by } : {}),
     ...(e.trashed_at ? { trashedAt: iso(e.trashed_at) } : {}),
     ...(e.deletes_at ? { deletesAt: iso(e.deletes_at) } : {}),

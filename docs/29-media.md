@@ -50,3 +50,7 @@
 ## Next steps
 
 Clips, audio and page previews made by a small replaceable maker; usage per app and budgets; the edge's withdrawal list kept in step once Cloudflare access exists; the app kit's signing helper.
+
+## Restoring a backup
+
+deploy/backup/backup.sh treats an app's media key and a public size like any other access: one ended or withdrawn since the backup is ended again after a restore, and its withdrawal goes back into media_withdrawal so the edge refuses it too. Other withdrawals (files in Trash, blocked files) follow the restored records, which the API checks on every request; when the edge's withdrawal list is built, it must send the whole list again after a restore rather than only what is new.

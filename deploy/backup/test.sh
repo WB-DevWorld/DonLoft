@@ -41,7 +41,7 @@ sql -c "create table schema_migration (name text primary key, applied_at timesta
 last=$(find /migrations -name '*.sql' | sort | tail -n 1)
 for m in $(find /migrations -name '*.sql' | sort); do [ "$m" = "$last" ] || migrate "$m"; done
 A=00000000-0000-4000-8000-00000000000a B=00000000-0000-4000-8000-00000000000b
-S=00000000-0000-4000-8000-000000000001 F=00000000-0000-4000-8000-000000000002
+S=00000000-0000-4000-8000-000000000001 F=00000000-0000-4000-8000-000000000002 W0=00000000-0000-4000-8000-0000000000a0
 V=00000000-0000-4000-8000-000000000003 C=00000000-0000-4000-8000-000000000004 D=00000000-0000-4000-8000-00000000000d
 sql <<SQL
 insert into principal (id, kind, person_ref) values ('$A', 'person', 'ama'), ('$B', 'person', 'kofi'), ('$D', 'person', 'esi');
@@ -167,6 +167,17 @@ sql -c "update file_handoff set ended_at = now()"
 passes "a restore after a file given to an app was stopped" backup.sh restore "$(newest)"
 says "since this backup: 1 handoff"
 is "the app does not get the file again" "$(sql -c "select count(*) from file_handoff where ended_at is null")" 0
+# An app's media key ended since, and a public photo size withdrawn since, stay ended, here and on the edge
+sql -c "insert into provider_account (id, adapter) values ('test', 'disk') on conflict do nothing" \
+  -c "insert into media_key (kid, app_scope) values ('app.$S.1', '$S')" \
+  -c "insert into media_public (name, scope_id, file_id, rendition_id, variant, media_type, ext, byte_length, sha256, account_id, locator) values ('$W0', '$S', '$F', '$V', 'w320', 'image/webp', 'webp', 1, sha256('x'), 'test', 'public/$W0.webp')"
+sleep 1
+backup.sh once >/dev/null
+sql -c "update media_key set revoked_at = now()" -c "update media_public set withdrawn_at = now()" -c "delete from media_withdrawal"
+passes "a restore after a media key ended and a public size was withdrawn" backup.sh restore "$(newest)"
+says "since this backup: 1 media-key, 1 public-size"
+is "neither works again" "$(sql -F ' ' -c "select (select count(*) from media_key where revoked_at is null), (select count(*) from media_public where withdrawn_at is null)")" "0 0"
+is "and the edge is told" "$(sql -c "select string_agg(key, ' ' order by key) from media_withdrawal")" "kr:app.$S.1 w:p/$W0"
 
 # Restores where something changed without being withdrawn altogether
 E=00000000-0000-4000-8000-00000000000e W=00000000-0000-4000-8000-00000000000f
@@ -226,10 +237,48 @@ says "since this backup: 1 share"
 says "as it was before that restore: 1 member, 1 share, 1 webhook"
 is "newer access works, what was withdrawn in between does not" "$(open_now) $(team)" "1 1 0 1 0 1 1 3 3 owner-active editor-removed owner-active viewer editors"
 
+# Something taken out of a shared folder since: the folder stays shared, without it
+G=00000000-0000-4000-8000-000000000010 H=00000000-0000-4000-8000-000000000011 I=00000000-0000-4000-8000-000000000012
+sql <<SQL
+insert into entry (scope_id, id, kind, display_name, normalized_name, created_by) values ('$S', '$G', 'folder', 'Shared', 'shared', '$A');
+insert into entry (scope_id, id, parent_id, kind, display_name, normalized_name, created_by) values ('$S', '$H', '$G', 'folder', 'Stays', 'stays', '$A'), ('$S', '$I', '$G', 'folder', 'Goes', 'goes', '$A');
+insert into access_grant (scope_id, file_id, principal_id, role, created_by) values ('$S', '$G', '$E', 'editor', '$A');
+SQL
+sleep 1
+backup.sh once >/dev/null
+is "a shared folder reaches what is in it" "$(sql -c "select count(*) from share_reach")" 2
+sql -c "update entry set parent_id = null where id = '$I'"
+passes "a restore after something left a shared folder" backup.sh restore "$(newest)"
+says "since this backup: 1 shared-item$"
+is "it is back in the folder, but not shared again" "$(sql -c "select parent_id = '$G' from entry where id = '$I'") $(sql -c "select string_agg(entry_id::text, ' ') from share_reach")" "t $H"
+
 # A comparison that cannot run is a failed check, not an empty answer
 sql -c "alter table file_link rename column revoked_at to gone_at"
 refuses "access that cannot be compared fails the check" "revoked_at" backup.sh verify
 sql -c "alter table file_link rename column gone_at to revoked_at"
+
+# Accounts that people closed, or were closing, or kept after all
+K=00000000-0000-4000-8000-000000000020 L=00000000-0000-4000-8000-000000000021 M=00000000-0000-4000-8000-000000000022
+for x in "$K" "$L" "$M"; do
+  sql -c "insert into principal (id, kind, person_ref) values ('$x', 'person', '$x')" \
+    -c "insert into storage_scope (id, kind, label, owner_ref) values ('$x', 'personal', 'Personal', '$x')" \
+    -c "insert into scope_binding (scope_id, principal_id, role) values ('$x', '$x', 'owner')"
+done
+accounts() { sql -F ' ' -c "select p.status, s.state, coalesce((c.closes_at > now() + interval '6 days')::text, '-') from principal p join storage_scope s on s.id = p.id left join account_closing c on c.principal_id = p.id where p.id in ('$K', '$L', '$M') order by p.id" | paste -sd' '; }
+ask() { sql -c "insert into account_closing (principal_id, closes_at) values ('$1', now() + interval '1 day')" -c "update storage_scope set state = 'closing' where id = '$1'"; }
+ask "$M"
+sleep 1
+backup.sh once >/dev/null
+closing=$(newest)
+sql -c "update principal set status = 'disabled', person_ref = 'closed' where id = '$K'" -c "update storage_scope set state = 'closed' where id = '$K'"
+ask "$L"
+sql -c "delete from account_closing where principal_id = '$M'" -c "update storage_scope set state = 'active' where id = '$M'"
+passes "a restore after an account closed" backup.sh restore "$closing"
+says "stay closed: 2\."
+is "it stays closed, a request stays, and a change of mind too" "$(accounts)" "disabled closed - active closing false active active -"
+passes "a restore that keeps access" backup.sh restore "$closing" --keep-access
+is "still opens no closed account" "$(accounts)" "disabled closed - active active - active closing false"
+is "closed accounts are listed next to the backups" "$(paste -sd' ' "$BACKUP_DIR/closed-accounts")" "$D $K"
 
 # On a new server there is no record of what was withdrawn
 createdb empty
@@ -238,6 +287,12 @@ passes "restore into an empty database" backup.sh restore "$full"
 says "WARNING this was another database"
 says "Everyone was signed out. Open now: 3 account, 1 gallery, 1 link, 4 member, 1 share, 1 team-rule, 1 webhook"
 is "leaves the access of the backup, without sessions" "$(open_now)" "1 1 0 1 0 0 1 4 3"
+export PGDATABASE=postgres
+dropdb empty
+createdb empty
+export PGDATABASE=empty
+passes "a newer backup into a database that knows nothing" backup.sh restore "$closing"
+is "the list keeps the account closed, and whoever was closing gets a week" "$(accounts)" "disabled closed - active active - active closing true"
 # A backup from before the first migration
 sql -c "drop schema public cascade" -c "create schema public" -c "create table t (id int)"
 passes "a database without DonLoft's tables is backed up" backup.sh once

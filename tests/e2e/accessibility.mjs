@@ -265,6 +265,33 @@ try {
           await settle()
         }
       }
+      const closing = async (what, ready) => {
+        await page.evaluate(() => (location.hash = 'settings'))
+        await page.click('dialog[open] >> text=Close your DonLoft account')
+        await page.waitForSelector('dialog[open] >> ' + ready)
+        await look(what)
+      }
+      const apps = async (state) => {
+        const ask = (path, init) =>
+          fetch(API + '/v1' + path, {
+            ...init,
+            headers: { 'x-dev-person': 'a11y-' + label, 'content-type': 'application/json' },
+          })
+        for (const app of (await (await ask('/apps')).json()).items)
+          await ask('/apps/' + app.id, { method: 'PATCH', body: JSON.stringify({ state }) })
+      }
+      await closing('close account, app still on', 'text=Open Developers')
+      await page.keyboard.press('Escape')
+      await apps('off')
+      await closing('close account', 'input[type=checkbox]')
+      await page.check('dialog[open] input[type=checkbox]')
+      await page.click('dialog[open] button.danger')
+      await page.click('text=Keep my account', { trial: true })
+      await look('account closing')
+      await page.click('text=Keep my account')
+      await page.waitForSelector('text=Your account stays open')
+      await apps('on')
+      await page.evaluate(() => (location.hash = 'private'))
     }
     // Nothing may push the page sideways on the narrowest phones (WCAG 1.4.10, reflow at 320px).
     if (label === 'phone') {

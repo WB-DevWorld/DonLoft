@@ -182,17 +182,17 @@
 
 ## 19. What a public service needs
 
-- **PRs:** [PR 96](https://github.com/WB-DevWorld/DonLoft/pull/96) media edge, switched off, [PR 98](https://github.com/WB-DevWorld/DonLoft/pull/98) and [PR 105](https://github.com/WB-DevWorld/DonLoft/pull/105) reports, blocks and support, [PR 99](https://github.com/WB-DevWorld/DonLoft/pull/99) evidence, [PR 100](https://github.com/WB-DevWorld/DonLoft/pull/100) link limits, [PR 101](https://github.com/WB-DevWorld/DonLoft/pull/101) copy to own storage, [PR 102](https://github.com/WB-DevWorld/DonLoft/pull/102) app kit, [PR 104](https://github.com/WB-DevWorld/DonLoft/pull/104) clean-up, [PR 108](https://github.com/WB-DevWorld/DonLoft/pull/108) file safety, [PR 103](https://github.com/WB-DevWorld/DonLoft/pull/103) media addresses, [PR 109](https://github.com/WB-DevWorld/DonLoft/pull/109) public page settings, [PR 110](https://github.com/WB-DevWorld/DonLoft/pull/110) several storages.
+- **PRs:** [PR 96](https://github.com/WB-DevWorld/DonLoft/pull/96) media edge, switched off, [PR 98](https://github.com/WB-DevWorld/DonLoft/pull/98) and [PR 105](https://github.com/WB-DevWorld/DonLoft/pull/105) reports, blocks and support, [PR 99](https://github.com/WB-DevWorld/DonLoft/pull/99) evidence, [PR 100](https://github.com/WB-DevWorld/DonLoft/pull/100) link limits, [PR 101](https://github.com/WB-DevWorld/DonLoft/pull/101) copy to own storage, [PR 102](https://github.com/WB-DevWorld/DonLoft/pull/102) app kit, [PR 104](https://github.com/WB-DevWorld/DonLoft/pull/104) clean-up, [PR 108](https://github.com/WB-DevWorld/DonLoft/pull/108) file safety, [PR 103](https://github.com/WB-DevWorld/DonLoft/pull/103) and [PR 117](https://github.com/WB-DevWorld/DonLoft/pull/117) media addresses, [PR 107](https://github.com/WB-DevWorld/DonLoft/pull/107) folder sharing, access requests and handover, [PR 109](https://github.com/WB-DevWorld/DonLoft/pull/109) public page settings, [PR 110](https://github.com/WB-DevWorld/DonLoft/pull/110) several storages.
 - **What and why:** the owner's requirement files were compared with the code line by line, and the gaps were built in parallel.
 - **Approach:** reserved migration numbers and an agreed merge order, after [lesson 20](LESSONS_LEARNED.md#20-parallel-work-needs-reserved-numbers-and-one-owner-per-shared-file).
-- **Outcome:** merged from 08:42 on. Folder sharing and closing an account were still open at 13:15.
+- **Outcome:** merged from 08:42 on. Everything planned for it was on `main` by 14:30, except clips and document previews.
 - **Unfinished:** none of it has been used by a signed-in person on staging, a real app or a real provider.
 
 ## 20. Honest screens and one knowledge base
 
 - **PRs:** [PR 106](https://github.com/WB-DevWorld/DonLoft/pull/106) the [experience standard](../quality/EXPERIENCE-STANDARD.md) and its first audit; then this knowledge base.
 - **What and why:** the screen had claimed withdrawals the server had not made. Separately, the owner asked for documents from which another team could take over, kept true from now on.
-- **Found:** 23 findings about the experience. In the documents: designs that read like facts, no page about what exists, and draft legal texts that promise what no code does ([risk R-03](RISKS.md)).
+- **Found:** 23 findings about the experience. In the documents: designs that read like facts, no page about what exists, and draft legal texts that promise what no code does ([risk R-03](RISKS.md)). Closing an account was built within hours of that finding ([PR 114](https://github.com/WB-DevWorld/DonLoft/pull/114)).
 - **Unfinished:** nobody from outside has followed these documents yet.
 
 ## Designed, not built

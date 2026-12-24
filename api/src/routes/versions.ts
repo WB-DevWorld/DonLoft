@@ -227,11 +227,13 @@ export async function sendVersion(
   name: string,
   /** Whose usage this is, and of which kind (src/meter.ts). */
   usage: { scopeId: string; kind: TransferKind },
+  /** To look at, for someone who may not download: never a storage address, and no name to save it under. */
+  look = false,
 ) {
   const size = version.byte_length
   const sha = Buffer.from(version.sha256)
   const direct = allStores(store).find((s) => s.account === version.account_id)?.direct
-  if ((req.query as { address?: string }).address === '1' && direct && size > 0) {
+  if (!look && (req.query as { address?: string }).address === '1' && direct && size > 0) {
     const a = await direct.signRead(version.locator, {
       disposition: attachment(name),
       mediaType: version.media_type,
@@ -248,7 +250,8 @@ export async function sendVersion(
   reply.header('ETag', `"${sha.toString('hex')}"`)
   reply.header('Repr-Digest', `sha-256=:${sha.toString('base64')}:`)
   reply.header('Content-Type', version.media_type)
-  reply.header('Content-Disposition', attachment(name))
+  reply.header('Content-Disposition', look ? 'inline' : attachment(name))
+  if (look) reply.header('Content-Security-Policy', "default-src 'none'; sandbox").header('Cross-Origin-Resource-Policy', 'same-site')
   if (range === 'unsatisfiable')
     throw new ApiError(416, 'range_not_satisfiable', 'That part of the file does not exist.', {
       'Content-Range': `bytes */${size}`,

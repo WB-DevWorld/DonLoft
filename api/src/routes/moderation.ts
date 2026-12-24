@@ -1,17 +1,20 @@
 import type { FastifyInstance, FastifyPluginAsync, FastifyRequest } from 'fastify'
 import { z } from 'zod'
 import { noteActivity } from '../activity.ts'
+import { liftSuspension } from '../account.ts'
 import { actorOf, parse, type Deps } from '../app.ts'
 import type { Queryable } from '../db.ts'
 import { placeHold, releaseHolds } from '../holds.ts'
 import { decodeCursor, encodeCursor, lockTree } from '../entries.ts'
 import { badRequest, conflict, notFound } from '../errors.ts'
 import { clientIp, enforce, RateLimiter } from '../ratelimit.ts'
-import { outsideVersion, REASONS } from '../takedown.ts'
 import { mediaTakedown } from '../media-addresses.ts'
+import { openGrant } from '../shares.ts'
+import { REASONS } from '../takedown.ts'
 import { gallery, drop } from './collections.ts'
 import { resolveLink } from './links.ts'
 import { operatorsOnly } from './operator.ts'
+import { shownVersion } from './shared.ts'
 
 /**
  * Abuse reports, takedowns, support lookups and reading the audit trail (docs/32-moderation.md).
@@ -31,6 +34,8 @@ const ReportBody = z
     allowOpen: z.boolean().default(false),
   })
   .strict()
+/** In a shared folder, `itemId` is the file the report is about. */
+const SharedReport = ReportBody.extend({ itemId: z.uuid().optional() })
 type Report = z.infer<typeof ReportBody>
 type Target = 'file' | 'collection' | 'request'
 interface Seen {
@@ -170,24 +175,16 @@ export const reportRoutes =
       await saveReport(db, { scopeId: d.scope_id, kind: 'request', id: d.id, via: 'request', name: d.title, token: req.params.token }, body)
       return reply.code(201).send(received)
     })
-    // A file someone shared with the signed-in person.
+    // A file someone shared with the signed-in person, itself or in a folder.
     app.post<{ Params: { accessId: string } }>('/shared/:accessId/report', async (req, reply) => {
       const actor = actorOf(req)
       await limited(req)
-      const body = parse(ReportBody, req.body)
-      const id = z.uuid().safeParse(req.params.accessId)
-      if (!id.success) throw notFound()
-      const g = await db.query<{ scope_id: string; file_id: string; version_id: string }>(
-        `SELECT g.scope_id, g.file_id, g.version_id FROM access_grant g JOIN storage_scope s ON s.id = g.scope_id AND s.state = 'active'
-         WHERE g.id = $1 AND g.principal_id = $2 AND g.revoked_at IS NULL AND (g.expires_at IS NULL OR g.expires_at > now())`,
-        [id.data, actor.principalId],
-      )
-      const s = g.rows[0]
-      if (!s) throw notFound()
-      const { file } = await outsideVersion(db, s.scope_id, s.file_id, s.version_id)
+      const { itemId, ...body } = parse(SharedReport, req.body)
+      const g = await openGrant(db, actor, req.params.accessId, 'viewer')
+      const { file, version } = await shownVersion(db, g, itemId ?? g.file_id)
       await saveReport(
         db,
-        { scopeId: s.scope_id, kind: 'file', id: s.file_id, versionId: s.version_id, via: 'shared', name: file.display_name, reporter: actor.principalId },
+        { scopeId: g.scope_id, kind: 'file', id: file.id, versionId: version.id, via: 'shared', name: file.display_name, reporter: actor.principalId },
         body,
       )
       return reply.code(201).send(received)
@@ -555,8 +552,9 @@ export const moderationRoutes =
         )
         const t = r.rows[0]
         if (!t) throw conflict('already_lifted', 'This block was already lifted.')
-        if (t.target_kind === 'workspace') await q.query(`UPDATE storage_scope SET state = 'active' WHERE id = $1 AND state = 'suspended'`, [t.scope_id])
-        await mediaTakedown(q, t.scope_id, t.target_kind, t.target_id, true)
+        // Its owner may be closing their account: then its addresses stay closed.
+        if (t.target_kind !== 'workspace' || (await liftSuspension(q, t.scope_id)))
+          await mediaTakedown(q, t.scope_id, t.target_kind, t.target_id, true)
         await releaseHolds(q, { scopeId: t.scope_id, reference: holdOf(id), actorId: actorOf(req).principalId, reason: 'The block was lifted' })
         await noteActivity(q, t.scope_id, null, 'staff.unblocked', t.target_kind === 'file' ? t.target_id : null, { kind: t.target_kind })
         await audit(q, req, 'takedown.lift', t.scope_id, t.target_id, { takedownId: id, kind: t.target_kind, ...(note ? { note } : {}) })

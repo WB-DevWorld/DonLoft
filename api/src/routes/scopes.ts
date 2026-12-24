@@ -14,17 +14,18 @@ export const scopeRoutes =
     app.get('/scopes', async (req) => {
       const actor = actorOf(req)
       if (!actor.app) await checkTeam(readCookie(req, SESSION_COOKIE), actor)
-      const r = await db.query<{ id: string; label: string; kind: string; role: string; state: string }>(
-        `SELECT s.id, s.label, s.kind, b.role, s.state FROM storage_scope s
+      const r = await db.query<{ id: string; label: string; kind: string; role: string; state: string; closes_at: Date | null }>(
+        `SELECT s.id, s.label, s.kind, b.role, s.state, CASE WHEN b.role = 'owner' AND s.kind <> 'organization' THEN x.closes_at END AS closes_at FROM storage_scope s
          JOIN scope_binding b ON b.scope_id = s.id AND b.principal_id = $1 AND b.status = 'active'
+         LEFT JOIN account_closing x ON x.principal_id = b.principal_id
          -- An app sees its own storage. People reach an app's through /v1/apps, not among their own.
-         WHERE s.state IN ('active', 'suspended') AND ${CONFIRMED} AND (s.kind = 'application') = $2 ORDER BY s.kind = 'personal' DESC, s.label, s.id`,
+         WHERE s.state IN ('active', 'suspended', 'closing') AND ${CONFIRMED} AND (s.kind = 'application') = $2 ORDER BY s.kind = 'personal' DESC, s.label, s.id`,
         [actor.principalId, actor.app === true],
       )
       return Promise.all(
-        r.rows.map(async ({ state, ...s }) => {
+        r.rows.map(async ({ state, closes_at, ...s }) => {
           const suspended = state === 'suspended' ? (await blockedIn(db, s.id, 'workspace', [s.id])).get(s.id) : undefined
-          return { ...s, ...(suspended ? { suspended } : {}) }
+          return { ...s, ...(suspended ? { suspended } : {}), ...(closes_at ? { closesAt: closes_at.toISOString() } : {}) }
         }),
       )
     })

@@ -14,6 +14,8 @@ import {
 import {
   configuredApi,
   signInUrl,
+  type Held,
+  type Responsible,
   type Team as TeamDetails,
   type TeamMember,
   type TeamSettings,
@@ -34,6 +36,18 @@ const accessWords = {
 } as const
 const day = (iso: string) =>
   new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
+
+const some = (n: number, one: string) => (n ? [`${n} ${one}${n === 1 ? '' : 's'}`] : [])
+/** "3 files, 1 folder and 2 file requests", or nothing. */
+const holds = (h: Held) =>
+  [
+    ...some(h.files, 'file'),
+    ...some(h.folders, 'folder'),
+    ...some(h.requests, 'file request'),
+    ...some(h.shares, 'outside share'),
+  ]
+    .join(', ')
+    .replace(/, ([^,]*)$/, ' and $1')
 
 type Props = {
   session: RemoteSession | null
@@ -285,9 +299,15 @@ function Members({
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [removing, remove] = useState<TeamMember>()
+  const [held, setHeld] = useState<Responsible[]>([])
+  // Who takes over from whom: a member's ID by the other's.
+  const [heir, setHeir] = useState<Record<string, string>>({})
   const load = useCallback(async () => {
     try {
-      setTeam(await api.team(scope))
+      const next = await api.team(scope)
+      setTeam(next)
+      // Only managers see who looks after what.
+      setHeld(next.role === 'owner' ? await api.responsibilities(scope) : [])
       setError('')
     } catch (e) {
       setError((e as Error).message)
@@ -331,6 +351,27 @@ function Members({
   const waiting = team.members.filter((m) => m.access === 'pending')
   const members = team.members.filter((m) => m.access !== 'pending')
   const inside = members.filter((m) => m.access !== 'declined').length
+  const heirs = members.filter((m) => m.access === 'owner' || m.access === 'editor')
+  const takeOver = (from: { id: string; name: string }) => (
+    <select
+      aria-label={'Who takes over from ' + from.name}
+      value={heir[from.id] ?? ''}
+      disabled={busy}
+      onChange={(e) => setHeir({ ...heir, [from.id]: e.target.value })}
+    >
+      <option value="">Choose a person</option>
+      {heirs
+        .filter((m) => m.id !== from.id)
+        .map((m) => (
+          <option key={m.id} value={m.id}>
+            {m.name}
+            {m.you ? ' (you)' : ''}
+          </option>
+        ))}
+    </select>
+  )
+  const left = held.filter((h) => h.left)
+  const leaving = removing && held.find((h) => h.id === removing.id)
   const person = (m: TeamMember) => (
     <span className="tm-person">
       <span className="tm-initial" aria-hidden="true">
@@ -389,6 +430,43 @@ function Members({
                     }
                   >
                     Decline
+                  </button>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {left.length > 0 && (
+        <section className="tm-card" aria-labelledby="tm-left">
+          <h2 id="tm-left">Needs someone new</h2>
+          <p>
+            These people are no longer in the workspace. What they looked after belongs to {name}.
+            Choose who looks after it now.
+          </p>
+          <ul>
+            {left.map((h) => (
+              <li key={h.id}>
+                <span className="tm-person">
+                  <span className="tm-initial" aria-hidden="true">
+                    {h.name.slice(0, 1).toUpperCase()}
+                  </span>
+                  <span>
+                    <b>{h.name}</b>
+                    <small>{holds(h)}</small>
+                  </span>
+                </span>
+                <span className="tm-actions">
+                  {takeOver(h)}
+                  <button
+                    className="btn"
+                    disabled={busy || !heir[h.id]}
+                    aria-label={'Hand over from ' + h.name}
+                    onClick={() =>
+                      void act(() => api.takeOver(scope, h.id, heir[h.id]!), 'Handed over')
+                    }
+                  >
+                    Hand over
                   </button>
                 </span>
               </li>
@@ -470,6 +548,15 @@ function Members({
             Review links they made stop working, and so do files shared with them. Public pages stay
             published.
           </p>
+          {leaving && (
+            <label className="tm-heir">
+              <span>
+                {removing.name} looks after {holds(leaving)}. Who takes over? You can also choose
+                later.
+              </span>
+              {takeOver(removing)}
+            </label>
+          )}
           <footer>
             <button className="btn" onClick={() => remove(undefined)}>
               Cancel
@@ -480,7 +567,12 @@ function Members({
               onClick={() => {
                 const m = removing
                 remove(undefined)
-                void act(() => api.teamMember(scope, m.id, 'none'), 'Removed ' + m.name)
+                const to = leaving && heir[m.id]
+                void act(async () => {
+                  await api.teamMember(scope, m.id, 'none')
+                  // If only this fails, the page still lists what needs someone new.
+                  if (to) await api.takeOver(scope, m.id, to)
+                }, 'Removed ' + m.name)
               }}
             >
               Remove access

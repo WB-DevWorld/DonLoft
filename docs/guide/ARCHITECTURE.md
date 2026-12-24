@@ -81,6 +81,7 @@ Jobs are rows in `scheduled_job`. A copy of the API leases a job, so it runs in 
 | `remove-old-versions` | 10 minutes | Applies a version limit, only where an owner set one |
 | `remove-orphan-renditions` | 1 minute | Deletes photo sizes nothing uses |
 | `prune-*` (9 jobs) | 1 minute | Sessions, sign-ins, logout tokens, receipts, events, file picks, emails, rate limits, exports |
+| `close-accounts` | 1 minute | Closes accounts whose waiting time is over, and deletes what they held ([how](../closing-an-account.md)) |
 | `prune-reports` | 1 minute | Removes what reporters wrote, 180 days after a case closes |
 | `file-checks` | 1 minute | Queues older files for the virus scanner, or lets waiting ones through when there is none |
 | `virus-scanner` | 10 minutes | Checks the scanner itself. Only when one is set |
@@ -127,7 +128,7 @@ The browser goes to AccessLobby and comes back with a code. The API exchanges it
 
 | Way | Table | Who opens it | Ends |
 | --- | --- | --- | --- |
-| Named person | `access_grant` | That person, signed in | By date, by hand, or when the file goes to Trash |
+| Named person | `access_grant` | That person, signed in: to a file, or a folder with everything in it | By date, by hand, or when the file or folder goes to Trash |
 | Invitation | `access_invite` | Whoever signs in with it once; one verified address if named | Same |
 | Review link | `file_link` (`review`) | Anyone with the address, and the password if set | Same, or at its download limit |
 | Public page | `file_link` (`public`) | Anyone | When unpublished or trashed |
@@ -136,6 +137,8 @@ The browser goes to AccessLobby and comes back with a code. The API exchanges it
 | Signed picture address | none; key in `media_key` | Whoever has the address | After 5 minutes, or up to an hour if an app signed it; at once when the file is blocked or the key is ended |
 | Public picture sizes | `media_public` | Anyone with the address | When unpublished or trashed. A device may keep one for a day |
 | Given to an app | `file_handoff` | One app, one version | By date, by hand, in Trash, or when the app is switched off |
+
+Folders and roles are explained in [sharing with people](../33-sharing.md). Anyone can ask for access (`access_request`); asking gives nothing until someone who may share says yes.
 
 Moving a file to Trash ends all of them for good (`api/src/ended.ts`). Every way also refuses a file that is waiting for, or was blocked by, the [safety check](../33-file-safety.md).
 

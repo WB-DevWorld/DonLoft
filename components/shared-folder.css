@@ -1,0 +1,60 @@
+.title-row[hidden] {
+  display: none;
+}
+.sf-list {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+}
+.sf-list li {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  border-bottom: 1px solid var(--line);
+}
+.sf-open {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  min-height: 60px;
+  padding: 8px 4px;
+  text-align: left;
+  border-radius: 10px;
+}
+.sf-open:hover {
+  background: var(--soft);
+}
+.sf-open .grow {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.sf-open small {
+  display: block;
+  margin-top: 2px;
+  color: var(--text);
+}
+.sf-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 34px;
+  height: 34px;
+}
+.sf-icon svg {
+  max-width: 100%;
+  max-height: 100%;
+}
+.sf-progress {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 12px 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--accent);
+  overflow-wrap: anywhere;
+}

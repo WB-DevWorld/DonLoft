@@ -2,17 +2,22 @@
 // Connected mode: moving a file to Trash ends all its sharing, and restoring brings it back to its
 // owner only. These show what was shared before, so it can be shared again on purpose.
 import { useState } from 'react'
-import type { EndedShare } from '../lib/api'
+import type { EndedShare, ShareRole } from '../lib/api'
 import { Modal } from './Visual'
 import './access-v2.css'
 
 const WHAT: Record<EndedShare['kind'], string> = {
-  person: 'could download it',
+  person: 'could open it',
   invite: 'had an unused invitation',
   review: 'review link',
   public: 'public page',
   collection: 'was in this published collection',
   request: 'file request into this folder',
+}
+const COULD: Record<ShareRole, string> = {
+  viewer: 'could view it',
+  downloader: 'could download it',
+  editor: 'could edit it',
 }
 const AGAIN: Record<EndedShare['kind'], string> = {
   person: 'Share again',
@@ -38,7 +43,7 @@ export function EndedRows(p: {
       <span className="grow">
         {x.label}
         <small>
-          {WHAT[x.kind]}
+          {x.kind === 'person' && x.role ? COULD[x.role] : WHAT[x.kind]}
           {p.files && ' · ' + x.fileName}
         </small>
       </span>
