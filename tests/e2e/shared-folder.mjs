@@ -127,7 +127,7 @@ try {
   await ama.selectOption('select[aria-label="What they can do"]', 'Can view')
   await ama.waitForSelector('text=does not stop someone from copying what is on their screen')
   assert.equal(
-    await ama.locator('dialog[open] section[aria-label="Review link"]').isVisible(),
+    await ama.locator('dialog[open] section[aria-label="Review links"]').isVisible(),
     false,
   )
   await shot(ama, 'share-folder')

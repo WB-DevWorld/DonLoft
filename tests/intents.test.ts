@@ -200,21 +200,15 @@ test('review link: the same command for every kind of link and period, days take
   assert.deepEqual(endReviewIntent(shared), plan([shared], [{ ...shared, ...endReview() }]))
 })
 
-test('publish and unpublish: a review that follows the page ends before the page does', () => {
+test('publish and unpublish: one command each, whatever review links there are', () => {
   const f = file('f', 'plan.pdf')
   assert.deepEqual(publishIntent(f, 'f'), plan([f], [published(f)]))
   const page = published(f)
   const off = { publicId: undefined, publishedVersion: undefined, publishedName: undefined }
   assert.deepEqual(unpublishIntent(page), plan([page], [{ ...page, ...off }]))
   const follows = { ...page, ...createReview(page, 7, 'approved') }
-  assert.deepEqual(
-    unpublishIntent(follows),
-    plan([follows], [{ ...follows, ...off, ...endReview() }]),
-  )
-  assert.deepEqual(
-    unpublishIntent(follows).map((o) => o.kind),
-    ['endReview', 'unpublish'],
-  )
+  // The server ends the reviews that follow the page with it, and leaves the file's other links.
+  assert.deepEqual(unpublishIntent(follows), [{ kind: 'unpublish', id: 'f' }])
   // A fixed link is separate from the page and stays.
   const fixed = { ...page, ...createReview(page, 7, 'pinned') }
   assert.deepEqual(unpublishIntent(fixed), [{ kind: 'unpublish', id: 'f' }])

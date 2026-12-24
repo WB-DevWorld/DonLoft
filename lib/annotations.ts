@@ -14,7 +14,14 @@ export type Thread = {
   messages: Message[]
   resolved: boolean
 }
-type Scope = { threads: Thread[]; reviewer: boolean; room?: string; reviewVersion?: string }
+type Scope = {
+  threads: Thread[]
+  reviewer: boolean
+  room?: string
+  reviewVersion?: string
+  /** Other discussions still open, and the version each is about. */
+  rooms?: Record<string, string>
+}
 export type AnnotationAccess = Scope & { commit: (cmd: AnnotationChange) => void }
 export type AnnotationChange = { versionId: string } & (
   | { kind: 'post'; text: string; room?: string; anchor?: Anchor }
@@ -29,6 +36,12 @@ export function visualType(v: Version) {
   if (mime === 'application/pdf') return 'pdf'
   if (/^image\/(jpeg|png|gif|webp|avif|bmp|apng|x-icon)$/.test(mime)) return 'image'
 }
+
+/** A discussion on a review link that has ended can be read but not answered. */
+export const isOpen = (scope: Omit<Scope, 'threads'>, t: Thread) =>
+  !t.room ||
+  (scope.room === t.room && scope.reviewVersion === t.versionId) ||
+  scope.rooms?.[t.room] === t.versionId
 
 const clamp = (n: number) => Math.max(0, Math.min(n, 1))
 // The rectangle is the artwork itself, measured after fitting, zoom and scroll.
@@ -85,6 +98,7 @@ export function annotationScope(
     reviewer,
     room,
     reviewVersion: room ? x.reviewVersion : undefined,
+    rooms: reviewer ? undefined : x.reviewRooms,
     threads: threads.filter(
       (t) =>
         t.space === x.space &&
@@ -139,8 +153,7 @@ export function applyAnnotation(
   let change: Partial<Thread>
   if (cmd.kind === 'reply') {
     if (thread.resolved) throw Error('The owner must reopen this thread before you can reply.')
-    if (thread.room && (scope.room !== thread.room || scope.reviewVersion !== thread.versionId))
-      throw Error('This review has ended.')
+    if (!isOpen(scope, thread)) throw Error('This review has ended.')
     change = { messages: [...thread.messages, message(cmd.text)] }
   } else if (cmd.kind === 'status' && !scope.reviewer && typeof cmd.resolved === 'boolean') {
     change = { resolved: cmd.resolved }

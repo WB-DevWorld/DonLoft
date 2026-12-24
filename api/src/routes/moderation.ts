@@ -145,7 +145,7 @@ export const reportRoutes =
     app.post<T>('/links/:token/report', async (req, reply) => {
       await limited(req)
       const body = parse(ReportBody, req.body)
-      const { link, version, name } = await resolveLink(db, req.params.token)
+      const { link, version, name } = await resolveLink(db, req, req.params.token)
       const seen = { scopeId: link.scope_id, id: link.file_id, versionId: version.id, name, token: link.token }
       await saveReport(db, { ...seen, kind: 'file', via: link.kind }, body)
       return reply.code(201).send(received)

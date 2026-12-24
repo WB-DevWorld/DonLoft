@@ -7,6 +7,7 @@ import { annotationScope, applyAnnotation, type AnnotationAccess, type Thread } 
 import {
   connected,
   loadLink,
+  unlockLink,
   onLinkMoved,
   loadReviewThreads,
   planNotes,
@@ -15,6 +16,8 @@ import {
   loadDrop,
 } from './remote'
 import { ApiProblem } from './api'
+
+const asProblem = (e: unknown) => (e instanceof ApiProblem ? e : undefined)
 
 export function useLinks(
   section: string,
@@ -25,6 +28,8 @@ export function useLinks(
     token: string
     item?: Item
     done: boolean
+    /** Why it did not open. */
+    problem?: ApiProblem
     threads?: Thread[]
   }>()
   const linkedThreads = useRef<Thread[]>([])
@@ -43,17 +48,17 @@ export function useLinks(
         setLinked({ token: slug, item, done: true })
         if (item.reviewRoom) refreshLinkThreads(slug, item).catch(() => {})
       },
-      () => setLinked({ token: slug, done: true }),
+      (e) => setLinked({ token: slug, done: true, problem: asProblem(e) }),
     )
   }, [section, slug, linked])
   // The file got a newer version while its link was open: show that version's details and contents.
   useEffect(() => {
     onLinkMoved((token) => {
       loadLink(token).then(
-        (item) => setLinked((l) => (l?.token === token ? { ...l, item } : l)),
+        (item) => setLinked((l) => (l?.token === token ? { ...l, item, problem: undefined } : l)),
         (e) => {
           if (e instanceof ApiProblem)
-            setLinked((l) => (l?.token === token ? { token, done: true } : l))
+            setLinked((l) => (l?.token === token ? { token, done: true, problem: e } : l))
         },
       )
     })
@@ -95,5 +100,22 @@ export function useLinks(
       loadGallery(slug).then((gallery) => setOutside({ key, done: true, gallery }))
     else loadDrop(slug).then((drop) => setOutside({ key, done: true, drop }))
   }, [section, slug, outside])
-  return { linked, linkNotes, outside }
+  /** Give the open link's password, then show what it holds. */
+  async function unlock(password: string) {
+    const token = slug!
+    await unlockLink(token, password)
+    // Right password, but the link may still have ended or be used up: say that instead.
+    await loadLink(token).then(
+      (item) => {
+        setLinked({ token, item, done: true })
+        if (item.reviewRoom) refreshLinkThreads(token, item).catch(() => {})
+      },
+      (e) => {
+        const problem = asProblem(e)
+        if (!problem) throw e
+        setLinked({ token, done: true, problem })
+      },
+    )
+  }
+  return { linked, linkNotes, outside, unlock }
 }

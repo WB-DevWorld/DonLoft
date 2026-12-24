@@ -36,6 +36,8 @@ export interface Mark {
   sharedWith?: string[]
   /** Live review link and publication (filled by the listing from routes/links.ts). */
   review?: object
+  /** The review links whose comments are open. */
+  reviewRooms?: object[]
   publication?: object
   /** Apps that can download it now (routes/handoffs.ts). */
   handoffs?: object[]
@@ -94,6 +96,7 @@ export function toEntry(
     ...(mark?.color ? { color: mark.color } : {}),
     ...(mark?.sharedWith?.length ? { sharedWith: mark.sharedWith } : {}),
     ...(mark?.review ? { review: mark.review } : {}),
+    ...(mark?.reviewRooms ? { reviewRooms: mark.reviewRooms } : {}),
     ...(mark?.publication ? { publication: mark.publication } : {}),
     ...(mark?.handoffs ? { handoffs: mark.handoffs } : {}),
     ...(mark?.takenDown ? { takenDown: mark.takenDown } : {}),

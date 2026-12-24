@@ -48,9 +48,10 @@ export async function endSharing(q: Queryable, scopeId: string, ids: string[]) {
       kind,
       'version_id, label',
       `'', x.version_id, x.name`,
-      `SELECT file_id, version_id, name FROM file_link
+      `SELECT DISTINCT ON (file_id) file_id, version_id, name FROM file_link
        WHERE scope_id = $1 AND file_id = ANY($2::uuid[]) AND kind = '${kind}' AND revoked_at IS NULL
-         AND (expires_at IS NULL OR expires_at > now())`,
+         AND (expires_at IS NULL OR expires_at > now())
+       ORDER BY file_id, created_at DESC`,
     )
   await note(
     'request',

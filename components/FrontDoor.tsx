@@ -1,4 +1,4 @@
-import { SIGN_IN_REFUSALS } from '../lib/api'
+import { ApiProblem, SIGN_IN_REFUSALS } from '../lib/api'
 import { faqsFor } from '../lib/help'
 import { connected } from '../lib/remote'
 import type { AnnotationAccess } from '../lib/annotations'
@@ -257,15 +257,67 @@ function Reader({
     </>
   )
 }
+function LinkPassword({ unlock }: { unlock: (password: string) => Promise<void> }) {
+  const [password, setPassword] = useState(''),
+    [busy, setBusy] = useState(false),
+    [error, setError] = useState('')
+  const field = useRef<HTMLInputElement>(null)
+  return (
+    <>
+      <span className="front-symbol">
+        <LockKeyhole />
+      </span>
+      <h1>This link has a password</h1>
+      <p>Enter the password you were given. If you do not have it, ask whoever sent the link.</p>
+      <form
+        className="recipient-password"
+        onSubmit={async (e) => {
+          e.preventDefault()
+          setBusy(true)
+          setError('')
+          try {
+            await unlock(password)
+          } catch (e) {
+            setError(e instanceof ApiProblem ? e.message : 'Could not check it. Try again.')
+            setBusy(false)
+            field.current?.select()
+          }
+        }}
+      >
+        <label>
+          Password
+          <input
+            ref={field}
+            type="password"
+            autoComplete="off"
+            required
+            maxLength={128}
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+          />
+        </label>
+        {error && <p role="alert">{error}</p>}
+        <button className="fbtn" disabled={busy || !password}>
+          Open link
+        </button>
+      </form>
+    </>
+  )
+}
 export function Recipient({
   annotations,
   item,
+  problem,
+  unlock,
   review,
   go,
   signed,
   token,
 }: {
   item?: Item
+  /** Why the link did not open. */
+  problem?: ApiProblem
+  unlock?: (password: string) => Promise<void>
   /** The link's own code, to report what it shows. */
   token?: string
   annotations?: AnnotationAccess
@@ -287,16 +339,24 @@ export function Recipient({
         </button>
       </header>
       <main className="recipient-pane">
-        {!item || !v ? (
+        {problem?.code === 'password_required' && unlock ? (
+          <LinkPassword unlock={unlock} />
+        ) : !item || !v ? (
           <>
             <span className="front-symbol">
               <LockKeyhole />
             </span>
-            <h1>Link unavailable</h1>
+            <h1>
+              {problem?.code === 'download_limit' ? 'Download limit reached' : 'Link unavailable'}
+            </h1>
             <p>
-              {connected
-                ? 'This link may have expired or been withdrawn. Ask the person who sent it for a new one.'
-                : 'This link may have expired or been withdrawn. Local links only open in the browser profile where they were made.'}
+              {problem?.code === 'download_limit'
+                ? 'This link could be used a set number of times, and all of them are used. Ask the person who sent it for a new one.'
+                : problem?.status === 429
+                  ? problem.message
+                  : connected
+                    ? 'This link may have expired or been withdrawn. Ask the person who sent it for a new one.'
+                    : 'This link may have expired or been withdrawn. Local links only open in the browser profile where they were made.'}
             </p>
             <button className="fbtn" onClick={() => go('help-center')}>
               Get help
@@ -309,7 +369,7 @@ export function Recipient({
               aria-label={'Preview ' + item.name}
               onClick={() => set(true)}
             >
-              <Thumb x={item} />
+              {item.limited ? <TypeIcon x={item} /> : <Thumb x={item} />}
             </button>
             <span className="kicker">
               {review
@@ -322,6 +382,9 @@ export function Recipient({
             <p>
               {bytes(v.size)} · {connected ? 'Shared from DonLoft' : 'Local link preview'}
             </p>
+            {item.limited && (
+              <p>This link has a download limit. Viewing the file counts as a download.</p>
+            )}
             {review && annotations && (
               <p>
                 Comments are visible to the owner and anyone using this link
