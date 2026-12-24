@@ -1230,6 +1230,18 @@ select {
 .switch[aria-checked='true'] {
   justify-content: flex-end;
 }
+/* Heard by a screen reader, not seen. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.sign {
+  display: contents;
+}
 .toast {
   z-index: 40;
   position: fixed;
@@ -1248,6 +1260,19 @@ select {
   max-width: 90vw;
   width: max-content;
   overflow-wrap: anywhere;
+}
+/* Inside a dialog the message has its own place at the end, so it never covers a button. */
+dialog > .toast-region {
+  position: sticky;
+  bottom: 0;
+}
+dialog > .toast-region .toast {
+  position: static;
+  transform: none;
+  width: auto;
+  max-width: none;
+  border-radius: 0;
+  justify-content: space-between;
 }
 .drop {
   z-index: 45;

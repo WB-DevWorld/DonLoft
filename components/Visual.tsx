@@ -232,6 +232,13 @@ export function Thumb({ x }: { x: Item }) {
     </div>
   )
 }
+/** A small icon with its meaning, for a mouse resting on it and for a screen reader. */
+const Sign = ({ icon, says }: { icon: ReactNode; says: string }) => (
+  <span className="sign" title={says || undefined}>
+    {icon}
+    <span className="sr-only"> {says}</span>
+  </span>
+)
 export function Tile({
   x,
   selected,
@@ -281,22 +288,23 @@ export function Tile({
     >
       <button
         className="tile-main"
-        aria-label={
-          (selecting
-            ? selected
-              ? 'Deselect '
-              : 'Select '
-            : x.trash
-              ? 'Select to restore '
-              : 'Open ') + x.name
-        }
         title={x.name}
         onClick={(e) => {
           if (e.ctrlKey || e.metaKey || e.shiftKey || selecting) choose(e.shiftKey)
           else open()
         }}
       >
-        <div className="thumb">
+        {/* Read out as "Open plan.pdf 2 MB 24 Dec 2026", followed by what the small icons mean. */}
+        <span className="sr-only">
+          {(selecting
+            ? selected
+              ? 'Deselect'
+              : 'Select'
+            : x.trash
+              ? 'Select to restore'
+              : 'Open') + ' '}
+        </span>
+        <div className="thumb" aria-hidden="true">
           <Thumb x={x} />
         </div>
         <div className="tile-info">
@@ -324,9 +332,9 @@ export function Tile({
                   </time>
                 </>
               )}
-              {!list && shared && <UsersRound />}
-              {!list && x.publicId && <Globe2 />}
-              {!list && x.offline && <CloudCheck />}
+              {!list && shared && <Sign icon={<UsersRound />} says={x.from ? '' : 'Shared'} />}
+              {!list && x.publicId && <Sign icon={<Globe2 />} says="On a public page" />}
+              {!list && x.offline && <Sign icon={<CloudCheck />} says="Kept offline" />}
             </div>
           </div>
         </div>

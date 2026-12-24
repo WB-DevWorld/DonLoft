@@ -44,6 +44,8 @@ type Props = {
   collections: Collection[]
   save: (all: Collection[], message: string) => boolean
   notify: (message: string) => void
+  /** A change is on its way to the server: what it makes has no address yet. */
+  saving?: boolean
 }
 type Edit = { id: string; value: Edition; initial?: Collection }
 const count = (n: number) => n + ' file' + (n === 1 ? '' : 's')
@@ -239,7 +241,7 @@ export function Gallery({
   )
 }
 
-export function Collections({ items, space, collections, save, notify }: Props) {
+export function Collections({ items, space, collections, save, notify, saving }: Props) {
   const [editing, edit] = useState<Edit>()
   const [query, search] = useState('')
   const [error, setError] = useState('')
@@ -256,7 +258,15 @@ export function Collections({ items, space, collections, save, notify }: Props) 
   const conflict = (c: Collection) =>
     JSON.stringify(c) !== JSON.stringify(saved.find((current) => current.id === c.id))
   const stale = !!original && conflict(original)
-  const confirmed = confirm && !conflict(confirm.item) ? confirm : undefined
+  // A link just made gets its real address from the server: follow it. Other questions are only
+  // still valid while the collection is as it was when they were asked.
+  const linked =
+    confirm?.action === 'link' ? saved.find((c) => c.id === confirm.item.id && c.published) : null
+  const confirmed = linked
+    ? { item: linked, action: 'link' as const }
+    : confirm && confirm.action !== 'link' && !conflict(confirm.item)
+      ? confirm
+      : undefined
   useEffect(() => {
     if (!preview && editing) {
       window.scrollTo(0, 0)
@@ -664,7 +674,9 @@ export function Collections({ items, space, collections, save, notify }: Props) 
             setError('')
           }}
         >
-          {confirmed.action === 'link' && confirmed.item.published ? (
+          {confirmed.action === 'link' && saving ? (
+            <p role="status">Getting the link…</p>
+          ) : confirmed.action === 'link' && confirmed.item.published ? (
             <>
               <p>
                 Anyone with this link{connected ? '' : ' in this browser profile'} can preview and

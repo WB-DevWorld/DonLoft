@@ -231,7 +231,9 @@ function Confirmation({
   const [days, expiry] = useState(7)
   const [error, fail] = useState('')
   const [result, finish] = useState<Item>()
-  const changed = JSON.stringify(item) !== JSON.stringify(result || x)
+  const [busy, work] = useState(false)
+  // Once this window made the change itself, the file is meant to look different.
+  const changed = !busy && !result && JSON.stringify(item) !== JSON.stringify(x)
   const published = kind === 'publish',
     share = kind === 'share',
     restore = kind === 'restore'
@@ -358,15 +360,19 @@ function Confirmation({
             {!changed && !ready && (
               <button
                 className="btn primary"
-                onClick={() => {
+                disabled={busy}
+                onClick={async () => {
+                  work(true)
+                  fail('')
                   try {
-                    finish(commit(x, ids, target, kind, days, comments))
+                    finish(await commit(x, ids, target, kind, days, comments))
                   } catch (err) {
                     fail((err as Error).message)
                   }
+                  work(false)
                 }}
               >
-                {action}
+                {busy ? 'Saving…' : action}
               </button>
             )}
           </footer>
@@ -423,7 +429,7 @@ function FileSurface({
       <File />
       <strong>{mime || 'Unknown type'}</strong>
       {bytes(v.size)}
-      <span>Download this revision to inspect its contents.</span>
+      <span>Download this version to inspect its contents.</span>
     </div>
   )
 }

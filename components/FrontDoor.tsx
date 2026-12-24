@@ -309,8 +309,8 @@ export function Recipient({
             </button>
             <span className="kicker">
               {review
-                ? 'Review link · ' + (item.reviewLabel || 'Fixed revision')
-                : 'Published file · Fixed revision'}
+                ? 'Review link · ' + (item.reviewLabel || 'Fixed version')
+                : 'Published file · Fixed version'}
             </span>
             <h1>{item.name}</h1>
             {v.about?.description && <p className="recipient-about">{v.about.description}</p>}
@@ -929,13 +929,13 @@ export default function FrontDoor({
               </h1>
               <p>
                 {page === 'privacy'
-                  ? 'Start in Private. Manage access shows people, links, publications and app uses separately. Revoke any of them without deleting the original.'
+                  ? 'Start in Private. Manage access shows people, links, publications and app uses separately. End any of them without deleting the original.'
                   : history
-                    ? 'Open a file’s Versions menu. Choose a previous revision and restore it as a new one. The other versions stay available.'
+                    ? 'Open a file’s Versions menu. Choose a previous version and restore it as a new one. The other versions stay available.'
                     : team
                       ? 'Switch between company and personal files. Choose a product photo, review the version and approve a single app use.'
                       : creative
-                        ? 'Send a temporary link for feedback. Publish a fixed revision for your audience and keep working on the next edit in Private.'
+                        ? 'Send a temporary link for feedback. Publish a fixed version for your audience and keep working on the next edit in Private.'
                         : 'Organize family photos, keep travel documents offline, and find them again by name or tag.'}
               </p>
               <button

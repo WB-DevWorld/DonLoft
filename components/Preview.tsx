@@ -581,8 +581,8 @@ function SidePanel({
           )}
           <p className="pv-caption">
             {compare
-              ? 'Compare two revisions or choose a version'
-              : 'Upload a second revision to compare. Choose a version'}{' '}
+              ? 'Compare two versions or choose a version'
+              : 'Upload a second version to compare. Choose a version'}{' '}
             to preview or download it. Restoring adds a new version and keeps your history.
           </p>
           <div className="pv-versions">

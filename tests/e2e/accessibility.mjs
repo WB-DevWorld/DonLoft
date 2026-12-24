@@ -1,4 +1,4 @@
-/* global window, document */
+/* global window, document, localStorage, location */
 // Accessibility ratchet (WCAG 2.2 A and AA rules of axe-core) on the main screens, signed out and
 // signed in, at desktop and phone widths, against the built API in a real browser.
 // Known problems are listed in tests/e2e/a11y-baseline.json: a new kind of problem, or more of a
@@ -89,7 +89,12 @@ async function scan(page) {
     }),
   )
   const counts = {}
-  for (const v of result.violations) counts[v.id] = v.nodes.length
+  for (const v of result.violations) {
+    counts[v.id] = v.nodes.length
+    if (process.env.A11Y_DETAIL)
+      for (const n of v.nodes.slice(0, 4))
+        console.log(v.id, n.html.slice(0, 120), n.any[0]?.message)
+  }
   return counts
 }
 
@@ -185,6 +190,78 @@ try {
       await page.waitForLoadState('networkidle')
       found[`${label} ${name}`] = await scan(page)
     }
+    // An empty workspace hides most of what people use: the same with files, dialogs open, and dark.
+    await page.goto(WEB + '/#private')
+    await page
+      .locator('input[type=file]:not([webkitdirectory])')
+      .first()
+      .setInputFiles(
+        ['A supplier agreement with a rather long name.txt', 'b.csv'].map((name) => ({
+          name,
+          mimeType: name.endsWith('csv') ? 'text/csv' : 'text/plain',
+          buffer: Buffer.from('a,b\n1,2'),
+        })),
+      )
+    await page.waitForSelector('.tile-main[title="b.csv"]')
+    await page.waitForSelector('.toast', { state: 'detached' })
+    const settle = () => page.waitForTimeout(250)
+    // Colours do not depend on the width, so dark is read once.
+    for (const theme of label === 'desktop' ? ['light', 'dark'] : ['light']) {
+      if (theme === 'dark') {
+        await page.evaluate(() => localStorage.setItem('dl33-dark', 'yes'))
+        await page.reload()
+        await page.waitForSelector('html[data-mode="dark"] .tile-main')
+      }
+      const look = async (what) => {
+        await settle()
+        found[`${label} ${theme} ${what}`] = await scan(page)
+      }
+      for (const route of [
+        'private',
+        'home',
+        'shared',
+        'trash',
+        'collections',
+        'requests',
+        'media',
+        'storage',
+        'activity',
+      ]) {
+        await page.evaluate((h) => (location.hash = h), route)
+        await look(route + ' with files')
+      }
+      await page.evaluate(() => (location.hash = 'private'))
+      await settle()
+      await page.click('button[aria-label="Actions for b.csv"]')
+      await look('file menu')
+      await page.keyboard.press('Escape')
+      for (const item of [
+        'Share',
+        'Publish',
+        'Inspect file',
+        'Details & tags',
+        'Move',
+        'Versions',
+        'Move to Trash',
+      ]) {
+        await page.click('button[aria-label="Actions for b.csv"]')
+        await page.click(`.popup >> text="${item}"`)
+        await page.waitForSelector('dialog[open]')
+        await look(item)
+        const wide = await page.evaluate(() => {
+          const d = document.querySelector('dialog[open]')
+          return d.scrollWidth - d.clientWidth
+        })
+        if (wide > 0) {
+          failed = true
+          console.error(`NEW  ${label} ${item}: the dialog scrolls sideways by ${wide}px`)
+        }
+        while (await page.locator('dialog[open]').count()) {
+          await page.keyboard.press('Escape')
+          await settle()
+        }
+      }
+    }
     // Nothing may push the page sideways on the narrowest phones (WCAG 1.4.10, reflow at 320px).
     if (label === 'phone') {
       await page.setViewportSize({ width: 320, height: 640 })
@@ -225,14 +302,17 @@ try {
         await page.keyboard.press('Escape')
         await page.waitForSelector('dialog[open]', { state: 'detached' })
         await page.waitForTimeout(100)
-        const now = await page.evaluate(() => document.activeElement?.getAttribute('aria-label'))
+        const now = await page.evaluate(() => {
+          const el = document.activeElement
+          return el?.getAttribute('aria-label') ?? el?.getAttribute('title')
+        })
         if (now === name) return
         failed = true
         console.error(`NEW  focus after closing ${what}: on ${now ?? 'nothing'}, not "${name}"`)
       }
-      await page.focus('button[aria-label="Open focus.txt"]')
+      await page.focus('.tile-main[title="focus.txt"]')
       await page.keyboard.press('Enter')
-      await opener('a preview', 'Open focus.txt')
+      await opener('a preview', 'focus.txt')
       await page.focus('button[aria-label="Actions for focus.txt"]')
       await page.keyboard.press('Enter')
       await page.click('.popup >> text="Rename"')

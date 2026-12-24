@@ -3198,6 +3198,13 @@ components:
           type: integer
           minimum: 0
           description: In listAccess, once ended. Browsers that opened the file and have not yet said they removed it.
+        openedDevices:
+          type: integer
+          minimum: 0
+          description: >-
+            In listAccess, once ended. Browsers known to have opened the file in DonLoft. A file the person saved
+            themselves is not counted and cannot be taken back.
+        endedAt: {type: string, format: date-time, description: 'In listAccess, once ended. When reading stopped.'}
     Withdrawal:
       type: object
       additionalProperties: false

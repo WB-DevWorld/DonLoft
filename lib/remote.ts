@@ -7,6 +7,7 @@ import {
   authSession,
   configuredApi,
   contentAddress,
+  noAnswer,
   readContent,
   type Api,
   type Author,
@@ -654,7 +655,7 @@ export function sharedItemOf(x: SharedItem): Item {
 /** Files shared with me, or undefined when the list could not be read just now. */
 const sharedNow = (s: RemoteSession) =>
   s.api.shared().catch((e) => {
-    const refused = e instanceof ApiProblem && e.status < 500 && e.status !== 429
+    const refused = e instanceof ApiProblem && !noAnswer(e) && e.status < 500 && e.status !== 429
     return refused ? ([] as SharedItem[]) : undefined
   })
 /** The shared files this device saw last, to keep showing them while their list can't be read. */
@@ -910,7 +911,7 @@ export function mayOpenSnapshot(
   session?: { scope: string } | null,
 ) {
   if (!snapshot) return false
-  if (error instanceof ApiProblem && ![502, 503, 504].includes(error.status)) return false
+  if (error instanceof ApiProblem && ![0, 502, 503, 504].includes(error.status)) return false
   if (session && session.scope !== snapshot.scope) return false
   return true
 }

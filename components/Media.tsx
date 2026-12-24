@@ -552,13 +552,9 @@ export function Inspector({
   return (
     <Modal title="File inspector" close={close} wide>
       <div className="dlm-detail">
-        <button
-          className="dlm-blurb"
-          disabled={!!x.trash}
-          onClick={jump(open)}
-          aria-label={'Open ' + x.name}
-        >
-          <span className="dlm-art">
+        <button className="dlm-blurb" disabled={!!x.trash} onClick={jump(open)}>
+          <span className="sr-only">Open </span>
+          <span className="dlm-art" aria-hidden="true">
             <Thumb x={x} />
           </span>
           <span>
@@ -616,7 +612,7 @@ export function Inspector({
                     <Globe2 />
                     <div>
                       <b>Public file page · v{pinned}</b>
-                      <small>Fixed revision</small>
+                      <small>Fixed version</small>
                     </div>
                     <button
                       className="textbtn"
