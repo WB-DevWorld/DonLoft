@@ -1379,6 +1379,8 @@ export default function Home() {
                     : undefined
                 }
                 onOpen={(id) => see(id)}
+                session={connected ? remote.current : undefined}
+                changed={() => void reload().catch(() => {})}
                 exportBy={mayManage ? undefined : 'Only managers can export this workspace.'}
                 loadExport={
                   connected
