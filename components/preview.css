@@ -726,3 +726,8 @@ dialog.pv-root[open] {
     transition: none;
   }
 }
+.pv-look {
+  padding: 0 10px;
+  font-size: 0.875rem;
+  white-space: nowrap;
+}

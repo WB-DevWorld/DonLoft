@@ -1,11 +1,12 @@
 'use client'
 // Connected mode's "Manage access" for people: invitation links and named grants on the server.
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Copy, History, Link2, ShieldCheck, Trash2, UsersRound } from 'lucide-react'
-import type { Access, EndedShare, Entry, Invite } from '../lib/api'
+import { Copy, FolderOpen, History, Link2, ShieldCheck, Trash2, UsersRound } from 'lucide-react'
+import type { Access, EndedShare, Entry, Inherited, Invite, ShareRole } from '../lib/api'
 import type { RemoteSession } from '../lib/remote'
 import { versionNumber, type Item } from '../lib/types'
 import { EndedRows } from './EndedSharing'
+import { Choice } from './Visual'
 import './access-v2.css'
 
 type Props = {
@@ -23,11 +24,39 @@ const MAIL = {
   failed: 'the email could not be delivered, send the link yourself',
 }
 
+const ROLES: Record<ShareRole, string> = {
+  viewer: 'Can view',
+  downloader: 'Can download',
+  editor: 'Can edit',
+}
+const roleOf = (name: string) =>
+  (Object.keys(ROLES) as ShareRole[]).find((r) => ROLES[r] === name) ?? 'downloader'
+const LATEST = 'Always the latest version'
+/** What a role means, without promising more than it does. */
+const meaning = (role: ShareRole, folder: boolean) =>
+  role === 'viewer'
+    ? 'They can look at it in DonLoft, which offers no download. That does not stop someone from copying what is on their screen.'
+    : role === 'downloader'
+      ? 'They can open it and download a copy to keep.'
+      : folder
+        ? 'They can also add files and folders, rename them and upload new versions. What they add is yours and uses your storage. They cannot delete anything.'
+        : 'They can also upload new versions. Those are yours and use your storage.'
+
 const day = (iso: string) =>
   new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
 
 export default function RemotePeople({ session, entry, item, notify, changed }: Props) {
   const [access, setAccess] = useState<Access[]>([])
+  const [above, setAbove] = useState<Inherited[]>([])
+  const [role, setRole] = useState<ShareRole>('downloader')
+  const [which, setWhich] = useState(LATEST)
+  const folder = entry.kind === 'folder'
+  const onlyThis = 'Only version ' + versionNumber(item)
+  /** What an invitation gives, as chosen above it. */
+  const what = {
+    role,
+    ...(!folder && role !== 'editor' && which !== LATEST ? { versionId: entry.versionId } : {}),
+  }
   const [ended, setEnded] = useState<EndedShare[]>([])
   const [anyone, setAnyone] = useState(false)
   const [invites, setInvites] = useState<Invite[]>([])
@@ -48,16 +77,17 @@ export default function RemotePeople({ session, entry, item, notify, changed }: 
       !x.waitingDevices &&
       !access.some((y) => y.principalId === x.principalId && y.state === 'active'),
   )
-  const numberOf = (id: string) => versionNumber(item, id)
+  const numberOf = (id?: string) => (id ? versionNumber(item, id) : 0)
 
   const load = useCallback(async () => {
     try {
       const [a, i, e] = await Promise.all([
-        api.access(scope, entry.id),
+        api.accessAll(scope, entry.id),
         api.invites(scope, entry.id),
         api.endedSharing(scope, entry.id),
       ])
-      setAccess(a)
+      setAccess(a.items)
+      setAbove(a.inherited)
       setEnded(e)
       setInvites(i.filter((x) => x.state === 'pending'))
     } catch (e) {
@@ -85,13 +115,13 @@ export default function RemotePeople({ session, entry, item, notify, changed }: 
   async function invite(e: React.FormEvent) {
     e.preventDefault()
     const who = label.trim()
-    if (!entry.versionId || (!anyone && !who)) return
+    if (!anyone && !who) return
     await act(
       async () => {
         const invite = await api.invite(
           scope,
           entry.id,
-          entry.versionId!,
+          what,
           anyone ? { anyone: true, ...(who ? { label: who } : {}) } : { email: who },
         )
         setMade({ link: location.origin + '/#invite/' + invite.token, invite })
@@ -103,10 +133,14 @@ export default function RemotePeople({ session, entry, item, notify, changed }: 
   function again(x: EndedShare) {
     if (x.kind === 'person')
       void act(
-        () => api.grant(scope, entry, x.principalId!, x.versionId!),
+        () =>
+          api.grant(scope, entry, x.principalId!, {
+            role: x.role ?? 'downloader',
+            versionId: x.versionId,
+          }),
         'Shared with ' + x.label,
       )
-    else if (x.kind === 'invite' && entry.versionId) {
+    else if (x.kind === 'invite') {
       setAnyone(!x.label.includes('@'))
       setLabel(x.label)
       field.current?.focus()
@@ -126,8 +160,9 @@ export default function RemotePeople({ session, entry, item, notify, changed }: 
       <div className="dl-access-note">
         <ShieldCheck size={18} />
         <span>
-          People you add can download the version they were given. Uploading a new version does not
-          change what they see until you give them the latest.
+          {folder
+            ? 'People you add get everything in this folder, also what is added later. Moving something out or to Trash ends their access to it.'
+            : 'People you add get only this file. You can remove them at any time.'}
         </span>
       </div>
       <section aria-label="Invite someone">
@@ -166,10 +201,37 @@ export default function RemotePeople({ session, entry, item, notify, changed }: 
             />
             <span>
               Anyone with the link
-              <small>The first person to sign in with the link gets the file, whoever it is.</small>
+              <small>
+                The first person to sign in with the link gets the {folder ? 'folder' : 'file'},
+                whoever it is.
+              </small>
             </span>
           </label>
         </fieldset>
+        <div className="dl-what">
+          <Choice
+            label="What they can do"
+            value={ROLES[role]}
+            onChange={(r) => setRole(roleOf(r))}
+            options={Object.values(ROLES)}
+          />
+          {!folder && role !== 'editor' && (
+            <Choice
+              label="Which version"
+              value={which}
+              onChange={setWhich}
+              options={[LATEST, onlyThis]}
+            />
+          )}
+        </div>
+        <p aria-live="polite">
+          {meaning(role, folder)}
+          {!folder &&
+            role !== 'editor' &&
+            (which === LATEST
+              ? ' New versions you upload reach them too.'
+              : ' New versions stay with you.')}
+        </p>
         <form className="dl-invite" onSubmit={invite}>
           <input
             ref={field}
@@ -208,6 +270,21 @@ export default function RemotePeople({ session, entry, item, notify, changed }: 
           </>
         )}
       </section>
+      <section aria-label="Link for people with access">
+        <div className="dl-access-row">
+          <h3>
+            <Link2 /> Link for people with access
+          </h3>
+          <button
+            className="btn"
+            onClick={() => copy(location.origin + '/#open/' + entry.id)}
+            aria-label="Copy the link for people with access"
+          >
+            <Copy size={16} /> Copy
+          </button>
+        </div>
+        <p>It gives nobody access by itself. Others who open it can ask you for it.</p>
+      </section>
       {error && (
         <p role="alert" className="error">
           {error}
@@ -224,14 +301,17 @@ export default function RemotePeople({ session, entry, item, notify, changed }: 
           <span className="grow">
             {team ? team.name : (session.name || 'You') + ' (you)'}
             {team && (
-              <small>Added by {item.addedBy}. Everyone in the workspace can open this file.</small>
+              <small>
+                Added by {item.addedBy}.{item.keeper && ` Looked after by ${item.keeper}.`} Everyone
+                in the workspace can open this {folder ? 'folder' : 'file'}.
+              </small>
             )}
           </span>
           <span className="muted">Owner</span>
         </div>
         {people.map((g) => {
           const n = numberOf(g.versionId)
-          const behind = g.versionId !== entry.versionId
+          const behind = !!g.versionId && g.versionId !== entry.versionId
           return (
             <div className="dl-person" key={g.id}>
               <span className="dl-initial" aria-hidden="true">
@@ -239,8 +319,31 @@ export default function RemotePeople({ session, entry, item, notify, changed }: 
               </span>
               <span className="grow">
                 {g.name || 'Someone'}
-                <small>can download version {n || '?'}</small>
+                <small>
+                  {folder
+                    ? 'everything in this folder'
+                    : g.versionId
+                      ? 'version ' + (n || '?') + ' only'
+                      : 'always the latest version'}
+                </small>
               </span>
+              <Choice
+                label={'What ' + (g.name || 'this person') + ' can do'}
+                value={ROLES[g.role]}
+                options={Object.values(ROLES)}
+                onChange={(r) => {
+                  const role = roleOf(r)
+                  void act(
+                    async () => {
+                      // Someone who edits works on the latest version.
+                      const versionId = role === 'editor' ? undefined : g.versionId
+                      await api.grant(scope, entry, g.principalId, { role, versionId })
+                      if (versionId !== g.versionId) await api.revoke(scope, entry.id, g.id)
+                    },
+                    `${g.name || 'They'} ${ROLES[role].toLowerCase()} now`,
+                  )
+                }}
+              />
               {behind && entry.versionId && (
                 <button
                   className="btn"
@@ -248,7 +351,10 @@ export default function RemotePeople({ session, entry, item, notify, changed }: 
                   onClick={() =>
                     act(
                       async () => {
-                        await api.grant(scope, entry, g.principalId, entry.versionId!)
+                        await api.grant(scope, entry, g.principalId, {
+                          role: g.role,
+                          versionId: entry.versionId,
+                        })
                         await api.revoke(scope, entry.id, g.id)
                       },
                       'Gave ' + (g.name || 'them') + ' the latest version',
@@ -283,6 +389,7 @@ export default function RemotePeople({ session, entry, item, notify, changed }: 
             <span className="grow">
               {i.label}
               <small>
+                {ROLES[i.role].toLowerCase()},{' '}
                 {i.email ? 'only this email can open it' : 'anyone with the link, once'}, not used
                 yet, ends {day(i.expiresAt)}
                 {i.emailed && ' · ' + MAIL[i.emailed]}
@@ -304,14 +411,37 @@ export default function RemotePeople({ session, entry, item, notify, changed }: 
             </button>
           </div>
         ))}
-        {!people.length && !invites.length && (
+        {!people.length && !invites.length && !above.length && (
           <p className="muted">
             {team
               ? 'Nobody outside the workspace can open it here.'
-              : 'Only you can open this file here.'}
+              : `Only you can open this ${folder ? 'folder' : 'file'} here.`}
           </p>
         )}
       </section>
+      {!!above.length && (
+        <section aria-label="Access through a folder">
+          <h3>
+            <FolderOpen /> Through a shared folder
+          </h3>
+          <p>
+            These people reach it because a folder it is in is shared. Change that on the folder.
+          </p>
+          {above.map((g) => (
+            <div className="dl-person" key={g.id}>
+              <span className="dl-initial" aria-hidden="true">
+                {(g.name || '?').slice(0, 1).toUpperCase()}
+              </span>
+              <span className="grow">
+                {g.name || 'Someone'}
+                <small>
+                  {ROLES[g.role].toLowerCase()}, through “{g.folderName}”
+                </small>
+              </span>
+            </div>
+          ))}
+        </section>
+      )}
       {!!waiting.length && (
         <section aria-label="Withdrawn">
           <div className="dl-access-row">
@@ -323,7 +453,7 @@ export default function RemotePeople({ session, entry, item, notify, changed }: 
             </button>
           </div>
           <p>
-            They can no longer open the file. A device confirms the next time DonLoft is open there.
+            They can no longer open it. A device confirms the next time DonLoft is open there.
             Copies they saved themselves cannot be taken back, and DonLoft cannot see them.
           </p>
           {waiting.map((g) => (
@@ -334,7 +464,7 @@ export default function RemotePeople({ session, entry, item, notify, changed }: 
               <span className="grow">
                 {g.name || 'Someone'}
                 <small>
-                  Version {numberOf(g.versionId) || '?'}{' '}
+                  {g.versionId ? `Version ${numberOf(g.versionId) || '?'}` : 'Latest version'}{' '}
                   {g.state === 'expired' ? 'ended' : 'withdrawn'}, waiting for{' '}
                   {devices(g.waitingDevices!)}
                 </small>
@@ -358,7 +488,7 @@ export default function RemotePeople({ session, entry, item, notify, changed }: 
               <span className="grow">
                 {g.name || 'Someone'}
                 <small>
-                  Version {numberOf(g.versionId) || '?'}{' '}
+                  {g.versionId ? `Version ${numberOf(g.versionId) || '?'}` : 'Latest version'}{' '}
                   {g.state === 'expired' ? 'ended' : 'withdrawn'}
                   {g.endedAt && ' on ' + day(g.endedAt)}
                   {g.openedDevices
@@ -384,7 +514,7 @@ export default function RemotePeople({ session, entry, item, notify, changed }: 
               Clear list
             </button>
           </div>
-          <p>Restoring kept the file private. Share it again only where you still want to.</p>
+          <p>Restoring kept it private. Share it again only where you still want to.</p>
           <EndedRows
             rows={ended.filter((x) => x.kind === 'person' || x.kind === 'invite')}
             busy={busy}

@@ -7,6 +7,7 @@ What changed for people, newest first. DonLoft has **no public release**: everyt
 ### 24 December 2026
 
 **Added**
+- Share a folder, or always the latest version of a file, to view, download or edit; ask for access; hand over a team member's files when they leave ([107](https://github.com/WB-DevWorld/DonLoft/pull/107))
 - Operators can keep files in several storages by rule, move them, and keep second copies ([110](https://github.com/WB-DevWorld/DonLoft/pull/110))
 - Files are checked before anyone can open them: real type, disguised programs, archive bombs, and viruses once the scanner is switched on ([108](https://github.com/WB-DevWorld/DonLoft/pull/108))
 - An app kit, a file picker, record links and a list of events for other apps ([102](https://github.com/WB-DevWorld/DonLoft/pull/102))
@@ -27,6 +28,7 @@ What changed for people, newest first. DonLoft has **no public release**: everyt
 - Higher request limits for each address ([93](https://github.com/WB-DevWorld/DonLoft/pull/93))
 
 **Fixed**
+- A file added right after making a folder could land outside it ([107](https://github.com/WB-DevWorld/DonLoft/pull/107))
 - Adding several files at once could fail; very large workspaces opened slowly; offline copies in Safari's private windows ([93](https://github.com/WB-DevWorld/DonLoft/pull/93))
 - "Make private" left an unused invitation open ([89](https://github.com/WB-DevWorld/DonLoft/pull/89))
 - Restoring a backup brought back access that had been withdrawn ([91](https://github.com/WB-DevWorld/DonLoft/pull/91))

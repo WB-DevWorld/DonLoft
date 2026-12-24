@@ -31,6 +31,8 @@ export type SendMail = (mail: Mail) => Promise<void>
 interface InviteData {
   from: string
   fileName: string
+  /** A folder, not a file. */
+  folder?: true
   token: string
   expiresAt: string
 }
@@ -91,7 +93,7 @@ export function compose(kind: string, data: unknown, to: string, siteUrl: string
     const from = senderName(d.from)
     const until = new Date(d.expiresAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })
     return {
-      subject: `${from} shared a file with you on DonLoft`,
+      subject: `${from} shared a ${d.folder ? 'folder' : 'file'} with you on DonLoft`,
       text: `${from} shared "${oneLine(d.fileName, 255)}" with you.
 
 Open it here:

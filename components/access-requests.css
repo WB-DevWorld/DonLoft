@@ -1,0 +1,70 @@
+.ar {
+  margin: 14px 0;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+.ar h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 1rem;
+}
+.ar h2 svg {
+  width: 18px;
+  height: 18px;
+  color: var(--blue);
+}
+.ar ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.ar li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  padding: 12px 0;
+}
+.ar li + li {
+  border-top: 1px solid var(--line);
+}
+.ar li > div {
+  flex: 1 1 260px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ar small,
+.ar q {
+  display: block;
+  margin-top: 3px;
+  color: var(--text);
+}
+.ar-answer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.ar-brief {
+  margin-bottom: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.ask-note {
+  width: 100%;
+  margin-top: 12px;
+  padding: 11px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  /* Smaller text makes an iPhone zoom in on the field. */
+  font-size: 16px;
+  resize: vertical;
+}

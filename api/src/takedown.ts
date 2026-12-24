@@ -33,6 +33,11 @@ export async function outsideVersion(q: Queryable, scopeId: string, itemId: stri
   return found
 }
 
+/** For changes by people outside the workspace: a blocked file is not there for them. */
+export async function hideTakenDown(q: Queryable, scopeId: string, versionId: string) {
+  if (await takenDown(q, scopeId, versionId)) throw notFound()
+}
+
 const refused = () =>
   new ApiError(403, 'taken_down', 'DonLoft blocked this from being shared. The reason is shown on the item. Contact support if you think this is wrong.')
 

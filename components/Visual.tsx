@@ -287,7 +287,12 @@ export function Tile({
     shared = !!(x.from || sharedByMe(x) || hasActiveUse(x))
   const held =
     v?.held === 'checking' ? 'Being checked' : v?.held === 'blocked' ? 'Blocked, not safe' : ''
-  const text = x.folder ? count + ' item' + (count === 1 ? '' : 's') : bytes(v!.size)
+  const text =
+    x.folder && x.from
+      ? 'Folder'
+      : x.folder
+        ? count + ' item' + (count === 1 ? '' : 's')
+        : bytes(v!.size)
   return (
     <div
       className={

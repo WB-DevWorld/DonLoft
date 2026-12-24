@@ -46,6 +46,7 @@
 | Verified email in a session | To open invitations sent to it | With the session, 8 hours at most by default |
 | Files, names, versions | The service | Until deleted for good; Trash 30 days |
 | Invitation and notice addresses | To send them | Sent messages 30 days. The address on an invitation has no end |
+| Requests for access: verified email, message, answer | So whoever may share knows who asks | No end |
 | Devices that opened a shared file | To show whether a withdrawal arrived. A random number | No end |
 | Activity and audit records | To show what happened | No end |
 | Events for apps | To deliver them | 30 days after they are handed out |
