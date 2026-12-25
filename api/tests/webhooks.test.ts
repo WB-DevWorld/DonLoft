@@ -344,8 +344,10 @@ describe('webhooks end to end', () => {
     assert.equal(r.got.length, 1)
   })
 
-  test('a broken receiver does not hold up another', async () => {
+  test('a broken receiver does not hold up another', async (c) => {
     const other = await receiver()
+    // Also when the test fails: an open server would keep the run from ending.
+    c.after(() => other.close())
     await add()
     await add({ url: other.url })
     r.state.answer = () => 500
@@ -353,7 +355,6 @@ describe('webhooks end to end', () => {
     await relay()
     assert.equal(other.got.length, 12)
     assert.equal(new Set(other.got.map((g) => g.headers['webhook-id'])).size, 12)
-    await other.close()
   })
 
   test('runs at the same time never send a delivery twice', async () => {

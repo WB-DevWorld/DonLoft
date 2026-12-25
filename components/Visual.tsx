@@ -5,6 +5,7 @@ import { useLessData } from '../lib/dataUse'
 import { pictureWidth } from '../lib/pictures'
 import { useModalDialog } from '../lib/dialogFocus'
 import {
+  Building2,
   File,
   FileText,
   Image as Pic,
@@ -22,6 +23,7 @@ import {
   ChevronDown,
   Folder,
   FileType2,
+  ShieldAlert,
 } from 'lucide-react'
 import { Item, latest, stamp, bytes } from '../lib/types'
 import { category, mediaType } from '../lib/model'
@@ -366,6 +368,8 @@ export function Tile({
                 </>
               )}
               {!list && shared && <Sign icon={<UsersRound />} says={x.from ? '' : 'Shared'} />}
+              {!list && x.department && <Sign icon={<Building2 />} says="Department" />}
+              {!list && x.sensitive && <Sign icon={<ShieldAlert />} says="Sensitive" />}
               {!list && x.publicId && <Sign icon={<Globe2 />} says="On a public page" />}
               {!list && x.offline && <Sign icon={<CloudCheck />} says="Kept offline" />}
             </div>
@@ -374,7 +378,9 @@ export function Tile({
         {list && (
           <>
             <span className="listmeta access">
-              {x.from ? 'From ' + x.from : audienceText || 'Private'}
+              {x.from
+                ? 'From ' + x.from
+                : audienceText || (x.department ? 'Department' : 'Private')}
             </span>
             <span className="listmeta">{stamp(x.date)}</span>
             <span className="listmeta">{text}</span>

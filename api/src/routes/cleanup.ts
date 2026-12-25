@@ -5,6 +5,7 @@ import { actorOf, parse, type Deps } from '../app.ts'
 import { requireRole } from '../auth.ts'
 import { previewVersions, removeVersions, RULE_WAIT_DAYS, trashDaysNow, versionRule, type RuleRow } from '../cleanup.ts'
 import type { Queryable } from '../db.ts'
+import { inDepartment, member } from '../departments.ts'
 import { liveEntry, lockTree } from '../entries.ts'
 import { conflict, notFound } from '../errors.ts'
 import { once } from '../idempotency.ts'
@@ -52,6 +53,12 @@ export const cleanupRoutes =
         await requireRole(q, actorOf(req), scopeId, 'viewer')
         // Everything but each file's current version, were nothing kept.
         const all = await previewVersions(q, scopeId, { keepLatest: 1, keepDays: 0 })
+        // The totals are the workspace's; names only of files this person may open.
+        const mine = await q.query<{ id: string }>(
+          `SELECT e.id FROM entry e WHERE e.scope_id = $1 AND e.id = ANY($2::uuid[]) AND ${inDepartment('e.scope_id', 'e.department_id', '$3')}`,
+          [scopeId, all.largest.map((f) => f.fileId), actorOf(req).principalId],
+        )
+        all.largest = all.largest.filter((f) => mine.rows.some((m) => m.id === f.fileId))
         const rule = await versionRule(q, scopeId)
         const t = await q.query<{ files: number; bytes: number }>(
           `SELECT count(*)::int AS files, coalesce(sum(c.byte_length), 0)::bigint AS bytes FROM entry e
@@ -75,7 +82,7 @@ export const cleanupRoutes =
       const { fileId, ...keep } = parse(PreviewQuery, req.query)
       return db.tx(async (q) => {
         await requireRole(q, actorOf(req), scopeId, 'owner', 'read')
-        if (fileId) await liveEntry(q, scopeId, fileId)
+        if (fileId) await liveEntry(q, scopeId, fileId, member(actorOf(req), 'owner'))
         return previewVersions(q, scopeId, keep, fileId ?? null)
       })
     })
@@ -128,7 +135,7 @@ export const cleanupRoutes =
         await requireRole(q, actor, scopeId, 'owner')
         return once(q, actor, scopeId, 'removeVersions', req.headers['idempotency-key'], { itemId, keepLatest, expectedVersions }, async () => {
           await lockTree(q, scopeId)
-          const file = await liveEntry(q, scopeId, itemId)
+          const file = await liveEntry(q, scopeId, itemId, member(actor, 'owner'))
           if (file.kind !== 'file') throw notFound()
           const keep = { keepLatest, keepDays: 0 }
           assertSeen((await previewVersions(q, scopeId, keep, file.id)).versions, expectedVersions)

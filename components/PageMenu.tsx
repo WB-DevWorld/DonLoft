@@ -33,6 +33,7 @@ import {
   X,
   UserRound,
   UsersRound,
+  ShieldAlert,
   ArrowUp,
   ArrowDown,
 } from 'lucide-react'
@@ -63,6 +64,7 @@ export function PageMenu(p: {
   home: boolean
   publicView: boolean
   mayManage: boolean
+  mayEdit: boolean
   isSelected: boolean
   /** Whether anyone else can open the file. */
   shared: boolean
@@ -89,6 +91,8 @@ export function PageMenu(p: {
   more: () => void
 }) {
   const { menu, space, connected, who, busy, home, publicView, mayManage, file: cur } = p
+  /** A department's own folder is for managers only. */
+  const ownChange = !cur?.department || mayManage
   const menuBtn = (icon: ReactNode, txt: string, fn: () => void, red = false) => (
     <button
       key={txt}
@@ -233,7 +237,7 @@ export function PageMenu(p: {
               )}
               {!cur.folder &&
                 !(connected && space === 'cetech') &&
-                (cur.from === undefined || cur.offline) &&
+                ((cur.from === undefined && !cur.sensitive) || cur.offline) &&
                 menuBtn(
                   <CloudCheck />,
                   cur.offline ? 'Remove from Offline' : 'Make available offline',
@@ -263,9 +267,10 @@ export function PageMenu(p: {
                       {menuBtn(<UsersRound />, p.shared ? 'Manage access' : 'Share', () =>
                         p.ask('share', [cur.id]),
                       )}
-                      {menuBtn(<Globe2 />, cur.publicId ? 'Manage publication' : 'Publish', () =>
-                        p.ask('publish', [cur.id]),
-                      )}
+                      {!cur.sensitive &&
+                        menuBtn(<Globe2 />, cur.publicId ? 'Manage publication' : 'Publish', () =>
+                          p.ask('publish', [cur.id]),
+                        )}
                       {canCompare(cur) &&
                         menuBtn(<Columns2 />, 'Compare versions', () => {
                           p.view('compare')
@@ -280,11 +285,31 @@ export function PageMenu(p: {
                       <hr />
                     </>
                   )}
-                  {menuBtn(<PenLine />, 'Rename', () => p.ask('rename', [cur.id]))}
-                  {menuBtn(<FolderInput />, 'Move', () => p.ask('move', [cur.id]))}
+                  {connected &&
+                    p.mayEdit &&
+                    menuBtn(
+                      <ShieldAlert />,
+                      cur.sensitive ? 'Sensitive document' : 'Mark as sensitive',
+                      () => p.ask('sensitive', [cur.id]),
+                    )}
+                  {connected &&
+                    space === 'cetech' &&
+                    mayManage &&
+                    cur.folder &&
+                    !cur.parent &&
+                    menuBtn(
+                      <Building2 />,
+                      cur.department ? 'Who can open it' : 'Make a department',
+                      () => p.ask('department', [cur.id]),
+                    )}
+                  {ownChange && menuBtn(<PenLine />, 'Rename', () => p.ask('rename', [cur.id]))}
+                  {ownChange &&
+                    !cur.department &&
+                    menuBtn(<FolderInput />, 'Move', () => p.ask('move', [cur.id]))}
                   {menuBtn(<Copy />, 'Copy', () => p.ask('copy', [cur.id]))}
                   {menuBtn(<Info />, 'Details & tags', () => p.ask('details', [cur.id]))}
-                  {menuBtn(<Trash2 />, 'Move to Trash', () => p.ask('trash', [cur.id]), true)}
+                  {ownChange &&
+                    menuBtn(<Trash2 />, 'Move to Trash', () => p.ask('trash', [cur.id]), true)}
                 </>
               )}
             </>

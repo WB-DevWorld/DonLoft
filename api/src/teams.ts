@@ -5,8 +5,8 @@ import { noteActivity } from './activity.ts'
 import type { Actor, Role } from './auth.ts'
 import type { Config } from './config.ts'
 import type { Db, Queryable } from './db.ts'
+import { closeToOthers, endWaysIn } from './departments.ts'
 import { ApiError } from './errors.ts'
-import { emit, endHandoffs } from './events.ts'
 import { discoverer } from './provider.ts'
 import { openReceipt, sealReceipt } from './receipts.ts'
 
@@ -111,6 +111,11 @@ export async function joinTeam(q: Queryable, principalId: string, ref: string) {
      ON CONFLICT (scope_id, principal_id) DO UPDATE SET role = $3, status = $4, org_role = $5, confirmed_at = now()`,
     [team.id, principalId, role, status, team.org_role],
   )
+  // No longer a manager: out of the departments, which managers are in without being listed.
+  if (b?.role === 'owner' && role !== 'owner') {
+    const d = await q.query<{ folder_id: string }>('SELECT folder_id FROM department WHERE scope_id = $1', [team.id])
+    for (const { folder_id } of d.rows) await closeToOthers(q, team.id, folder_id)
+  }
   if (status === 'active' && b?.status !== 'active') await noteMember(q, team.id, principalId, principalId, 'member.joined')
 }
 
@@ -128,9 +133,8 @@ export async function noteMember(
 }
 
 /**
- * Take a person out of a team. Its files stay with the team. What could still let this person in
- * ends too: files shared with them, invitations they made that nobody used, their review links, files
- * they handed to apps, and emails about their file requests.
+ * Take a person out of a team and its departments. Its files stay with the team. What could still let
+ * this person in ends too (endWaysIn).
  */
 export async function endMembership(q: Queryable, scopeId: string, principalId: string, status: 'removed' | 'declined', by = principalId) {
   const r = await q.query<{ was: string }>(
@@ -139,28 +143,8 @@ export async function endMembership(q: Queryable, scopeId: string, principalId: 
     [scopeId, principalId, status],
   )
   if (!r.rows[0]) return
-  const grants = await q.query<{ id: string; file_id: string; version_id: string | null }>(
-    `UPDATE access_grant SET revoked_at = now() WHERE scope_id = $1 AND principal_id = $2 AND revoked_at IS NULL RETURNING id, file_id, version_id`,
-    [scopeId, principalId],
-  )
-  for (const g of grants.rows) await emit(q, scopeId, 'grant.revoked', g.file_id, { accessId: g.id, ...(g.version_id ? { versionId: g.version_id } : {}) })
-  await q.query(
-    `UPDATE access_invite SET revoked_at = now() WHERE scope_id = $1 AND created_by = $2 AND revoked_at IS NULL AND claimed_at IS NULL`,
-    [scopeId, principalId],
-  )
-  // Their file requests stay with the team, without telling them what arrives.
-  await q.query('UPDATE file_request SET notify_email = NULL WHERE scope_id = $1 AND created_by = $2', [scopeId, principalId])
-  await q.query(
-    `UPDATE email_message m SET state = 'cancelled', data = '{}', finished_at = now() FROM file_request r
-     WHERE m.scope_id = $1 AND m.kind = 'request_received' AND m.state = 'pending' AND r.scope_id = $1 AND r.id = m.ref_id AND r.created_by = $2`,
-    [scopeId, principalId],
-  )
-  const links = await q.query<{ file_id: string }>(
-    `UPDATE file_link SET revoked_at = now() WHERE scope_id = $1 AND created_by = $2 AND kind = 'review' AND revoked_at IS NULL RETURNING file_id`,
-    [scopeId, principalId],
-  )
-  for (const l of links.rows) await emit(q, scopeId, 'review.ended', l.file_id)
-  await endHandoffs(q, 'h.scope_id = $1 AND h.created_by = $2', [scopeId, principalId])
+  await endWaysIn(q, scopeId, [principalId])
+  await q.query('DELETE FROM department_member WHERE scope_id = $1 AND principal_id = $2', [scopeId, principalId])
   await q.query('UPDATE storage_scope SET policy_generation = policy_generation + 1 WHERE id = $1', [scopeId])
   if (r.rows[0].was === 'active') await noteMember(q, scopeId, by, principalId, 'member.left')
 }

@@ -30,6 +30,7 @@ const sections: Section[] = [
         'For files shared with you: a random number for each browser that opened them, so the owner can see whether a withdrawn file has been let go. It is removed when you sign out.',
         'Storage usage, so we can apply your storage limit.',
         'Security and service records: sign-in sessions, the IP address and browser of each request, errors and an audit trail of important actions, such as deleting a file or changing access.',
+        'When you open a file that is marked as an identity, money or legal document: that you did, and when. The people who manage that workspace can see it.',
         'What you tell us when you contact support.',
         'Reports of harmful or unlawful content: what was reported and why, anything you add, and an email address if you give one. The owner is not told who reported it.',
       ],

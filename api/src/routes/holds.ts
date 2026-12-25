@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { actorOf, parse, type Deps } from '../app.ts'
 import { requireRole, type Actor } from '../auth.ts'
 import type { Queryable } from '../db.ts'
+import { member, roleForItem } from '../departments.ts'
 import { ApiError, notFound } from '../errors.ts'
 import { moveHold, placeHold, releaseHold, type HoldRow } from '../holds.ts'
 import { once } from '../idempotency.ts'
@@ -56,6 +57,7 @@ export const holdRoutes =
       return db.tx(async (q) => {
         await requireRole(q, actor, scopeId, 'viewer')
         if (!isId(itemId)) throw notFound()
+        await roleForItem(q, scopeId, itemId, member(actor, 'viewer'))
         const file = await q.query(`SELECT 1 FROM entry WHERE scope_id = $1 AND id = $2 AND state <> 'purged'`, [scopeId, itemId])
         if (!file.rowCount) throw notFound()
         const r = await q.query<HoldRow>(

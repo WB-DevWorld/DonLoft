@@ -10,6 +10,10 @@ export function PageNote(p: {
   connected: boolean
   space: Space
   inFolder: boolean
+  /** The department the open folder is in. */
+  department?: string
+  /** Whether this person sees departments here. */
+  departments: boolean
   /** Whether this browser can open DonLoft without a connection. */
   offlineReady: boolean
   /** Days the server keeps items in Trash; null when it never empties it. */
@@ -20,11 +24,17 @@ export function PageNote(p: {
     trash = page === 'Trash'
   return (
     <>
+      {p.department && (
+        <div className="banner">
+          <Info />
+          Only the members of {p.department} and the workspace’s managers can open these files.
+        </div>
+      )}
       {!p.inFolder && page === 'Private' && connected && space === 'cetech' && (
         <div className="banner">
           <Info />
-          Everyone in the {label(space)} workspace can open these files. Your own files are in
-          Personal.
+          Everyone in the {label(space)} workspace can open these files
+          {p.departments && ', except those in a department'}. Your own files are in Personal.
         </div>
       )}
       {['Shared', 'Public', 'Trash', 'Offline'].includes(page) && (

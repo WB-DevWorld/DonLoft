@@ -5,6 +5,8 @@ import { z } from 'zod'
 import { actorOf, parse, type Deps } from '../app.ts'
 import { requireRole, type Actor } from '../auth.ts'
 import type { Queryable } from '../db.ts'
+import { member } from '../departments.ts'
+import { LABEL } from '../entries.ts'
 import { ApiError, badRequest, conflict, forbidden, notFound } from '../errors.ts'
 import {
   appKey,
@@ -24,6 +26,7 @@ import type { TransferKind } from '../meter.ts'
 import { allStores, readObject } from '../storage.ts'
 import { safeSql } from '../safety.ts'
 import { publicTraffic } from '../traffic.ts'
+import { refuseSensitive } from '../sensitive.ts'
 import { NOT_TAKEN_DOWN, refuseIfTakenDown } from '../takedown.ts'
 import { liveVersion, parseRange } from './versions.ts'
 
@@ -128,7 +131,8 @@ export const mediaRoutes =
         return db.tx(async (q) => {
           const { scopeId, itemId, versionId } = req.params
           await requireRole(q, actor, scopeId, 'viewer')
-          const { version } = await liveVersion(q, scopeId, itemId, versionId)
+          const { file, version } = await liveVersion(q, scopeId, itemId, versionId, member(actor, 'viewer'))
+          refuseSensitive(file)
           const v = await q.query<{ content_id: string }>(`SELECT content_id FROM file_version WHERE scope_id = $1 AND id = $2`, [
             scopeId,
             version.id,
@@ -178,7 +182,7 @@ export const mediaRoutes =
              WHERE r.scope_id = $1 AND r.locator = $2
                AND EXISTS (SELECT 1 FROM file_version v JOIN entry e ON e.scope_id = v.scope_id AND e.id = v.file_id
                            JOIN content c ON c.scope_id = v.scope_id AND c.id = v.content_id
-                           WHERE v.scope_id = r.scope_id AND v.content_id = r.content_id AND v.removed_at IS NULL AND e.state = 'active' AND ${safeSql('c')} AND ${NOT_TAKEN_DOWN})`,
+                           WHERE v.scope_id = r.scope_id AND v.content_id = r.content_id AND v.removed_at IS NULL AND e.state = 'active' AND ${safeSql('c')} AND ${NOT_TAKEN_DOWN} AND ${LABEL} IS NULL)`,
             [ok.scopeId, `renditions${path.slice(2)}`],
           )
           return r.rows[0] ?? null
@@ -210,7 +214,8 @@ export const mediaRoutes =
            JOIN rendition r ON r.scope_id = p.scope_id AND r.id = p.rendition_id
            JOIN file_version v ON v.scope_id = r.scope_id AND v.content_id = r.content_id AND v.file_id = p.file_id AND v.removed_at IS NULL
            JOIN content c ON c.scope_id = v.scope_id AND c.id = v.content_id
-           WHERE p.name = $1 AND p.withdrawn_at IS NULL AND ${safeSql('c')} AND ${NOT_TAKEN_DOWN}
+           JOIN entry e ON e.scope_id = p.scope_id AND e.id = p.file_id
+           WHERE p.name = $1 AND p.withdrawn_at IS NULL AND ${safeSql('c')} AND ${NOT_TAKEN_DOWN} AND ${LABEL} IS NULL
            LIMIT 1`,
           [m[1]],
         )
@@ -292,7 +297,7 @@ export const mediaRoutes =
         const saved = await db
           .tx(async (q) => {
             await requireRole(q, actor, scopeId, 'editor')
-            const { version } = await liveVersion(q, scopeId, itemId, versionId)
+            const { version } = await liveVersion(q, scopeId, itemId, versionId, member(actor, 'editor'))
             const v = await q.query<{ content_id: string }>(`SELECT content_id FROM file_version WHERE scope_id = $1 AND id = $2`, [scopeId, version.id])
             await q.query(`INSERT INTO provider_account (id, adapter) VALUES ($1, $2) ON CONFLICT (id) DO NOTHING`, [store.account, store.adapter])
             // A new size replaces the old one; the old stored copy is withdrawn and removed below.
