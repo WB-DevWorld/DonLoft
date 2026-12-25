@@ -2,7 +2,7 @@
 
 **Live copy: [on the working branch](https://github.com/WB-DevWorld/DonLoft/blob/claude/project-thread-95hy5z/docs/handoff/STATUS.md)**, updated every 15 minutes while work is under way. `main` gets a copy with each merge.
 
-**Updated: 25 December 2026, 01:12 UTC** · main `726a0d2`
+**Updated: 25 December 2026, 01:26 UTC** · main `726a0d2`
 
 **Not ready for real users.** Staging works and is healthy. A production launch waits for the owner's items below. Items marked *not checked* have no evidence yet.
 
@@ -21,7 +21,7 @@ The file workspace (private files, versions, sharing, links, galleries, file req
 
 On the real server and tested in CI: AccessLobby sign-in, resumable uploads, versions, trash, sharing, invitation and review links, public pages, galleries, file requests, comments, activity, photo sizes, offline copies, full export, version credits, webhooks, limits, metrics, nightly backups with a weekly restore check, team workspaces, storage for other apps, usage, plan limits, costs and profit. Details: [implementation status](IMPLEMENTATION_STATUS.md).
 
-CI on `main` passed for `d4bb535`: web and API tests, browser journeys, backup tests, the staging stack and the production rehearsal.
+CI on `main` passed for `b017a5f`: web and API tests, browser journeys, backup tests, the staging stack and the production rehearsal.
 
 ## In progress
 
@@ -30,6 +30,7 @@ On 24 December, 08:33 UTC, the owner asked for everything in ten design document
 | Work | State |
 | --- | --- |
 | Add stricter rules for sensitive files | A draft until after the launch |
+| Serve the good copy when a stored file is damaged | [131](https://github.com/WB-DevWorld/DonLoft/pull/131): waits until after the launch, not checked in full yet |
 
 Everything that was finished is merged and on staging. No further build on the shared server is planned before the launch, unless the signed-in check shows something to repair. The owner's yes to merge pending pull requests runs until 25 December, 05:35 UTC. Nothing is deployed on 25 December from 06:00 to 09:00 UTC, or on 26 December from 08:00 to 14:00 UTC.
 
@@ -85,11 +86,11 @@ The owner began connecting and checking AccessLobby sign-in on staging at 12:01 
 | [114](https://github.com/WB-DevWorld/DonLoft/pull/114) | People can close their DonLoft account, with 30 days to change their mind | All pull request checks passed. The staging smoke test passed for `d4bb535`, which contains 117 too; CI on `main` passed too |
 | [120](https://github.com/WB-DevWorld/DonLoft/pull/120) | The sign-in button always works and says what is wrong; "Use another account"; operators can change the daily limit for links and public pages (115); staging builds leave less behind; the staging check fails when staging fails | All full checks passed. On staging since 21:45 UTC, read on the server at 21:56: the right version, healthy, no errors. The outside check and CI on `main` still wait for a machine at GitHub |
 | [123](https://github.com/WB-DevWorld/DonLoft/pull/123) | [Files on product pages](../34-product-files.md): what the teams agreed | Documents only; the checks that ran passed. The owner has not approved it |
-| [130](https://github.com/WB-DevWorld/DonLoft/pull/130) | [116](https://github.com/WB-DevWorld/DonLoft/pull/116), [119](https://github.com/WB-DevWorld/DonLoft/pull/119) and [124](https://github.com/WB-DevWorld/DonLoft/pull/124) to [129](https://github.com/WB-DevWorld/DonLoft/pull/129) in one build: previews of videos, sound and PDFs for apps; withdrawn access stays closed even when the database was lost; moved files stay as long as backups need them; emails when an account closes, once email is on; small pictures for all photos; a size limit on every log. Images built in GitHub and a way back are prepared, not switched on | All eight full checks passed on `c1989d3`. The staging check passed for `b017a5f` |
+| [130](https://github.com/WB-DevWorld/DonLoft/pull/130) | [116](https://github.com/WB-DevWorld/DonLoft/pull/116), [119](https://github.com/WB-DevWorld/DonLoft/pull/119) and [124](https://github.com/WB-DevWorld/DonLoft/pull/124) to [129](https://github.com/WB-DevWorld/DonLoft/pull/129) in one build: previews of videos, sound and PDFs for apps; withdrawn access stays closed even when the database was lost; moved files stay as long as backups need them; emails when an account closes, once email is on; small pictures for all photos; a size limit on every log. Images built in GitHub and a way back are prepared, not switched on | All eight full checks passed on `c1989d3`. CI on `main` and the staging check passed for `b017a5f` |
 
 ## Next steps
 
-1. Read the other checks of `main` for `b017a5f`, and the free space on the staging server once signing in to it works again.
+1. Read the free space on the staging server once signing in to it works again.
 2. Read the other teams' records and answer what they ask of DonLoft.
 3. Once the owner has given the web address, server and keys: send the AccessLobby production request, set up storage and off-server backups, then deploy production by its [seven gates](../ops/production.md).
 4. After the signed-in walk through staging, fix what it shows.
@@ -129,7 +130,7 @@ Older and technical decisions: [technical decisions](../knowledge/TECHNICAL_DECI
 
 ## Other teams
 
-Main branches read on 25 December, 01:12 UTC, with the Medusa, ERPNext and Tool Tracker live status files searched for DonLoft.
+Main branches read on 25 December, 01:26 UTC, with the Medusa, ERPNext and Tool Tracker live status files searched for DonLoft.
 
 | Team | Read at | What it means for DonLoft |
 | --- | --- | --- |
@@ -155,6 +156,7 @@ Main branches read on 25 December, 01:12 UTC, with the Medusa, ERPNext and Tool 
 
 ## Update log
 
+- 25 December, 01:26 UTC: every check of the main version b017a5f passed, and staging passed its outside check again at 01:21. GitHub also built and published the images for it; staging doesn't use those yet.
 - 25 December, 01:12 UTC: eight finished pull requests (116, 119, 124 to 129) went live on staging as one build, 130, at 01:01 UTC; the outside check passed all ten points at 01:09. The nightly clean-up had freed about 19 GB, and every app kept running. No team can sign in to the staging server at the moment; AccessLobby tries once at 02:00 UTC.
 - 24 December, 22:07 UTC: seven waiting pull requests (116, 119, 124 to 128) are joined in one branch and tested on our machine; GitHub's full checks follow. The staging server has 9.6 GB free, so nothing merges yet. GitHub's machines are shared by all our teams and slow tonight.
 - 24 December, 21:58 UTC: PRs 120 and 123 are live on staging since 21:45, read on the server at 21:56. 9.6 GB is free there, so the next merge waits for more than 10 GB. GitHub is not stuck, as we wrote before: all our teams share a limited number of machines, and about 127 jobs waited at 21:57.
@@ -164,7 +166,6 @@ Main branches read on 25 December, 01:12 UTC, with the Medusa, ERPNext and Tool 
 - 24 December, 19:32 UTC: other teams read again; no new request. The update of the staging server's deployment tool finished at 18:49. PR 120 stays ready and waits for the clean-up at 23:50 UTC and 10 GB free. All teams, DonLoft included, agree on the storage plan in AccessLobby issue 367. No news yet from the owner about access to DonLoft on AccessLobby staging.
 - 24 December, 18:49 UTC: every full check passed on PR 120 with "Use another account". The shared staging server is under its 10 GB floor (8.9 GB at 18:06), so merges stay on hold. The owner made AccessLobby's team responsible for that server, and each team moves its builds to GitHub after its launch. Other teams read again.
 - 24 December, 18:30 UTC: the owner's account was refused by AccessLobby staging; the steps that give it access are with the owner. PR 120 also lets a refused person use another account. No merge or deployment from 18:40 until AccessLobby has finished updating Dokploy.
-- 24 December, 17:32 UTC: other teams read again; no new request. The shops' opening moved to 28 December, by Medusa's record. No report from the owner's walk through staging since 16:17. Merges still wait for 23:50 UTC.
 
 ## How this file is updated
 
