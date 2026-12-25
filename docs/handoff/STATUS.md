@@ -2,7 +2,7 @@
 
 **Live copy: [on the working branch](https://github.com/WB-DevWorld/DonLoft/blob/claude/project-thread-95hy5z/docs/handoff/STATUS.md)**, updated every 15 minutes while work is under way. `main` gets a copy with each merge.
 
-**Updated: 25 December 2026, 17:32 UTC** · main `b017a5f`
+**Updated: 25 December 2026, 18:33 UTC** · main `b017a5f`
 
 **Not ready for real users.** Staging works and is healthy. A production launch waits for the owner's items below. Items marked *not checked* have no evidence yet.
 
@@ -30,6 +30,7 @@ On 24 December, 08:33 UTC, the owner asked for everything in ten design document
 | Work | State |
 | --- | --- |
 | Stricter rules for sensitive files, and department folders | [133](https://github.com/WB-DevWorld/DonLoft/pull/133): waits until after the launch, not checked in full yet |
+| Product files page: what the teams wrote until 25 December | [135](https://github.com/WB-DevWorld/DonLoft/pull/135): documents only, goes in with the next build |
 | Serve the good copy when a stored file is damaged | [131](https://github.com/WB-DevWorld/DonLoft/pull/131): waits until after the launch, not checked in full yet |
 | iPhone photos and HEVC video, off by default | [132](https://github.com/WB-DevWorld/DonLoft/pull/132): waits until after the launch and for the owner's answer on the licence, not checked in full yet |
 | Ask AccessLobby who closed their account or left a team, off until its key is set | [134](https://github.com/WB-DevWorld/DonLoft/pull/134): a draft until after the launch, not checked in full yet. It then needs a service registered by the owner |
@@ -132,7 +133,7 @@ Older and technical decisions: [technical decisions](../knowledge/TECHNICAL_DECI
 
 ## Other teams
 
-Main branches read on 25 December, 17:32 UTC, with the Medusa, ERPNext and Tool Tracker live status files searched for DonLoft.
+Main branches read on 25 December, 18:33 UTC, with the Medusa, ERPNext and Tool Tracker live status files searched for DonLoft.
 
 | Team | Read at | What it means for DonLoft |
 | --- | --- | --- |
@@ -158,6 +159,7 @@ Main branches read on 25 December, 17:32 UTC, with the Medusa, ERPNext and Tool 
 
 ## Update log
 
+- 25 December, 18:33 UTC: the outside check of staging passed again at 18:33. Six teams confirmed their part of the product files page (issue 122); small additions go into 135.
 - 25 December, 17:32 UTC: looked at the other teams' repositories; DonLoft's staging is unchanged.
 - 25 December, 16:33 UTC: the outside check of staging passed again at 16:33. Nothing new in the other teams' repositories.
 - 25 December, 15:32 UTC: nothing new, here or in the other teams' repositories.
@@ -167,7 +169,6 @@ Main branches read on 25 December, 17:32 UTC, with the Medusa, ERPNext and Tool 
 - 25 December, 11:33 UTC: no change on DonLoft's staging, which passed its last outside check at 10:36. Other teams read; nothing is asked of DonLoft.
 - 25 December, 10:33 UTC: the outside check of staging passed again at 10:33. Other teams read; nothing is asked of DonLoft.
 - 25 December, 09:32 UTC: no change on DonLoft's staging. Other teams read; nothing is asked of DonLoft. AccessLobby plans up to three short installs on staging today, each with sign-in away for about 100 seconds.
-- 25 December, 08:33 UTC: DonLoft works with AccessLobby's newest staging version: all 25 steps passed. Other teams read; nothing is asked of DonLoft. Signing in to the staging server still fails for every team; the owner has been asked to look at its firewall.
 
 ## How this file is updated
 
