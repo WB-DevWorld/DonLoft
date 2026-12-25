@@ -22,10 +22,11 @@ CREATE INDEX department_member_person ON department_member (scope_id, principal_
 
 -- The department everything in it belongs to, so that each list can leave it out without walking the
 -- folders. The database keeps it right by itself, whichever way something is moved or added.
+-- The functions keep the schema they were made in: a restore runs them with an empty search_path.
 ALTER TABLE entry ADD COLUMN department_id uuid;
 CREATE INDEX entry_department ON entry (scope_id, department_id) WHERE department_id IS NOT NULL;
 
-CREATE FUNCTION set_department() RETURNS trigger LANGUAGE plpgsql SET search_path = public AS $$
+CREATE FUNCTION set_department() RETURNS trigger LANGUAGE plpgsql SET search_path FROM CURRENT AS $$
 BEGIN
   IF NEW.parent_id IS NULL THEN
     NEW.department_id := (SELECT d.folder_id FROM department d WHERE d.scope_id = NEW.scope_id AND d.folder_id = NEW.id);
@@ -40,7 +41,7 @@ END $$;
 CREATE TRIGGER entry_department_set BEFORE INSERT OR UPDATE OF parent_id, department_id ON entry
   FOR EACH ROW EXECUTE FUNCTION set_department();
 
-CREATE FUNCTION pass_department() RETURNS trigger LANGUAGE plpgsql SET search_path = public AS $$
+CREATE FUNCTION pass_department() RETURNS trigger LANGUAGE plpgsql SET search_path FROM CURRENT AS $$
 BEGIN
   UPDATE entry SET department_id = NEW.department_id WHERE scope_id = NEW.scope_id AND parent_id = NEW.id;
   RETURN NULL;
