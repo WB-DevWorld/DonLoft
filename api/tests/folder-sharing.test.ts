@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { createHash, randomUUID } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import { after, before, test } from 'node:test'
-import { processMediaJobs } from '../src/renditions.ts'
+import { processMediaJobs, queueHevc } from '../src/renditions.ts'
 import { setup } from './helpers.ts'
 
 const sha = (b: Buffer | string) => createHash('sha256').update(b).digest('hex')
@@ -224,10 +225,19 @@ test('view only: a look in the page, and no download by any route', async () => 
   const jpg = await ama.file(home, 'a.jpg', folder.id, photo)
   const txt = await ama.file(home, 'b.txt', folder.id, 'words')
   const zip = await ama.file(home, 'c.zip', folder.id, 'PK')
+  const heic = await ama.file(home, 'd.heic', folder.id, readFileSync(new URL('./fixtures/turned.heic', import.meta.url)))
   const access = (await ama.share(home, folder, await kofi.id(), 'viewer')).json().id
 
   assert.equal((await kofi.read(access, jpg.id, 'preview')).statusCode, 503)
+  assert.equal((await kofi.read(access, heic.id, 'preview')).statusCode, 503)
   await processMediaJobs(t.db, t.store)
+  // An iPhone photo cannot be shown as it is, only a size of it (src/hevc.ts).
+  assert.equal((await kofi.read(access, heic.id, 'preview')).json().code, 'preview_unavailable')
+  process.env.DONLOFT_HEVC = 'on'
+  await queueHevc(t.db)
+  await processMediaJobs(t.db, t.store)
+  delete process.env.DONLOFT_HEVC
+  assert.equal((await kofi.read(access, heic.id, 'preview')).headers['content-type'], 'image/webp')
   const seen = await kofi.read(access, jpg.id, 'preview')
   assert.deepEqual([seen.statusCode, seen.headers['content-type'], seen.headers['content-disposition']], [200, 'image/webp', 'inline'])
   assert.notEqual(sha(seen.rawPayload), sha(photo), 'not the original')
@@ -252,7 +262,7 @@ test('view only: a look in the page, and no download by any route', async () => 
   assert.deepEqual([words.body, words.headers['content-disposition']], ['words', 'inline'])
   assert.match(String(words.headers['content-security-policy']), /sandbox/)
   assert.equal((await kofi.read(access, zip.id, 'preview')).json().code, 'preview_unavailable')
-  for (const x of [jpg, txt, zip]) assert.deepEqual([(await kofi.read(access, x.id)).statusCode, (await kofi.read(access, x.id)).json().code], [403, 'view_only'])
+  for (const x of [jpg, txt, zip, heic]) assert.deepEqual([(await kofi.read(access, x.id)).statusCode, (await kofi.read(access, x.id)).json().code], [403, 'view_only'])
 
   // One file, one version: the older route refuses too.
   const one = (await ama.share(home, txt, await kofi.id(), 'viewer', { versionId: txt.versionId })).json().id

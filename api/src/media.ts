@@ -9,6 +9,7 @@ const TYPES: Record<string, string> = {
   webp: 'image/webp',
   avif: 'image/avif',
   heic: 'image/heic',
+  heif: 'image/heic',
   svg: 'image/svg+xml',
   txt: 'text/plain',
   md: 'text/markdown',

@@ -1,13 +1,13 @@
 # Media: sizes, addresses and delivery
 
-**17 December 2026, updated 24 December 2026 · Design summary.** The owner chose media as a capability (option C): DonLoft owns sizes, addresses, access and usage; other apps make sizes of their own and register them here. The full reasoning, provider costs and the options compared are in the design document [DonLoft media delivery for every app](https://claude.ai/artifact/BfSS9MqpQrFHQZKLuHSbK3). This page records what the code does and the rules it follows.
+**17 December 2026, updated 25 December 2026 · Design summary.** The owner chose media as a capability (option C): DonLoft owns sizes, addresses, access and usage; other apps make sizes of their own and register them here. The full reasoning, provider costs and the options compared are in the design document [DonLoft media delivery for every app](https://claude.ai/artifact/BfSS9MqpQrFHQZKLuHSbK3). This page records what the code does and the rules it follows.
 
 ## Rules
 
 - **Files and facts travel separately.** Metadata answers are never cached; served sizes are files with their own addresses. A changed file is a new version with new addresses.
 - **Sizes are made once, at upload**, by the media worker, never on the fly. Each size records its recipe (`profile`) and the tool and settings that made it (`processor`), so a change can be rebuilt (docs/07 `rendition`, `processing_job`).
 - **Duplicates are merged only inside one scope.** Sizes are stored under random names, never the content fingerprint, so nobody can test whether a known file exists in DonLoft.
-- **Untrusted input.** Images over 100 megapixels or 64 MB are not decoded; decoding stops at the first error; work is capped at 30 seconds an image and runs one image at a time. SVG and HEIC get no sizes.
+- **Untrusted input.** Images over 100 megapixels or 64 MB are not decoded; decoding stops at the first error; work is capped at 30 seconds an image and runs one image at a time. SVG gets no sizes. HEIC gets them only [once it is switched on](#iphone-photos-and-videos-hevc).
 - **Privacy.** Served sizes carry no EXIF, GPS or camera data and are turned upright. The one thing kept is the IPTC digital source type from the original's XMP (for example "made with AI"), which search engines require. Originals are unchanged.
 - **Private sizes never stay on the device**: `Cache-Control: private, no-store`, never in the service worker, every read rechecked. Public sizes may stay on a device for one day (Matlao M-059); longer needs an owner decision.
 - **No address before scanning.** `mediaAllowed` in api/src/media-addresses.ts refuses signed and public addresses while a file is being checked or is blocked.
@@ -34,10 +34,10 @@
 
 - The page asks for 360, 720 or 1080 px, whichever fits the place on that screen. "Use less data" always takes 360. Files up to 32 KB are read whole, because a size would not be smaller.
 - `?width=` runs the same check as the file on that address (grant, password, published, taken down, virus check) and never falls back to the original: `404 no_size` when there is none, `503 preview_pending` while it is being made. The page then looks again for about a minute and a half.
-- A photo without sizes (SVG, HEIC, unreadable) is drawn from its original up to 8 MB, or 256 KB with "Use less data".
+- A photo without sizes (SVG, unreadable, HEIC while it is off) is drawn from its original up to 8 MB, or 256 KB with "Use less data". One the browser cannot draw shows an icon.
 - A small picture does not count as a download of a review link. A link with a download limit therefore gives none.
 - They stay in the page's memory only, under the file's own name, so a withdrawal and a sign-out remove them with the file.
-- Opening a file still reads the original.
+- Opening a file still reads the original, except a HEIC photo: few browsers can draw one, so its 1600 px size is shown. A download is always the file itself.
 
 ## Addresses (step 2, contract v1)
 
@@ -73,6 +73,24 @@ No Image, Video or Audio Engine exists yet, so DonLoft has small makers of its o
 - One job at a time per API copy, on one thread, at lower priority, with time limits; a long job keeps its lease.
 - The API image installs ffmpeg and poppler-utils; build with `--build-arg MEDIA_TOOLS=0` to leave them out, or set `DONLOFT_MEDIA_MAKERS=off`. Without them, those files keep only their original.
 - Longer videos (streaming, several qualities) are left to a video service or the Video Engine; see the design document.
+
+## iPhone photos and videos (HEVC)
+
+iPhone photos (HEIC) and most iPhone videos hold their picture in HEVC. **DonLoft does not read HEVC unless `DONLOFT_HEVC=on`.** The setting is off everywhere, production included, until the owner has decided on the patent licence below.
+
+| | Off (default) | On |
+| --- | --- | --- |
+| HEIC photo | Original only; an icon in lists and "Preview unavailable" when opened | The same sizes as any photo |
+| HEVC video | Original only: no poster, no clips | Poster and clips as above |
+| Video that also holds another format | Made from that one | Made from the first |
+| Sound in an HEVC file | Listening copy as above | The same |
+
+- Files skipped while it is off carry that reason in `processing_job`. When the API starts with the setting on, it queues them again, and HEIC photos from before this was built, once each (`queueHevc`).
+- **Licence question, open.** HEVC is covered by patents, and pools such as [Access Advance](https://accessadvance.com/) and [Via LA](https://www.via-la.com/) license them. Access Advance's overview of July 2026 counts cloud services that process a user's content with HEVC. We found nothing that says how still pictures count. This is a summary of what was read, not legal advice.
+- **Decoder.** [libheif](https://github.com/strukturag/libheif) as WebAssembly, from the npm package `libheif-js` (LGPL-3.0, used unchanged), 9 MB. The build of sharp that DonLoft uses has no HEIC.
+- **Safety** (`decodeHeic`, api/src/hevc.ts). libheif had serious memory faults in 2026, so a photo is never read inside the API. Each one gets a process of its own that is given no settings or keys, may read only the decoder, may write no file and start no program, and is stopped after a minute. At most 50 megapixels and 512 MB. Node's permissions do not close the network to it. What it returns is checked like any uploaded picture. Keep `libheif-js` up to date.
+- **Cost, measured 25 December 2026 on a development machine:** about 1 second for an iPhone photo of 12 megapixels; 2.6 seconds and 400 MB of memory for 48 megapixels. One at a time in each API copy.
+- ffmpeg gets a second lock while it is off: the list of decoders it may use leaves out HEVC (and VVC, its successor).
 
 ## Next steps
 

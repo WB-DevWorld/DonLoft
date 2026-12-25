@@ -178,6 +178,8 @@ function Photo({ src }: { src: string }) {
       src={url}
       loading="lazy"
       alt=""
+      // Such as an iPhone photo that this browser cannot draw.
+      onError={() => set('')}
     />
   ) : (
     <Pic ref={place} />

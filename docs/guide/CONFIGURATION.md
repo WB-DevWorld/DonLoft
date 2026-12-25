@@ -69,6 +69,7 @@ How to register and test: [AccessLobby runbook](../ops/accesslobby.md).
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
+| `DONLOFT_HEVC` | off | `on`: read iPhone photos (HEIC) and HEVC video to make their sizes. Leave it off until the [licence question](../29-media.md#iphone-photos-and-videos-hevc) is answered |
 | `DONLOFT_MEDIA_MAKERS` | on when ffmpeg and pdftoppm are installed | `off`: make no clips, audio or page previews |
 | `DONLOFT_STORAGE_DIR` | `./.data/objects` | Files on disk. Still read after a bucket is set |
 | `DONLOFT_S3_BUCKET` | | Setting it sends new files to a bucket |

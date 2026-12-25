@@ -2086,7 +2086,7 @@ paths:
       summary: A shared file to look at in the page
       description: >-
         For every role. A photo comes in its largest served size; documents, text, sound and video come as they are,
-        because the browser needs them to show them. Other kinds answer 409 preview_unavailable, and a photo whose
+        because the browser needs them to show them. Kinds that no browser shows and that have no size answer 409 preview_unavailable, and a photo whose
         sizes are still being made 503 preview_pending. With `width`, a small size for a list instead.
       parameters:
       - $ref: '#/components/parameters/SharedVersion'

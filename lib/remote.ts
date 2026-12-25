@@ -570,20 +570,23 @@ if (connected)
       // Read once into the ZIP, so not worth a place in the page's cache.
       return patiently(() => session.api.exportContent(session.scope, src.slice(7)))
     }
-    if (width && !cache.has(src)) {
-      if (!plain.has(src) && (sizes.get(src) ?? Infinity) > TINY_BYTES) {
-        // Starts with the file's own name, so it leaves this page together with the file.
-        const key = `${src}#${width}`
-        try {
-          return await (cache.get(key) ?? keep(key, readPicture(session, src, width)))
-        } catch (e) {
-          if (!isNoSize(e)) throw e
-          plain.add(src)
-        }
+    if (width && !plain.has(src)) {
+      const tiny = (sizes.get(src) ?? Infinity) <= TINY_BYTES
+      const whole = cache.get(src) ?? (tiny ? keep(src, readWhole(session, src)) : undefined)
+      // Few browsers can draw an iPhone photo, so only a size of it will do, however small it is.
+      if (whole && (await whole).type !== 'image/heic') return whole
+      // Starts with the file's own name, so it leaves this page together with the file.
+      const key = `${src}#${width}`
+      try {
+        return await (cache.get(key) ?? keep(key, readPicture(session, src, width)))
+      } catch (e) {
+        if (!isNoSize(e)) throw e
+        plain.add(src)
       }
-      if ((sizes.get(src) ?? 0) > (lessData() ? LESS_DATA_MAX_BYTES : THUMB_MAX_BYTES))
-        throw Error('Too large for a thumbnail')
     }
+    const most = lessData() ? LESS_DATA_MAX_BYTES : THUMB_MAX_BYTES
+    if (width && !cache.has(src) && (sizes.get(src) ?? 0) > most)
+      throw Error('Too large for a thumbnail')
     return cache.get(src) ?? keep(src, readWhole(session, src))
   }, browserAddress)
 

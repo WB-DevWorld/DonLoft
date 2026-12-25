@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import sharp, { type Metadata } from 'sharp'
 import type { Db, Queryable } from './db.ts'
+import { decodeHeic, HEIC, HEIC_DECODER, HEVC_OFF, hevcAllowed, Undecodable } from './hevc.ts'
 import { withdraw, withdrawalKeysFor } from './media-addresses.ts'
 import { makeAudio, makeClip, makePage, makerFor, MAX_AUDIO_BYTES, MAX_DOCUMENT_BYTES, MAX_VIDEO_BYTES, Unmakeable, withSource, type Made } from './makers.ts'
 import { accountsOf, allStores, readObject, type BlobStore } from './storage.ts'
@@ -15,7 +16,7 @@ import { chooseStore } from './store-rules.ts'
 /** Photo widths, smallest first. A phone list uses 360, a phone screen 720, a laptop 1080 or 1600. */
 export const PHOTO_WIDTHS = [360, 720, 1080, 1600] as const
 
-/** Types sharp's standard build decodes. HEIC (iPhone) and SVG are deliberately absent. */
+/** Types sharp's standard build decodes. HEIC (iPhone) has its own decoder (src/hevc.ts); SVG gets no sizes. */
 export const PHOTO_TYPES = new Set([
   'image/jpeg',
   'image/png',
@@ -24,6 +25,9 @@ export const PHOTO_TYPES = new Set([
   'image/gif',
   'image/tiff',
 ])
+
+/** Whether this kind of file can get photo sizes. */
+export const isPhoto = (type: string) => PHOTO_TYPES.has(type) || type === HEIC
 
 /** Largest original read into memory to make sizes; bigger photos keep only their original. */
 export const MAX_SOURCE_BYTES = 64 * 1024 * 1024
@@ -114,6 +118,22 @@ export async function queueMedia(q: Queryable, scopeId: string, contentId: strin
     `INSERT INTO processing_job (scope_id, content_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`,
     [scopeId, contentId],
   )
+}
+
+/**
+ * Once HEVC is allowed, make what was left out before: files skipped because it was off, and HEIC
+ * photos from before DonLoft could read them. Each is queued once, because a new try leaves
+ * another reason or none.
+ */
+export async function queueHevc(q: Queryable) {
+  if (!hevcAllowed()) return 0
+  const r = await q.query(
+    `UPDATE processing_job j SET state = 'pending', reason = NULL, attempts = 0, next_attempt_at = now(), updated_at = now()
+     FROM content c WHERE c.scope_id = j.scope_id AND c.id = j.content_id AND j.state = 'skipped'
+       AND (j.reason = $1 OR (j.reason = 'unsupported' AND c.media_type = $2))`,
+    [HEVC_OFF, HEIC],
+  )
+  return r.rowCount ?? 0
 }
 
 let running: Promise<number> | null = null
@@ -210,12 +230,19 @@ async function renderOne(
   )
   const c = r.rows[0]
   if (!c) return false
-  if (!PHOTO_TYPES.has(c.media_type)) return renderOther(db, store, scopeId, contentId, c)
+  if (!isPhoto(c.media_type)) return renderOther(db, store, scopeId, contentId, c)
+  const heic = c.media_type === HEIC
+  if (heic && !hevcAllowed()) throw new Unrenderable(HEVC_OFF)
   if (c.byte_length > MAX_SOURCE_BYTES)
     throw new Unrenderable('Original is too large to make sizes from')
   const chunks: Buffer[] = []
   for await (const part of await readObject(store, c)) chunks.push(Buffer.from(part as Uint8Array))
-  const made = await makePhotoRenditions(Buffer.concat(chunks))
+  let source = Buffer.concat(chunks)
+  if (heic)
+    source = (await decodeHeic(source).catch((e) => {
+      throw e instanceof Undecodable ? new Unrenderable(e.message) : e
+    })) as typeof source
+  const made = await makePhotoRenditions(source)
   const to = await chooseStore(db, store, { what: 'previews', scopeId })
   await db.query(
     `INSERT INTO provider_account (id, adapter) VALUES ($1, $2) ON CONFLICT (id) DO NOTHING`,
@@ -231,7 +258,7 @@ async function renderOne(
       [
         scopeId,
         contentId,
-        PHOTO_PROCESSOR,
+        heic ? `${HEIC_DECODER}; ${PHOTO_PROCESSOR}` : PHOTO_PROCESSOR,
         m.variant,
         m.mediaType,
         m.width,

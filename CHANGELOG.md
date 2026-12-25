@@ -4,6 +4,17 @@ What changed for people, newest first. DonLoft has **no public release**: everyt
 
 ## Not released
 
+### 25 December 2026
+
+**Added**
+- iPhone photos (HEIC) can get small pictures and open in the page, like any other photo. Off until a licence question is answered ([media](docs/29-media.md#iphone-photos-and-videos-hevc))
+
+**Changed**
+- Videos in HEVC, the format of most iPhone videos, get no poster or clips while that is off. Those made before stay
+
+**Fixed**
+- A photo that the browser cannot draw shows an icon in lists instead of a broken picture
+
 ### 24 December 2026
 
 **Added**
