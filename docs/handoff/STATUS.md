@@ -2,7 +2,7 @@
 
 **Live copy: [on the working branch](https://github.com/WB-DevWorld/DonLoft/blob/claude/project-thread-95hy5z/docs/handoff/STATUS.md)**, updated every 15 minutes while work is under way. `main` gets a copy with each merge.
 
-**Updated: 25 December 2026, 22:33 UTC** · main `b017a5f`
+**Updated: 25 December 2026, 23:32 UTC** · main `b017a5f`
 
 **Opening day: Monday 28 December 2026** (the owner's answer on 25 December, 22:16 UTC; it was 26 December).
 
@@ -33,6 +33,7 @@ On 24 December, 08:33 UTC, the owner asked for everything in ten design document
 | --- | --- |
 | Stricter rules for sensitive files, and department folders | [133](https://github.com/WB-DevWorld/DonLoft/pull/133): waits until after the launch, not checked in full yet |
 | Product files page: what the teams wrote until 25 December | [135](https://github.com/WB-DevWorld/DonLoft/pull/135): documents only, goes in with the next build |
+| Keep the shops of one connected app apart | [139](https://github.com/WB-DevWorld/DonLoft/pull/139): a draft until after the launch, not checked in full yet |
 | Lessons 36 to 49 and what we take from other teams | [138](https://github.com/WB-DevWorld/DonLoft/pull/138): documents only, goes in with the next build |
 | Serve the good copy when a stored file is damaged | [131](https://github.com/WB-DevWorld/DonLoft/pull/131): waits until after the launch, not checked in full yet |
 | iPhone photos and HEVC video, off by default | [132](https://github.com/WB-DevWorld/DonLoft/pull/132): waits until after the launch and for the owner's answer on the licence, not checked in full yet |
@@ -137,14 +138,14 @@ Older and technical decisions: [technical decisions](../knowledge/TECHNICAL_DECI
 
 ## Other teams
 
-Main branches read on 25 December, 22:33 UTC, with the Medusa, ERPNext and Tool Tracker live status files searched for DonLoft.
+Main branches read on 25 December, 23:32 UTC, with the Medusa, ERPNext and Tool Tracker live status files searched for DonLoft.
 
 | Team | Read at | What it means for DonLoft |
 | --- | --- | --- |
 | AccessLobby | `8e165cb` | Guests and suppliers of an organization now have an end date; DonLoft asks AccessLobby who belongs to a team, so an ended guest loses the team. Also offers 12-hour session receipts and one chosen organization per app (memberships v0.3). A move of its production to three servers is prepared, not installed. Its production still runs the 14 December release and refuses v0.3. |
 | Matlao (ContentDomains) | `feea8bf` | Now has code to take plan payments through Medusa. Uses its own media storage. No DonLoft dependency for the launch. |
 | [CETECH_Medusa](https://github.com/WB-DevWorld/CETECH_Medusa/blob/claude/project-thread-vemhgr/docs/handover/LAUNCH-STATUS.md) | `f57be45` | Its record says the owner moved the opening of the Matlao and CETECH shops to Monday 28 December (17:21 UTC, 24 December); DonLoft's owner chose the same day on 25 December. The shop launches on three new production servers, which are set up and passed their crash tests; the shop itself is not open yet. Asks nothing of DonLoft. |
-| [ERPNext](https://github.com/WB-DevWorld/CETECH-ERPNext/blob/claude/launch-status/docs/status/LAUNCH_STATUS.md), commerce bridge, PIM | `772cf7e`, `ba03a81`, `6fd311e` | Shop launch. Product pictures now go to their own shared picture store on Cloudflare R2, not to DonLoft. No dependency found. |
+| [ERPNext](https://github.com/WB-DevWorld/CETECH-ERPNext/blob/claude/launch-status/docs/status/LAUNCH_STATUS.md), commerce bridge, PIM | `3af88be`, `d775e69`, `e750c28` | Shop launch. Product pictures now go to their own shared picture store on Cloudflare R2, not to DonLoft. No dependency found. |
 | [Tool Tracker](https://github.com/WB-DevWorld/Tool-Tracker/blob/claude/project-thread-7tqevz/docs/handoff/LAUNCH-STATUS.md) | `8011e39` | By its own record, the owner signed in to its staging with AccessLobby at 13:04 UTC on 24 December, and it worked. Its file attachments through DonLoft are merged, off until connected, and not part of its launch. Next for DonLoft: its registration as a service, then the connection on our Developers page. |
 | POII, Monitoring-Stack | `5f56648`, `24a29f6` | No dependency found. Monitoring does not watch DonLoft. |
 
@@ -163,6 +164,7 @@ Main branches read on 25 December, 22:33 UTC, with the Medusa, ERPNext and Tool 
 
 ## Update log
 
+- 25 December, 23:32 UTC: staging had 17.4 GB free at 22:53 (Medusa's reading), before tonight's clean-up at 23:50. 138 and 139 joined the queue for the next build.
 - 25 December, 22:33 UTC: the outside check of staging passed again at 22:33. The teams now share lessons in POII issue 446; nothing there is asked of DonLoft before the opening.
 - 25 December, 22:16 UTC: the owner chose Monday 28 December as DonLoft's opening day. What the opening needs from the owner is unchanged, under Blocked on the owner.
 - 25 December, 21:32 UTC: staging had 19.1 GB free at 21:07 (Medusa's reading). Matlao's next build follows; nothing asked of DonLoft.
@@ -172,7 +174,6 @@ Main branches read on 25 December, 22:33 UTC, with the Medusa, ERPNext and Tool 
 - 25 December, 17:32 UTC: looked at the other teams' repositories; DonLoft's staging is unchanged.
 - 25 December, 16:33 UTC: the outside check of staging passed again at 16:33. Nothing new in the other teams' repositories.
 - 25 December, 15:32 UTC: nothing new, here or in the other teams' repositories.
-- 25 December, 14:33 UTC: the outside check of staging passed again at 14:33. Nothing new in the other teams' repositories.
 
 ## How this file is updated
 
