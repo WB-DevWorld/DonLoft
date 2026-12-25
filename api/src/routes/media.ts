@@ -5,6 +5,7 @@ import { z } from 'zod'
 import { actorOf, parse, type Deps } from '../app.ts'
 import { requireRole, type Actor } from '../auth.ts'
 import type { Queryable } from '../db.ts'
+import { member } from '../departments.ts'
 import { LABEL } from '../entries.ts'
 import { ApiError, badRequest, conflict, forbidden, notFound } from '../errors.ts'
 import {
@@ -130,7 +131,7 @@ export const mediaRoutes =
         return db.tx(async (q) => {
           const { scopeId, itemId, versionId } = req.params
           await requireRole(q, actor, scopeId, 'viewer')
-          const { file, version } = await liveVersion(q, scopeId, itemId, versionId)
+          const { file, version } = await liveVersion(q, scopeId, itemId, versionId, member(actor, 'viewer'))
           refuseSensitive(file)
           const v = await q.query<{ content_id: string }>(`SELECT content_id FROM file_version WHERE scope_id = $1 AND id = $2`, [
             scopeId,
@@ -296,7 +297,7 @@ export const mediaRoutes =
         const saved = await db
           .tx(async (q) => {
             await requireRole(q, actor, scopeId, 'editor')
-            const { version } = await liveVersion(q, scopeId, itemId, versionId)
+            const { version } = await liveVersion(q, scopeId, itemId, versionId, member(actor, 'editor'))
             const v = await q.query<{ content_id: string }>(`SELECT content_id FROM file_version WHERE scope_id = $1 AND id = $2`, [scopeId, version.id])
             await q.query(`INSERT INTO provider_account (id, adapter) VALUES ($1, $2) ON CONFLICT (id) DO NOTHING`, [store.account, store.adapter])
             // A new size replaces the old one; the old stored copy is withdrawn and removed below.

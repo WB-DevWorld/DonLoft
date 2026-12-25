@@ -35,6 +35,7 @@ import { linkRoutes } from './routes/links.ts'
 import { collectionRoutes } from './routes/collections.ts'
 import { commentRoutes } from './routes/comments.ts'
 import { receiptChecker } from './receipts.ts'
+import { departmentRoutes } from './routes/departments.ts'
 import { teamRoutes } from './routes/teams.ts'
 import { uploadRoutes } from './routes/uploads.ts'
 import { webhookRoutes } from './routes/webhooks.ts'
@@ -196,6 +197,7 @@ export function buildApp(deps: Deps, opts: AppOptions = {}): FastifyInstance {
       })
       await v1.register(scopeRoutes(deps, meter, checkTeam))
       await v1.register(teamRoutes(deps, checkTeam))
+      await v1.register(departmentRoutes(deps))
       await v1.register(accountRoutes(deps))
       await v1.register(itemRoutes(deps))
       await v1.register(uploadRoutes(deps))

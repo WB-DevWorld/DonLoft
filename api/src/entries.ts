@@ -1,4 +1,6 @@
 import type { Queryable } from './db.ts'
+import type { Role } from './auth.ts'
+import { roleFor, type Member } from './departments.ts'
 import { badRequest, notFound } from './errors.ts'
 import type { MediaBlock } from './renditions.ts'
 import { isSafe, withSafety, type Safety } from './safety.ts'
@@ -34,6 +36,10 @@ export interface EntryRow {
   kept?: { until: string | null } | null
   /** The label that covers it (src/sensitive.ts). */
   sensitive?: Label | null
+  /** The department folder it is in, or is (src/departments.ts). */
+  department_id: string | null
+  /** What the member it was loaded for may do with it. */
+  role?: Role
 }
 
 export type Sensitivity = 'identity' | 'money' | 'legal'
@@ -80,7 +86,7 @@ export const LABEL = `(CASE WHEN EXISTS (SELECT 1 FROM entry any_label WHERE any
 
 /** Columns for an entry plus its current content's size and type. */
 export const ENTRY_COLUMNS = `e.scope_id, e.id, e.kind, e.parent_id, e.display_name, e.normalized_name, e.state,
-  e.revision, e.current_version_id, e.modified_at, e.trashed_at, e.expires_at, c.byte_length, c.media_type,
+  e.revision, e.department_id, e.current_version_id, e.modified_at, e.trashed_at, e.expires_at, c.byte_length, c.media_type,
   c.id AS content_id, c.safety, c.safety_reason,
   (SELECT json_build_object('id', a.id, 'name', coalesce(a.display_name, '')) FROM principal a WHERE a.id = e.created_by) AS added_by,
   (SELECT json_build_object('id', a.id, 'name', coalesce(a.display_name, '')) FROM principal a WHERE a.id = e.responsible_id) AS responsible,
@@ -129,6 +135,7 @@ export function toEntry(
     ...(e.expires_at ? { expiresAt: iso(e.expires_at) } : {}),
     ...(e.kept ? { kept: e.kept.until ? { until: iso(e.kept.until) } : {} } : {}),
     ...(e.sensitive ? { sensitive: e.sensitive } : {}),
+    ...(e.department_id === e.id ? { department: true } : {}),
     ...(mark?.color ? { color: mark.color } : {}),
     ...(mark?.sharedWith?.length ? { sharedWith: mark.sharedWith } : {}),
     ...(mark?.review ? { review: mark.review } : {}),
@@ -174,8 +181,11 @@ export async function marksFor(q: Queryable, scopeId: string, principalId: strin
 /**
  * Load an entry that is live: it and every ancestor are active. A trashed ancestor hides the
  * whole subtree at once, before any background cleanup (docs/07 §3).
+ *
+ * `who` is the member it is loaded for: what they may do depends on the department it is in. Pass null
+ * only where something else has already decided that it may be opened, such as a share or a link.
  */
-export async function liveEntry(q: Queryable, scopeId: string, id: string, lock = false): Promise<EntryRow> {
+export async function liveEntry(q: Queryable, scopeId: string, id: string, who: Member | null, lock = false): Promise<EntryRow> {
   const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
   if (!uuid.test(id)) throw notFound()
   const r = await q.query<EntryRow & { dead: number }>(
@@ -190,15 +200,19 @@ export async function liveEntry(q: Queryable, scopeId: string, id: string, lock 
   )
   const row = r.rows[0]
   if (!row || row.dead > 0) throw notFound()
+  if (who) row.role = await roleFor(q, scopeId, row.department_id, who)
   if (lock) await q.query('SELECT 1 FROM entry WHERE scope_id = $1 AND id = $2 FOR NO KEY UPDATE', [scopeId, id])
   return row
 }
 
 /** A destination parent must be a live folder in the same scope, or the root (null). */
-export async function requireFolder(q: Queryable, scopeId: string, parentId: unknown): Promise<string | null> {
-  if (parentId === null || parentId === undefined) return null
+export async function requireFolder(q: Queryable, scopeId: string, parentId: unknown, who: Member | null): Promise<string | null> {
+  if (parentId === null || parentId === undefined) {
+    if (who) await roleFor(q, scopeId, null, who)
+    return null
+  }
   if (typeof parentId !== 'string') throw badRequest('invalid_parent', 'Choose a folder.')
-  const parent = await liveEntry(q, scopeId, parentId)
+  const parent = await liveEntry(q, scopeId, parentId, who)
   if (parent.kind !== 'folder') throw badRequest('invalid_parent', 'Choose a folder.')
   return parent.id
 }

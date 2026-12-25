@@ -4,8 +4,9 @@ import { z } from 'zod'
 import { withAbout } from '../about.ts'
 import { noteActivity } from '../activity.ts'
 import { actorOf, parse, type Deps } from '../app.ts'
-import { requireRole, requireSharing } from '../auth.ts'
+import { requireEditor, requireRole, requireSharing } from '../auth.ts'
 import type { Queryable } from '../db.ts'
+import { member } from '../departments.ts'
 import { liveEntry, lockTree } from '../entries.ts'
 import { ApiError, badRequest, conflict, notFound } from '../errors.ts'
 import { emit } from '../events.ts'
@@ -186,9 +187,9 @@ export const linkRoutes =
   async (app) => {
     type P = { scopeId: string; itemId: string }
     async function ownerFile(q: Queryable, req: { params: P }, actor: ReturnType<typeof actorOf>) {
-      await requireRole(q, actor, req.params.scopeId, 'editor')
+      await requireEditor(q, actor, req.params.scopeId)
       await lockTree(q, req.params.scopeId)
-      const file = await liveEntry(q, req.params.scopeId, req.params.itemId)
+      const file = await liveEntry(q, req.params.scopeId, req.params.itemId, member(actor, 'editor'))
       if (file.kind !== 'file' || !file.current_version_id) throw badRequest('not_a_file', 'Only files can have links for now.')
       return file
     }
@@ -218,7 +219,7 @@ export const linkRoutes =
         let versionId: string | null = null
         if (body.mode === 'pinned') {
           versionId = body.versionId ?? file.current_version_id!
-          await liveVersion(q, scopeId, file.id, versionId)
+          await liveVersion(q, scopeId, file.id, versionId, null)
         }
         await refuseIfTakenDown(q, scopeId, versionId ?? file.current_version_id!)
         if (body.mode === 'approved') {
@@ -268,8 +269,8 @@ export const linkRoutes =
     app.get<{ Params: P }>(LINKS, async (req) => {
       const actor = actorOf(req)
       return db.tx(async (q) => {
-        await requireRole(q, actor, req.params.scopeId, 'editor')
-        const file = await liveEntry(q, req.params.scopeId, req.params.itemId)
+        await requireEditor(q, actor, req.params.scopeId)
+        const file = await liveEntry(q, req.params.scopeId, req.params.itemId, member(actor, 'editor'))
         return { items: await reviewLinks(q, req.params.scopeId, file.id) }
       })
     })
@@ -350,7 +351,7 @@ export const linkRoutes =
         const file = await ownerFile(q, req, actor)
         const { scopeId } = req.params
         refuseSensitive(file)
-        await liveVersion(q, scopeId, file.id, body.versionId)
+        await liveVersion(q, scopeId, file.id, body.versionId, null)
         await refuseIfTakenDown(q, scopeId, body.versionId)
         const name = cleanName(body.name ?? file.display_name).display
         const old = await q.query<{ token: string }>(

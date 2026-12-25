@@ -3,9 +3,10 @@ import { z } from 'zod'
 import { carryAbout } from '../about.ts'
 import { noteActivity } from '../activity.ts'
 import { actorOf, parse, type Deps } from '../app.ts'
-import { requireRole, requireSharing, type Actor } from '../auth.ts'
+import { requireEditor, requireRole, requireSharing, type Actor } from '../auth.ts'
 import { TRASH_PLAN, trashDays } from '../cleanup.ts'
 import type { Queryable } from '../db.ts'
+import { inDepartment, member, rolesIn } from '../departments.ts'
 import {
   decodeCursor,
   encodeCursor,
@@ -112,13 +113,18 @@ export const itemRoutes =
               AND m.principal_id = $${params.length} AND m.starred)`)
           }
         } else {
-          const parent = p.parentId ? await requireFolder(q, req.params.scopeId, p.parentId) : null
+          const parent = p.parentId ? await requireFolder(q, req.params.scopeId, p.parentId, member(actor, 'viewer')) : null
           from = ENTRY_FROM
           where.push('e.scope_id = $1', `e.state = 'active'`)
           if (parent) {
             params.push(parent)
             where.push(`e.parent_id = $${params.length}`)
           } else where.push('e.parent_id IS NULL')
+        }
+        // Departments the person is not in do not exist for them.
+        if (role !== 'owner') {
+          params.push(actor.principalId)
+          where.push(inDepartment('e.scope_id', 'e.department_id', `$${params.length}`))
         }
         if (p.kind) {
           params.push(p.kind)
@@ -141,8 +147,9 @@ export const itemRoutes =
         const last = rows.at(-1)
         const marks = await decorate(q, req.params.scopeId, actor.principalId, rows.map((e) => e.id))
         const media = await mediaFor(q, req.params.scopeId, rows)
+        const roleIn = await rolesIn(q, req.params.scopeId, actor, role)
         return {
-          items: rows.map((e) => toEntry(e, role, marks.get(e.id), media.get(e.id))),
+          items: rows.map((e) => toEntry(e, roleIn(e), marks.get(e.id), media.get(e.id))),
           ...(r.rows.length > p.limit && last
             ? { nextCursor: encodeCursor([last.kind === 'file' ? 1 : 0, last.normalized_name, last.id]) }
             : {}),
@@ -155,11 +162,11 @@ export const itemRoutes =
       const body = parse(NewFolder, req.body)
       const name = cleanName(body.name)
       const out = await db.tx(async (q) => {
-        const role = await requireRole(q, actor, req.params.scopeId, 'editor')
+        await requireEditor(q, actor, req.params.scopeId)
         return once(q, actor, req.params.scopeId, 'createFolder', req.headers['idempotency-key'], body, async () => {
           await lockTree(q, req.params.scopeId)
-          const parentId = await requireFolder(q, req.params.scopeId, body.parentId)
-          return { status: 201, body: toEntry(await makeFolder(q, actor, req.params.scopeId, parentId, name), role) }
+          const parentId = await requireFolder(q, req.params.scopeId, body.parentId, member(actor, 'editor'))
+          return { status: 201, body: toEntry(await makeFolder(q, actor, req.params.scopeId, parentId, name), 'editor') }
         })
       })
       reply.header('ETag', `"${(out.body as { revision: number }).revision}"`)
@@ -169,11 +176,11 @@ export const itemRoutes =
     app.get<{ Params: ItemParams }>('/scopes/:scopeId/items/:itemId', async (req, reply) => {
       const actor = actorOf(req)
       const entry = await db.tx(async (q) => {
-        const role = await requireRole(q, actor, req.params.scopeId, 'viewer')
-        const e = await liveEntry(q, req.params.scopeId, req.params.itemId)
+        await requireRole(q, actor, req.params.scopeId, 'viewer')
+        const e = await liveEntry(q, req.params.scopeId, req.params.itemId, member(actor, 'viewer'))
         const marks = await decorate(q, req.params.scopeId, actor.principalId, [e.id])
         const media = await mediaFor(q, req.params.scopeId, [e])
-        return toEntry(e, role, marks.get(e.id), media.get(e.id))
+        return toEntry(e, e.role!, marks.get(e.id), media.get(e.id))
       })
       reply.header('ETag', `"${entry.revision}"`)
       return entry
@@ -186,15 +193,20 @@ export const itemRoutes =
       const body = parse(CopyBody, req.body)
       const { scopeId, itemId } = req.params
       const out = await db.tx(async (q) => {
-        const role = await requireRole(q, actor, scopeId, 'editor')
+        await requireEditor(q, actor, scopeId)
         return once(q, actor, scopeId, 'copyFile', req.headers['idempotency-key'], { itemId, ...body }, async () => {
           await lockTree(q, scopeId)
-          const src = await liveEntry(q, scopeId, itemId)
+          const src = await liveEntry(q, scopeId, itemId, member(actor, 'viewer'))
           if (src.kind !== 'file' || !src.current_version_id)
             throw conflict('not_a_file', 'Only files can be copied. Make the folder, then copy its files.')
           // One still being checked may be copied: the copy has the same bytes and the same answer.
           if (src.safety === 'blocked') assertSafe(src.safety)
-          const parentId = await requireFolder(q, scopeId, body.parentId)
+          const parentId = await requireFolder(q, scopeId, body.parentId, member(actor, 'editor'))
+          // Out of a department, a copy shows the file to others: that takes someone who may edit it there.
+          if (src.department_id) {
+            const to = parentId ? await liveEntry(q, scopeId, parentId, null) : null
+            if (to?.department_id !== src.department_id) await liveEntry(q, scopeId, itemId, member(actor, 'editor'))
+          }
           // A copy into a shared folder shows the file to the people it is shared with.
           if ((await newlyReached(q, scopeId, src.id, parentId)).length) await requireSharing(q, actor, scopeId)
           const name = cleanName(body.name ?? src.display_name)
@@ -226,7 +238,7 @@ export const itemRoutes =
           await commit(q, scopeId, fileId, content_id, bytes, bytes, opId)
           await emit(q, scopeId, 'entry.created', fileId, { copiedFrom: src.id })
           await noteActivity(q, scopeId, actor.principalId, 'file.copied', fileId, { from: src.display_name })
-          return { status: 201, body: toEntry(await liveEntry(q, scopeId, fileId), role) }
+          return { status: 201, body: toEntry(await liveEntry(q, scopeId, fileId, null), 'editor') }
         })
       })
       reply.header('ETag', `"${(out.body as { revision: number }).revision}"`)
@@ -239,8 +251,8 @@ export const itemRoutes =
       const actor = actorOf(req)
       const body = parse(Marks, req.body)
       return db.tx(async (q) => {
-        const role = await requireRole(q, actor, req.params.scopeId, 'viewer')
-        const e = await liveEntry(q, req.params.scopeId, req.params.itemId)
+        await requireRole(q, actor, req.params.scopeId, 'viewer')
+        const e = await liveEntry(q, req.params.scopeId, req.params.itemId, member(actor, 'viewer'))
         const old = (await marksFor(q, req.params.scopeId, actor.principalId, [e.id])).get(e.id)
         const mark = {
           starred: body.starred ?? old?.starred ?? false,
@@ -254,7 +266,7 @@ export const itemRoutes =
            DO UPDATE SET starred = $4, color = $5, tags = $6, updated_at = now()`,
           [e.scope_id, e.id, actor.principalId, mark.starred, mark.color, mark.tags],
         )
-        return toEntry(e, role, mark)
+        return toEntry(e, e.role!, mark)
       })
     })
   }
@@ -276,7 +288,7 @@ export async function makeFolder(
   const id = r.rows[0]!.id
   await emit(q, scopeId, 'entry.created', id)
   await noteActivity(q, scopeId, actor.principalId, 'folder.created', id)
-  return liveEntry(q, scopeId, id)
+  return liveEntry(q, scopeId, id, null)
 }
 
 /** Reject an active sibling with the same name, regardless of case. */

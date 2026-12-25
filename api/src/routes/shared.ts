@@ -209,7 +209,7 @@ export const sharedRoutes =
           if (change.parentId) await reachedFolder(q, g, change.parentId)
           const e = await changeItem(q, actor, scopeId, item, change, async () => {
             throw new ApiError(403, 'sharing_restricted', 'That folder is shared with other people. Only its workspace can move things there.')
-          })
+          }, null)
           const r = await q.query<Listed>(`SELECT ${SHOWN_COLUMNS} FROM ${SHOWN_FROM} WHERE e.scope_id = $1 AND e.id = $2`, [scopeId, e.id])
           return { status: 200, body: toSharedEntry(r.rows[0]!) }
         })

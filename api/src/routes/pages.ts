@@ -1,8 +1,9 @@
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify'
 import { z } from 'zod'
 import { actorOf, parse, type Deps } from '../app.ts'
-import { requireRole, requireSharing } from '../auth.ts'
+import { requireEditor, requireRole, requireSharing, type Actor } from '../auth.ts'
 import type { Queryable } from '../db.ts'
+import { member, roleFor, roleForItem } from '../departments.ts'
 import { ApiError, badRequest, notFound } from '../errors.ts'
 import type { Meter } from '../meter.ts'
 import { frameAncestors, goneHtml, pageHtml, pagePolicy, pageSettings, siteOrigin, type PublicPage, type Shown } from '../pages.ts'
@@ -33,13 +34,15 @@ const SettingsBody = z
 const SHOWN = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif'])
 const SOURCES = { own: 'Made by the owner', ai: 'Made with AI', licensed: 'Used under a licence', creator: 'Given by its creator' }
 
-async function livePage(q: Queryable, scopeId: string, token: string) {
-  const r = await q.query<{ kind: 'file' | 'gallery' }>(
-    `SELECT 'file' AS kind FROM file_link WHERE token = $2 AND scope_id = $1 AND kind = 'public' AND revoked_at IS NULL
-     UNION ALL SELECT 'gallery' FROM collection WHERE token = $2 AND scope_id = $1 AND published IS NOT NULL`,
+async function livePage(q: Queryable, actor: Actor, scopeId: string, token: string) {
+  const r = await q.query<{ kind: 'file' | 'gallery'; file_id: string | null }>(
+    `SELECT 'file' AS kind, file_id FROM file_link WHERE token = $2 AND scope_id = $1 AND kind = 'public' AND revoked_at IS NULL
+     UNION ALL SELECT 'gallery', NULL FROM collection WHERE token = $2 AND scope_id = $1 AND published IS NOT NULL`,
     [scopeId, token],
   )
   if (!r.rows[0]) throw notFound()
+  const who = member(actor, 'editor')
+  await (r.rows[0].file_id ? roleForItem(q, scopeId, r.rows[0].file_id, who) : roleFor(q, scopeId, null, who))
   return r.rows[0].kind
 }
 
@@ -60,8 +63,8 @@ export const pageRoutes =
   async (app) => {
     type P = { scopeId: string; token: string }
     const PATH = '/scopes/:scopeId/pages/:token'
-    async function managed(q: Queryable, scopeId: string, token: string) {
-      const kind = await livePage(q, scopeId, token)
+    async function managed(q: Queryable, actor: Actor, scopeId: string, token: string) {
+      const kind = await livePage(q, actor, scopeId, token)
       const s = await pageSettings(q, token)
       const seen = await q.query<{ today: number; month: number; total: number; embeds: number }>(
         `SELECT coalesce(sum(views) FILTER (WHERE day = (now() AT TIME ZONE 'UTC')::date), 0)::int AS today,
@@ -83,8 +86,8 @@ export const pageRoutes =
     app.get<{ Params: P }>(PATH, async (req) => {
       const actor = actorOf(req)
       return db.tx(async (q) => {
-        await requireRole(q, actor, req.params.scopeId, 'editor')
-        return managed(q, req.params.scopeId, req.params.token)
+        await requireEditor(q, actor, req.params.scopeId)
+        return managed(q, actor, req.params.scopeId, req.params.token)
       })
     })
     app.put<{ Params: P }>(PATH, async (req) => {
@@ -99,7 +102,7 @@ export const pageRoutes =
       if (body.embed === 'sites' && !sites.length) throw badRequest('sites_required', 'Name at least one website that may show the page.')
       return db.tx(async (q) => {
         await requireSharing(q, actor, scopeId)
-        const kind = await livePage(q, scopeId, token)
+        const kind = await livePage(q, actor, scopeId, token)
         if (kind === 'gallery' && (body.title || body.description || body.alt))
           throw badRequest('set_in_collection', 'The title and description of a collection are changed in the collection.')
         await q.query(
@@ -108,7 +111,7 @@ export const pageRoutes =
            ON CONFLICT (token) DO UPDATE SET title = $3, description = $4, alt = $5, searchable = $6, embed = $7, sites = $8, updated_at = now()`,
           [token, scopeId, body.title || null, body.description || null, body.alt || null, body.searchable, body.embed, [...new Set(sites)]],
         )
-        return managed(q, scopeId, token)
+        return managed(q, actor, scopeId, token)
       })
     })
   }

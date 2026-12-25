@@ -2,7 +2,8 @@ import type { FastifyPluginAsync } from 'fastify'
 import { z } from 'zod'
 import { noteActivity } from '../activity.ts'
 import { actorOf, parse, type Deps } from '../app.ts'
-import { requireRole } from '../auth.ts'
+import { requireEditor, requireRole } from '../auth.ts'
+import { member } from '../departments.ts'
 import { BELOW } from '../ended.ts'
 import { liveEntry, lockTree, toEntry } from '../entries.ts'
 import { ApiError, conflict } from '../errors.ts'
@@ -28,12 +29,12 @@ export const sensitiveRoutes =
       const { kind } = parse(Body, req.body)
       const { scopeId, itemId } = req.params
       const out = await db.tx(async (q) => {
-        const role = await requireRole(q, actor, scopeId, 'editor')
+        const role = await requireEditor(q, actor, scopeId)
         if (!kind && role !== 'owner')
           throw new ApiError(403, 'managers_only', 'Only the owner or a manager of this workspace can take this mark off.')
         return once(q, actor, scopeId, 'setSensitivity', req.headers['idempotency-key'], { itemId, expected, kind }, async () => {
           await lockTree(q, scopeId)
-          const item = await liveEntry(q, scopeId, itemId)
+          const item = await liveEntry(q, scopeId, itemId, member(actor, 'editor'))
           checkRevision(item, expected)
           // An app signs addresses for its own files itself, so DonLoft could not keep this promise there.
           const own = await q.query(`SELECT 1 FROM storage_scope WHERE id = $1 AND kind = 'application'`, [scopeId])
@@ -41,7 +42,7 @@ export const sensitiveRoutes =
           const was = item.sensitive
           if (!kind && was?.folder)
             throw conflict('marked_by_folder', `This is marked because it is in “${was.folder}”. Move it out first, or take the mark off that folder.`)
-          if (!kind && !was) return { status: 200, body: toEntry(item, role) }
+          if (!kind && !was) return { status: 200, body: toEntry(item, item.role!) }
           const reaches = kind ? [] : (await grantsAbove(q, scopeId, item.id)).map((g) => g.id)
           await q.query('UPDATE entry SET sensitivity = $3, revision = revision + 1, modified_at = now() WHERE scope_id = $1 AND id = $2', [
             scopeId,
@@ -58,7 +59,7 @@ export const sensitiveRoutes =
           )
           await noteActivity(q, scopeId, actor.principalId, kind ? 'item.labelled' : 'item.unlabelled', item.id, { kind: kind ?? was!.kind })
           await emit(q, scopeId, 'entry.updated', item.id)
-          return { status: 200, body: toEntry(await liveEntry(q, scopeId, item.id), role) }
+          return { status: 200, body: toEntry(await liveEntry(q, scopeId, item.id, null), item.role!) }
         })
       })
       reply.header('ETag', `"${(out.body as { revision: number }).revision}"`)
@@ -71,7 +72,7 @@ export const sensitiveRoutes =
       const { scopeId, itemId } = req.params
       return db.tx(async (q) => {
         await requireRole(q, actor, scopeId, 'owner', 'read')
-        await liveEntry(q, scopeId, itemId)
+        await liveEntry(q, scopeId, itemId, member(actor, 'owner'))
         const r = await q.query<{ file_id: string; name: string; who: string | null; how: 'download' | 'look'; at: Date; member: boolean }>(
           `${BELOW}
            SELECT a.target_id AS file_id, e.display_name AS name, p.display_name AS who, a.detail ->> 'how' AS how, a.at,

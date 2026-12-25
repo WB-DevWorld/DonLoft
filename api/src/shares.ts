@@ -69,7 +69,7 @@ const REACHES = `${LABEL_ALLOWS} AND NOT EXISTS (SELECT 1 FROM share_cut c WHERE
 
 /** A live item this grant reaches: the shared item itself, or something inside the shared folder. */
 export async function reached(q: Queryable, g: Grant, itemId: string, lock = false): Promise<EntryRow> {
-  const e = await liveEntry(q, g.scope_id, itemId, lock)
+  const e = await liveEntry(q, g.scope_id, itemId, null, lock)
   // Blocked by staff: gone for everyone outside the workspace, for changes too.
   if (!g.version_id && e.current_version_id) await hideTakenDown(q, g.scope_id, e.current_version_id)
   if (e.id === g.file_id) return e
@@ -101,7 +101,7 @@ export async function shownId(q: Queryable, e: EntryRow, versionId: string | nul
 export async function mayBeShared(q: Queryable, e: EntryRow, versionId: string | null) {
   const shown = await shownId(q, e, versionId)
   if (!shown) return
-  await liveVersion(q, e.scope_id, e.id, shown)
+  await liveVersion(q, e.scope_id, e.id, shown, null)
   await refuseIfTakenDown(q, e.scope_id, shown)
 }
 

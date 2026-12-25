@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { actorOf, parse, type Deps } from '../app.ts'
 import { requireRole } from '../auth.ts'
 import type { Queryable } from '../db.ts'
+import { member } from '../departments.ts'
 import { decodeCursor, encodeCursor, liveEntry } from '../entries.ts'
 import { ApiError, badRequest, conflict, notFound } from '../errors.ts'
 import { liveVersion } from './versions.ts'
@@ -190,8 +191,8 @@ export const referenceRoutes =
         let to: Target
         if (body.fileId) {
           const file = body.versionId
-            ? (await liveVersion(q, scopeId, body.fileId, body.versionId)).file
-            : await liveEntry(q, scopeId, body.fileId)
+            ? (await liveVersion(q, scopeId, body.fileId, body.versionId, member(actor, 'editor'))).file
+            : await liveEntry(q, scopeId, body.fileId, member(actor, 'editor'))
           if (file.kind !== 'file') throw badRequest('not_a_file', 'Only files can be linked to a record.')
           to = { fileId: file.id, ...(body.versionId ? { versionId: body.versionId } : {}) }
         } else {

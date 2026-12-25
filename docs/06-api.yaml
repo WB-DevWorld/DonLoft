@@ -522,6 +522,90 @@ paths:
                         requests: {type: integer, minimum: 0, description: Open file requests.}
                         shares: {type: integer, minimum: 0, description: Live shares with people outside.}
         default: {$ref: '#/components/responses/Error'}
+  /v1/scopes/{scopeId}/departments:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
+    get:
+      operationId: listDepartments
+      tags: [Teams]
+      summary: Department folders of a team
+      description: Owner sees all of them, other members the ones they are in. A department is a folder at the top of the workspace that only its members and the managers can open (docs/departments.md). Nothing in it is listed, found or answered for anyone else; they get 404.
+      responses:
+        '200':
+          description: Departments by name
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: {$ref: '#/components/schemas/Department'}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: createDepartment
+      tags: [Teams]
+      summary: Make a department folder
+      description: Owner. Managers are in every department and are not listed as members.
+      parameters:
+      - $ref: '#/components/parameters/Key'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [name, members]
+              properties:
+                name: {type: string, minLength: 1, maxLength: 255}
+                members: {$ref: '#/components/schemas/DepartmentMembers'}
+      responses:
+        '201':
+          description: The department
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Department'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/scopes/{scopeId}/departments/{folderId}:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
+    - name: folderId
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    put:
+      operationId: saveDepartment
+      tags: [Teams]
+      summary: Turn a folder into a department, or change who is in it
+      description: Owner. The list replaces the one before. Colleagues who are not in it lose the folder at once, with shares they had, review links and invitations they made, and files they gave to apps. 409 not_at_top for a folder inside another.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [members]
+              properties:
+                members: {$ref: '#/components/schemas/DepartmentMembers'}
+      responses:
+        '200':
+          description: The department
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Department'}
+        default: {$ref: '#/components/responses/Error'}
+    delete:
+      operationId: removeDepartment
+      tags: [Teams]
+      summary: Open a department to the whole team
+      description: Owner. The folder and its files stay, as an ordinary folder.
+      responses:
+        '204': {description: It is an ordinary folder now}
+        default: {$ref: '#/components/responses/Error'}
   /v1/scopes/{scopeId}/usage:
     parameters:
     - $ref: '#/components/parameters/scopeId'
@@ -5518,6 +5602,7 @@ components:
           properties: {until: {type: string, format: date-time}}
         sensitive:
           $ref: '#/components/schemas/Sensitive'
+        department: {type: boolean, enum: [true], description: Present on a department's own folder.}
         starred: {type: boolean, description: Your own star.}
         color: {type: string, description: Your own colour.}
         tags:
@@ -5631,6 +5716,34 @@ components:
         owner: {enum: [donloft, app]}
         appScopeId: {type: string, format: uuid, description: The workspace of the app that declared it.}
         description: {type: string, maxLength: 200}
+    DepartmentMembers:
+      type: array
+      maxItems: 1000
+      items:
+        type: object
+        additionalProperties: false
+        required: [id, access]
+        properties:
+          id: {type: string, format: uuid}
+          access: {type: string, enum: [viewer, editor], description: Counts in this department instead of their access to the workspace.}
+    Department:
+      type: object
+      additionalProperties: false
+      required: [folderId, name, access, members]
+      properties:
+        folderId: {type: string, format: uuid}
+        name: {type: string}
+        access: {type: string, enum: [owner, editor, viewer], description: Your own.}
+        members:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, name, access]
+            properties:
+              id: {type: string, format: uuid}
+              name: {type: string}
+              access: {type: string, enum: [viewer, editor]}
     Sensitivity:
       enum: [identity, money, legal]
       description: What makes a file sensitive (docs/sensitive-files.md). All three have the same rules.

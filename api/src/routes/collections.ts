@@ -4,8 +4,9 @@ import { z } from 'zod'
 import { withAbout } from '../about.ts'
 import { noteActivity } from '../activity.ts'
 import { actorOf, parse, type Deps } from '../app.ts'
-import { requireRole, requireSharing, type Actor } from '../auth.ts'
+import { requireEditor, requireRole, requireSharing, type Actor } from '../auth.ts'
 import type { Queryable } from '../db.ts'
+import { inDepartment, itemInDepartment, member, roleForItem } from '../departments.ts'
 import { liveEntry, lockTree, requireFolder } from '../entries.ts'
 import { queueReceived } from '../email.ts'
 import { ApiError, badRequest, notFound } from '../errors.ts'
@@ -67,12 +68,12 @@ const iso = (d: Date | string) => new Date(d).toISOString()
 type Ed = z.infer<typeof Edition>
 
 /** Every pin must name a different live file in the scope and one of its versions. */
-async function checkPins(q: Queryable, scopeId: string, ed: Ed, publish = false) {
+async function checkPins(q: Queryable, actor: Actor, scopeId: string, ed: Ed, publish = false) {
   if (new Set(ed.pins.map((p) => p.itemId)).size !== ed.pins.length)
     throw badRequest('duplicate_pin', 'Each file can be in a collection once.')
   for (const p of ed.pins) {
     try {
-      const { file } = await liveVersion(q, scopeId, p.itemId, p.versionId)
+      const { file } = await liveVersion(q, scopeId, p.itemId, p.versionId, member(actor, publish ? 'editor' : 'viewer'))
       if (publish) refuseSensitive(file)
     } catch (e) {
       // Being checked, blocked or labelled says more than "your selection has changed".
@@ -98,6 +99,21 @@ const toCollection = (c: CollectionRow, blocked?: Blocked) => ({
   ...(c.draft ? { draft: c.draft } : {}),
   ...(c.published ? { published: { ...c.published, token: c.token, date: iso(c.published_at!) } } : {}),
 })
+/** Pins of these collections that are in departments this person is not in. */
+async function hiddenPins(q: Queryable, actor: Actor, scopeId: string, rows: Pick<CollectionRow, 'draft' | 'published'>[]) {
+  const ids = [...new Set(rows.flatMap((c) => [...(c.draft?.pins ?? []), ...(c.published?.pins ?? [])].map((p) => p.itemId)))]
+  if (!ids.length) return new Set<string>()
+  const r = await q.query<{ id: string }>(
+    `SELECT e.id FROM entry e WHERE e.scope_id = $1 AND e.id = ANY($2::uuid[]) AND NOT ${inDepartment('e.scope_id', 'e.department_id', '$3')}`,
+    [scopeId, ids, actor.principalId],
+  )
+  return new Set(r.rows.map((x) => x.id))
+}
+/** Saving a collection replaces all of it, so nobody may save one of which they see only a part. */
+async function refuseHidden(q: Queryable, actor: Actor, scopeId: string, rows: Pick<CollectionRow, 'draft' | 'published'>[]) {
+  if ((await hiddenPins(q, actor, scopeId, rows)).size)
+    throw new ApiError(403, 'department_files', 'This collection holds files of a department you are not in. Ask a manager to change it.')
+}
 interface RequestRow {
   id: string
   title: string
@@ -155,7 +171,7 @@ export async function drop(q: Queryable, t: string, lock = false) {
   if (!d || (await targetTakenDown(q, d.scope_id, 'request', d.id)))
     throw new ApiError(404, 'request_closed', 'This file request is closed.')
   try {
-    const f = await liveEntry(q, d.scope_id, d.folder_id)
+    const f = await liveEntry(q, d.scope_id, d.folder_id, null)
     if (f.kind !== 'folder') throw new Error()
   } catch {
     throw new ApiError(404, 'request_closed', 'This file request is closed.')
@@ -181,7 +197,9 @@ export const collectionRoutes =
           [req.params.scopeId],
         )
         const blocked = await blockedIn(q, req.params.scopeId, 'collection', r.rows.map((c) => c.id))
-        return { items: r.rows.map((c) => toCollection(c, blocked.get(c.id))) }
+        const hidden = await hiddenPins(q, actor, req.params.scopeId, r.rows)
+        const seen = (e: Ed | null) => e && { ...e, pins: e.pins.filter((p) => !hidden.has(p.itemId)) }
+        return { items: r.rows.map((c) => toCollection({ ...c, draft: seen(c.draft), published: seen(c.published) }, blocked.get(c.id))) }
       })
     })
 
@@ -193,19 +211,21 @@ export const collectionRoutes =
       const body = parse(CollectionBody, req.body)
       const { scopeId, id } = req.params
       return db.tx(async (q) => {
-        await (body.published ? requireSharing(q, actor, scopeId) : requireRole(q, actor, scopeId, 'editor'))
+        await requireRole(q, actor, scopeId, 'editor')
+        if (body.published) await requireSharing(q, actor, scopeId)
         await lockTree(q, scopeId)
-        const draft = body.draft ? await checkPins(q, scopeId, body.draft) : null
-        const published = body.published ? await checkPins(q, scopeId, body.published, true) : null
+        const draft = body.draft ? await checkPins(q, actor, scopeId, body.draft) : null
+        const published = body.published ? await checkPins(q, actor, scopeId, body.published, true) : null
         if (published) {
           await refuseTarget(q, scopeId, 'collection', id)
           for (const p of published.pins) await refuseIfTakenDown(q, scopeId, p.versionId)
         }
         if (published && !published.pins.length) throw badRequest('empty', 'Choose at least one file to publish.')
-        const old = await q.query<CollectionRow>(`SELECT token, published FROM collection WHERE scope_id = $1 AND id = $2 FOR UPDATE`, [
+        const old = await q.query<CollectionRow>(`SELECT token, draft, published FROM collection WHERE scope_id = $1 AND id = $2 FOR UPDATE`, [
           scopeId,
           id,
         ])
+        await refuseHidden(q, actor, scopeId, old.rows)
         const keepToken = published ? (old.rows[0]?.token ?? token()) : null
         const changedEdition = JSON.stringify(published) !== JSON.stringify(old.rows[0]?.published ?? null)
         const r = await q.query<CollectionRow>(
@@ -230,6 +250,11 @@ export const collectionRoutes =
       uuid(req.params.id)
       await db.tx(async (q) => {
         await requireRole(q, actor, req.params.scopeId, 'editor')
+        const old = await q.query<CollectionRow>('SELECT draft, published FROM collection WHERE scope_id = $1 AND id = $2 FOR UPDATE', [
+          req.params.scopeId,
+          req.params.id,
+        ])
+        await refuseHidden(q, actor, req.params.scopeId, old.rows)
         await q.query(`DELETE FROM collection WHERE scope_id = $1 AND id = $2`, [req.params.scopeId, req.params.id])
       })
       return reply.code(204).send()
@@ -268,8 +293,9 @@ export const collectionRoutes =
       return db.tx(async (q) => {
         await requireRole(q, actor, req.params.scopeId, 'viewer')
         const r = await q.query<RequestRow>(
-          `SELECT id, title, folder_id, token, expires_at, received, notify_email FROM file_request WHERE scope_id = $1 ORDER BY created_at DESC`,
-          [req.params.scopeId],
+          `SELECT id, title, folder_id, token, expires_at, received, notify_email FROM file_request r
+           WHERE scope_id = $1 AND ${itemInDepartment('r.scope_id', 'r.folder_id', '$2')} ORDER BY created_at DESC`,
+          [req.params.scopeId, actor.principalId],
         )
         const blocked = await blockedIn(q, req.params.scopeId, 'request', r.rows.map((x) => x.id))
         return { items: r.rows.map((x) => toRequest(x, blocked.get(x.id))) }
@@ -281,7 +307,7 @@ export const collectionRoutes =
       const body = parse(RequestBody, req.body)
       const { scopeId, id } = req.params
       return db.tx(async (q) => {
-        await (body.open ? requireSharing(q, actor, scopeId) : requireRole(q, actor, scopeId, 'editor'))
+        await (body.open ? requireSharing(q, actor, scopeId) : requireEditor(q, actor, scopeId))
         // Against a move to Trash at the same moment, which closes the folder's requests.
         await lockTree(q, scopeId)
         if (body.open) await refuseTarget(q, scopeId, 'request', id)
@@ -291,11 +317,12 @@ export const collectionRoutes =
           scopeId,
           id,
         ])
+        if (old.rows[0]) await roleForItem(q, scopeId, old.rows[0].folder_id, member(actor, 'editor'))
         // Closing drops the token for good; a closed request never reopens on the same link.
         const t = body.open ? (old.rows[0] ? old.rows[0].token : token()) : null
         if (body.open && old.rows[0] && !old.rows[0].token) throw badRequest('closed', 'This request is closed. Create a new one.')
         // A request can be closed after its folder is gone.
-        const folder = !body.open && old.rows[0] ? old.rows[0].folder_id : await requireFolder(q, scopeId, body.folderId)
+        const folder = !body.open && old.rows[0] ? old.rows[0].folder_id : await requireFolder(q, scopeId, body.folderId, member(actor, 'editor'))
         // In a team, the messages stay with whoever made the request.
         const others = !!old.rows[0] && old.rows[0].created_by !== actor.principalId
         const notify = body.notify === undefined || (body.notify && others) ? (old.rows[0]?.notify_email ?? null) : body.notify ? (actor.verifiedEmail ?? null) : null
@@ -315,7 +342,12 @@ export const collectionRoutes =
       const actor = actorOf(req)
       uuid(req.params.id)
       await db.tx(async (q) => {
-        await requireRole(q, actor, req.params.scopeId, 'editor')
+        await requireEditor(q, actor, req.params.scopeId)
+        const old = await q.query<{ folder_id: string }>('SELECT folder_id FROM file_request WHERE scope_id = $1 AND id = $2', [
+          req.params.scopeId,
+          req.params.id,
+        ])
+        if (old.rows[0]) await roleForItem(q, req.params.scopeId, old.rows[0].folder_id, member(actor, 'editor'))
         await q.query(`DELETE FROM file_request WHERE scope_id = $1 AND id = $2`, [req.params.scopeId, req.params.id])
       })
       return reply.code(204).send()

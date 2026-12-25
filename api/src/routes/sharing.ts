@@ -3,8 +3,9 @@ import { z } from 'zod'
 import { ABOUT, withAbout, type About } from '../about.ts'
 import { noteActivity } from '../activity.ts'
 import { actorOf, parse, type Deps } from '../app.ts'
-import { requireRole, requireSharing } from '../auth.ts'
+import { requireEditor, requireRole, requireSharing } from '../auth.ts'
 import type { Queryable } from '../db.ts'
+import { member, roleForItem } from '../departments.ts'
 import { decodeCursor, encodeCursor, liveEntry, lockTree } from '../entries.ts'
 import { ApiError, badRequest, notFound } from '../errors.ts'
 import { emit } from '../events.ts'
@@ -126,7 +127,7 @@ export const sharingRoutes =
         await requireSharing(q, actor, scopeId)
         return once(q, actor, scopeId, 'createGrant', req.headers['idempotency-key'], { itemId, expected, body }, async () => {
           await lockTree(q, scopeId)
-          const file = await liveEntry(q, scopeId, itemId)
+          const file = await liveEntry(q, scopeId, itemId, member(actor, 'editor'))
           const versionId = body.versionId ?? null
           checkShare(file.kind, versionId, body.role)
           if (file.revision !== expected) throw new ApiError(412, 'stale_revision', 'This item changed since you opened it.')
@@ -160,8 +161,8 @@ export const sharingRoutes =
       const actor = actorOf(req)
       const { scopeId, itemId } = req.params
       return db.tx(async (q) => {
-        await requireRole(q, actor, scopeId, 'editor', 'read')
-        const file = await liveEntry(q, scopeId, itemId)
+        await requireEditor(q, actor, scopeId, 'read')
+        const file = await liveEntry(q, scopeId, itemId, member(actor, 'editor'))
         const r = await q.query<Grant & { name: string | null; waiting: number; opened: number }>(
           `SELECT ${GRANT_COLUMNS}, p.display_name AS name, (SELECT count(*)::int ${COPIES}) AS waiting,
              (SELECT count(*)::int FROM shared_copy s WHERE s.scope_id = g.scope_id AND s.grant_id = g.id) AS opened FROM access_grant g JOIN principal p ON p.id = g.principal_id
@@ -189,7 +190,8 @@ export const sharingRoutes =
         const actor = actorOf(req)
         const { scopeId, itemId, accessId } = req.params
         const out = await db.tx(async (q) => {
-          await requireRole(q, actor, scopeId, 'editor')
+          await requireEditor(q, actor, scopeId)
+          await roleForItem(q, scopeId, itemId, member(actor, 'editor'))
           return once(q, actor, scopeId, 'revokeAccess', req.headers['idempotency-key'], { itemId, accessId }, async () => {
             await lockTree(q, scopeId)
             const grant = await loadGrant(q, scopeId, itemId, accessId)
@@ -265,7 +267,7 @@ export const sharingRoutes =
       const items = []
       for (const g of rows) {
         try {
-          await liveEntry(db, g.scope_id, g.file_id)
+          await liveEntry(db, g.scope_id, g.file_id, null)
         } catch (e) {
           // Only a file that is gone is left out. Any other failure fails the page: a list that
           // silently misses files would make devices drop their offline copies.
@@ -333,7 +335,7 @@ export const sharingRoutes =
       const device = deviceOf(req.headers['x-device-id'])
       const { file, version } = await db.tx(async (q) => {
         const g = await openGrant(q, actor, req.params.accessId, 'downloader', true)
-        const versionId = await shownId(q, await liveEntry(q, g.scope_id, g.file_id), g.version_id)
+        const versionId = await shownId(q, await liveEntry(q, g.scope_id, g.file_id, null), g.version_id)
         if (!versionId) throw badRequest('not_a_file', 'This is a folder. Open it and choose a file.')
         const found = await outsideVersion(q, g.scope_id, g.file_id, versionId)
         if (device) await rememberCopy(q, g, device)
