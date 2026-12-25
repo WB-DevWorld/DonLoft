@@ -2,7 +2,7 @@
 
 **Live copy: [on the working branch](https://github.com/WB-DevWorld/DonLoft/blob/claude/project-thread-95hy5z/docs/handoff/STATUS.md)**, updated every 15 minutes while work is under way. `main` gets a copy with each merge.
 
-**Updated: 25 December 2026, 13:33 UTC** · main `b017a5f`
+**Updated: 25 December 2026, 14:33 UTC** · main `b017a5f`
 
 **Not ready for real users.** Staging works and is healthy. A production launch waits for the owner's items below. Items marked *not checked* have no evidence yet.
 
@@ -132,7 +132,7 @@ Older and technical decisions: [technical decisions](../knowledge/TECHNICAL_DECI
 
 ## Other teams
 
-Main branches read on 25 December, 13:33 UTC, with the Medusa, ERPNext and Tool Tracker live status files searched for DonLoft.
+Main branches read on 25 December, 14:33 UTC, with the Medusa, ERPNext and Tool Tracker live status files searched for DonLoft.
 
 | Team | Read at | What it means for DonLoft |
 | --- | --- | --- |
@@ -158,6 +158,7 @@ Main branches read on 25 December, 13:33 UTC, with the Medusa, ERPNext and Tool 
 
 ## Update log
 
+- 25 December, 14:33 UTC: the outside check of staging passed again at 14:33. Nothing new in the other teams' repositories.
 - 25 December, 13:33 UTC: nothing new, here or in the other teams' repositories. The owner's answers under Blocked on the owner are what the launch waits for.
 - 25 December, 12:33 UTC: the outside check of staging passed again at 12:33. Other teams read; nothing is asked of DonLoft.
 - 25 December, 11:33 UTC: no change on DonLoft's staging, which passed its last outside check at 10:36. Other teams read; nothing is asked of DonLoft.
@@ -167,7 +168,6 @@ Main branches read on 25 December, 13:33 UTC, with the Medusa, ERPNext and Tool 
 - 25 December, 07:33 UTC: the outside check of staging passed all ten points again at 07:33. AccessLobby changed its sign-in cookies on staging at 07:29: everybody signs in there once more, and its page for DonLoft opens as before.
 - 25 December, 06:32 UTC: no change on DonLoft's staging. Other teams read; nothing is asked of DonLoft. AccessLobby will sign everybody out of its staging once later this morning, not before about 07:30.
 - 25 December, 05:32 UTC: the outside check of staging passed again at 04:34. A launch on 26 December still needs the owner's production details, listed under Blocked on the owner; the owner is asked whether to open on Monday 28 December instead. Other teams read; nothing is asked of DonLoft.
-- 25 December, 04:33 UTC: AccessLobby's newest staging version (stricter password and sign-out rules) works with DonLoft: all 25 steps passed, and its sign-in page for DonLoft opens. The night's builds on the shared server are done; ERPNext's update waits until signing in to the server works again.
 
 ## How this file is updated
 
