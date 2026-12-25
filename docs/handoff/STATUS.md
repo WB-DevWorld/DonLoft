@@ -2,7 +2,7 @@
 
 **Live copy: [on the working branch](https://github.com/WB-DevWorld/DonLoft/blob/claude/project-thread-95hy5z/docs/handoff/STATUS.md)**, updated every 15 minutes while work is under way. `main` gets a copy with each merge.
 
-**Updated: 25 December 2026, 07:33 UTC** · main `b017a5f`
+**Updated: 25 December 2026, 08:33 UTC** · main `b017a5f`
 
 **Not ready for real users.** Staging works and is healthy. A production launch waits for the owner's items below. Items marked *not checked* have no evidence yet.
 
@@ -43,7 +43,7 @@ The owner began connecting and checking AccessLobby sign-in on staging at 12:01 
 | Checked before it | Result |
 | --- | --- |
 | AccessLobby staging, from outside | On 24 December: It knows DonLoft, opens "Sign in to DonLoft Staging", refuses a wrong return address, and has every address DonLoft calls |
-| DonLoft's code at `b017a5f` with AccessLobby's own API code at `e282a98`, the two versions staging runs, on a test machine | All 25 steps passed on 25 December, 04:34 UTC: sign-in, refusal without access, team workspaces, leaving, suspension, apps, operators and sign-out |
+| DonLoft's code at `b017a5f` with AccessLobby's own API code at `d789b50`, the two versions staging runs, on a test machine | All 25 steps passed on 25 December, 08:34 UTC: sign-in, refusal without access, team workspaces, leaving, suspension, apps, operators and sign-out |
 | What that test does not prove | The sign-in server was a stand-in, not Keycloak, and nothing was clicked. Some of AccessLobby's records were written straight into its test database |
 
 ## Merged from 23 to 25 December
@@ -115,7 +115,7 @@ Older and technical decisions: [technical decisions](../knowledge/TECHNICAL_DECI
 
 - Payments are not built: plans have limits, no prices.
 - Uploaded files on staging's disk are not backed up; only the database is.
-- **Space on the shared staging server:** about 19 GB free on 25 December, 01:40 UTC, after the builds of Tool Tracker, Matlao, DonLoft and Medusa (Medusa's reading). It was 29 GB after the nightly clean-up. All teams keep to one plan in [AccessLobby issue 367](https://github.com/WB-DevWorld/AccessLobby/issues/367). The clean-up removes every unused image, so going back on staging means building the older version again.
+- **Space on the shared staging server:** about 17 GB free on 25 December, 07:44 UTC (Medusa's reading), before one small build by Matlao. All teams keep to one plan in [AccessLobby issue 367](https://github.com/WB-DevWorld/AccessLobby/issues/367). The nightly clean-up removes every unused image, so going back on staging means building the older version again.
 - *Not checked:* the new sign-in behaviour by a signed-in person on staging, real phones, Safari itself, a multi-gigabyte export, storage on real Backblaze B2, a real app, a real email, a team workspace with a real organization.
 
 ## Blocked on the owner
@@ -132,14 +132,14 @@ Older and technical decisions: [technical decisions](../knowledge/TECHNICAL_DECI
 
 ## Other teams
 
-Main branches read on 25 December, 07:33 UTC, with the Medusa, ERPNext and Tool Tracker live status files searched for DonLoft.
+Main branches read on 25 December, 08:33 UTC, with the Medusa, ERPNext and Tool Tracker live status files searched for DonLoft.
 
 | Team | Read at | What it means for DonLoft |
 | --- | --- | --- |
-| AccessLobby | `35f372b` | Guests and suppliers of an organization now have an end date; DonLoft asks AccessLobby who belongs to a team, so an ended guest loses the team. Also offers 12-hour session receipts and one chosen organization per app (memberships v0.3). A move of its production to three servers is prepared, not installed. Its production still runs the 14 December release and refuses v0.3. |
-| Matlao (ContentDomains) | `9d6eb7e` | Now has code to take plan payments through Medusa. Uses its own media storage. No DonLoft dependency for the launch. |
+| AccessLobby | `d789b50` | Guests and suppliers of an organization now have an end date; DonLoft asks AccessLobby who belongs to a team, so an ended guest loses the team. Also offers 12-hour session receipts and one chosen organization per app (memberships v0.3). A move of its production to three servers is prepared, not installed. Its production still runs the 14 December release and refuses v0.3. |
+| Matlao (ContentDomains) | `1366ab7` | Now has code to take plan payments through Medusa. Uses its own media storage. No DonLoft dependency for the launch. |
 | [CETECH_Medusa](https://github.com/WB-DevWorld/CETECH_Medusa/blob/claude/project-thread-vemhgr/docs/handover/LAUNCH-STATUS.md) | `f57be45` | Its record says the owner moved the opening of the Matlao and CETECH shops to Monday 28 December (17:21 UTC, 24 December); it says nothing about DonLoft, whose date stays 26 December. The shop launches on three new production servers, which are set up and passed their crash tests; the shop itself is not open yet. Asks nothing of DonLoft. |
-| [ERPNext](https://github.com/WB-DevWorld/CETECH-ERPNext/blob/claude/launch-status/docs/status/LAUNCH_STATUS.md), commerce bridge, PIM | `c7609e3`, `1ecea5b`, `7c407ca` | Shop launch. Product pictures now go to their own shared picture store on Cloudflare R2, not to DonLoft. No dependency found. |
+| [ERPNext](https://github.com/WB-DevWorld/CETECH-ERPNext/blob/claude/launch-status/docs/status/LAUNCH_STATUS.md), commerce bridge, PIM | `f895ee0`, `1ecea5b`, `7c407ca` | Shop launch. Product pictures now go to their own shared picture store on Cloudflare R2, not to DonLoft. No dependency found. |
 | [Tool Tracker](https://github.com/WB-DevWorld/Tool-Tracker/blob/claude/project-thread-7tqevz/docs/handoff/LAUNCH-STATUS.md) | `8011e39` | By its own record, the owner signed in to its staging with AccessLobby at 13:04 UTC on 24 December, and it worked. Its file attachments through DonLoft are merged, off until connected, and not part of its launch. Next for DonLoft: its registration as a service, then the connection on our Developers page. |
 | POII, Monitoring-Stack | `5f56648`, `24a29f6` | No dependency found. Monitoring does not watch DonLoft. |
 
@@ -158,6 +158,7 @@ Main branches read on 25 December, 07:33 UTC, with the Medusa, ERPNext and Tool 
 
 ## Update log
 
+- 25 December, 08:33 UTC: DonLoft works with AccessLobby's newest staging version: all 25 steps passed. Other teams read; nothing is asked of DonLoft. Signing in to the staging server still fails for every team; the owner has been asked to look at its firewall.
 - 25 December, 07:33 UTC: the outside check of staging passed all ten points again at 07:33. AccessLobby changed its sign-in cookies on staging at 07:29: everybody signs in there once more, and its page for DonLoft opens as before.
 - 25 December, 06:32 UTC: no change on DonLoft's staging. Other teams read; nothing is asked of DonLoft. AccessLobby will sign everybody out of its staging once later this morning, not before about 07:30.
 - 25 December, 05:32 UTC: the outside check of staging passed again at 04:34. A launch on 26 December still needs the owner's production details, listed under Blocked on the owner; the owner is asked whether to open on Monday 28 December instead. Other teams read; nothing is asked of DonLoft.
@@ -167,7 +168,6 @@ Main branches read on 25 December, 07:33 UTC, with the Medusa, ERPNext and Tool 
 - 25 December, 01:33 UTC: the other teams' main branches read; none needs anything from DonLoft. The old report of a failed check on main (118) is explained and closed: a test that failed by chance, already repaired. Medusa builds on the shared server now.
 - 25 December, 01:26 UTC: every check of the main version b017a5f passed, and staging passed its outside check again at 01:21. GitHub also built and published the images for it; staging doesn't use those yet.
 - 25 December, 01:12 UTC: eight finished pull requests (116, 119, 124 to 129) went live on staging as one build, 130, at 01:01 UTC; the outside check passed all ten points at 01:09. The nightly clean-up had freed about 19 GB, and every app kept running. No team can sign in to the staging server at the moment; AccessLobby tries once at 02:00 UTC.
-- 24 December, 22:07 UTC: seven waiting pull requests (116, 119, 124 to 128) are joined in one branch and tested on our machine; GitHub's full checks follow. The staging server has 9.6 GB free, so nothing merges yet. GitHub's machines are shared by all our teams and slow tonight.
 
 ## How this file is updated
 
