@@ -2,7 +2,7 @@
 
 **24 December 2026.** For the teams that build the shops, the product data and the marketplaces, and for whoever maintains DonLoft. The owner asked for a Product Detail Page Data Requirements Matrix for every kind of product. That matrix exists already and is not repeated here. This page fills its gap: **files**, which are the pictures, documents, videos and private papers behind a product.
 
-**The teams agreed on this in writing on 24 December 2026. The owner has not approved it yet. A team may still correct its lines here until 25 December, 18:00 UTC.** What was agreed, who does what and what stays open is in [What the teams agreed](#what-the-teams-agreed). The discussion is in [issue 122](https://github.com/WB-DevWorld/DonLoft/issues/122).
+**The teams agreed on this in writing on 24 December 2026. The owner has not approved it yet. The time for corrections ended on 25 December, 18:00 UTC, and no line is disputed.** What was agreed, who does what and what stays open is in [What the teams agreed](#what-the-teams-agreed). The discussion is in [issue 122](https://github.com/WB-DevWorld/DonLoft/issues/122).
 
 ## Where the matrix is
 
@@ -140,7 +140,7 @@ PF1 to PF10 as first written on 24 December. What they became is in [What the te
 
 ### Who does what
 
-Nothing here is needed for the opening. "Built" means that the code exists, not that it is live. The PIM and Bridge work is [merged](https://github.com/WB-DevWorld/DonLoft/issues/122#issuecomment-8044671641) and comes with PIM 0.34.0 and Bridge 0.28.0, on staging first. The day for production is not fixed, and the picture store stays off for real shops until then. **Teams can still correct their row in issue 122 until Friday 25 December, 18:00 Ghana time.**
+Nothing here is needed for the opening. "Built" means that the code exists, not that it is live. The PIM and Bridge work is [merged](https://github.com/WB-DevWorld/DonLoft/issues/122#issuecomment-8044671641) and comes with PIM 0.34.0 and Bridge 0.28.0, on staging first. The day for production is not fixed, and the picture store stays off for real shops until then. No team asked for another change to its row by 25 December, 18:00 UTC. Later corrections go to issue 122.
 
 | Who | Next step | State on 25 December, 01:15 UTC | Expected result |
 | --- | --- | --- | --- |
