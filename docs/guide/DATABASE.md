@@ -42,7 +42,8 @@ A **scope** is a workspace. An **entry** is a file or folder. A **version** poin
 | `identity_link` | 0001 | Which AccessLobby identity is which principal. Never matched by email |
 | `storage_scope` | 0001 | A workspace: `personal`, `organization` or `application`. State `active`, `suspended`, `closing` or `closed` |
 | `scope_binding` | 0001, 0020 | A principal's role: `viewer`, `editor` or `owner`, and for teams whether they are waiting, declined or gone |
-| `account_closing` | 0065, 0072 | People who asked to close their account: when it closes, when it closed, and when the last kept file was gone. Until it closes, the address for the last email |
+| `account_closing` | 0065, 0072, 0074 | People who asked to close their account: when it closes, when it closed, and when the last kept file was gone. Until it closes, the address for the last email. When AccessLobby's word started it: when the account there closed, and when AccessLobby last said so |
+| `person_standing` | 0074 | When AccessLobby was last asked about a person, whether their account there closed, and whether staff kept this one all the same |
 | `team_membership` | 0020 | What AccessLobby last said about a person's organization, and when |
 | `team_settings` | 0020 | A team's own rules |
 | `connected_app` | 0017 | An app and the storage that is its own |

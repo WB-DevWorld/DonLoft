@@ -24,6 +24,7 @@ import { checkStores } from './store-health.ts'
 import { followRules } from './store-moves.ts'
 import { checkScanner, processScanJobs, queueUnscanned, releaseWaiting } from './safety.ts'
 import { clamd } from './scanner.ts'
+import { checkStanding, serviceToken } from './standing.ts'
 import { pruneEvents, relayWebhooks } from './webhooks.ts'
 
 const config = loadConfig()
@@ -59,6 +60,7 @@ const onContentSaved = () => {
   makeSizes()
   checkFiles()
 }
+const standingToken = config.standing && serviceToken(config.oidc!, config.standing)
 const meter = new Meter(db)
 const app = buildApp({ db, config, store, meter, onContentSaved }, { logger: true })
 if (!scanner) app.log.warn('no virus scanner is set up; files are not scanned (DONLOFT_SCANNER)')
@@ -92,6 +94,19 @@ const jobs = [
   minutely('prune-exports', () => pruneExports(db)),
   // Accounts whose waiting time is over, and accounts a restored backup brought back.
   minutely('close-accounts', () => closeDueAccounts(db, store, config)),
+  // Off until DonLoft's service in AccessLobby has its key. Counts only, never who.
+  ...(standingToken
+    ? [
+        {
+          name: 'check-standing',
+          everyMs: 5 * 60_000,
+          run: async () => {
+            const r = await checkStanding(db, config, await standingToken())
+            if (r.closing || r.undone || r.left || r.links || r.appsOn) app.log.info(r, 'AccessLobby said who closed or left')
+          },
+        },
+      ]
+    : []),
   minutely('prune-reports', () => pruneReports(db)),
   // Compares storage with the records and only counts (src/inventory.ts).
   { name: 'storage-report', everyMs: 24 * 3600_000, run: async () => app.log.info({ stores: await recordInventory(db, store) }, 'storage report') },
@@ -108,6 +123,7 @@ const jobs = [
 ]
 await registerJobs(db, jobs)
 if (!scanner) await db.query(`DELETE FROM scheduled_job WHERE name = 'virus-scanner'`)
+if (!standingToken) await db.query(`DELETE FROM scheduled_job WHERE name = 'check-standing'`)
 const runner = jobRunner(db, jobs, { onError: (err, job) => app.log.error({ err, job }, 'timed job failed') })
 const sweep = setInterval(() => void runner.tick().catch((e) => app.log.error(e)), 5_000)
 sweep.unref()

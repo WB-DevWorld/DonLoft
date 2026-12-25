@@ -86,12 +86,15 @@ async function addressOf(q: Queryable, principalId: string, given?: string) {
   return r.rows[0]?.email ?? null
 }
 
-/** Start the waiting time, and tell the person by email. Asking again changes nothing, so the date stays. */
+/**
+ * Start the waiting time, and tell the person by email. Asking again changes nothing, so the date stays.
+ * `accessLobbyClosedAt` is given when nobody asked, but the person's AccessLobby account closed then.
+ */
 export async function startClosing(
   q: Queryable,
   config: Pick<Config, 'accountClosingDays' | 'email'>,
   principalId: string,
-  by: { actorId: string | null; requestId?: string; email?: string },
+  by: { actorId: string | null; requestId?: string; email?: string; accessLobbyClosedAt?: string },
 ) {
   await lockPerson(q, principalId)
   const on = await q.query(`SELECT 1 FROM connected_app WHERE state = 'on' AND scope_id IN (${OWN})`, [principalId])
@@ -99,11 +102,12 @@ export async function startClosing(
     throw conflict('apps_on', 'An app you connected is still on. Turn it off on the Developers page first: its files are deleted with your account.')
   const email = config.email ? await addressOf(q, principalId, by.email) : null
   const made = await q.query<{ closes_at: Date }>(
-    `INSERT INTO account_closing (principal_id, closes_at, email) VALUES ($1, now() + make_interval(days => $2), $3) ON CONFLICT DO NOTHING RETURNING closes_at`,
-    [principalId, config.accountClosingDays, email],
+    `INSERT INTO account_closing (principal_id, closes_at, email, accesslobby_closed_at) VALUES ($1, now() + make_interval(days => $2), $3, $4)
+     ON CONFLICT DO NOTHING RETURNING closes_at`,
+    [principalId, config.accountClosingDays, email, by.accessLobbyClosedAt ?? null],
   )
   if (!made.rows[0]) return
-  if (email) await queueAccountNotice(q, 'account_closing', principalId, email, made.rows[0].closes_at)
+  if (email) await queueAccountNotice(q, 'account_closing', principalId, email, made.rows[0].closes_at, !!by.accessLobbyClosedAt)
   const own = await q.query<{ id: string }>(
     `UPDATE storage_scope SET state = 'closing', policy_generation = policy_generation + 1 WHERE state = 'active' AND id IN (${OWN}) RETURNING id`,
     [principalId],
@@ -112,11 +116,22 @@ export async function startClosing(
   await audit(q, principalId, 'account.close', by.actorId, by.requestId)
 }
 
-/** The person changed their mind: everything is as it was, sharing included. */
-export async function keepAccount(q: Queryable, principalId: string, by: { actorId: string | null; requestId?: string }) {
+/**
+ * The person changed their mind: everything is as it was, sharing included. `undone` means that nobody
+ * decided this here: AccessLobby no longer says that the person's account there is closed.
+ */
+export async function keepAccount(q: Queryable, principalId: string, by: { actorId: string | null; requestId?: string; undone?: true }) {
   await lockPerson(q, principalId)
-  const r = await q.query('DELETE FROM account_closing WHERE principal_id = $1 AND closed_at IS NULL', [principalId])
-  if (!r.rowCount) return
+  const r = await q.query<{ was: Date | null }>(
+    'DELETE FROM account_closing WHERE principal_id = $1 AND closed_at IS NULL RETURNING accesslobby_closed_at AS was',
+    [principalId],
+  )
+  if (!r.rows[0]) return
+  if (r.rows[0].was && !by.undone)
+    await q.query(
+      `INSERT INTO person_standing (principal_id, kept_closed_at) VALUES ($1, $2) ON CONFLICT (principal_id) DO UPDATE SET kept_closed_at = $2`,
+      [principalId, r.rows[0].was],
+    )
   const own = await q.query<{ id: string }>(
     `UPDATE storage_scope SET state = 'active', policy_generation = policy_generation + 1 WHERE state = 'closing' AND id IN (${OWN}) RETURNING id`,
     [principalId],
@@ -148,8 +163,12 @@ export async function liftSuspension(q: Queryable, scopeId: string): Promise<boo
   return r.rows[0]?.state === 'active'
 }
 
-/** A copy to the person's own storage that is still running finishes first; it asks for new keys after 7 days. */
+/**
+ * A copy to the person's own storage that is still running finishes first; it asks for new keys after 7 days.
+ * When AccessLobby's word started it, AccessLobby must have said it again after the waiting time, and just now.
+ */
 const DUE = `p.kind = 'person' AND c.finished_at IS NULL AND (p.status = 'disabled' OR c.closed_at IS NOT NULL OR (c.closes_at <= now()
+  AND (c.accesslobby_closed_at IS NULL OR (c.confirmed_at >= c.closes_at AND c.confirmed_at > now() - interval '2 hours'))
   AND NOT EXISTS (SELECT 1 FROM export_job j WHERE j.created_by = p.id AND j.state = 'running')))`
 
 /**
@@ -184,9 +203,10 @@ export async function closeDueAccounts(db: Db, store: BlobStore, config: Pick<Co
  */
 async function shut(q: Queryable, config: Pick<Config, 'email'>, id: string): Promise<boolean> {
   await lockPerson(q, id)
-  const p = await q.query<{ name: string | null; shut: boolean; email: string | null }>(
+  const p = await q.query<{ name: string | null; shut: boolean; email: string | null; lobby: boolean }>(
     // Someone already disabled closed before, and came back with a backup: they were told then.
-    `SELECT p.display_name AS name, c.closed_at IS NOT NULL AS shut, CASE WHEN p.status = 'active' THEN c.email END AS email FROM principal p LEFT JOIN account_closing c ON c.principal_id = p.id
+    `SELECT p.display_name AS name, c.closed_at IS NOT NULL AS shut, CASE WHEN p.status = 'active' THEN c.email END AS email,
+       c.accesslobby_closed_at IS NOT NULL AS lobby FROM principal p LEFT JOIN account_closing c ON c.principal_id = p.id
      WHERE p.id = $1 AND ${DUE}`,
     [id],
   )
@@ -217,7 +237,7 @@ async function shut(q: Queryable, config: Pick<Config, 'email'>, id: string): Pr
   for (const g of grants.rows) await emit(q, g.scope_id, 'grant.revoked', g.file_id, { accessId: g.id })
   // Whoever invited them typed a name or an address.
   await q.query(`UPDATE access_invite SET label = 'Someone', email = NULL WHERE claimed_by = $1`, [id])
-  for (const table of ['access_request', 'ended_share', 'entry_mark', 'team_membership', 'identity_link', 'browser_session', 'command_receipt'])
+  for (const table of ['access_request', 'ended_share', 'entry_mark', 'team_membership', 'identity_link', 'browser_session', 'command_receipt', 'person_standing'])
     await q.query(`DELETE FROM ${table} WHERE principal_id = $1`, [id])
 
   // An app's place in AccessLobby is free again for whoever connects it next.
@@ -239,7 +259,7 @@ async function shut(q: Queryable, config: Pick<Config, 'email'>, id: string): Pr
      ON CONFLICT (principal_id) DO UPDATE SET closed_at = now(), email = NULL`,
     [id],
   )
-  if (config.email && p.rows[0].email) await queueAccountNotice(q, 'account_closed', id, p.rows[0].email, new Date())
+  if (config.email && p.rows[0].email) await queueAccountNotice(q, 'account_closed', id, p.rows[0].email, new Date(), p.rows[0].lobby)
   await audit(q, id, 'account.closed', null)
   return true
 }

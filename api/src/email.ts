@@ -43,6 +43,8 @@ interface RequestData {
 interface AccountData {
   /** When the account closes, or closed. */
   day: string
+  /** Nobody asked for it here: the person's AccessLobby account was deleted. */
+  accessLobbyClosed?: true
 }
 
 /** Enough for real use, too few for DonLoft to be worth abusing as a mailer. */
@@ -88,14 +90,21 @@ const CLOSING_PER_DAY = 5
  * Tell a person that their account is closing, or has closed. The person's own workspace carries the
  * message; closing an account deletes its other messages, but not the last one (src/account.ts).
  */
-export async function queueAccountNotice(q: Queryable, kind: 'account_closing' | 'account_closed', principalId: string, to: string, day: Date) {
+export async function queueAccountNotice(
+  q: Queryable,
+  kind: 'account_closing' | 'account_closed',
+  principalId: string,
+  to: string,
+  day: Date,
+  accessLobbyClosed = false,
+) {
   await q.query(
     `INSERT INTO email_message (scope_id, kind, ref_id, to_address, data)
      SELECT s.id, $2, $1::uuid, $3, $4 FROM storage_scope s JOIN scope_binding b ON b.scope_id = s.id
      WHERE b.principal_id = $1::uuid AND b.role = 'owner' AND s.kind = 'personal'
        AND (SELECT count(*) FROM email_message m WHERE m.scope_id = s.id AND m.kind = $2 AND m.created_at > now() - interval '1 day') < ${CLOSING_PER_DAY}
      LIMIT 1`,
-    [principalId, kind, to, JSON.stringify({ day: day.toISOString() } satisfies AccountData)],
+    [principalId, kind, to, JSON.stringify({ day: day.toISOString(), ...(accessLobbyClosed ? { accessLobbyClosed } : {}) } satisfies AccountData)],
   )
 }
 
@@ -131,6 +140,16 @@ If you did not expect this, you can ignore it.
   }
   if (kind === 'account_closing') {
     const day = longDate((data as AccountData).day)
+    if ((data as AccountData).accessLobbyClosed)
+      return {
+        subject: `Your DonLoft account closes on ${day}`,
+        text: `Your DonLoft account closes on ${day}, because the AccessLobby account you sign in with was deleted.
+
+Nobody can open the files in your own workspace now. On that day they are deleted for good. Files you added to a team stay with the team.
+
+If your AccessLobby account was deleted by mistake, contact AccessLobby before that day. If they bring it back, your DonLoft account stays too.
+`,
+      }
     return {
       subject: `Your DonLoft account closes on ${day}`,
       text: `Your DonLoft account closes on ${day}, because we were asked to close it.
@@ -154,7 +173,7 @@ The files in your own workspace can no longer be opened and are deleted. DonLoft
 
 Backups can hold records, such as file names, for up to 90 days more. They do not hold your files.
 
-Your AccessLobby account stays. Signing in to DonLoft again makes a new, empty account.
+${(data as AccountData).accessLobbyClosed ? 'It closed because your AccessLobby account was deleted.' : 'Your AccessLobby account stays. Signing in to DonLoft again makes a new, empty account.'}
 `,
     }
   }
