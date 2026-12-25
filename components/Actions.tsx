@@ -61,6 +61,7 @@ export type Action =
   | 'details'
   | 'trash'
   | 'sensitive'
+  | 'department'
 type Props = {
   mode: Action
   all: Item[]
@@ -139,6 +140,7 @@ export function Actions({
     details: 'Details',
     trash: 'Move to Trash?',
     sensitive: 'Sensitive document',
+    department: 'Department',
   }[mode]
   const form = (children: React.ReactNode, button: string, disabled = false, danger = false) => (
     <form
@@ -226,7 +228,9 @@ export function Actions({
           chosen.map((x) => x.id),
         ).map((y) => y.id)
       : []
-  const dest = block.length ? all.filter((y) => y.folder && !y.trash && !block.includes(y.id)) : []
+  const dest = block.length
+    ? all.filter((y) => y.folder && !y.trash && y.edit !== false && !block.includes(y.id))
+    : []
   return (
     <Modal title={heading} close={close} wide={accessMode}>
       {accessMode ? (

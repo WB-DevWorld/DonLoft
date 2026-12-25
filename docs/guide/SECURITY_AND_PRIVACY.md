@@ -25,6 +25,7 @@
 | Permission | `requireRole` for workspaces; a separate check for each way of sharing | `api/src/auth.ts` |
 | Apps | Short-lived tokens from AccessLobby, a closed list of routes, only the app's own storage | `api/src/apps.ts` |
 | Identity, money and legal files | Marked by hand. No links or public pages, access for named people that ends within 30 days, and a note of each opening | [Sensitive files](../sensitive-files.md) |
+| Departments in a team | A folder that only its members and the managers can open. For others in the team every route answers as if it did not exist | [Departments](../departments.md) |
 | Link passwords | Salted scrypt; 10 tries in 10 minutes from one address, 200 an hour for one link | `api/src/linkpass.ts` |
 | Keys customers lend | Encrypted, kept 7 days at most, deleted when the copy ends | `api/src/sealed.ts`, `api/src/moving-out.ts` |
 | Webhooks | Signed; public addresses only | `api/src/webhooks.ts` |

@@ -14,6 +14,8 @@ type Props = {
   session: RemoteSession
   entry: Entry
   item: Item
+  /** The department it is in. */
+  department?: string
   notify: (message: string) => void
   changed: () => void
 }
@@ -46,7 +48,7 @@ const meaning = (role: ShareRole, folder: boolean) =>
 const day = (iso: string) =>
   new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
 
-export default function RemotePeople({ session, entry, item, notify, changed }: Props) {
+export default function RemotePeople({ session, entry, item, department, notify, changed }: Props) {
   const [access, setAccess] = useState<Access[]>([])
   const [above, setAbove] = useState<Inherited[]>([])
   const [role, setRole] = useState<ShareRole>('downloader')
@@ -310,8 +312,11 @@ export default function RemotePeople({ session, entry, item, notify, changed }: 
             {team ? team.name : (session.name || 'You') + ' (you)'}
             {team && (
               <small>
-                Added by {item.addedBy}.{item.keeper && ` Looked after by ${item.keeper}.`} Everyone
-                in the workspace can open this {folder ? 'folder' : 'file'}.
+                Added by {item.addedBy}.{item.keeper && ` Looked after by ${item.keeper}.`}{' '}
+                {department
+                  ? `Only the members of ${department} and the managers`
+                  : 'Everyone in the workspace'}{' '}
+                can open this {folder ? 'folder' : 'file'}.
               </small>
             )}
           </span>

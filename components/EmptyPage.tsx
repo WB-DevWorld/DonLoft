@@ -17,7 +17,13 @@ import type { Page } from '../lib/types'
 type Words = { icon: ReactNode; title: string; text: string }
 
 /** Words for a page of files that is empty. `tab` is the open tab on Shared. */
-export function emptyWords(page: Page, tab = 'All', inFolder = false, team = false): Words {
+export function emptyWords(
+  page: Page,
+  tab = 'All',
+  inFolder = false,
+  team = false,
+  department = '',
+): Words {
   switch (page) {
     case 'Shared':
       return {
@@ -82,9 +88,11 @@ export function emptyWords(page: Page, tab = 'All', inFolder = false, team = fal
       return {
         icon: <FolderOpen />,
         title: inFolder ? 'This folder is empty' : 'Private is empty',
-        text: team
-          ? 'Files added here belong to the team, and everyone in the workspace can open them.'
-          : 'Upload files from this device. Only you can see them until you share them.',
+        text: department
+          ? 'Only the members of ' + department + ' and the managers can open what is added here.'
+          : team
+            ? 'Files added here belong to the team, and everyone in the workspace can open them.'
+            : 'Upload files from this device. Only you can see them until you share them.',
       }
   }
 }
@@ -96,6 +104,8 @@ export function EmptyPage(p: {
   inFolder: boolean
   /** A team's workspace, not the person's own. */
   team: boolean
+  /** The department the open folder is in. */
+  department?: string
   /** The page takes uploads. */
   manage: boolean
   clear: () => void
@@ -108,7 +118,7 @@ export function EmptyPage(p: {
         title: 'No matching files',
         text: 'Try another name or tag, or clear your filters.',
       }
-    : emptyWords(p.page, p.tab, p.inFolder, p.team)
+    : emptyWords(p.page, p.tab, p.inFolder, p.team, p.department)
   return (
     <div className="empty">
       <div>{words.icon}</div>

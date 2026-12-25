@@ -78,6 +78,8 @@ export type Entry = {
   /** Set while the file may not be deleted for good; without `until`, no end is known. */
   kept?: { until?: string }
   sensitive?: Sensitive
+  /** Set on the folder of a department itself. */
+  department?: true
   sharedWith?: string[]
   /** One of its live review links: the newest with comments, or else the newest. */
   review?: ReviewLink
@@ -734,6 +736,15 @@ export type TeamMember = {
 /** What one person looks after in a team workspace, whether they are still in it or not. */
 export type Held = { files: number; folders: number; requests: number; shares: number }
 export type Responsible = Held & { id: string; name: string; left: boolean }
+/** A folder that only its members and the managers can open. */
+export type Department = {
+  folderId: string
+  name: string
+  /** Your own. */
+  access: Role
+  members: { id: string; name: string; access: 'viewer' | 'editor' }[]
+}
+type DepartmentMembers = { id: string; access: 'viewer' | 'editor' }[]
 export type Team = { role: Role; settings: TeamSettings; members: TeamMember[] }
 type Upload = {
   id: string
@@ -1005,6 +1016,18 @@ export function apiClient({ base, person, csrf, onEnded, fetch: f = fetch }: Api
       json<TeamSettings>('PATCH', `/scopes/${s}/team`, { body: change }),
     async teamMember(s: string, memberId: string, access: 'viewer' | 'editor' | 'none') {
       await call('PUT', `/scopes/${s}/team/members/${memberId}`, { body: { access } })
+    },
+    departments: async (s: string) =>
+      (await json<{ items: Department[] }>('GET', `/scopes/${s}/departments`)).items,
+    addDepartment: (s: string, name: string, members: DepartmentMembers) =>
+      json<Department>('POST', `/scopes/${s}/departments`, {
+        body: { name, members },
+        headers: cmd(),
+      }),
+    saveDepartment: (s: string, folderId: string, members: DepartmentMembers) =>
+      json<Department>('PUT', `/scopes/${s}/departments/${folderId}`, { body: { members } }),
+    async openDepartment(s: string, folderId: string) {
+      await call('DELETE', `/scopes/${s}/departments/${folderId}`)
     },
     responsibilities: async (s: string) =>
       (await json<{ people: Responsible[] }>('GET', `/scopes/${s}/team/responsibilities`)).people,

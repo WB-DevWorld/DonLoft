@@ -769,6 +769,8 @@ export function itemOf(e: Entry, history?: Revision[], whose?: Partial<Whose>): 
     ...(e.takenDown ? { takenDown: e.takenDown } : {}),
     ...(e.kept ? { kept: e.kept.until ? Date.parse(e.kept.until) : ('open' as const) } : {}),
     ...(e.sensitive ? { sensitive: e.sensitive } : {}),
+    ...(e.department ? { department: true } : {}),
+    ...(space === 'cetech' && e.actions ? { edit: e.actions.includes('manage') } : {}),
     grants: e.sharedWith?.map((name) => ({ email: name, role: 'Viewer' as const })),
     ...(e.review
       ? {
@@ -1009,6 +1011,9 @@ export function activityOf(a: ServerActivity, space: Space = 'personal'): Activi
     'comment.added': 'A reviewer commented on ' + name,
     'team.created': verb('opened the ' + name + ' workspace'),
     'team.settings': verb('changed the workspace rules'),
+    'department.created': verb('made ' + name + ' a department'),
+    'department.changed': verb('changed who can open the department ' + name),
+    'department.opened': verb('opened ' + name + ' to the whole team'),
     'member.joined': name + ' joined the workspace',
     'member.left':
       a.by === 'guest' || a.by === name
