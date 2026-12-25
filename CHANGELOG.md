@@ -4,6 +4,11 @@ What changed for people, newest first. DonLoft has **no public release**: everyt
 
 ## Not released
 
+### 25 December 2026
+
+**Added**
+- When somebody deletes their AccessLobby account, their DonLoft account can close too, after the same 30 days, and people who left a team lose their review links there without coming back first. Off until DonLoft has its key in AccessLobby
+
 ### 24 December 2026
 
 **Added**

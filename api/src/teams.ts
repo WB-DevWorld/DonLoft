@@ -127,6 +127,16 @@ export async function noteMember(
   await noteActivity(q, scopeId, actorId, action, null, detail, p.rows[0]?.name || 'Someone')
 }
 
+/** Close the review links a person made in a team. Answers how many. */
+export async function endReviewLinks(q: Queryable, scopeId: string, principalId: string) {
+  const links = await q.query<{ file_id: string }>(
+    `UPDATE file_link SET revoked_at = now() WHERE scope_id = $1 AND created_by = $2 AND kind = 'review' AND revoked_at IS NULL RETURNING file_id`,
+    [scopeId, principalId],
+  )
+  for (const l of links.rows) await emit(q, scopeId, 'review.ended', l.file_id)
+  return links.rows.length
+}
+
 /**
  * Take a person out of a team. Its files stay with the team. What could still let this person in
  * ends too: files shared with them, invitations they made that nobody used, their review links, files
@@ -155,11 +165,7 @@ export async function endMembership(q: Queryable, scopeId: string, principalId: 
      WHERE m.scope_id = $1 AND m.kind = 'request_received' AND m.state = 'pending' AND r.scope_id = $1 AND r.id = m.ref_id AND r.created_by = $2`,
     [scopeId, principalId],
   )
-  const links = await q.query<{ file_id: string }>(
-    `UPDATE file_link SET revoked_at = now() WHERE scope_id = $1 AND created_by = $2 AND kind = 'review' AND revoked_at IS NULL RETURNING file_id`,
-    [scopeId, principalId],
-  )
-  for (const l of links.rows) await emit(q, scopeId, 'review.ended', l.file_id)
+  await endReviewLinks(q, scopeId, principalId)
   await endHandoffs(q, 'h.scope_id = $1 AND h.created_by = $2', [scopeId, principalId])
   await q.query('UPDATE storage_scope SET policy_generation = policy_generation + 1 WHERE id = $1', [scopeId])
   if (r.rows[0].was === 'active') await noteMember(q, scopeId, by, principalId, 'member.left')

@@ -45,6 +45,7 @@
 | AccessLobby identity, display name | To know whose files they are | Until the account closes ([how](../closing-an-account.md)) |
 | Verified email in a session | To open invitations sent to it | With the session, 8 hours at most by default |
 | Files, names, versions | The service | Until deleted for good, or the account closes; Trash 30 days |
+| When AccessLobby was last asked about a person, and whether their account there closed | To end their DonLoft account too. Only once DonLoft asks | Until the DonLoft account closes |
 | Address of someone who is closing their account | To tell them when it has closed | Until it closes or is kept, and only with email switched on |
 | Invitation and notice addresses | To send them | Sent messages 30 days. The address on an invitation goes when its sender, or the person who used it, closes their account |
 | Requests for access: verified email, message, answer | So whoever may share knows who asks | Until the asker or the workspace's owner closes their account |
@@ -64,7 +65,7 @@ These are open. Their priority is in the [risk register](../knowledge/RISKS.md).
 
 | Gap | State |
 | --- | --- |
-| DonLoft is not told when somebody's AccessLobby account ends, so their files stay until somebody asks | VERIFIED: the contract has no such message ([what staff can do](../closing-an-account.md#accesslobby)) |
+| DonLoft does not yet ask AccessLobby whose account ended, so their files stay until somebody asks | VERIFIED: built and tested, off until its key is set ([how](../ops/accesslobby.md#ask-who-closed-their-account-or-left)) |
 | The draft privacy notice says logs last up to 90 days. The production kit has a weekly job for it, which somebody must switch on in Dokploy ([gate 8](../ops/production.md#gates-before-the-first-deploy)). Staging has no limit in days | VERIFIED in the kit; not yet on a server |
 | Files are not scanned for viruses until the scanner is switched on | VERIFIED: built and tested, off on staging ([how](../33-file-safety.md#switching-the-scanner-on)) |
 | Encryption of files at rest depends on the disk or bucket | UNKNOWN for staging's disk. The production kit asks for an encrypted bucket |
