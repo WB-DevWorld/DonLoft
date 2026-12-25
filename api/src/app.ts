@@ -19,6 +19,7 @@ import { cleanupRoutes } from './routes/cleanup.ts'
 import { lifecycleRoutes } from './routes/lifecycle.ts'
 import { accountRoutes } from './routes/account.ts'
 import { appRoutes } from './routes/apps.ts'
+import { spaceRoutes } from './routes/spaces.ts'
 import { handoffRoutes } from './routes/handoffs.ts'
 import { pickRoutes } from './routes/picks.ts'
 import { referenceRoutes } from './routes/references.ts'
@@ -216,6 +217,7 @@ export function buildApp(deps: Deps, opts: AppOptions = {}): FastifyInstance {
       await v1.register(reportRoutes(deps))
       await v1.register(moderationRoutes(deps))
       await v1.register(appRoutes(deps))
+      await v1.register(spaceRoutes(deps))
       await v1.register(handoffRoutes(deps))
       await v1.register(mediaRoutes(deps))
       await v1.register(pickRoutes(deps))

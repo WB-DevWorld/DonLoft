@@ -4,6 +4,11 @@ What changed for people, newest first. DonLoft has **no public release**: everyt
 
 ## Not released
 
+### After the opening
+
+**Added**
+- An app that serves several shops or customers can keep each one's files in separate storage ([guide](docs/31-apps.md#keep-shops-or-customers-apart))
+
 ### 24 December 2026
 
 **Added**

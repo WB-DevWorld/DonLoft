@@ -19,7 +19,9 @@ export const scopeRoutes =
          JOIN scope_binding b ON b.scope_id = s.id AND b.principal_id = $1 AND b.status = 'active'
          LEFT JOIN account_closing x ON x.principal_id = b.principal_id
          -- An app sees its own storage. People reach an app's through /v1/apps, not among their own.
-         WHERE s.state IN ('active', 'suspended', 'closing') AND ${CONFIRMED} AND (s.kind = 'application') = $2 ORDER BY s.kind = 'personal' DESC, s.label, s.id`,
+         WHERE s.state IN ('active', 'suspended', 'closing') AND ${CONFIRMED} AND (s.kind = 'application') = $2
+           -- Its spaces are listed apart (src/routes/spaces.ts), so the only one here is its main storage.
+           AND NOT EXISTS (SELECT 1 FROM app_space x WHERE x.scope_id = s.id) ORDER BY s.kind = 'personal' DESC, s.label, s.id`,
         [actor.principalId, actor.app === true],
       )
       return Promise.all(

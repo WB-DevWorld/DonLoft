@@ -1,6 +1,6 @@
 {
   "name": "donloft-app-kit",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Store files in DonLoft from your app, and let people give it files they keep there.",
   "private": true,
   "license": "UNLICENSED",

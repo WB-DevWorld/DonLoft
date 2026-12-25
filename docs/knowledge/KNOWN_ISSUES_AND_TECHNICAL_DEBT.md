@@ -28,6 +28,7 @@ Checked on 24 December 2026 against `main` at [`01b7bc1`](https://github.com/WB-
 | Issue | Effect | What would close it |
 | --- | --- | --- |
 | No real app uses app access or webhooks | The contracts are unproven | One team, one real call |
+| An app’s space for one shop cannot be removed, and webhooks do not cover spaces ([apps](../31-apps.md#keep-shops-or-customers-apart)) | A shop that leaves is emptied file by file; the app reads a space’s changes from the event list | Before the first shop leaves an app |
 | [`app/page.tsx`](../../app/page.tsx) still has about 1,700 lines (2,690 before). It holds sign-in, page choice and dialogs | Changes there need care | Move sign-in and starting up, then the pages for visitors, after launch |
 | Stored objects without a record are reported once a day, not removed ([storage](../ops/storage.md)) | Space may be used by leftovers | Read the first real report, then a decision on deletion |
 | Copies named "(1)" from resent file requests before [PR 60](https://github.com/WB-DevWorld/DonLoft/pull/60) may remain on staging | Confusing, counted against the limit | A person looks and deletes |

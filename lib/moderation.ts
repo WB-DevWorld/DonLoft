@@ -70,6 +70,7 @@ const actionWords: Record<string, string> = {
   'app.rename': 'Renamed an app',
   'app.on': 'Switched an app on',
   'app.off': 'Switched an app off',
+  'app.space': 'Gave an app a separate storage',
   'report.open': 'Opened an abuse report',
   'report.dismiss': 'Closed a report without blocking',
   'takedown.create': 'Blocked something',
