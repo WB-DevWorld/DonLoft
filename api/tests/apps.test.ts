@@ -1007,11 +1007,11 @@ test('making a space is safe to repeat, renames it, and has limits', async () =>
 test('closing the owner’s account deletes the spaces too', async () => {
   const own = await connect('write', 'abena')
   const app = kitFor(own.accessLobbyId)
-  await app.space('shop', 'A shop').put('a.txt', 'a')
+  await app.space('shop', 'Zoo shop').put('a.txt', 'a')
   const p = t.as('abena')
   assert.deepEqual((await p.get('/v1/account')).json().apps.map((a: { name: string; on: boolean; files: number }) => [a.name, a.on, a.files]), [
-    ['A shop', true, 1],
     ['An app', true, 0],
+    ['Zoo shop', true, 1],
   ])
   assert.equal((await change('abena', own.id, { state: 'off' })).statusCode, 200)
   const r = await t.app.inject({ method: 'PUT', url: '/v1/account/closing', payload: {}, headers: { 'x-dev-person': 'abena' } })
@@ -1019,5 +1019,5 @@ test('closing the owner’s account deletes the spaces too', async () => {
   await t.db.query(`UPDATE account_closing SET closes_at = now() - interval '1 minute' WHERE closed_at IS NULL`)
   await closeDueAccounts(t.db, t.store, t.config)
   assert.equal((await t.db.query('SELECT 1 FROM app_space WHERE app_scope_id = $1', [own.id])).rowCount, 0)
-  assert.equal((await t.db.query(`SELECT 1 FROM storage_scope WHERE label IN ('A shop', 'An app') AND state <> 'closed' AND id IN (SELECT scope_id FROM scope_binding b JOIN principal p ON p.id = b.principal_id WHERE p.person_ref LIKE 'closed:%')`)).rowCount, 0)
+  assert.equal((await t.db.query(`SELECT 1 FROM storage_scope WHERE label IN ('Zoo shop', 'An app') AND state <> 'closed' AND id IN (SELECT scope_id FROM scope_binding b JOIN principal p ON p.id = b.principal_id WHERE p.person_ref LIKE 'closed:%')`)).rowCount, 0)
 })
