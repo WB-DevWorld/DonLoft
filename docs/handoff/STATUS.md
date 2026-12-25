@@ -2,7 +2,7 @@
 
 **Live copy: [on the working branch](https://github.com/WB-DevWorld/DonLoft/blob/claude/project-thread-95hy5z/docs/handoff/STATUS.md)**, updated every 15 minutes while work is under way. `main` gets a copy with each merge.
 
-**Updated: 25 December 2026, 05:32 UTC** · main `b017a5f`
+**Updated: 25 December 2026, 06:32 UTC** · main `b017a5f`
 
 **Not ready for real users.** Staging works and is healthy. A production launch waits for the owner's items below. Items marked *not checked* have no evidence yet.
 
@@ -132,11 +132,11 @@ Older and technical decisions: [technical decisions](../knowledge/TECHNICAL_DECI
 
 ## Other teams
 
-Main branches read on 25 December, 05:32 UTC, with the Medusa, ERPNext and Tool Tracker live status files searched for DonLoft.
+Main branches read on 25 December, 06:32 UTC, with the Medusa, ERPNext and Tool Tracker live status files searched for DonLoft.
 
 | Team | Read at | What it means for DonLoft |
 | --- | --- | --- |
-| AccessLobby | `7acb7a6` | Guests and suppliers of an organization now have an end date; DonLoft asks AccessLobby who belongs to a team, so an ended guest loses the team. Also offers 12-hour session receipts and one chosen organization per app (memberships v0.3). A move of its production to three servers is prepared, not installed. Its production still runs the 14 December release and refuses v0.3. |
+| AccessLobby | `8c5bc79` | Guests and suppliers of an organization now have an end date; DonLoft asks AccessLobby who belongs to a team, so an ended guest loses the team. Also offers 12-hour session receipts and one chosen organization per app (memberships v0.3). A move of its production to three servers is prepared, not installed. Its production still runs the 14 December release and refuses v0.3. |
 | Matlao (ContentDomains) | `9d6eb7e` | Now has code to take plan payments through Medusa. Uses its own media storage. No DonLoft dependency for the launch. |
 | [CETECH_Medusa](https://github.com/WB-DevWorld/CETECH_Medusa/blob/claude/project-thread-vemhgr/docs/handover/LAUNCH-STATUS.md) | `f57be45` | Its record says the owner moved the opening of the Matlao and CETECH shops to Monday 28 December (17:21 UTC, 24 December); it says nothing about DonLoft, whose date stays 26 December. The shop launches on three new production servers, which are set up and passed their crash tests; the shop itself is not open yet. Asks nothing of DonLoft. |
 | [ERPNext](https://github.com/WB-DevWorld/CETECH-ERPNext/blob/claude/launch-status/docs/status/LAUNCH_STATUS.md), commerce bridge, PIM | `c7609e3`, `1ecea5b`, `7c407ca` | Shop launch. Product pictures now go to their own shared picture store on Cloudflare R2, not to DonLoft. No dependency found. |
@@ -158,6 +158,7 @@ Main branches read on 25 December, 05:32 UTC, with the Medusa, ERPNext and Tool 
 
 ## Update log
 
+- 25 December, 06:32 UTC: no change on DonLoft's staging. Other teams read; nothing is asked of DonLoft. AccessLobby will sign everybody out of its staging once later this morning, not before about 07:30.
 - 25 December, 05:32 UTC: the outside check of staging passed again at 04:34. A launch on 26 December still needs the owner's production details, listed under Blocked on the owner; the owner is asked whether to open on Monday 28 December instead. Other teams read; nothing is asked of DonLoft.
 - 25 December, 04:33 UTC: AccessLobby's newest staging version (stricter password and sign-out rules) works with DonLoft: all 25 steps passed, and its sign-in page for DonLoft opens. The night's builds on the shared server are done; ERPNext's update waits until signing in to the server works again.
 - 25 December, 02:34 UTC: DonLoft's staging version works with the AccessLobby version that staging runs since 02:14: all 25 steps passed on a test machine.
@@ -167,7 +168,6 @@ Main branches read on 25 December, 05:32 UTC, with the Medusa, ERPNext and Tool 
 - 25 December, 01:12 UTC: eight finished pull requests (116, 119, 124 to 129) went live on staging as one build, 130, at 01:01 UTC; the outside check passed all ten points at 01:09. The nightly clean-up had freed about 19 GB, and every app kept running. No team can sign in to the staging server at the moment; AccessLobby tries once at 02:00 UTC.
 - 24 December, 22:07 UTC: seven waiting pull requests (116, 119, 124 to 128) are joined in one branch and tested on our machine; GitHub's full checks follow. The staging server has 9.6 GB free, so nothing merges yet. GitHub's machines are shared by all our teams and slow tonight.
 - 24 December, 21:58 UTC: PRs 120 and 123 are live on staging since 21:45, read on the server at 21:56. 9.6 GB is free there, so the next merge waits for more than 10 GB. GitHub is not stuck, as we wrote before: all our teams share a limited number of machines, and about 127 jobs waited at 21:57.
-- 24 December, 21:55 UTC: PR 120 merged at 21:33 and 123 at 21:44. The text of 120 told GitHub and Dokploy to skip the build, so 123 starts it. Staging is not confirmed yet: GitHub's machines have been stuck for all our teams since about 21:40, and our check waits with them. Other teams read again: they agreed on the storage plan and take turns on the staging server; no new request.
 
 ## How this file is updated
 
