@@ -134,24 +134,25 @@ PF1 to PF10 as first written on 24 December. What they became is in [What the te
 | PF8 | Safety data sheet good to have for more kinds, with pool chemicals and fertilizer added. The UN 38.3 summary for lithium batteries before air transport abroad | PIM team and Delivery Engine |
 | PF9 | Video stays on YouTube. A player loads only after a tap | Storefront, for privacy |
 | PF10 | DonLoft collects files from outside, and staff put the chosen ones in the PIM by hand. The virus scanner is on first. A typed sender's name is never shown as checked | Tool Tracker, POII and AccessLobby |
-| PF11 | "Take down now" removes a file at once, whatever uses it, and wins over PF12 | POII. We withdrew this as a reason to choose DonLoft |
+| PF11 | "Take down now" removes a file from the picture store at once, whatever uses it, and wins over PF12. Copies that shops made are [still open](#still-open) | POII. We withdrew this as a reason to choose DonLoft |
 | PF12 | The files that an order names are kept, however old the order is | Medusa asked for 12 months. The Bridge can see the orders, so the exact way won |
 | PF13 | Staff read that a PDF goes public with its hidden details. PDFs are not cleaned | POII. Cleaning can break a signed certificate |
 
 ### Who does what
 
-Nothing here is needed for the opening. "Built" means that the code exists, not that it is live. The PIM and Bridge work is [merged](https://github.com/WB-DevWorld/DonLoft/issues/122#issuecomment-8044671641) and comes with PIM 0.34.0 and Bridge 0.28.0, on staging first. The day for production is not fixed, and the picture store stays off for real shops until then. No team asked for another change to its row by 25 December, 18:00 UTC. Later corrections go to issue 122.
+Nothing here is needed for the opening. "Built" means that the code exists, not that it is live. The PIM and Bridge work is [merged](https://github.com/WB-DevWorld/DonLoft/issues/122#issuecomment-8044671641) and comes with PIM 0.34.0 and Bridge 0.28.0, on staging first. The day for production is not fixed, and the picture store stays off for real shops until then. On 25 December [Medusa](https://github.com/WB-DevWorld/DonLoft/issues/122#issuecomment-8073163406), [POII](https://github.com/WB-DevWorld/DonLoft/issues/122#issuecomment-8073212197), [Delivery Engine](https://github.com/WB-DevWorld/DonLoft/issues/122#issuecomment-8073213643), the [storefront](https://github.com/WB-DevWorld/DonLoft/issues/122#issuecomment-8073417276) and [AccessLobby](https://github.com/WB-DevWorld/DonLoft/issues/122#issuecomment-8073495325) confirmed their rows. The storefront added one gap, in [Still open](#still-open). Later corrections go to issue 122.
 
-| Who | Next step | State on 25 December, 01:15 UTC | Expected result |
+| Who | Next step | State on 25 December, 18:30 UTC | Expected result |
 | --- | --- | --- | --- |
 | Bridge | PF6, PF7, PF11, PF12: [pull request 118](https://github.com/WB-DevWorld/cetech_commerce_bridge/pull/118) | Merged, not tried on a real bucket | One safe publisher for shop files |
 | Bridge | A neutral public address, before the first real picture | Waits for the owner's bucket | Addresses that outlive the system behind them |
 | Bridge | A list of taken-down files that outlives a restore | After the opening | A removed file stays gone |
 | PIM | PF3, PF4, PF7, PF13: [pull request 111](https://github.com/WB-DevWorld/cetech_pim/pull/111). PF8: [110](https://github.com/WB-DevWorld/cetech_pim/pull/110) | Merged. No member of staff has tried it. The PIM doesn't refuse a wrong size line yet, so a shop shows such text as it stands | Private papers can't slip into a shop |
 | PIM | The tick "made with AI", and PF5 with the work on used goods | Agreed, not built | |
-| Storefront | The size table, the marks, a "no picture" view | Not built | Fewer wrong sizes |
-| Storefront, Matlao | Keep the AI mark in their own copies | Built, not merged | |
-| Medusa | Refuse product files in Medusa Admin | Offered, after the opening | One publisher less |
+| Storefront | The size table, the marks, a "no picture" view, also in the basket, at checkout and on orders | Not built, after the opening | Fewer wrong sizes, and no broken picture after a take-down |
+| Storefront | Keep the AI mark in its own copies: [pull request 145](https://github.com/WB-DevWorld/Complicated-Storefront/pull/145) | Merged and on staging, not in production | |
+| Matlao | Keep the AI mark in its own copies | Built, not merged on 24 December. No newer word | |
+| Medusa | Refuse product files in Medusa Admin: [pull request 87](https://github.com/WB-DevWorld/CETECH_Medusa/pull/87) | Built and tried on a local Medusa. Not merged: it waits for the opening and the owner's yes | One publisher less |
 | DonLoft | Keep the AI mark: [pull request 119](https://github.com/WB-DevWorld/DonLoft/pull/119). C2PA later | IPTC merged and on staging, C2PA not built | |
 | DonLoft | Virus scanner on staging, then a file request tried with the twenty products of issue 157 | Waits for memory on the server | We learn if staff find it quicker than mail |
 | DonLoft | A list of what was ended that survives the loss of the database: [pull request 125](https://github.com/WB-DevWorld/DonLoft/pull/125) | Merged and on staging. The copies off the server are not switched on | A withdrawn share stays withdrawn |
@@ -163,6 +164,8 @@ Nothing here is needed for the opening. "Built" means that the code exists, not 
 - A size chart that several products share. Copying the text is fine until a brand's chart changes for the first time.
 - A basket that waits more than 30 days after its picture was replaced shows a gap.
 - A copy in somebody's browser can't be called back.
+- **"Take down now" doesn't reach the shops' own copies.** The storefront makes smaller copies, and browsers and the network in front of the shop may keep them for up to a year ([read in its code by that team, not measured](https://github.com/WB-DevWorld/DonLoft/issues/122#issuecomment-8073438127)). It can empty them only if it is told the address, and has asked the PIM and Bridge team whether a take-down can name it. Not answered yet. In a WooCommerce shop, staff delete the picture in the media library and clear the caches by hand ([Delivery Engine](https://github.com/WB-DevWorld/DonLoft/issues/122#issuecomment-8073213643), read, not tried).
+- After a take-down Medusa's product has no picture, but baskets and orders made earlier keep the old address ([tried by the Medusa team on a local copy](https://github.com/WB-DevWorld/DonLoft/issues/122#issuecomment-8073163406)).
 - For the owner: the bucket and public address of the picture store, and whether Cloudflare's copy may be cleared by a key instead of by hand.
 
 ## The ideal, for the next 10 to 20 years
