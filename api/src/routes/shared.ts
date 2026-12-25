@@ -9,7 +9,7 @@ import { ApiError, badRequest, conflict } from '../errors.ts'
 import { emit } from '../events.ts'
 import { once } from '../idempotency.ts'
 import { cleanName } from '../names.ts'
-import { PHOTO_PROFILE, PHOTO_TYPES } from '../renditions.ts'
+import { isPhoto, PHOTO_PROFILE } from '../renditions.ts'
 import { isSafe } from '../safety.ts'
 import { LATEST_SAFE, LIVE_GRANT, openGrant, reached, reachedFolder, shownId, type Grant } from '../shares.ts'
 import { storeOf } from '../storage.ts'
@@ -151,7 +151,6 @@ export const sharedRoutes =
           return { ...found, size: small }
         }
         const type = found.version.media_type
-        if (!SHOWN.test(type)) throw conflict('preview_unavailable', 'This kind of file cannot be shown here, and it was shared for viewing only.')
         const r = await q.query<{ media_type: string; byte_length: number; sha256: Uint8Array; account_id: string; locator: string; job: string | null }>(
           `SELECT r.media_type, r.byte_length, r.sha256, r.account_id, r.locator, j.state AS job
            FROM file_version v
@@ -161,8 +160,11 @@ export const sharedRoutes =
           [g.scope_id, found.version.id, PHOTO_PROFILE],
         )
         const made = r.rows[0]
-        if (PHOTO_TYPES.has(type) && (made?.job === 'pending' || made?.job === 'running'))
+        if (isPhoto(type) && (made?.job === 'pending' || made?.job === 'running'))
           throw previewPending()
+        // A size can be shown whatever the original is, such as a photo from an iPhone.
+        if (!made?.locator && !SHOWN.test(type))
+          throw conflict('preview_unavailable', 'This kind of file cannot be shown here, and it was shared for viewing only.')
         if (device) await rememberCopy(q, g, device)
         return { ...found, size: made?.locator ? made : null }
       })

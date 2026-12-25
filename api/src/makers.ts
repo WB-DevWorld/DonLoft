@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import { Readable } from 'node:stream'
 import sharp from 'sharp'
+import { HEVC_OFF, hevcAllowed } from './hevc.ts'
 
 /**
  * DonLoft's own makers for clips, audio and page previews (docs/29-media.md). Small and
@@ -52,7 +53,27 @@ const DEMUXER: Record<string, string> = {
   'audio/webm': 'matroska',
 }
 /** Input options for an untrusted original of this type. */
-export const inputOf = (type: string, file: string) => ['-protocol_whitelist', 'file', '-f', DEMUXER[type] ?? 'mov', '-i', file]
+export const inputOf = (type: string, file: string, onlyRead = false) => [
+  '-protocol_whitelist',
+  'file',
+  // The second lock: `probe` already refuses a video that is only in HEVC.
+  ...(onlyRead || hevcAllowed() ? [] : ['-codec_whitelist', decodersWithoutHevc()]),
+  '-f',
+  DEMUXER[type] ?? 'mov',
+  '-i',
+  file,
+]
+let decoders: string | undefined
+/** Every decoder of this ffmpeg except HEVC and its successor VVC, whose licences are alike. */
+function decodersWithoutHevc() {
+  decoders ??= spawnSync('ffmpeg', ['-v', 'error', '-decoders'])
+    .stdout.toString()
+    .split('\n')
+    .map((l) => /^ [VAS][A-Z.]{5} (\w[\w-]*) /.exec(l)?.[1])
+    .filter((name) => name && !/hevc|h265|vvc/i.test(name))
+    .join(',')
+  return decoders
+}
 
 /** Longest clip DonLoft encodes itself. Longer videos get a poster only (docs/29). */
 export const MAX_CLIP_MS = 120_000
@@ -93,7 +114,7 @@ function run(cmd: string, args: string[], seconds: number): Promise<{ stdout: Bu
     let err = ''
     child.stdout.on('data', (d: Buffer) => out.push(d))
     child.stderr.on('data', (d: Buffer) => {
-      if (err.length < 4000) err += d.toString()
+      err = (err + d.toString()).slice(-4000)
     })
     const timer = setTimeout(() => child.kill('SIGKILL'), seconds * 1000)
     child.on('error', reject)
@@ -105,20 +126,47 @@ function run(cmd: string, args: string[], seconds: number): Promise<{ stdout: Bu
   })
 }
 
+interface Stream {
+  index: number
+  codec_type: string
+  codec_name?: string
+  width?: number
+  height?: number
+  duration?: string
+  disposition?: { attached_pic?: number }
+}
 interface Probe {
   durationMs: number
   width: number | null
   height: number | null
   audio: boolean
+  /** The video stream to read, by its number in the file. */
+  video: number | null
+  /** The only video in it is HEVC, which this server may not decode. */
+  hevcOnly: boolean
 }
-async function probe(input: string[]): Promise<Probe> {
-  const { stdout } = await run('ffprobe', ['-v', 'error', '-show_entries', 'format=duration:stream=codec_type,width,height', '-of', 'json', ...input], 60)
-  const j = JSON.parse(stdout.toString()) as { format?: { duration?: string }; streams?: { codec_type: string; width?: number; height?: number }[] }
-  const video = j.streams?.find((s) => s.codec_type === 'video' && s.width && s.height)
+const isHevc = (s: Stream) => /^(hevc|vvc)$/.test(s.codec_name ?? '')
+async function look(input: string[], ...options: string[]) {
+  const what = 'format=duration:stream=index,codec_type,codec_name,width,height,duration:stream_disposition=attached_pic'
+  const { stdout } = await run('ffprobe', ['-v', 'error', ...options, '-show_entries', what, '-of', 'json', ...input], 60)
+  return JSON.parse(stdout.toString()) as { format?: { duration?: string }; streams?: Stream[] }
+}
+async function probe(type: string, file: string): Promise<Probe> {
+  // ffprobe decodes a little to learn more, and stops at a stream it may not decode. So the file's
+  // own index, which it only reads, says first whether there is HEVC in it. That is enough for those.
+  const index = hevcAllowed() ? null : await look(inputOf(type, file, true), '-nofind_stream_info')
+  const j = index?.streams?.some(isHevc) ? index : await look(inputOf(type, file))
+  const videos = j.streams?.filter((s) => s.codec_type === 'video' && s.width && s.height) ?? []
+  // One file can hold the same video in HEVC and in H.264. A cover picture is not the video.
+  const readable = hevcAllowed() ? videos : videos.filter((s) => !isHevc(s))
+  const video = readable.find((s) => !s.disposition?.attached_pic) ?? (readable.length === videos.length ? readable[0] : undefined)
   return {
-    durationMs: Math.round(Number(j.format?.duration ?? 0) * 1000),
+    // Read from the index alone, only the streams say how long they are.
+    durationMs: Math.round(1000 * (Number(j.format?.duration) || Math.max(0, ...(j.streams ?? []).map((s) => Number(s.duration) || 0)))),
     width: video?.width ?? null,
     height: video?.height ?? null,
+    video: video?.index ?? null,
+    hevcOnly: !video && videos.length > 0,
     audio: !!j.streams?.some((s) => s.codec_type === 'audio'),
   }
 }
@@ -141,13 +189,15 @@ const even = (n: number) => Math.max(2, Math.round(n / 2) * 2)
 export async function makeClip(type: string, file: string, dir: string): Promise<Made[]> {
   const v = tools().ffmpeg
   const input = inputOf(type, file)
-  const p = await probe(input)
+  const p = await probe(type, file)
+  if (p.hevcOnly) throw new Unmakeable(HEVC_OFF)
   if (!p.width || !p.height) throw new Unmakeable('This video has no picture')
+  const stream = ['-map', `0:${p.video}`]
   const out: Made[] = []
   const frameAt = p.durationMs > 2000 ? '1' : '0'
   const { stdout: png } = await run(
     'ffmpeg',
-    ['-v', 'error', '-ss', frameAt, ...input, '-frames:v', '1', '-map_metadata', '-1', '-f', 'image2pipe', '-vcodec', 'png', '-threads', '1', 'pipe:1'],
+    ['-v', 'error', '-ss', frameAt, ...input, ...stream, '-frames:v', '1', '-map_metadata', '-1', '-f', 'image2pipe', '-vcodec', 'png', '-threads', '1', 'pipe:1'],
     120,
   )
   const poster = await sharp(png, { limitInputPixels: 100_000_000 }).resize({ width: 720, withoutEnlargement: true }).webp({ quality: 78 }).toBuffer({ resolveWithObject: true })
@@ -162,13 +212,13 @@ export async function makeClip(type: string, file: string, dir: string): Promise
     await run(
       'ffmpeg',
       [
-        '-v', 'error', ...input, '-map', '0:v:0', '-map', '0:a:0?', '-map_metadata', '-1', '-map_chapters', '-1',
+        '-v', 'error', ...input, ...stream, '-map', '0:a:0?', '-map_metadata', '-1', '-map_chapters', '-1',
         '-vf', `${scale},format=yuv420p`, '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '28', '-profile:v', 'main',
         '-c:a', 'aac', '-b:a', '96k', '-ac', '2', '-movflags', '+faststart', '-threads', '1', '-y', target,
       ],
       ENCODE_SECONDS,
     )
-    const made = await probe(inputOf('video/mp4', target))
+    const made = await probe('video/mp4', target)
     out.push({
       profile: 'clip',
       variant: `v${h}`,
@@ -187,7 +237,7 @@ export async function makeClip(type: string, file: string, dir: string): Promise
 /** Voice: AAC at 48 kbit/s, mono, in M4A, which every current browser and phone plays. */
 export async function makeAudio(type: string, file: string, dir: string): Promise<Made[]> {
   const input = inputOf(type, file)
-  const p = await probe(input)
+  const p = await probe(type, file)
   if (!p.audio) throw new Unmakeable('This file has no sound')
   if (p.durationMs > MAX_AUDIO_MS) throw new Unmakeable('Too long to make a listening copy')
   const target = join(dir, 'a48.m4a')
@@ -200,7 +250,7 @@ export async function makeAudio(type: string, file: string, dir: string): Promis
       ext: 'm4a',
       width: null,
       height: null,
-      durationMs: (await probe(inputOf('audio/mp4', target))).durationMs,
+      durationMs: (await probe('audio/mp4', target)).durationMs,
       body: await readFile(target),
       processor: `ffmpeg ${tools().ffmpeg}; aac 48k mono; v1`,
     },

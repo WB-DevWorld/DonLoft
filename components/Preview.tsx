@@ -373,6 +373,8 @@ function Viewer({
   // Shared for viewing only: what comes is a copy to look at, with nothing to download.
   const look = isLook(version.src)
   const kind = kindOf(version, name)
+  // Few browsers can draw an iPhone photo, so the server's largest size of it is shown instead.
+  const iphone = !look && /^image\/hei[cf]$/i.test(version.mime)
   const Icon = glyph(kind)
   useEffect(() => {
     let url = '',
@@ -382,18 +384,23 @@ function Viewer({
     setReason('')
     setResource(undefined)
     report(null)
-    getBlob(version.src)
+    const read = iphone
+      ? getBlob(version.src, 1600).catch(() => getBlob(version.src))
+      : getBlob(version.src)
+    read
       .then(async (blob) => {
         if (!active) return
         setFailure(undefined)
-        report(blob)
+        // What is reported is saved as the file, so a size of it must not be.
+        if (!iphone || blob.type === version.mime) report(blob)
         if (kind === 'csv' || kind === 'text') {
           const text = await blob.slice(0, TEXT_LIMIT).text()
           if (active) setResource({ blob, text, kind, url: '', limited: blob.size > TEXT_LIMIT })
         } else {
           url = URL.createObjectURL(blob)
           // A photo to look at may come in another format than the original.
-          const seen = look ? kindOf({ ...version, mime: blob.type || version.mime }, name) : kind
+          const seen =
+            look || iphone ? kindOf({ ...version, mime: blob.type || version.mime }, name) : kind
           setResource({ blob, url, kind: seen })
         }
       })
@@ -414,7 +421,7 @@ function Viewer({
       clearTimeout(later)
       if (url) URL.revokeObjectURL(url)
     }
-  }, [attempt, version.src, kind, report])
+  }, [attempt, version.src, kind, iphone, report])
 
   const fail = () => setFailure('format')
   if (failure === 'checking')

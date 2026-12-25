@@ -17,7 +17,7 @@ import { rereadFiles } from './reread.ts'
 import { emptyExpiredTrash, removeExpiredFiles, removeRetired } from './routes/lifecycle.ts'
 import { pruneReports } from './routes/moderation.ts'
 import { expireUploads } from './routes/uploads.ts'
-import { processMediaJobs, removeOrphanRenditions } from './renditions.ts'
+import { processMediaJobs, queueHevc, removeOrphanRenditions } from './renditions.ts'
 import { pruneWithdrawals, removeWithdrawnPublic } from './media-addresses.ts'
 import { storeFromEnv } from './s3.ts'
 import { checkStores } from './store-health.ts'
@@ -111,6 +111,9 @@ if (!scanner) await db.query(`DELETE FROM scheduled_job WHERE name = 'virus-scan
 const runner = jobRunner(db, jobs, { onError: (err, job) => app.log.error({ err, job }, 'timed job failed') })
 const sweep = setInterval(() => void runner.tick().catch((e) => app.log.error(e)), 5_000)
 sweep.unref()
+// After DONLOFT_HEVC was switched on: iPhone photos and videos from before.
+const left = await queueHevc(db)
+if (left) app.log.info({ files: left }, 'files in HEVC wait for their sizes')
 // Every copy makes sizes: this picks up retries and photos whose copy stopped.
 const sizes = setInterval(makeSizes, 60_000)
 sizes.unref()

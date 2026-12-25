@@ -57,6 +57,8 @@ services:
       DONLOFT_S3_REGION: ${DONLOFT_S3_REGION:?set DONLOFT_S3_REGION}
       DONLOFT_S3_ACCESS_KEY_ID: ${DONLOFT_S3_ACCESS_KEY_ID:?set DONLOFT_S3_ACCESS_KEY_ID}
       DONLOFT_S3_SECRET_ACCESS_KEY: ${DONLOFT_S3_SECRET_ACCESS_KEY:?set DONLOFT_S3_SECRET_ACCESS_KEY}
+      # Off until the owner has decided on the HEVC licence (docs/29-media.md).
+      DONLOFT_HEVC: ${DONLOFT_HEVC:-}
       # Set by the same switch that starts the scanner below, or to a scanner elsewhere.
       DONLOFT_SCANNER: ${DONLOFT_SCANNER:-${COMPOSE_PROFILES:+scanner:3310}}
       DONLOFT_SECRETS_KEY: ${DONLOFT_SECRETS_KEY:?set DONLOFT_SECRETS_KEY}

@@ -57,6 +57,8 @@ services:
       # Everyone let into this closed site may connect apps. Production must name people instead.
       DONLOFT_APP_DEVELOPERS: ${DONLOFT_APP_DEVELOPERS:-*}
       DONLOFT_SHARED_APPS: ${DONLOFT_SHARED_APPS:-}
+      # Off until the owner has decided on the HEVC licence (docs/29-media.md).
+      DONLOFT_HEVC: ${DONLOFT_HEVC:-}
       # Set by the same switch that starts the scanner below, or to a scanner elsewhere.
       DONLOFT_SCANNER: ${DONLOFT_SCANNER:-${COMPOSE_PROFILES:+scanner:3310}}
       # Only the backup service needs this key.

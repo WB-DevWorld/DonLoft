@@ -3,7 +3,14 @@
 // in api/, and Playwright with Chromium. CI runs this in the e2e job.
 import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { createReadStream, existsSync, mkdtempSync, statSync, writeFileSync } from 'node:fs'
+import {
+  createReadStream,
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { extname, join, resolve } from 'node:path'
@@ -62,6 +69,7 @@ const api = spawn(process.execPath, ['dist/main.js'], {
     DATABASE_URL: process.env.E2E_DATABASE_URL ?? '',
     DONLOFT_WEBHOOKS_ALLOW_LOCAL: '1',
     DONLOFT_APP_DEVELOPERS: '*',
+    DONLOFT_HEVC: 'on',
     ...storage.env,
   },
   stdio: ['ignore', 'ignore', 'inherit'],
@@ -186,6 +194,33 @@ try {
   const chunks = []
   for await (const c of await dl.createReadStream()) chunks.push(c)
   assert.equal(Buffer.concat(chunks).toString(), 'Hello DonLoft v1\n')
+  await page.keyboard.press('Escape')
+
+  // An iPhone photo, which this browser cannot draw: the server's sizes are shown, and the
+  // download is still the file itself.
+  // The first Escape closed the version history, the second closes the file.
+  await page.keyboard.press('Escape')
+  await page.waitForSelector('.pv-root', { state: 'detached' })
+  const iphone = 'api/tests/fixtures/turned.heic'
+  await page.locator('input[type=file]:not([webkitdirectory])').first().setInputFiles(iphone)
+  await page.waitForSelector('text=Uploaded turned.heic')
+  const drawn = (where) =>
+    page.waitForFunction((at) => globalThis.document.querySelector(at)?.naturalWidth === 300, where)
+  await drawn('main .tile img.cover')
+  await page.click('main >> text=turned.heic')
+  await drawn('.pv-photo img')
+  // Twice: the second time the whole file is in the page's memory too.
+  for (let n = 0; n < 2; n++) {
+    const [photo] = await Promise.all([
+      page.waitForEvent('download'),
+      page.click('button[aria-label="Download"]'),
+    ])
+    assert.equal(photo.suggestedFilename(), 'turned.heic')
+    assert.deepEqual(readFileSync(await photo.path()), readFileSync(iphone))
+  }
+  await page.keyboard.press('Escape')
+  await page.click('main >> text=turned.heic')
+  await drawn('.pv-photo img')
   await page.keyboard.press('Escape')
 
   // Delete forever from Trash.
