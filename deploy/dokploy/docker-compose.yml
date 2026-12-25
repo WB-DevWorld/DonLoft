@@ -1,0 +1,165 @@
+# Release b017a5fc35f442d52cec587fff8e6e5d7efb07f2. Written by deploy/release/release.mjs: do not edit.
+# DonLoft staging as a Dokploy "Docker Compose" service.
+#
+# Dokploy settings:
+#   Provider: GitHub, WB-DevWorld/DonLoft, branch main, Compose Path ./deploy/dokploy/docker-compose.yml
+#   Environment: the variables in deploy/dokploy/.env.example (Dokploy writes them to .env here)
+#   Domains: host = SITE_HOST, service = web, container port = 80, HTTPS on, certificate letsencrypt
+#
+# Traefik (managed by Dokploy) terminates HTTPS and routes the domain to Caddy in `web`.
+# Caddy serves the static site, keeps the password gate and proxies /v1, /auth, /health and /metrics.
+# Nothing publishes host ports, so the other apps on the server are not affected.
+
+# Docker keeps every line an app writes, for good, unless told otherwise. Newest 50 MB for each container
+# (docs/ops/monitoring.md).
+x-logging: &logging
+  driver: json-file
+  options: { max-size: 10m, max-file: '5' }
+
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      POSTGRES_DB: donloft
+      POSTGRES_USER: donloft
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - db:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U donloft -d donloft']
+      interval: 5s
+      retries: 20
+
+  api:
+    image: ghcr.io/wb-devworld/donloft@sha256:5c0858ab4dbd3162bf2dcf6c7ac7c00634c1c4d33f0fecc3f7ba8713e44a7794
+    restart: unless-stopped
+    logging: *logging
+    depends_on:
+      before-update:
+        condition: service_completed_successfully
+      db:
+        condition: service_healthy
+    env_file: .env
+    environment:
+      PGHOST: db
+      PGDATABASE: donloft
+      PGUSER: donloft
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      HOST: 0.0.0.0
+      PORT: '8787'
+      NODE_ENV: production
+      DONLOFT_STORAGE_DIR: /data/objects
+      # Staging is reached only through Cloudflare, which puts the visitor's address here.
+      DONLOFT_CLIENT_IP_HEADER: ${DONLOFT_CLIENT_IP_HEADER:-cf-connecting-ip}
+      # Where people verify their AccessLobby email, for invitations.
+      DONLOFT_ACCESSLOBBY_WEB: ${DONLOFT_ACCESSLOBBY_WEB:-https://staging.accesslobby.com}
+      # /metrics, which Caddy serves behind the staging password (docs/ops/monitoring.md).
+      DONLOFT_METRICS: '1'
+      # Everyone let into this closed site may connect apps. Production must name people instead.
+      DONLOFT_APP_DEVELOPERS: ${DONLOFT_APP_DEVELOPERS:-*}
+      DONLOFT_SHARED_APPS: ${DONLOFT_SHARED_APPS:-}
+      # Set by the same switch that starts the scanner below, or to a scanner elsewhere.
+      DONLOFT_SCANNER: ${DONLOFT_SCANNER:-${COMPOSE_PROFILES:+scanner:3310}}
+      # Only the backup service needs this key.
+      BACKUP_S3_SECRET_ACCESS_KEY: ''
+    volumes:
+      - objects:/data/objects
+    networks:
+      default:
+        # web also sits on the shared dokploy-network, where plain `api` may be another app.
+        aliases: [donloft-api]
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:8787/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))",
+        ]
+      interval: 10s
+      retries: 10
+
+  # Nightly database dumps into the `backups` volume (deploy/backup/backup.sh), newest 14 kept,
+  # and a weekly restore of the newest and oldest into a throwaway server inside this container.
+  backup:
+    image: ghcr.io/wb-devworld/donloft@sha256:59cabb9e063b1dcad945d496b206214bda8a80718c03578e54d1bce0ddab7995
+    restart: unless-stopped
+    logging: *logging
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PGHOST: db
+      PGDATABASE: donloft
+      PGUSER: donloft
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      BACKUP_INTERVAL_SECONDS: ${BACKUP_INTERVAL_SECONDS:-86400}
+      BACKUP_KEEP: ${BACKUP_KEEP:-14}
+      # Copies outside this server, when set (deploy/backup/offsite.sh).
+      BACKUP_S3_BUCKET: ${BACKUP_S3_BUCKET:-}
+      BACKUP_S3_ENDPOINT: ${BACKUP_S3_ENDPOINT:-}
+      BACKUP_S3_REGION: ${BACKUP_S3_REGION:-}
+      BACKUP_S3_ACCESS_KEY_ID: ${BACKUP_S3_ACCESS_KEY_ID:-}
+      BACKUP_S3_SECRET_ACCESS_KEY: ${BACKUP_S3_SECRET_ACCESS_KEY:-}
+    volumes:
+      - backups:/backups
+      # Times and pass/fail only, for /health/backups; the dumps stay out of the web server.
+      - backup-status:/status
+
+  # The virus scanner, only with COMPOSE_PROFILES=scanner (docs/33-file-safety.md).
+  scanner:
+    extends:
+      file: ../scanner.yml
+      service: scanner
+    profiles: [scanner]
+
+  web:
+    image: ghcr.io/wb-devworld/donloft@sha256:3f10722c2504e01de0611289215a0ab8aa5ac67054a753b4afc04416b9cabf7d
+    restart: unless-stopped
+    logging: *logging
+    depends_on:
+      - api
+    expose:
+      - '80'
+    environment:
+      SITE_ADDRESS: ':80'
+      API_UPSTREAM: donloft-api:8787
+      # Lets the page reach the storage address, when one is set (docs/ops/storage.md).
+      STORAGE_CONNECT: "${DONLOFT_S3_PUBLIC_ENDPOINT:+ ${DONLOFT_S3_PUBLIC_ENDPOINT}}${DONLOFT_EXTRA_ADDRESSES:+ ${DONLOFT_EXTRA_ADDRESSES}}"
+      SITE_HOST: ${SITE_HOST}
+      STAGING_USER: ${STAGING_USER:?set STAGING_USER}
+      STAGING_PASSWORD_HASH: ${STAGING_PASSWORD_HASH:?set STAGING_PASSWORD_HASH}
+    volumes:
+      - backup-status:/status:ro
+    networks:
+      - default
+      - dokploy-network
+
+  # Saves the database before this release touches it. If that fails, the API does not start.
+  before-update:
+    image: ghcr.io/wb-devworld/donloft@sha256:59cabb9e063b1dcad945d496b206214bda8a80718c03578e54d1bce0ddab7995
+    command: [before-update, 'b017a5fc35f442d52cec587fff8e6e5d7efb07f2']
+    logging: *logging
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PGHOST: db
+      PGDATABASE: donloft
+      PGUSER: donloft
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - backups:/backups
+
+volumes:
+  db:
+  objects:
+  backups:
+  backup-status:
+  signatures:
+
+networks:
+  dokploy-network:
+    external: true

@@ -1,0 +1,6 @@
+{
+  "commit": "b017a5fc35f442d52cec587fff8e6e5d7efb07f2",
+  "api": "ghcr.io/wb-devworld/donloft@sha256:5c0858ab4dbd3162bf2dcf6c7ac7c00634c1c4d33f0fecc3f7ba8713e44a7794",
+  "web": "ghcr.io/wb-devworld/donloft@sha256:3f10722c2504e01de0611289215a0ab8aa5ac67054a753b4afc04416b9cabf7d",
+  "backup": "ghcr.io/wb-devworld/donloft@sha256:59cabb9e063b1dcad945d496b206214bda8a80718c03578e54d1bce0ddab7995"
+}
