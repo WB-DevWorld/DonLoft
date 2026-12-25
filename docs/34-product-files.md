@@ -80,7 +80,7 @@ UNKNOWN: the picture rules of Jumia Ghana and Jumia Nigeria for local sellers. W
 1. **VERIFIED: files were the gap.** On their main branches, no repository of the PIM, Bridge, Medusa, ERPNext or storefront teams names a part for DonLoft, except lessons in the storefront's. DonLoft was in none of the discussions.
 2. **VERIFIED: three systems can publish pictures.** The Bridge's picture store and [DonLoft's media](29-media.md) both make web sizes and public addresses. Neither serves a real shop yet. The third is an upload in Medusa Admin, which gets a public address at once ([tested by the Medusa team](https://github.com/WB-DevWorld/DonLoft/issues/122#issuecomment-8043108697)).
 3. **VERIFIED: for shops, the picture store fits and DonLoft does not.** In DonLoft an app cannot publish a file (`APP_ROUTES` in `api/src/apps.ts` has no such route), there is no JPEG size, no public address for a PDF as a file, each republishing changes the address, devices keep a picture for one day only, and a daily limit for all public traffic (50 GB unless set otherwise) would stop a busy shop's pictures. DonLoft also has no production yet. The picture store has addresses that never change, JPEG, PDFs and a clean-up.
-4. **VERIFIED by a test: both systems remove the "made with AI" mark.** A JPEG with `DigitalSourceType` set to `trainedAlgorithmicMedia` lost it in DonLoft's 1600 pixel size and in the picture store's JPEG and WebP. We found nothing in either system that makes pictures with AI today; pictures from suppliers may carry the mark. The storefront's and Matlao's own smaller copies [lost](https://github.com/WB-DevWorld/DonLoft/issues/122#issuecomment-8043011826) [it too](https://github.com/WB-DevWorld/DonLoft/issues/122#issuecomment-8043128212). DonLoft's repair is in pull request 119, not merged yet. It misses a mark in single quotes or in the `rdf:resource` form (tested on its pattern), and a mark that stands only in a C2PA block.
+4. **VERIFIED by a test: both systems remove the "made with AI" mark.** A JPEG with `DigitalSourceType` set to `trainedAlgorithmicMedia` lost it in DonLoft's 1600 pixel size and in the picture store's JPEG and WebP. We found nothing in either system that makes pictures with AI today; pictures from suppliers may carry the mark. The storefront's and Matlao's own smaller copies [lost](https://github.com/WB-DevWorld/DonLoft/issues/122#issuecomment-8043011826) [it too](https://github.com/WB-DevWorld/DonLoft/issues/122#issuecomment-8043128212). DonLoft's repair is merged ([pull request 119](https://github.com/WB-DevWorld/DonLoft/pull/119), inside [130](https://github.com/WB-DevWorld/DonLoft/pull/130)) and covers the mark in every form of XMP that we know. It still misses a mark that stands only in a C2PA block.
 5. **VERIFIED: 2048 is just above one Jumia limit.** The picture store's JPEG is up to 2048 pixels, that page allows 2000. No picture has been stored yet, so a change costs nothing now. Later every picture is made again and gets a new address.
 6. **VERIFIED: a size guide has no place.** Ten kinds differ by a size on the label, four of them ask staff to photograph the size chart, and none of the PIM's 14 media roles is a size guide. A shop cannot tell it from any other picture.
 7. **VERIFIED: any PDF placed on a product goes public** once the listing is approved and the store is on. Evidence in the PIM stays private, but is marked "Use in Write-ups" from the start, and such rows go to the AI provider when a write-up is made and the AI is switched on. A supplier's invoice should do neither.
@@ -140,21 +140,21 @@ PF1 to PF10 as first written on 24 December. What they became is in [What the te
 
 ### Who does what
 
-Nothing here is needed for the opening. "Built" means in an open pull request, not live. The PIM and Bridge teams hold theirs back until their production update, planned for Sunday 27 December. **Teams can still correct their row in issue 122 until Friday 25 December, 18:00 Ghana time.**
+Nothing here is needed for the opening. "Built" means that the code exists, not that it is live. The PIM and Bridge work is [merged](https://github.com/WB-DevWorld/DonLoft/issues/122#issuecomment-8044671641) and comes with PIM 0.34.0 and Bridge 0.28.0, on staging first. The day for production is not fixed, and the picture store stays off for real shops until then. **Teams can still correct their row in issue 122 until Friday 25 December, 18:00 Ghana time.**
 
-| Who | Next step | State on 24 December | Expected result |
+| Who | Next step | State on 25 December, 01:15 UTC | Expected result |
 | --- | --- | --- | --- |
-| Bridge | PF6, PF7, PF11, PF12: [pull request 118](https://github.com/WB-DevWorld/cetech_commerce_bridge/pull/118) | Built, not tried on a real bucket | One safe publisher for shop files |
+| Bridge | PF6, PF7, PF11, PF12: [pull request 118](https://github.com/WB-DevWorld/cetech_commerce_bridge/pull/118) | Merged, not tried on a real bucket | One safe publisher for shop files |
 | Bridge | A neutral public address, before the first real picture | Waits for the owner's bucket | Addresses that outlive the system behind them |
 | Bridge | A list of taken-down files that outlives a restore | After the opening | A removed file stays gone |
-| PIM | PF3, PF4, PF7, PF13: [pull request 111](https://github.com/WB-DevWorld/cetech_pim/pull/111). PF8: [110](https://github.com/WB-DevWorld/cetech_pim/pull/110) | Built. No member of staff has tried it | Private papers can't slip into a shop |
+| PIM | PF3, PF4, PF7, PF13: [pull request 111](https://github.com/WB-DevWorld/cetech_pim/pull/111). PF8: [110](https://github.com/WB-DevWorld/cetech_pim/pull/110) | Merged. No member of staff has tried it. The PIM doesn't refuse a wrong size line yet, so a shop shows such text as it stands | Private papers can't slip into a shop |
 | PIM | The tick "made with AI", and PF5 with the work on used goods | Agreed, not built | |
 | Storefront | The size table, the marks, a "no picture" view | Not built | Fewer wrong sizes |
 | Storefront, Matlao | Keep the AI mark in their own copies | Built, not merged | |
 | Medusa | Refuse product files in Medusa Admin | Offered, after the opening | One publisher less |
-| DonLoft | Keep the AI mark: [pull request 119](https://github.com/WB-DevWorld/DonLoft/pull/119). C2PA later | IPTC built, C2PA not | |
+| DonLoft | Keep the AI mark: [pull request 119](https://github.com/WB-DevWorld/DonLoft/pull/119). C2PA later | IPTC merged and on staging, C2PA not built | |
 | DonLoft | Virus scanner on staging, then a file request tried with the twenty products of issue 157 | Waits for memory on the server | We learn if staff find it quicker than mail |
-| DonLoft | A list of what was ended that survives the loss of the database: [pull request 125](https://github.com/WB-DevWorld/DonLoft/pull/125) | Built and tested, not on staging when this was written | A withdrawn share stays withdrawn |
+| DonLoft | A list of what was ended that survives the loss of the database: [pull request 125](https://github.com/WB-DevWorld/DonLoft/pull/125) | Merged and on staging. The copies off the server are not switched on | A withdrawn share stays withdrawn |
 
 ### Still open
 
