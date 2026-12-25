@@ -12,6 +12,7 @@ import { cleanName } from '../names.ts'
 import { PHOTO_PROFILE, PHOTO_TYPES } from '../renditions.ts'
 import { isSafe } from '../safety.ts'
 import { LATEST_SAFE, LIVE_GRANT, openGrant, reached, reachedFolder, shownId, type Grant } from '../shares.ts'
+import { labelOf, noteOpened } from '../sensitive.ts'
 import { storeOf } from '../storage.ts'
 import { NOT_TAKEN_DOWN, outsideVersion } from '../takedown.ts'
 import { makeFolder } from './items.ts'
@@ -105,9 +106,11 @@ export const sharedRoutes =
            WHERE e.scope_id = $1 AND e.parent_id = $2 AND e.state = 'active'
              AND NOT EXISTS (SELECT 1 FROM share_cut x WHERE x.scope_id = $1 AND x.grant_id = $3 AND x.entry_id = e.id)
              AND ${NOT_TAKEN_DOWN}
+             -- Labelled things are shared on their own, unless what was shared is labelled itself.
+             AND ($8 OR e.sensitivity IS NULL)
              AND ($4::int IS NULL OR ((e.kind = 'file')::int, e.normalized_name, e.id) > ($4::int, $5::text, $6::uuid))
            ORDER BY (e.kind = 'file')::int, e.normalized_name, e.id LIMIT $7`,
-          [g.scope_id, folder, g.id, after?.[0] ?? null, after?.[1] ?? null, after?.[2] ?? null, p.limit + 1],
+          [g.scope_id, folder, g.id, after?.[0] ?? null, after?.[1] ?? null, after?.[2] ?? null, p.limit + 1, !!(await labelOf(q, g.scope_id, g.file_id))],
         )
         const rows = r.rows.slice(0, p.limit)
         const last = rows.at(-1)
@@ -129,9 +132,10 @@ export const sharedRoutes =
         const g = await openGrant(q, actor, req.params.accessId, 'downloader', true)
         const found = await shownVersion(q, g, req.params.itemId, wanted)
         if (device) await rememberCopy(q, g, device)
+        await noteOpened(q, actor, found.file, found.version.id, 'download', req.id)
         return found
       })
-      return sendVersion(req, reply, store, version, file.display_name, { scopeId: file.scope_id, kind: 'shared' })
+      return sendVersion(req, reply, store, version, file.display_name, { scopeId: file.scope_id, kind: 'shared', sensitive: !!file.sensitive })
     })
 
     // To look at in the page. A photo comes in its largest served size, not as the original, or with
@@ -145,6 +149,7 @@ export const sharedRoutes =
       const { file, version, size } = await db.tx(async (q) => {
         const g = await openGrant(q, actor, req.params.accessId, 'viewer', true)
         const found = await shownVersion(q, g, req.params.itemId, wanted)
+        await noteOpened(q, actor, found.file, found.version.id, 'look', req.id)
         if (width) {
           const small = await smallPicture(q, g.scope_id, found.version.id, width)
           if (device) await rememberCopy(q, g, device)

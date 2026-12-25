@@ -8,6 +8,8 @@ export type ActivityAction =
   | 'file.copied'
   | 'item.renamed'
   | 'item.moved'
+  | 'item.labelled'
+  | 'item.unlabelled'
   | 'item.trashed'
   | 'item.restored'
   | 'item.purged'

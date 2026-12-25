@@ -9,6 +9,7 @@ import { normalizeEmail, queueInvite } from '../email.ts'
 import { ApiError, badRequest, conflict, notFound } from '../errors.ts'
 import { once } from '../idempotency.ts'
 import { checkShare, giveAccess, mayBeShared, shownId, type ShareRole } from '../shares.ts'
+import { INVITE_DAYS, refuseSensitive } from '../sensitive.ts'
 import { outsideVersion } from '../takedown.ts'
 
 /**
@@ -91,6 +92,8 @@ export const inviteRoutes =
           const versionId = body.versionId ?? null
           checkShare(file.kind, versionId, body.role)
           await mayBeShared(q, file, versionId)
+          if (body.anyone) refuseSensitive(file)
+          const days = file.sensitive ? Math.min(body.days, INVITE_DAYS) : body.days
           // The token is returned once; only its digest is kept.
           const token = randomBytes(24).toString('base64url')
           const r = await q.query<InviteRow>(
@@ -98,7 +101,7 @@ export const inviteRoutes =
                INSERT INTO access_invite (scope_id, file_id, version_id, label, role, token_digest, created_by, expires_at, email)
                VALUES ($1, $2, $3, $4, $5, $6, $7, now() + make_interval(days => $8::int), $9) RETURNING *
              ) SELECT ${COLUMNS} FROM i LEFT JOIN principal p ON p.id = i.claimed_by`,
-            [scopeId, file.id, body.versionId ?? null, label, body.role, digest(token), actor.principalId, body.days, email],
+            [scopeId, file.id, body.versionId ?? null, label, body.role, digest(token), actor.principalId, days, email],
           )
           const invite = r.rows[0]!
           await q.query(
@@ -196,6 +199,7 @@ export const inviteRoutes =
           const file = await liveEntry(q, i.scope_id, i.file_id)
           const now = await shownId(q, file, i.version_id)
           if (now) await outsideVersion(q, i.scope_id, i.file_id, now)
+          if (!i.email) refuseSensitive(file)
         } catch (e) {
           if (e instanceof ApiError && e.code === 'being_checked') throw e
           throw new ApiError(404, 'not_found', 'What was shared is no longer available.')

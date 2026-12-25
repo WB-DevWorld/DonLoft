@@ -17,6 +17,7 @@ import { RateLimiter, clientIp, enforce } from '../ratelimit.ts'
 import { pageSettings } from '../pages.ts'
 import { publicTraffic } from '../traffic.ts'
 import { safeSql } from '../safety.ts'
+import { refuseSensitive } from '../sensitive.ts'
 import { outsideVersion, refuseIfTakenDown } from '../takedown.ts'
 import { liveVersion, noSize, sendPicture, sendVersion, smallPicture, WIDTH } from './versions.ts'
 
@@ -167,7 +168,9 @@ export async function resolveLink(q: Queryable, req: FastifyRequest, t: string) 
     versionId = safe.rows[0]?.id ?? versionId
   }
   try {
-    const { version } = await outsideVersion(q, l.scope_id, l.file_id, versionId!)
+    const { file, version } = await outsideVersion(q, l.scope_id, l.file_id, versionId!)
+    // Labelling ends its links. This holds if one was missed.
+    if (file.sensitive) throw gone()
     return { link: l, version, name }
   } catch (e) {
     if (e instanceof ApiError && e.code === 'being_checked') throw e
@@ -211,6 +214,7 @@ export const linkRoutes =
       return db.tx(async (q) => {
         await requireSharing(q, actor, scopeId)
         const file = await ownerFile(q, req, actor)
+        refuseSensitive(file)
         let versionId: string | null = null
         if (body.mode === 'pinned') {
           versionId = body.versionId ?? file.current_version_id!
@@ -345,6 +349,7 @@ export const linkRoutes =
         await requireSharing(q, actor, req.params.scopeId)
         const file = await ownerFile(q, req, actor)
         const { scopeId } = req.params
+        refuseSensitive(file)
         await liveVersion(q, scopeId, file.id, body.versionId)
         await refuseIfTakenDown(q, scopeId, body.versionId)
         const name = cleanName(body.name ?? file.display_name).display

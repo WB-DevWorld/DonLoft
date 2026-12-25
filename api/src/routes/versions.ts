@@ -11,6 +11,7 @@ import type { TransferKind } from '../meter.ts'
 import { attachment } from '../media.ts'
 import { PHOTO_PROFILE } from '../renditions.ts'
 import { assertSafe, withSafety, type Safety } from '../safety.ts'
+import { noteOpened } from '../sensitive.ts'
 import { allStores, readObject, type BlobStore, type ByteRange } from '../storage.ts'
 import type { FastifyReply, FastifyRequest } from 'fastify'
 
@@ -131,9 +132,15 @@ export const versionRoutes =
         const actor = actorOf(req)
         const { file, version } = await db.tx(async (q) => {
           await requireRole(q, actor, req.params.scopeId, 'viewer')
-          return liveVersion(q, req.params.scopeId, req.params.itemId, req.params.versionId)
+          const found = await liveVersion(q, req.params.scopeId, req.params.itemId, req.params.versionId)
+          await noteOpened(q, actor, found.file, found.version.id, 'download', req.id)
+          return found
         })
-        return sendVersion(req, reply, store, version, file.display_name, { scopeId: req.params.scopeId, kind: 'files' })
+        return sendVersion(req, reply, store, version, file.display_name, {
+          scopeId: req.params.scopeId,
+          kind: 'files',
+          sensitive: !!file.sensitive,
+        })
       },
     )
 
@@ -165,7 +172,8 @@ export const versionRoutes =
       const profile = req.params.profile ?? PHOTO_PROFILE
       const r = await db.tx(async (q) => {
         await requireRole(q, actor, req.params.scopeId, 'viewer')
-        const { version } = await liveVersion(q, req.params.scopeId, req.params.itemId, req.params.versionId)
+        const { file, version } = await liveVersion(q, req.params.scopeId, req.params.itemId, req.params.versionId)
+        await noteOpened(q, actor, file, version.id, 'look', req.id)
         if (!/^[a-z0-9]{1,16}$/.test(req.params.variant) || !/^[a-z0-9-]{1,32}$/.test(profile)) throw notFound()
         const found = await q.query<{
           media_type: string
@@ -268,15 +276,18 @@ export async function sendVersion(
   store: BlobStore,
   version: { byte_length: number; sha256: Uint8Array; media_type: string; account_id: string; locator: string },
   name: string,
-  /** Whose usage this is, and of which kind (src/meter.ts). */
-  usage: { scopeId: string; kind: TransferKind },
+  /**
+   * Whose usage this is, and of which kind (src/meter.ts). A labelled file never gets a storage address,
+   * which works for whoever holds it.
+   */
+  { sensitive, ...usage }: { scopeId: string; kind: TransferKind; sensitive?: boolean },
   /** To look at, for someone who may not download: never a storage address, and no name to save it under. */
   look = false,
 ) {
   const size = version.byte_length
   const sha = Buffer.from(version.sha256)
   const direct = allStores(store).find((s) => s.account === version.account_id)?.direct
-  if (!look && (req.query as { address?: string }).address === '1' && direct && size > 0) {
+  if (!look && !sensitive && (req.query as { address?: string }).address === '1' && direct && size > 0) {
     const a = await direct.signRead(version.locator, {
       disposition: attachment(name),
       mediaType: version.media_type,

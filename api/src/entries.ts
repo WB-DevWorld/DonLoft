@@ -32,6 +32,15 @@ export interface EntryRow {
   version_by?: { id: string; name: string } | null
   /** Set while it may not be deleted for good (src/holds.ts). */
   kept?: { until: string | null } | null
+  /** The label that covers it (src/sensitive.ts). */
+  sensitive?: Label | null
+}
+
+export type Sensitivity = 'identity' | 'money' | 'legal'
+/** Without `folder` the item carries the label itself; otherwise that folder above it does. */
+export interface Label {
+  kind: Sensitivity
+  folder?: string
 }
 
 /** One person's marks on an entry (migration 0005). */
@@ -57,6 +66,18 @@ const KEPT_COLUMN = `(SELECT json_build_object('until', CASE WHEN bool_and(h.ret
    FROM file_hold h WHERE h.scope_id = e.scope_id AND h.file_id = e.id AND h.released_at IS NULL
      AND (h.retain_until IS NULL OR h.retain_until > now()) HAVING count(*) > 0) AS kept`
 
+/**
+ * For entry e: the label that covers it, its own or that of the nearest labelled folder above it. Most
+ * workspaces have none, and then nothing is walked.
+ */
+export const LABEL = `(CASE WHEN EXISTS (SELECT 1 FROM entry any_label WHERE any_label.scope_id = e.scope_id AND any_label.sensitivity IS NOT NULL) THEN (
+   WITH RECURSIVE above AS (
+     SELECT e.parent_id AS parent_id, e.sensitivity AS kind, NULL::text AS folder, 0 AS n
+     UNION ALL
+     SELECT f.parent_id, f.sensitivity, f.display_name, above.n + 1 FROM entry f JOIN above ON f.scope_id = e.scope_id AND f.id = above.parent_id
+     WHERE above.kind IS NULL
+   ) SELECT json_strip_nulls(json_build_object('kind', kind, 'folder', folder)) FROM above WHERE kind IS NOT NULL ORDER BY n LIMIT 1) END)`
+
 /** Columns for an entry plus its current content's size and type. */
 export const ENTRY_COLUMNS = `e.scope_id, e.id, e.kind, e.parent_id, e.display_name, e.normalized_name, e.state,
   e.revision, e.current_version_id, e.modified_at, e.trashed_at, e.expires_at, c.byte_length, c.media_type,
@@ -65,7 +86,7 @@ export const ENTRY_COLUMNS = `e.scope_id, e.id, e.kind, e.parent_id, e.display_n
   (SELECT json_build_object('id', a.id, 'name', coalesce(a.display_name, '')) FROM principal a WHERE a.id = e.responsible_id) AS responsible,
   (SELECT json_build_object('id', a.id, 'name', coalesce(a.display_name, '')) FROM file_version w JOIN principal a ON a.id = w.created_by
    WHERE w.scope_id = e.scope_id AND w.id = e.current_version_id) AS version_by,
-  ${KEPT_COLUMN}`
+  ${KEPT_COLUMN}, ${LABEL} AS sensitive`
 export const ENTRY_FROM = `entry e
   LEFT JOIN file_version v ON v.scope_id = e.scope_id AND v.id = e.current_version_id
   LEFT JOIN content c ON c.scope_id = v.scope_id AND c.id = v.content_id`
@@ -86,7 +107,7 @@ export function toEntry(
       ? [
           ...(open ? ['preview', 'download'] : []),
           ...(write ? ['replace', 'manage'] : []),
-          ...(open && role === 'owner' ? ['publish', 'export'] : []),
+          ...(open && role === 'owner' ? [...(e.sensitive ? [] : ['publish']), 'export'] : []),
         ]
       : write
         ? ['manage']
@@ -107,6 +128,7 @@ export function toEntry(
     ...(e.deletes_at ? { deletesAt: iso(e.deletes_at) } : {}),
     ...(e.expires_at ? { expiresAt: iso(e.expires_at) } : {}),
     ...(e.kept ? { kept: e.kept.until ? { until: iso(e.kept.until) } : {} } : {}),
+    ...(e.sensitive ? { sensitive: e.sensitive } : {}),
     ...(mark?.color ? { color: mark.color } : {}),
     ...(mark?.sharedWith?.length ? { sharedWith: mark.sharedWith } : {}),
     ...(mark?.review ? { review: mark.review } : {}),

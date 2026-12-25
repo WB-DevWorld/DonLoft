@@ -951,6 +951,73 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/Hold'}
         default: {$ref: '#/components/responses/Error'}
+  /v1/scopes/{scopeId}/items/{itemId}/sensitivity:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
+    - $ref: '#/components/parameters/itemId'
+    put:
+      operationId: setSensitivity
+      tags: [Sharing]
+      summary: Mark a file or folder as an identity, money or legal document
+      description: >-
+        Editor to mark, owner to take the mark off with null. A mark on a folder covers everything in it. Marking ends
+        review links, public pages, gallery places and invitations for anyone, for good, and gives people and apps
+        that have access an end date (35-sensitive-files.md). Afterwards those answer 403 sensitive_item.
+      security: *change
+      parameters:
+      - $ref: '#/components/parameters/Key'
+      - $ref: '#/components/parameters/Revision'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [kind]
+              properties:
+                kind:
+                  oneOf:
+                  - $ref: '#/components/schemas/Sensitivity'
+                  - type: 'null'
+      responses:
+        '200': {$ref: '#/components/responses/Entry'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/scopes/{scopeId}/items/{itemId}/opens:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
+    - $ref: '#/components/parameters/itemId'
+    get:
+      operationId: listOpens
+      tags: [Sharing]
+      summary: Who opened a sensitive file, or anything in a folder, newest first (at most 200)
+      description: >-
+        Owner. Only what was opened while marked as sensitive is noted, at most once an hour for the same person,
+        version and way of opening.
+      responses:
+        '200':
+          description: Who opened what
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [fileId, fileName, name, member, how, at]
+                      properties:
+                        fileId: {type: string, format: uuid}
+                        fileName: {type: string}
+                        name: {type: string, description: The person or app.}
+                        member: {type: boolean, description: Whether they belong to the workspace now.}
+                        how: {enum: [download, look], description: look is a preview or a smaller picture.}
+                        at: {type: string, format: date-time}
+        default: {$ref: '#/components/responses/Error'}
   /v1/scopes/{scopeId}/items/{itemId}/ended-sharing:
     parameters:
     - $ref: '#/components/parameters/scopeId'
@@ -1575,7 +1642,7 @@ paths:
                 principalId: {type: string, format: uuid}
                 versionId: {type: string, format: uuid}
                 role: {$ref: '#/components/schemas/ShareRole'}
-                expiresAt: {type: string, format: date-time, description: In the future. Without it the grant does not expire.}
+                expiresAt: {type: string, format: date-time, description: 'In the future. Without it the grant does not expire, except on something marked as sensitive: 7 days, or the end the person already had, and never more than 30.'}
       responses:
         '201':
           description: The grant
@@ -1613,7 +1680,8 @@ paths:
       description: >-
         Editor. With `email`, only someone whose AccessLobby sign-in has that address verified can use it. With
         `anyone`, the first person to sign in with the token gets the access. When the server sends email, a named
-        invitation is also emailed. versionId and role mean the same as in createGrant.
+        invitation is also emailed. versionId and role mean the same as in createGrant. For something marked as
+        sensitive, `anyone` answers 403 sensitive_item and an invitation lasts at most 7 days.
       security: *change
       parameters:
       - $ref: '#/components/parameters/Key'
@@ -3806,7 +3874,8 @@ paths:
       summary: Let an app download one version of a file until a date
       description: >-
         Editor. The app must be one of listHandoffApps and ready, or the answer is 409 app_not_ready. Handing the same
-        version to the same app again ends the earlier handoff. Moving the file to Trash ends it for good.
+        version to the same app again ends the earlier handoff. Moving the file to Trash ends it for good. A file marked
+        as sensitive is given for at most 7 days; expiresAt says until when.
       security: *change
       parameters:
       - $ref: '#/components/parameters/Key'
@@ -5447,6 +5516,8 @@ components:
           additionalProperties: false
           description: Present while the file may not be deleted for good. Without until, no end is known.
           properties: {until: {type: string, format: date-time}}
+        sensitive:
+          $ref: '#/components/schemas/Sensitive'
         starred: {type: boolean, description: Your own star.}
         color: {type: string, description: Your own colour.}
         tags:
@@ -5560,6 +5631,17 @@ components:
         owner: {enum: [donloft, app]}
         appScopeId: {type: string, format: uuid, description: The workspace of the app that declared it.}
         description: {type: string, maxLength: 200}
+    Sensitivity:
+      enum: [identity, money, legal]
+      description: What makes a file sensitive (35-sensitive-files.md). All three have the same rules.
+    Sensitive:
+      type: object
+      additionalProperties: false
+      description: Present on a file or folder marked as sensitive, itself or by a folder above it.
+      required: [kind]
+      properties:
+        kind: {$ref: '#/components/schemas/Sensitivity'}
+        folder: {type: string, description: Name of the folder above it that carries the mark. Absent when the item does.}
     NewFolder:
       type: object
       additionalProperties: false

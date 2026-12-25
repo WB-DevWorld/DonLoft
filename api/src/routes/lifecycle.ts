@@ -16,6 +16,7 @@ import { once, type Outcome } from '../idempotency.ts'
 import { cleanName } from '../names.ts'
 import { commit } from '../quota.ts'
 import { assertSafe, type Safety } from '../safety.ts'
+import { closeSensitive, labelOf } from '../sensitive.ts'
 import { cutAbove, newlyReached, rejoin } from '../shares.ts'
 import { accountsOf, storeOf, type BlobStore } from '../storage.ts'
 import { assertNameFree } from './items.ts'
@@ -138,6 +139,16 @@ export async function changeItem(
      WHERE scope_id = $1 AND id = $2`,
     [scopeId, item.id, name.display, name.normalized, parentId, change.expiresAt === null],
   )
+  if (parentId !== item.parent_id) {
+    const label = await labelOf(q, scopeId, item.id)
+    if (label && !item.sensitive) {
+      await closeSensitive(q, scopeId, item.id)
+      await noteActivity(q, scopeId, actor.principalId, 'item.labelled', item.id, { kind: label.kind })
+    }
+    // Out of a labelled folder: the label stays on it. Taking it off is a decision of its own.
+    if (!label && item.sensitive)
+      await q.query('UPDATE entry SET sensitivity = $3 WHERE scope_id = $1 AND id = $2', [scopeId, item.id, item.sensitive.kind])
+  }
   const e = await reload(q, scopeId, item.id)
   if (name.display !== item.display_name)
     await noteActivity(q, scopeId, actor.principalId, 'item.renamed', item.id, { from: item.display_name })

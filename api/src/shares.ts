@@ -5,6 +5,7 @@ import { ApiError, badRequest, notFound } from './errors.ts'
 import { emit } from './events.ts'
 import { liveVersion } from './routes/versions.ts'
 import { safeSql } from './safety.ts'
+import { labelOf, shareEnd } from './sensitive.ts'
 import { hideTakenDown, refuseIfTakenDown } from './takedown.ts'
 
 /**
@@ -55,11 +56,16 @@ export async function openGrant(q: Queryable, actor: Actor, accessId: string, ne
 
 /** An item and every folder above it, with the items between, for finding grants above an item. */
 const UP = `WITH RECURSIVE up AS (
-    SELECT id, parent_id, ARRAY[id] AS path FROM entry WHERE scope_id = $1 AND id = $2
+    SELECT id, parent_id, ARRAY[id] AS path, sensitivity, false AS label_below FROM entry WHERE scope_id = $1 AND id = $2
     UNION ALL
-    SELECT p.id, p.parent_id, up.path || p.id FROM entry p JOIN up ON p.scope_id = $1 AND p.id = up.parent_id
+    SELECT p.id, p.parent_id, up.path || p.id, p.sensitivity, up.label_below OR up.sensitivity IS NOT NULL FROM entry p JOIN up ON p.scope_id = $1 AND p.id = up.parent_id
   )`
-const NOT_CUT = `NOT EXISTS (SELECT 1 FROM share_cut c WHERE c.scope_id = $1 AND c.grant_id = g.id AND c.entry_id = ANY(up.path))`
+/**
+ * Sharing a folder does not give away what is labelled inside it (src/sensitive.ts), unless the shared
+ * folder is covered by a label itself.
+ */
+const LABEL_ALLOWS = `(NOT up.label_below OR EXISTS (SELECT 1 FROM up t WHERE t.sensitivity IS NOT NULL AND cardinality(t.path) >= cardinality(up.path)))`
+const REACHES = `${LABEL_ALLOWS} AND NOT EXISTS (SELECT 1 FROM share_cut c WHERE c.scope_id = $1 AND c.grant_id = g.id AND c.entry_id = ANY(up.path))`
 
 /** A live item this grant reaches: the shared item itself, or something inside the shared folder. */
 export async function reached(q: Queryable, g: Grant, itemId: string, lock = false): Promise<EntryRow> {
@@ -67,7 +73,7 @@ export async function reached(q: Queryable, g: Grant, itemId: string, lock = fal
   // Blocked by staff: gone for everyone outside the workspace, for changes too.
   if (!g.version_id && e.current_version_id) await hideTakenDown(q, g.scope_id, e.current_version_id)
   if (e.id === g.file_id) return e
-  const r = await q.query(`${UP} SELECT 1 FROM up JOIN access_grant g ON g.scope_id = $1 AND g.id = $3 AND g.file_id = up.id WHERE ${NOT_CUT}`, [
+  const r = await q.query(`${UP} SELECT 1 FROM up JOIN access_grant g ON g.scope_id = $1 AND g.id = $3 AND g.file_id = up.id WHERE ${REACHES}`, [
     g.scope_id,
     e.id,
     g.id,
@@ -119,7 +125,7 @@ export async function grantsAbove(q: Queryable, scopeId: string, itemId: string,
      FROM up JOIN access_grant g ON g.scope_id = $1 AND g.file_id = up.id AND ${LIVE_GRANT}
      JOIN entry f ON f.scope_id = $1 AND f.id = up.id
      JOIN principal p ON p.id = g.principal_id
-     WHERE up.id <> $2 ${cut ? '' : `AND ${NOT_CUT}`} ORDER BY p.display_name, g.id`,
+     WHERE up.id <> $2 ${cut ? '' : `AND ${REACHES}`} ORDER BY p.display_name, g.id`,
     [scopeId, itemId],
   )
   return r.rows
@@ -128,7 +134,7 @@ export async function grantsAbove(q: Queryable, scopeId: string, itemId: string,
 async function grantsInto(q: Queryable, scopeId: string, folderId: string | null) {
   if (!folderId) return []
   const r = await q.query<{ id: string }>(
-    `${UP} SELECT g.id FROM up JOIN access_grant g ON g.scope_id = $1 AND g.file_id = up.id AND ${LIVE_GRANT} WHERE ${NOT_CUT}`,
+    `${UP} SELECT g.id FROM up JOIN access_grant g ON g.scope_id = $1 AND g.file_id = up.id AND ${LIVE_GRANT} WHERE ${REACHES}`,
     [scopeId, folderId],
   )
   return r.rows.map((g) => g.id)
@@ -146,13 +152,16 @@ export async function rejoin(q: Queryable, scopeId: string, itemId: string, gran
   if (grantIds.length)
     await q.query('DELETE FROM share_cut WHERE scope_id = $1 AND entry_id = $2 AND grant_id = ANY($3::uuid[])', [scopeId, itemId, grantIds])
 }
-/** After a restore: nobody reaches the item through a folder above it, whenever that was shared. */
-export async function cutAbove(q: Queryable, scopeId: string, itemId: string) {
+/**
+ * After a restore, or when a label is taken off: nobody reaches the item through a folder above it,
+ * whenever that was shared, except by the grants in `keep`.
+ */
+export async function cutAbove(q: Queryable, scopeId: string, itemId: string, keep: string[] = []) {
   await q.query(
     `${UP} INSERT INTO share_cut (scope_id, grant_id, entry_id)
      SELECT $1, g.id, $2 FROM up JOIN access_grant g ON g.scope_id = $1 AND g.file_id = up.id AND ${LIVE_GRANT}
-     WHERE up.id <> $2 ON CONFLICT DO NOTHING`,
-    [scopeId, itemId],
+     WHERE up.id <> $2 AND g.id <> ALL($3::uuid[]) ON CONFLICT DO NOTHING`,
+    [scopeId, itemId, keep],
   )
 }
 
@@ -164,18 +173,22 @@ export async function giveAccess(
   q: Queryable,
   to: { scopeId: string; itemId: string; versionId: string | null; principalId: string; role: ShareRole; by: string; expiresAt?: string | null },
 ): Promise<Grant> {
+  const label = await labelOf(q, to.scopeId, to.itemId)
   const event = (id: string) => ({ accessId: id, ...(to.versionId ? { versionId: to.versionId } : {}) })
-  const old = await q.query<{ id: string }>(
+  const old = await q.query<{ id: string; expires_at: Date | string | null }>(
     `UPDATE access_grant SET revoked_at = now()
-     WHERE scope_id = $1 AND file_id = $2 AND version_id IS NOT DISTINCT FROM $3::uuid AND principal_id = $4 AND revoked_at IS NULL RETURNING id`,
+     WHERE scope_id = $1 AND file_id = $2 AND version_id IS NOT DISTINCT FROM $3::uuid AND principal_id = $4 AND revoked_at IS NULL RETURNING id, expires_at`,
     [to.scopeId, to.itemId, to.versionId, to.principalId],
   )
   for (const o of old.rows) await emit(q, to.scopeId, 'grant.revoked', to.itemId, event(o.id))
+  // Labelled things are shared for a limited time. Changing what someone may do keeps the end they had.
+  const had = old.rows.find((o) => o.expires_at && new Date(o.expires_at) > new Date())?.expires_at
+  const expiresAt = label ? shareEnd(to.expiresAt ?? had) : (to.expiresAt ?? null)
   const g = (
     await q.query<Grant>(
       `INSERT INTO access_grant AS g (scope_id, file_id, version_id, principal_id, role, created_by, expires_at)
        VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING ${GRANT_COLUMNS}`,
-      [to.scopeId, to.itemId, to.versionId, to.principalId, to.role, to.by, to.expiresAt ?? null],
+      [to.scopeId, to.itemId, to.versionId, to.principalId, to.role, to.by, expiresAt],
     )
   ).rows[0]!
   // Changing what someone may do must not bring back what was taken out of the folder's reach.

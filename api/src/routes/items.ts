@@ -29,6 +29,7 @@ import { handoffsFor } from './handoffs.ts'
 import { linksFor } from './links.ts'
 import { blockedIn } from '../takedown.ts'
 import { commit, reserve } from '../quota.ts'
+import { labelOf } from '../sensitive.ts'
 import { newlyReached } from '../shares.ts'
 import { randomUUID } from 'node:crypto'
 
@@ -218,6 +219,9 @@ export const itemRoutes =
             [scopeId, fileId, content_id, actor.principalId],
           )
           await q.query(`UPDATE entry SET current_version_id = $3 WHERE scope_id = $1 AND id = $2`, [scopeId, fileId, nv.rows[0]!.id])
+          // A copy is as sensitive as what it was made from.
+          if (src.sensitive && !(await labelOf(q, scopeId, fileId)))
+            await q.query('UPDATE entry SET sensitivity = $3 WHERE scope_id = $1 AND id = $2', [scopeId, fileId, src.sensitive.kind])
           await carryAbout(q, scopeId, src.current_version_id, nv.rows[0]!.id)
           await commit(q, scopeId, fileId, content_id, bytes, bytes, opId)
           await emit(q, scopeId, 'entry.created', fileId, { copiedFrom: src.id })

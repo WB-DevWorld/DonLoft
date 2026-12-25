@@ -83,7 +83,12 @@ export async function endSharing(q: Queryable, scopeId: string, ids: string[]) {
     args,
   )
   await q.query(`UPDATE file_request SET token = NULL WHERE scope_id = $1 AND folder_id = ANY($2::uuid[])`, args)
-  // Drop the files from every collection. A gallery with nothing left is withdrawn.
+  await dropPins(q, scopeId, ids)
+}
+
+/** Drop the files from every collection. A gallery with nothing left is withdrawn. */
+export async function dropPins(q: Queryable, scopeId: string, ids: string[]) {
+  const args = [scopeId, ids]
   const pins = (edition: string) =>
     `CASE WHEN ${edition} IS NULL THEN NULL ELSE jsonb_set(${edition}, '{pins}', coalesce((
        SELECT jsonb_agg(p ORDER BY n) FROM jsonb_array_elements(${edition} -> 'pins') WITH ORDINALITY x (p, n)
@@ -115,7 +120,8 @@ interface EndedRow {
   ended_at: Date | string
 }
 
-const BELOW = `WITH RECURSIVE down AS (
+/** An item and every live item below it. */
+export const BELOW = `WITH RECURSIVE down AS (
     SELECT id FROM entry WHERE scope_id = $1 AND id = $2
     UNION ALL
     SELECT c.id FROM entry c JOIN down ON c.scope_id = $1 AND c.parent_id = down.id WHERE c.state = 'active'

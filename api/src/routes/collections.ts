@@ -21,6 +21,7 @@ import { publicTraffic } from '../traffic.ts'
 import { chooseStore } from '../store-rules.ts'
 import { saveContent } from '../safety.ts'
 import { checkUploadSize } from '../usage.ts'
+import { refuseSensitive } from '../sensitive.ts'
 import { blockedIn, outsideVersion, refuseIfTakenDown, refuseTarget, targetTakenDown, type Blocked } from '../takedown.ts'
 import { liveVersion, sendPicture, sendVersion, smallPicture, WIDTH } from './versions.ts'
 
@@ -66,15 +67,16 @@ const iso = (d: Date | string) => new Date(d).toISOString()
 type Ed = z.infer<typeof Edition>
 
 /** Every pin must name a different live file in the scope and one of its versions. */
-async function checkPins(q: Queryable, scopeId: string, ed: Ed) {
+async function checkPins(q: Queryable, scopeId: string, ed: Ed, publish = false) {
   if (new Set(ed.pins.map((p) => p.itemId)).size !== ed.pins.length)
     throw badRequest('duplicate_pin', 'Each file can be in a collection once.')
   for (const p of ed.pins) {
     try {
-      await liveVersion(q, scopeId, p.itemId, p.versionId)
+      const { file } = await liveVersion(q, scopeId, p.itemId, p.versionId)
+      if (publish) refuseSensitive(file)
     } catch (e) {
-      // Being checked or blocked says more than "your selection has changed".
-      if (e instanceof ApiError && e.status === 409) throw e
+      // Being checked, blocked or labelled says more than "your selection has changed".
+      if (e instanceof ApiError && (e.status === 409 || e.code === 'sensitive_item')) throw e
       throw badRequest('pin_unavailable', 'Your selection has changed. Remove any unavailable files and try again.')
     }
   }
@@ -132,8 +134,8 @@ export async function gallery(q: Queryable, t: string) {
   const files = []
   for (const p of c.published.pins) {
     try {
-      const { version } = await outsideVersion(q, c.scope_id, p.itemId, p.versionId)
-      files.push({ pin: p, version })
+      const { file, version } = await outsideVersion(q, c.scope_id, p.itemId, p.versionId)
+      if (!file.sensitive) files.push({ pin: p, version })
     } catch {}
   }
   if (!files.length) throw new ApiError(404, 'link_unavailable', 'This collection is not published.')
@@ -194,7 +196,7 @@ export const collectionRoutes =
         await (body.published ? requireSharing(q, actor, scopeId) : requireRole(q, actor, scopeId, 'editor'))
         await lockTree(q, scopeId)
         const draft = body.draft ? await checkPins(q, scopeId, body.draft) : null
-        const published = body.published ? await checkPins(q, scopeId, body.published) : null
+        const published = body.published ? await checkPins(q, scopeId, body.published, true) : null
         if (published) {
           await refuseTarget(q, scopeId, 'collection', id)
           for (const p of published.pins) await refuseIfTakenDown(q, scopeId, p.versionId)

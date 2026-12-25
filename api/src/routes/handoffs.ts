@@ -10,6 +10,7 @@ import { emit, endHandoffs } from '../events.ts'
 import { once } from '../idempotency.ts'
 import { answerPick, openPick } from './picks.ts'
 import { recordsFor } from './references.ts'
+import { HANDOFF_DAYS, noteOpened } from '../sensitive.ts'
 import { outsideVersion, refuseIfTakenDown } from '../takedown.ts'
 import { liveVersion, sendVersion } from './versions.ts'
 
@@ -189,7 +190,7 @@ export const handoffRoutes =
           const made = await q.query<{ id: string }>(
             `INSERT INTO file_handoff (scope_id, file_id, version_id, app_scope_id, note, created_by, expires_at)
              VALUES ($1, $2, $3, $4, $5, $6, now() + make_interval(days => $7::int)) RETURNING id`,
-            [scopeId, file.id, body.versionId, body.appId, body.note ?? pick?.note ?? null, actor.principalId, body.days],
+            [scopeId, file.id, body.versionId, body.appId, body.note ?? pick?.note ?? null, actor.principalId, file.sensitive ? Math.min(body.days, HANDOFF_DAYS) : body.days],
           )
           const id = made.rows[0]!.id
           await q.query('UPDATE file_reference SET handoff_id = $3 WHERE handoff_scope_id = $1 AND handoff_id = ANY($2::uuid[])', [
@@ -324,8 +325,9 @@ export const handoffRoutes =
         const found = await outsideVersion(q, h.scope_id, h.file_id, h.version_id)
         if (req.method !== 'HEAD')
           await q.query('UPDATE file_handoff SET fetched_at = now() WHERE scope_id = $1 AND id = $2 AND fetched_at IS NULL', [h.scope_id, id.data])
+        await noteOpened(q, actor, found.file, found.version.id, 'download', req.id)
         return found
       })
-      return sendVersion(req, reply, store, version, file.display_name, { scopeId: file.scope_id, kind: 'shared' })
+      return sendVersion(req, reply, store, version, file.display_name, { scopeId: file.scope_id, kind: 'shared', sensitive: !!file.sensitive })
     })
   }

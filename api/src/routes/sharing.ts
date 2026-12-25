@@ -11,6 +11,7 @@ import { emit } from '../events.ts'
 import { once } from '../idempotency.ts'
 import { checkShare, giveAccess, GRANT_COLUMNS, grantsAbove, LATEST_SAFE, LIVE_GRANT, mayBeShared, openGrant, shownId, type Grant } from '../shares.ts'
 import { safeSql } from '../safety.ts'
+import { MAX_SHARE_DAYS, noteOpened } from '../sensitive.ts'
 import { NOT_TAKEN_DOWN, outsideVersion } from '../takedown.ts'
 import { sendVersion } from './versions.ts'
 
@@ -130,6 +131,8 @@ export const sharingRoutes =
           checkShare(file.kind, versionId, body.role)
           if (file.revision !== expected) throw new ApiError(412, 'stale_revision', 'This item changed since you opened it.')
           await mayBeShared(q, file, versionId)
+          if (file.sensitive && body.expiresAt && new Date(body.expiresAt).getTime() > Date.now() + (MAX_SHARE_DAYS * 24 + 1) * 3600_000)
+            throw badRequest('sensitive_expiry', `This is marked as sensitive, so it can be shared for at most ${MAX_SHARE_DAYS} days at a time.`)
           if (body.principalId === actor.principalId) throw badRequest('self_share', 'You already have this item.')
           const person = await q.query(`SELECT 1 FROM principal WHERE id = $1 AND status = 'active' AND kind = 'person'`, [body.principalId])
           if (person.rowCount === 0) throw notFound()
@@ -334,8 +337,9 @@ export const sharingRoutes =
         if (!versionId) throw badRequest('not_a_file', 'This is a folder. Open it and choose a file.')
         const found = await outsideVersion(q, g.scope_id, g.file_id, versionId)
         if (device) await rememberCopy(q, g, device)
+        await noteOpened(q, actor, found.file, found.version.id, 'download', req.id)
         return found
       })
-      return sendVersion(req, reply, store, version, file.display_name, { scopeId: file.scope_id, kind: 'shared' })
+      return sendVersion(req, reply, store, version, file.display_name, { scopeId: file.scope_id, kind: 'shared', sensitive: !!file.sensitive })
     })
   }
