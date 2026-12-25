@@ -2,7 +2,7 @@
 
 **Live copy: [on the working branch](https://github.com/WB-DevWorld/DonLoft/blob/claude/project-thread-95hy5z/docs/handoff/STATUS.md)**, updated every 15 minutes while work is under way. `main` gets a copy with each merge.
 
-**Updated: 25 December 2026, 18:33 UTC** · main `b017a5f`
+**Updated: 25 December 2026, 19:32 UTC** · main `b017a5f`
 
 **Not ready for real users.** Staging works and is healthy. A production launch waits for the owner's items below. Items marked *not checked* have no evidence yet.
 
@@ -133,7 +133,7 @@ Older and technical decisions: [technical decisions](../knowledge/TECHNICAL_DECI
 
 ## Other teams
 
-Main branches read on 25 December, 18:33 UTC, with the Medusa, ERPNext and Tool Tracker live status files searched for DonLoft.
+Main branches read on 25 December, 19:32 UTC, with the Medusa, ERPNext and Tool Tracker live status files searched for DonLoft.
 
 | Team | Read at | What it means for DonLoft |
 | --- | --- | --- |
@@ -159,6 +159,7 @@ Main branches read on 25 December, 18:33 UTC, with the Medusa, ERPNext and Tool 
 
 ## Update log
 
+- 25 December, 19:32 UTC: looked at the other teams' repositories; DonLoft's staging is unchanged.
 - 25 December, 18:33 UTC: the outside check of staging passed again at 18:33. Six teams confirmed their part of the product files page (issue 122); small additions go into 135.
 - 25 December, 17:32 UTC: looked at the other teams' repositories; DonLoft's staging is unchanged.
 - 25 December, 16:33 UTC: the outside check of staging passed again at 16:33. Nothing new in the other teams' repositories.
@@ -168,7 +169,6 @@ Main branches read on 25 December, 18:33 UTC, with the Medusa, ERPNext and Tool 
 - 25 December, 12:33 UTC: the outside check of staging passed again at 12:33. Other teams read; nothing is asked of DonLoft.
 - 25 December, 11:33 UTC: no change on DonLoft's staging, which passed its last outside check at 10:36. Other teams read; nothing is asked of DonLoft.
 - 25 December, 10:33 UTC: the outside check of staging passed again at 10:33. Other teams read; nothing is asked of DonLoft.
-- 25 December, 09:32 UTC: no change on DonLoft's staging. Other teams read; nothing is asked of DonLoft. AccessLobby plans up to three short installs on staging today, each with sign-in away for about 100 seconds.
 
 ## How this file is updated
 
