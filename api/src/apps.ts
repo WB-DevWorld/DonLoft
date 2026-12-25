@@ -33,6 +33,8 @@ interface Entry {
  */
 export const APP_ROUTES: Record<string, AppAccess> = {
   'GET /v1/scopes': 'read',
+  'GET /v1/scopes/:scopeId/spaces': 'read',
+  'PUT /v1/scopes/:scopeId/spaces/:key': 'write',
   'GET /v1/scopes/:scopeId/usage': 'read',
   'GET /v1/scopes/:scopeId/items': 'read',
   'GET /v1/scopes/:scopeId/items/:itemId': 'read',
@@ -72,6 +74,13 @@ export const APP_ROUTES: Record<string, AppAccess> = {
   'PUT /v1/scopes/:scopeId/uploads/:uploadId/parts/:partNumber': 'write',
   'POST /v1/scopes/:scopeId/uploads/:uploadId/complete': 'write',
 }
+
+/**
+ * What belongs to the app as a whole and stays in its main storage: files people gave it, records,
+ * its media key and sizes of its own. Closed in a space (src/routes/spaces.ts).
+ */
+const MAIN_ONLY = /^\w+ \/v1\/scopes\/:scopeId\/(spaces|picks|received|references|media-key)\b|^PUT .*\/renditions\//
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 
 const refused = () =>
   new ApiError(401, 'app_sign_in_failed', 'This app is not signed in. Get a new token from AccessLobby.', {
@@ -181,16 +190,25 @@ export function appSignIn(db: Db, oidc: OidcConfig | null, f: typeof fetch = fet
   return async function appActor(req: FastifyRequest, token: string): Promise<Actor> {
     if (!oidc?.accessLobbyApi || !token) throw refused()
     const entry = await entryOf(token, oidc)
-    const r = await db.query<{ principal_id: string; scope_id: string; state: string }>(
-      `SELECT principal_id, scope_id, state FROM connected_app WHERE issuer = $1 AND accesslobby_id = $2`,
-      [oidc.issuer, entry.identityId],
+    const { scopeId } = (req.params ?? {}) as { scopeId?: string }
+    const r = await db.query<{ principal_id: string; scope_id: string; state: string; space: boolean; main: string }>(
+      `SELECT a.principal_id, a.scope_id, a.state, s.state AS main, x.scope_id IS NOT NULL AS space
+       FROM connected_app a JOIN storage_scope s ON s.id = a.scope_id
+       LEFT JOIN app_space x ON x.app_scope_id = a.scope_id AND x.scope_id = $3::uuid
+       WHERE a.issuer = $1 AND a.accesslobby_id = $2`,
+      [oidc.issuer, entry.identityId, scopeId && UUID.test(scopeId) ? scopeId : null],
     )
     const app = r.rows[0]
     if (!app) throw denied('app_not_connected', 'Connect this app on the Developers page in DonLoft first.')
     if (app.state !== 'on') throw denied('app_off', 'This app is switched off in DonLoft.')
-    const need = APP_ROUTES[`${req.method === 'HEAD' ? 'GET' : req.method} ${req.routeOptions.url}`]
+    const route = `${req.method === 'HEAD' ? 'GET' : req.method} ${req.routeOptions.url}`
+    const need = APP_ROUTES[route]
     if (!need) throw denied('app_not_allowed', 'Apps cannot do this.')
     if (need === 'write' && entry.access !== 'write') throw denied('app_read_only', 'AccessLobby lets this app read only.')
+    if (app.space && MAIN_ONLY.test(route)) throw denied('main_storage_only', 'This works in the app’s main storage, not in a space.')
+    // Staff who suspend an app's main storage mean the whole app.
+    if (app.space && need === 'write' && app.main !== 'active')
+      throw denied('workspace_suspended', 'DonLoft suspended this app’s storage. It can still read its files.')
     await db.query(
       `UPDATE connected_app SET last_seen_at = now(), last_access = $2, identity_ends_at = $3
        WHERE scope_id = $1 AND (last_seen_at IS NULL OR last_seen_at < now() - interval '1 minute'

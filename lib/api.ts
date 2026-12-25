@@ -360,6 +360,15 @@ export type ConnectedApp = {
   access?: 'read' | 'write'
   identityEndsAt?: string
 }
+/** Separate storage inside an app, for one shop or customer it serves. */
+export type AppSpace = {
+  id: string
+  key: string
+  name: string
+  createdAt: string
+  usedBytes: number
+  limitBytes: number
+}
 /** An app this person can give files to. Only 'ready' has signed in and still can. */
 export type HandoffApp = {
   id: string
@@ -1242,6 +1251,7 @@ export function apiClient({ base, person, csrf, onEnded, fetch: f = fetch }: Api
     retryWebhook: (s: string, id: string, eventId: string) =>
       json<{ eventId: string }>('POST', `/scopes/${s}/webhooks/${id}/deliveries/${eventId}/retry`),
     apps: () => json<AppList>('GET', '/apps'),
+    appSpaces: (id: string) => json<{ items: AppSpace[] }>('GET', `/scopes/${id}/spaces`),
     connectApp: (body: { name: string; accessLobbyId: string; website?: string }) =>
       json<ConnectedApp>('POST', '/apps', { body }),
     changeApp: (

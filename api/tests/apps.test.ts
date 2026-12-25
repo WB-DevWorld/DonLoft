@@ -8,6 +8,7 @@ import sharp from 'sharp'
 import { donloft, readWebhook } from '../../kit/src/index.ts'
 import { mediaSigner } from '../../kit/src/media.ts'
 import { APP_ROUTES, appSignIn } from '../src/apps.ts'
+import { closeDueAccounts } from '../src/account.ts'
 import { loadConfig } from '../src/config.ts'
 import { removeExpiredFiles } from '../src/routes/lifecycle.ts'
 import { prunePicks } from '../src/routes/picks.ts'
@@ -908,4 +909,115 @@ describe('media for apps', () => {
     const profiles = (await asApp(app.accessLobbyId, '/v1/media-profiles')).json().items
     assert.ok(profiles.some((p: { name: string; owner: string }) => p.name === 'photo' && p.owner === 'donloft'))
   })
+})
+
+test('spaces keep the shops of one app apart', async () => {
+  const own = await connect('write', 'yaw')
+  const app = kitFor(own.accessLobbyId)
+  const [a, b] = [app.space('shop-a', 'Shop A'), app.space('shop-b', 'Shop B')]
+  const mine = await app.put('main.txt', 'main')
+  const photo = await a.put('return.txt', 'shop A only', { once: 'r1', keepHours: 24 })
+  assert.deepEqual(await a.put('return.txt', 'shop A only', { once: 'r1', keepHours: 24 }), photo)
+  assert.equal(await (await a.get(photo.fileId, photo.versionId)).text(), 'shop A only')
+  // The wrong shop, and the main storage, find nothing: to read, to change or by name.
+  for (const other of [b, app]) {
+    await assert.rejects(other.get(photo.fileId, photo.versionId), { status: 404 })
+    await assert.rejects(other.item(photo.fileId), { status: 404 })
+    await assert.rejects(other.remove(photo.fileId), { status: 404 })
+    await assert.rejects(other.mediaLinks(photo.fileId, photo.versionId), { status: 404 })
+  }
+  await assert.rejects(a.get(mine.fileId, mine.versionId), { status: 404 })
+  const folder = await a.createFolder('Returns')
+  await assert.rejects(b.put('x.txt', 'x', { folderId: folder.id }), { status: 404 })
+  assert.deepEqual((await b.list()).map((i) => i.name), [])
+  await b.put('return.txt', 'the same name is free in another shop')
+  await dispatchEvents(t.db)
+  assert.ok((await a.events()).items.length > 0)
+  assert.ok(!(await b.events()).items.some((e) => e.data.resourceId === photo.fileId))
+
+  // Another app, and other people, find neither the list nor the files.
+  const stranger = await connect('write', 'yaw')
+  const [aId, bId] = [await a.scope(), await b.scope()]
+  for (const url of [`/v1/scopes/${aId}/items`, `/v1/scopes/${own.id}/spaces`]) {
+    assert.equal((await asApp(stranger.accessLobbyId, url)).statusCode, 404, url)
+    assert.equal((await t.as('kofi').get(url)).statusCode, 404, url)
+  }
+  // With Read only access the app opens what is there, and makes nothing.
+  register[own.accessLobbyId] = 'read'
+  const reading = kitFor(own.accessLobbyId)
+  assert.equal(await (await reading.space('shop-a').get(photo.fileId, photo.versionId)).text(), 'shop A only')
+  await assert.rejects(reading.space('shop-c').list(), { code: 'app_read_only' })
+  register[own.accessLobbyId] = 'write'
+  assert.equal(await app.scope(), own.id, 'the app still finds its main storage first')
+  assert.equal((await asApp(own.accessLobbyId, '/v1/scopes')).json().length, 1)
+
+  // Who connected the app sees the list, and nothing new among their own workspaces or apps.
+  const seen = (await t.as('yaw').get(`/v1/scopes/${own.id}/spaces`)).json().items
+  assert.deepEqual(seen.map((s: { id: string; key: string; name: string; usedBytes: number }) => [s.id, s.key, s.name, s.usedBytes]), [
+    [aId, 'shop-a', 'Shop A', 11],
+    [bId, 'shop-b', 'Shop B', 37],
+  ])
+  assert.equal((await t.as('yaw').get('/v1/apps')).json().items.length, 2)
+  assert.deepEqual((await t.as('yaw').get('/v1/scopes')).json().map((s: { kind: string }) => s.kind), ['personal'])
+
+  // Temporary files end in a space too.
+  await t.db.query(`UPDATE entry SET expires_at = now() - interval '1 minute' WHERE scope_id = $1 AND expires_at IS NOT NULL`, [aId])
+  assert.equal(await removeExpiredFiles(t.db, t.store), 1)
+
+  assert.equal((await change('yaw', own.id, { state: 'off' })).statusCode, 200)
+  await assert.rejects(b.list(), { code: 'app_off' })
+})
+
+test('making a space is safe to repeat, renames it, and has limits', async () => {
+  const own = await connect('write', 'efua')
+  const put = (key: string, name = key, id = own.id) => asApp(own.accessLobbyId, `/v1/scopes/${id}/spaces/${key}`, { method: 'PUT', payload: { name } })
+  const both = await Promise.all([put('shop', 'One'), put('shop', 'One')])
+  assert.deepEqual(both.map((r) => r.statusCode).sort(), [200, 201])
+  assert.equal(both[0]!.json().id, both[1]!.json().id)
+  assert.equal((await put('shop', 'Two')).json().name, 'Two')
+  assert.equal((await kitFor(own.accessLobbyId).spaces())[0]!.name, 'Two')
+  const space = both[0]!.json().id as string
+  assert.equal((await put('nested', 'x', space)).json().code, 'main_storage_only')
+  for (const [method, path] of [['GET', 'spaces'], ['GET', 'received'], ['GET', 'references'], ['POST', 'picks'], ['POST', 'media-key']] as const)
+    assert.equal((await asApp(own.accessLobbyId, `/v1/scopes/${space}/${path}`, { method, ...(method === 'POST' && path === 'picks' ? { payload: {} } : {}) })).json().code, 'main_storage_only', path)
+  const byPerson = await t.app.inject({ method: 'PUT', url: `/v1/scopes/${own.id}/spaces/mine`, payload: { name: 'x' }, headers: { 'x-dev-person': 'efua' } })
+  assert.equal(byPerson.statusCode, 403)
+  assert.equal((await t.as('efua').get(`/v1/scopes/${await t.as('efua').scope()}/spaces`)).statusCode, 404, 'a person has none')
+
+  // Staff suspend the app's main storage: its spaces can be read, not changed.
+  await t.db.query(`UPDATE storage_scope SET state = 'suspended' WHERE id = $1`, [own.id])
+  assert.equal((await asApp(own.accessLobbyId, `/v1/scopes/${space}/items`)).statusCode, 200)
+  const folder = () => asApp(own.accessLobbyId, `/v1/scopes/${space}/folders`, { method: 'POST', payload: { name: 'x', parentId: null } })
+  assert.equal((await folder()).json().code, 'workspace_suspended')
+  await t.db.query(`UPDATE storage_scope SET state = 'active' WHERE id = $1`, [own.id])
+  assert.equal((await folder()).statusCode, 201)
+
+  await t.db.query(
+    `WITH s AS (INSERT INTO storage_scope (kind, label, owner_ref) SELECT 'application', 'n', 'n' FROM generate_series(1, 99) RETURNING id)
+     INSERT INTO app_space (scope_id, app_scope_id, key) SELECT id, $1, 'n' || row_number() OVER () FROM s`,
+    [own.id],
+  )
+  assert.equal((await put('one-more')).json().code, 'too_many_spaces')
+  assert.equal((await put('shop', 'Three')).statusCode, 200, 'those that are there still work')
+
+  const reader = await connect('read', 'efua')
+  assert.equal((await asApp(reader.accessLobbyId, `/v1/scopes/${reader.id}/spaces/shop`, { method: 'PUT', payload: { name: 'x' } })).json().code, 'app_read_only')
+})
+
+test('closing the owner’s account deletes the spaces too', async () => {
+  const own = await connect('write', 'abena')
+  const app = kitFor(own.accessLobbyId)
+  await app.space('shop', 'Zoo shop').put('a.txt', 'a')
+  const p = t.as('abena')
+  assert.deepEqual((await p.get('/v1/account')).json().apps.map((a: { name: string; on: boolean; files: number }) => [a.name, a.on, a.files]), [
+    ['An app', true, 0],
+    ['Zoo shop', true, 1],
+  ])
+  assert.equal((await change('abena', own.id, { state: 'off' })).statusCode, 200)
+  const r = await t.app.inject({ method: 'PUT', url: '/v1/account/closing', payload: {}, headers: { 'x-dev-person': 'abena' } })
+  assert.ok(r.statusCode < 300, r.body)
+  await t.db.query(`UPDATE account_closing SET closes_at = now() - interval '1 minute' WHERE closed_at IS NULL`)
+  await closeDueAccounts(t.db, t.store, t.config)
+  assert.equal((await t.db.query('SELECT 1 FROM app_space WHERE app_scope_id = $1', [own.id])).rowCount, 0)
+  assert.equal((await t.db.query(`SELECT 1 FROM storage_scope WHERE label IN ('Zoo shop', 'An app') AND state <> 'closed' AND id IN (SELECT scope_id FROM scope_binding b JOIN principal p ON p.id = b.principal_id WHERE p.person_ref LIKE 'closed:%')`)).rowCount, 0)
 })

@@ -26,6 +26,7 @@ const work = mkdtempSync(join(tmpdir(), 'donloft-apps-'))
 
 // AccessLobby's part: it signs the app in and says that it may read here.
 const APP = randomUUID()
+let access = 'read'
 const signer = generateKeyPairSync('rsa', { modulusLength: 2048 })
 const appKey = generateKeyPairSync('ec', { namedCurve: 'P-256' })
 const b64 = (v) => Buffer.from(JSON.stringify(v)).toString('base64url')
@@ -58,7 +59,7 @@ const lobby = createServer((req, res) => {
     return json({
       contract: 'accesslobby.machine-entry.v0.1',
       identity: { id: APP, expiresAt: new Date(Date.now() + 200 * 86400000).toISOString() },
-      application: { clientId: 'donloft-test', access: 'read' },
+      application: { clientId: 'donloft-test', access },
     })
   res.writeHead(404).end()
 }).listen(LOBBY_PORT, '127.0.0.1')
@@ -205,12 +206,14 @@ try {
   await shot('apps-waiting')
 
   // The app signs in, and gets a file.
-  const app = donloft({
-    url: API,
-    issuer: LOBBY,
-    appId: APP,
-    privateKey: appKey.privateKey.export({ type: 'pkcs8', format: 'pem' }),
-  })
+  const kit = () =>
+    donloft({
+      url: API,
+      issuer: LOBBY,
+      appId: APP,
+      privateKey: appKey.privateKey.export({ type: 'pkcs8', format: 'pem' }),
+    })
+  const app = kit()
   assert.deepEqual(await app.received(), [])
   await go('home')
   await go('apps')
@@ -374,9 +377,29 @@ try {
     await new Promise((r) => setTimeout(r, 100))
   }
 
+  // The app keeps the files of two shops apart, and its owner sees how much each uses.
+  await go('developers')
+  const spaces = page.locator('button:has-text("Shops and customers")')
+  await spaces.click()
+  await page.waitForSelector('text=This app keeps all its files together')
+  // To store files it needs Read and change; a new sign-in asks AccessLobby again.
+  access = 'write'
+  const shops = kit()
+  const [north, south] = [shops.space('north', 'North shop'), shops.space('south', 'South shop')]
+  const photo = await north.put('return-1.txt', 'x'.repeat(2048))
+  await south.put('return-1.txt', 'y')
+  await assert.rejects(south.get(photo.fileId, photo.versionId), { status: 404 })
+  await spaces.click()
+  await spaces.click()
+  await page.waitForSelector(
+    '.dev-details div:has(dt:text-is("North shop")) dd:has-text("2 KB of")',
+  )
+  await page.waitForSelector('.dev-details dt:text-is("South shop")')
+  await shot('app-spaces')
+
   assert.deepEqual(errors, [])
   console.log(
-    'Apps journey passed: none connected, waiting, give a file, the app downloads it, stopped from Manage access, from Apps and by Make private, history, the app asks for a file, the picker, the event, the record and the warning before Trash.',
+    'Apps journey passed: none connected, waiting, give a file, the app downloads it, stopped from Manage access, from Apps and by Make private, history, the app asks for a file, the picker, the event, the record, the warning before Trash, and separate storage for each shop.',
   )
 } finally {
   await browser?.close()

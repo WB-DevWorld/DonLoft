@@ -53,7 +53,8 @@ export async function describeAccount(q: Queryable, principalId: string, waitDay
   const own = await q.query<{ kind: string; name: string; app: 'on' | 'off' | null; files: number; bytes: number }>(
     `SELECT s.kind, s.label AS name, a.state AS app, u.committed_bytes AS bytes,
        (SELECT count(*)::int FROM entry e WHERE e.scope_id = s.id AND e.kind = 'file' AND e.state <> 'purged') AS files
-     FROM storage_scope s JOIN quota u ON u.scope_id = s.id LEFT JOIN connected_app a ON a.scope_id = s.id
+     FROM storage_scope s JOIN quota u ON u.scope_id = s.id
+       LEFT JOIN app_space x ON x.scope_id = s.id LEFT JOIN connected_app a ON a.scope_id = coalesce(x.app_scope_id, s.id)
      WHERE s.id IN (${OWN}) AND s.state <> 'closed' ORDER BY lower(s.label), s.id`,
     [principalId],
   )
@@ -227,6 +228,8 @@ async function shut(q: Queryable, config: Pick<Config, 'email'>, id: string): Pr
     `UPDATE principal SET display_name = NULL, status = 'disabled' WHERE id IN (SELECT principal_id FROM connected_app WHERE scope_id IN (${OWN}))`,
     [id],
   )
+  // The app's own names for its shops or customers.
+  await q.query(`DELETE FROM app_space WHERE scope_id IN (${OWN})`, [id])
   await endMedia(q, (await q.query<{ id: string }>(OWN, [id])).rows.map((s) => s.id))
   await q.query(
     `UPDATE storage_scope SET state = 'closed', label = 'Closed', owner_ref = 'closed:' || $1::text, policy_generation = policy_generation + 1

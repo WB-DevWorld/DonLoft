@@ -73,6 +73,39 @@ await files.remove(saved.fileId)
 For a large file on disk, give `put` the result of `openAsBlob(path)` from `node:fs`. It is then read part by
 part. `files.call` reaches every other operation an app may use.
 
+## Keep shops or customers apart
+
+An app that serves several shops, brands or customers gives each one a **space**: storage of its own
+inside the app, with its own size limit.
+
+```js
+const shop = files.space(shopId, shopName) // made when first used
+const photo = await shop.put(`${requestId}-1.jpg`, data, { once: `${requestId}-1`, keepHours: 24 * 180 })
+await shop.get(photo.fileId, photo.versionId)
+```
+
+- **An ID from one space is "not found" in another**, and in the main storage. So a mistake in the app's code does not show
+  one shop's file to another.
+- **Take the key from your own settings**, never from what a visitor sent. It is your lasting ID for the shop: up to
+  64 lowercase letters, digits, dots, dashes and underscores. A second name for the same key renames the space.
+- **Your private key opens all spaces of the app.** Checking who is asking stays your app's work. For full separation,
+  connect each customer as an app of its own.
+- **In a space** you can store, list, read, remove and restore files, show photo sizes, and read its usage and events.
+  Files people give the app, record links, the picker, the media key and sizes you make yourself stay in
+  the main storage: a space answers 403 `main_storage_only`.
+- **Webhooks** are set for the main storage only. Read a space's changes with `shop.catchUp`.
+- Each space starts at the server's normal allowance. One app can have 100. Whoever connected the app sees them on
+  the Developers page, under *Shops and customers*, and switching the app off closes them all.
+- **Not built:** removing a space. Move its files to Trash one by one until then.
+
+### Photos your customers send
+
+People without a DonLoft account can send photos through your own form: a return, a support request. Your server
+checks who they are, limits number and size, and stores the photos in the shop's space. Show staff a small copy with
+`shop.mediaLinks(fileId, versionId)`: its addresses end after five minutes, and small copies carry no camera or place
+data. **The original does**, so give the original out only when it is needed. HEIC photos are stored, but have no small copy yet.
+Let the form work without photos too, for when DonLoft does not answer.
+
 ## Ask a person for a file
 
 The app can send a person to DonLoft to choose one file, or upload one, and give it to that app. The app
@@ -186,6 +219,8 @@ restoring, the files people gave the app, asking for a file, links to records, a
 | 403 `app_off` | Switched off in DonLoft | Switch it on there |
 | 403 `app_read_only` | AccessLobby gave it *Read only* | Register it again with *Read and change* |
 | 403 `app_not_allowed` | Apps cannot do this | See the list above |
+| 403 `main_storage_only` | This does not work in a space | Use the main storage |
+| 409 `too_many_spaces` | The app has 100 spaces | Ask us before you need more |
 | 409 `website_needed` | The app sent an address, but has no website set | Set it on the app's card |
 | 400 `not_on_website` | An address is not on the app's website | Use one that is |
 | 410 `events_gone` | Events after the saved position are no longer kept | List the files, then start from the end |

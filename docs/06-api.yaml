@@ -2450,6 +2450,69 @@ paths:
       responses:
         '204': {description: Withdrawn}
         default: {$ref: '#/components/responses/Error'}
+  /v1/scopes/{scopeId}/spaces:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
+    get:
+      operationId: listSpaces
+      tags: [Apps]
+      summary: The separate storages inside an app
+      description: >-
+        For the app and for whoever connected it. scopeId is the app's main storage; anything else answers 404, or 403
+        main_storage_only when an app names a space.
+      security: [{session: []}, {testPerson: []}, {appToken: []}]
+      responses:
+        '200':
+          description: Spaces, by key
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [items]
+                properties:
+                  items: {type: array, items: {$ref: '#/components/schemas/Space'}}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/scopes/{scopeId}/spaces/{key}:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
+    - name: key
+      in: path
+      required: true
+      description: The app's own lasting ID for the shop or customer.
+      schema: {type: string, pattern: '^[a-z0-9][a-z0-9._-]{0,63}$'}
+    put:
+      operationId: makeSpace
+      tags: [Apps]
+      summary: Make a separate storage for one shop or customer, or rename it
+      description: >-
+        Only the app. Asking again gives the same space. Use its id as scopeId in the other operations: files, folders,
+        uploads, versions, downloads, sizes, events and usage work there. Files people gave the app, records, picks,
+        the media key and the app's own sizes stay in the main storage and answer 403 main_storage_only in a space.
+        At most 100 for each app (409 too_many_spaces).
+      security: [{appToken: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [name]
+              properties:
+                name: {type: string, minLength: 1, maxLength: 80, description: What people see.}
+      responses:
+        '200':
+          description: The space that was there
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Space'}
+        '201':
+          description: Made
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Space'}
+        default: {$ref: '#/components/responses/Error'}
   /v1/scopes/{scopeId}/media-key:
     parameters:
     - $ref: '#/components/parameters/scopeId'
@@ -4940,6 +5003,17 @@ components:
         lastSeenAt: {type: string, format: date-time, description: 'The last time AccessLobby let it in, to about a minute.'}
         access: {enum: [read, write], description: What AccessLobby allowed then.}
         identityEndsAt: {type: string, format: date-time, description: When its registration in AccessLobby ends.}
+    Space:
+      type: object
+      additionalProperties: false
+      required: [id, key, name, createdAt, usedBytes, limitBytes]
+      properties:
+        id: {type: string, format: uuid, description: The ID of its storage scope.}
+        key: {type: string}
+        name: {type: string}
+        createdAt: {type: string, format: date-time}
+        usedBytes: {$ref: '#/components/schemas/Bytes'}
+        limitBytes: {$ref: '#/components/schemas/Bytes'}
     TrashDays:
       type: [integer, 'null']
       minimum: 1

@@ -46,6 +46,7 @@ A **scope** is a workspace. An **entry** is a file or folder. A **version** poin
 | `team_membership` | 0020 | What AccessLobby last said about a person's organization, and when |
 | `team_settings` | 0020 | A team's own rules |
 | `connected_app` | 0017 | An app and the storage that is its own |
+| `app_space` | 0075 | Separate storage inside one app, for one shop or customer it serves, by the app's own key |
 | **Files** | | |
 | `entry` | 0001, 0056 | A file or folder: name, parent, state (`active`, `trashed`, `purged`), revision, and in a team who looks after it when that is not who added it |
 | `file_version` | 0001, 0063 | One saved state of a file. `removed_at` when an earlier version was cleaned up; the row stays |
