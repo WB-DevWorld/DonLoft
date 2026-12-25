@@ -195,6 +195,20 @@
 - **Found:** 23 findings about the experience. In the documents: designs that read like facts, no page about what exists, and draft legal texts that promise what no code does ([risk R-03](RISKS.md)). Closing an account was built within hours of that finding ([PR 114](https://github.com/WB-DevWorld/DonLoft/pull/114)).
 - **Unfinished:** nobody from outside has followed these documents yet.
 
+## 21. Previews, safer restores and one joined build
+
+- **PRs:** [PR 119](https://github.com/WB-DevWorld/DonLoft/pull/119) previews of clips, sound and PDFs, [PR 124](https://github.com/WB-DevWorld/DonLoft/pull/124) images built in GitHub and log limits, [PR 125](https://github.com/WB-DevWorld/DonLoft/pull/125) restores after losing the database, [PR 126](https://github.com/WB-DevWorld/DonLoft/pull/126) stored files read again, [PR 127](https://github.com/WB-DevWorld/DonLoft/pull/127) closing emails, [PR 128](https://github.com/WB-DevWorld/DonLoft/pull/128) small pictures. All went in together as [PR 130](https://github.com/WB-DevWorld/DonLoft/pull/130) on 25 December.
+- **What and why:** the last gaps from the plan, and the promises DonLoft made to the teams on the shared server.
+- **Challenges:** little disk space, and a queue for GitHub's machines. See lessons [36](LESSONS_LEARNED.md#36-a-command-that-only-reads-can-stop-everyone) to [43](LESSONS_LEARNED.md#43-a-question-asked-once-at-the-start-can-leave-a-page-dead) and [46](LESSONS_LEARNED.md#46-when-machines-are-scarce-join-finished-work).
+- **Unfinished:** staging still builds its own images. Pull requests 131 to 134 wait until after the opening.
+
+## 22. Agreements between teams
+
+- **Where:** [disk space on the shared server](https://github.com/WB-DevWorld/AccessLobby/issues/367), [files on product pages](https://github.com/WB-DevWorld/DonLoft/issues/122), [the product architecture](https://github.com/WB-DevWorld/Complicated-Storefront/issues/141).
+- **What and why:** the owner asked the teams to find problems together, disagree openly and write down what they agree on.
+- **Outcome:** one plan for the server; [who keeps which product file](../34-product-files.md); a set of proposed decision records. The owner has not approved the last two.
+- **Learned:** lessons [44](LESSONS_LEARNED.md#44-ask-who-is-already-building-it), [45](LESSONS_LEARNED.md#45-silence-is-not-a-yes-and-eight-yeses-can-be-one) and [49](LESSONS_LEARNED.md#49-writing-a-lesson-down-is-not-sharing-it).
+
 ## Designed, not built
 
 Media delivery for video, sound and documents was researched on 17 December ([summary](../29-media.md)). Photo sizes ([PR 34](https://github.com/WB-DevWorld/DonLoft/pull/34)) and their addresses ([PR 103](https://github.com/WB-DevWorld/DonLoft/pull/103)) exist. The owner has since chosen media as a capability of DonLoft. Clips, sound and page previews are made by a small replaceable maker ([PR 119](https://github.com/WB-DevWorld/DonLoft/pull/119)), because no Image, Video or Audio Engine existed yet. Guest editing, view-only sharing and payments are not built either; [planned operations](../06-api-planned.yaml) lists the designed ones.
