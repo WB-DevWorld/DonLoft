@@ -1,6 +1,7 @@
 // The sums behind the Operations pages (docs/31-usage-and-plans.md). Everything here starts from
 // what the server measured or an operator typed in from a bill; nothing is assumed or filled in.
 import type {
+  DamagedCopy,
   Bill,
   Operations,
   OperatorUsage,
@@ -175,7 +176,7 @@ export function attention(o: Operations): string[] {
         plural(a.reread.damaged, 'stored copy', 'stored copies') +
           ' on ' +
           storageName(a) +
-          ' can no longer be read as saved. Nothing was deleted.',
+          ' can no longer be read as saved. Nothing was deleted; see Damaged copies below.',
       )
     if (a.reread?.unproven)
       out.push(
@@ -249,3 +250,24 @@ export function parseGB(text: string) {
   return text.trim() && Number.isFinite(n) && n >= 0 && n <= 1e6 ? Math.round(n * GiB) : undefined
 }
 export const inGB = (n: number) => String(Number((n / GiB).toFixed(3)))
+
+/** What is wrong with a stored copy, and what people get meanwhile. */
+export function damageWords(c: DamagedCopy, label: (storage: string) => string) {
+  const what = {
+    contents: 'other contents than were saved',
+    unreadable: 'cannot be read',
+    unproven: 'differs from what the uploading device said it sent',
+    missing: 'gone',
+    size: 'another size than was saved',
+  }[c.found]
+  const now = c.deleting
+    ? 'Goes once the good copy has been read again.'
+    : !c.served
+      ? c.others.length
+        ? 'People get the good copy on ' + label(c.others[0]) + '.'
+        : 'The copy people get is damaged too.'
+      : c.others.length
+        ? 'People still get this copy. Another one is on ' + label(c.others[0]) + '.'
+        : 'This is the only copy, and people get it.'
+  return { what, now, canDelete: !c.served && !c.deleting && c.others.length > 0 }
+}

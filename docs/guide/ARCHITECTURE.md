@@ -86,7 +86,8 @@ Jobs are rows in `scheduled_job`. A copy of the API leases a job, so it runs in 
 | `file-checks` | 1 minute | Queues older files for the virus scanner, or lets waiting ones through when there is none |
 | `virus-scanner` | 10 minutes | Checks the scanner itself. Only when one is set |
 | `storage-report` | 1 day | Compares storage with the records. Never deletes |
-| `read-stored-files` | 1 day | Reads a sample of the stored files again and compares them with what was saved. Never deletes |
+| `read-stored-files` | 1 day | Reads a sample of the stored files again and compares them with what was saved. Serves another copy when that one is good. Never deletes |
+| `remove-damaged-copies` | 1 minute | Deletes a damaged copy an operator asked to have deleted, after reading the good one again |
 
 Photo sizes, virus scans, webhooks, emails, usage counts and copies to a customer's storage run on their own short timers in the same process.
 

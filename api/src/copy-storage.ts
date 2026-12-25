@@ -38,6 +38,7 @@ export interface CopyReport {
 
 /** A stored object is not what DonLoft recorded; trying again will not help. */
 export class Mismatch extends Error {}
+const KEPT = 'a damaged copy is there, which stays until an operator decides'
 
 const STOP_AFTER = 3
 
@@ -54,14 +55,17 @@ export async function digestOf(source: AsyncIterable<unknown>) {
 /**
  * Put one object into another store under the same name, then read the copy back and compare it with
  * the record. Any store that has it whole can be the source, so a store that is gone can be left too.
+ * `spoiled` is called instead of writing over other bytes that are there already.
  */
-async function copyObject(store: BlobStore, to: BlobStore, x: Copied) {
+async function copyObject(store: BlobStore, to: BlobStore, x: Copied, spoiled?: (bytes: number) => Promise<never>) {
   const matches = async (s: BlobStore) => {
     const d = await digestOf(await s.read(x.locator))
     return d.bytes === x.byte_length && d.sha256.equals(x.sha256)
   }
   // It may be there already: a second copy, or what an earlier run left.
-  if ((await to.size(x.locator)) === x.byte_length && (await matches(to))) return
+  const there = await to.size(x.locator)
+  if (there === x.byte_length && (await matches(to))) return
+  if (there !== null) await spoiled?.(there)
   const others = allStores(store).filter((s) => s !== to && s.account !== to.account)
   let problem: unknown
   for (const from of others.sort((a, b) => Number(b.account === x.account_id) - Number(a.account === x.account_id))) {
@@ -115,22 +119,32 @@ export interface CopyAs {
 
 /** True when this run placed the file; false when it was deleted, or moved by another run, meanwhile. */
 export async function copyFile(db: Db, store: BlobStore, to: BlobStore, x: Copied, { as, left = 'keep' }: CopyAs = { as: 'main' }) {
+  const copy = [x.scope_id, x.id, to.account, x.locator]
+  const COPY = 'scope_id = $1 AND content_id = $2 AND account_id = $3 AND locator = $4'
   // Recorded before the bytes are sent, so whatever happens next, deleting the file finds them.
   const placed = await db.tx(async (q) => {
     await lockTree(q, x.scope_id)
-    if ((await preferredAccount(q, x)) !== x.account_id) return false
+    if ((await preferredAccount(q, x)) !== x.account_id) return null
     await q.query(
       `INSERT INTO placement (scope_id, content_id, account_id, locator, status) VALUES ($1, $2, $3, $4, 'pending')
        ON CONFLICT (account_id, locator, generation) DO NOTHING`,
       [x.scope_id, x.id, to.account, x.locator],
     )
-    return true
+    return (await q.query<{ id: string; status: string }>(`SELECT id, status FROM placement WHERE ${COPY}`, copy)).rows[0] ?? null
   })
   if (!placed) return false
-  const copy = [x.scope_id, x.id, to.account, x.locator]
-  const COPY = 'scope_id = $1 AND content_id = $2 AND account_id = $3 AND locator = $4'
+  // A finished copy that is no longer what was saved is evidence, and perhaps the best one left.
+  const spoiled = async (bytes: number): Promise<never> => {
+    await db.query(
+      `INSERT INTO storage_damage (scope_id, placement_id, found)
+       SELECT $1, $2, CASE WHEN byte_length <> $4 THEN 'size' WHEN digest_basis = 'whole' THEN 'contents' ELSE 'unproven' END
+       FROM content WHERE scope_id = $1 AND id = $3 ON CONFLICT DO NOTHING`,
+      [x.scope_id, placed.id, x.id, bytes],
+    )
+    throw new Mismatch(KEPT)
+  }
   try {
-    await copyObject(store, to, x)
+    await copyObject(store, to, x, placed.status === 'verified' ? spoiled : undefined)
   } catch (e) {
     if (e instanceof Mismatch) {
       // Retired first: if this stops here, the API's own sweep removes the bytes.
