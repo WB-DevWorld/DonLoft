@@ -29,6 +29,11 @@ docker compose logs api --no-log-prefix | grep '"level":[45]0'     # problems on
 docker compose logs api --no-log-prefix | grep '<Request-ID>'       # one request
 ```
 
+Docker keeps the newest 50 MB of log for each container (5 files of 10 MB) and deletes older lines, so
+logs cannot fill the server's disk. The limit is the `logging` part of the compose files in `deploy/`,
+and CI (`scripts/check-log-limits.sh`) refuses a service without one. A new limit applies when the
+container is made again, and that also ends its old log.
+
 ## Metrics
 
 `https://staging.donloft.com/metrics` (staging user and password) answers in Prometheus text format.
@@ -41,8 +46,9 @@ docker compose logs api --no-log-prefix | grep '<Request-ID>'       # one reques
 | `donloft_database_up` | 0 when the database did not answer within 2 seconds |
 | `donloft_queue_waiting`, `_failed`, `_oldest_seconds` | Photo sizes, file checks, webhook deliveries and emails: how many wait, how many were given up on, how old the oldest is. A failed photo waits a few minutes on purpose before its next try. |
 | `donloft_job_failures` | Timed jobs: runs failed since the last good one. Above 0 is a problem; the log says `timed job failed` |
-| `donloft_job_since_finished_seconds` | Timed jobs: time since the last run ended. They run about once a minute (`storage-report` once a day), so much longer means they stopped |
+| `donloft_job_since_finished_seconds` | Timed jobs: time since the last run ended. They run about once a minute (`storage-report` and `read-stored-files` once a day), so much longer means they stopped |
 | `donloft_storage_report`, `_age_seconds` | What the daily comparison of storage with the records counted. `missing` and `wrongSize` should be 0 ([storage](storage.md#is-everything-stored-accounted-for)) |
+| `donloft_storage_damaged` | Stored copies that did not read back as what was saved. `damaged` should be 0 ([storage](storage.md#are-the-files-still-what-was-saved)) |
 | `nodejs_*`, `process_*` | Memory, CPU and event loop delay |
 
 Counts start at zero when the API restarts. They belong to one API process: with several copies,

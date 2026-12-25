@@ -2,7 +2,7 @@
 
 **24 December 2026.** For the teams that build the shops, the product data and the marketplaces, and for whoever maintains DonLoft. The owner asked for a Product Detail Page Data Requirements Matrix for every kind of product. That matrix exists already and is not repeated here. This page fills its gap: **files**, which are the pictures, documents, videos and private papers behind a product.
 
-**The teams agreed on this in writing on 24 December 2026. The owner has not approved it yet.** What was agreed, who does what and what stays open is in [What the teams agreed](#what-the-teams-agreed). The discussion is in [issue 122](https://github.com/WB-DevWorld/DonLoft/issues/122).
+**The teams agreed on this in writing on 24 December 2026. The owner has not approved it yet. A team may still correct its lines here until 25 December, 18:00 UTC.** What was agreed, who does what and what stays open is in [What the teams agreed](#what-the-teams-agreed). The discussion is in [issue 122](https://github.com/WB-DevWorld/DonLoft/issues/122).
 
 ## Where the matrix is
 
@@ -127,7 +127,7 @@ PF1 to PF10 as first written on 24 December. What they became is in [What the te
 | PF1 | No second matrix | Nobody objected |
 | PF2 | The picture store alone publishes for the shops that get their products from the Bridge. No product files are uploaded in Medusa Admin. The WooCommerce shop keeps its own library until it is replaced or connected. DonLoft keeps private, paid and master files | Medusa and Delivery Engine each showed a place that we had missed |
 | PF3 | Private papers are **a record of their own** in the PIM: never public, never sent to the AI or to Medusa. No scans of IDs | We proposed a tick, three teams a kind of evidence. The PIM team went further, because everybody who reads the catalogue can read evidence. AccessLobby objected to ID scans, and we gave way |
-| PF4 | The drawing has the media role `size_guide`. The numbers are lines of text in `size_chart`, in one strict form, from which a page makes a table | Storefront and Matlao wanted a table and not a picture. The PIM had the field already |
+| PF4 | The drawing has the media role `size_guide`. The numbers are lines of text in `size_chart`, in one strict form, from which a page makes a table. The first line says `Measured on: body` or `Measured on: garment` | Storefront and Matlao wanted a table and not a picture. The PIM had the field already |
 | PF5 | A used product shows the piece itself. "Example of this grade" is a mark in `cetech_pictures` | Storefront: not drawn into the picture, because of other languages |
 | PF6 | JPEG of at most 2000 pixels | Nobody objected |
 | PF7 | The mark stays in every size, in all its forms, C2PA included. Staff can also tick it in the PIM | POII showed what our first repair missed |
@@ -140,7 +140,7 @@ PF1 to PF10 as first written on 24 December. What they became is in [What the te
 
 ### Who does what
 
-Nothing here is needed for the opening. "Built" means in an open pull request, not live.
+Nothing here is needed for the opening. "Built" means in an open pull request, not live. The PIM and Bridge teams hold theirs back until their production update, planned for Sunday 27 December. **Teams can still correct their row in issue 122 until Friday 25 December, 18:00 Ghana time.**
 
 | Who | Next step | State on 24 December | Expected result |
 | --- | --- | --- | --- |
@@ -154,11 +154,12 @@ Nothing here is needed for the opening. "Built" means in an open pull request, n
 | Medusa | Refuse product files in Medusa Admin | Offered, after the opening | One publisher less |
 | DonLoft | Keep the AI mark: [pull request 119](https://github.com/WB-DevWorld/DonLoft/pull/119). C2PA later | IPTC built, C2PA not | |
 | DonLoft | Virus scanner on staging, then a file request tried with the twenty products of issue 157 | Waits for memory on the server | We learn if staff find it quicker than mail |
-| DonLoft | A list of what was ended that survives the loss of the database, see [below](#the-ideal-for-the-next-10-to-20-years) | Not built | A withdrawn share stays withdrawn |
+| DonLoft | A list of what was ended that survives the loss of the database: [pull request 125](https://github.com/WB-DevWorld/DonLoft/pull/125) | Built and tested, not on staging when this was written | A withdrawn share stays withdrawn |
 
 ### Still open
 
-- **Is a size chart measured on the body or on the garment?** The storefront asks for a first line that says so. The PIM team has not answered this one yet.
+- An order names its pictures, not the safety sheet it was sold with. So the clean-up can delete an old edition that is still needed. The Bridge team has written this down as a fault of its own.
+- A line of the size table that does not fit is not refused yet when staff save it. The shop then shows the text and no table.
 - A size chart that several products share. Copying the text is fine until a brand's chart changes for the first time.
 - A basket that waits more than 30 days after its picture was replaced shows a gap.
 - A copy in somebody's browser can't be called back.
@@ -170,13 +171,13 @@ The owner asked all teams for a debate about the best architecture, not limited 
 
 - The product record holds the meaning of a file and a lasting ID. A file service keeps it, and a separate public store delivers it, also while every app of ours is down.
 - Public addresses stand under a name that belongs to the business, with a random ID for each business and file version. The fingerprint stays in the record.
-- A file taken down stays down, also after a restore from a backup. **DonLoft does this only in part.** Its restore reads what was ended from the live database first (`access` in `deploy/backup/backup.sh`). If that database is lost, it signs everybody out and warns, but withdrawn shares, links and public files are open again until somebody closes them.
+- A file taken down stays down, also after a restore from a backup. DonLoft's restore could not do this after losing the whole database. [Pull request 125](https://github.com/WB-DevWorld/DonLoft/pull/125) repairs it with a record written every five minutes. What was withdrawn in the last five minutes would still open again, and the record is lost with the server until copies off the server are switched on. Matlao, AccessLobby, the storefront and the Bridge team wrote that they have no such list either.
 - Photos and texts are *contributed*: owned by one business, private unless it shares them, with terms and an end date.
 - One shared file service for all apps, and DonLoft as that service, NEED VALIDATION. DonLoft would fail one test today: its public files are served by its own API.
 
 **One thing to do now:** give the picture store a neutral public name before its first real picture.
 
-The teams wrote 26 decision records there. They stand as proposals in [CETECH-ERPNext pull request 167](https://github.com/WB-DevWorld/CETECH-ERPNext/pull/167), with their marks and open disagreements. DonLoft wrote two: 0035, *product files, proof and public addresses*, and 0036, *contributed content and rights*.
+The decision records from it stand as proposals in [CETECH-ERPNext, `docs/adr`](https://github.com/WB-DevWorld/CETECH-ERPNext/blob/main/docs/adr/README.md), with their marks and open disagreements. DonLoft wrote two: 0035, *product files, proof and public addresses*, and 0036, *contributed content and rights*. Both are marked AGREED between the teams on their main point. **The owner has approved none of the records.** Merging this page is not that approval.
 
 ## What in the owner's brief needs a correction
 

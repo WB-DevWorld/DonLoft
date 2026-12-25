@@ -5,9 +5,10 @@ import type { Db } from './db.ts'
  * What left DonLoft, counted for the workspace that owns the file (docs/31-usage-and-plans.md):
  * files: a member's own reads; previews: smaller photo sizes; shared: people it was shared with
  * and apps it was handed to;
- * links: review links, public pages and galleries; export: workspace exports.
+ * links: review links, public pages and galleries; export: workspace exports; media: signed and
+ * public media addresses (docs/29-media.md), whoever signed them.
  */
-export const TRANSFER_KINDS = ['files', 'previews', 'shared', 'links', 'export'] as const
+export const TRANSFER_KINDS = ['files', 'previews', 'shared', 'links', 'export', 'media'] as const
 export type TransferKind = (typeof TRANSFER_KINDS)[number]
 export interface Transfer {
   scopeId: string

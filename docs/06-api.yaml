@@ -1458,7 +1458,7 @@ paths:
                     items:
                       type: object
                       additionalProperties: false
-                      required: [profile, name, mediaType, width, height, bytes, url, path]
+                      required: [profile, name, mediaType, bytes, url, path]
                       properties:
                         profile: {type: string}
                         name: {type: string}
@@ -2087,9 +2087,10 @@ paths:
       description: >-
         For every role. A photo comes in its largest served size; documents, text, sound and video come as they are,
         because the browser needs them to show them. Other kinds answer 409 preview_unavailable, and a photo whose
-        sizes are still being made 503 preview_pending.
+        sizes are still being made 503 preview_pending. With `width`, a small size for a list instead.
       parameters:
       - $ref: '#/components/parameters/SharedVersion'
+      - $ref: '#/components/parameters/Width'
       - $ref: '#/components/parameters/Device'
       - $ref: '#/components/parameters/Range'
       responses:
@@ -2834,13 +2835,15 @@ paths:
       description: >-
         Counts as one download of a review link. Reading the same version again within an hour, or in parts, is not
         counted again for a browser that kept the cookie from the first answer; without it, every request counts.
-        Answers 403 download_limit when the link's downloads are used up.
+        Answers 403 download_limit when the link's downloads are used up. A small picture (`width`) is not counted,
+        so a link with a download limit gives none.
       security: []
       parameters:
       - name: version
         in: query
         description: The version ID the link was read with. Answers 409 version_changed when it shows another one now.
         schema: {type: string}
+      - $ref: '#/components/parameters/Width'
       - $ref: '#/components/parameters/Range'
       - $ref: '#/components/parameters/Address'
       responses:
@@ -2987,6 +2990,7 @@ paths:
       summary: Download one file of a published collection
       security: []
       parameters:
+      - $ref: '#/components/parameters/Width'
       - $ref: '#/components/parameters/Range'
       - $ref: '#/components/parameters/Address'
       responses:
@@ -4447,7 +4451,7 @@ paths:
       summary: Start or stop moving stored files
       description: >-
         Operator. While on, stored files are moved to the storage their rule names and second copies are
-        made. IDs and links do not change. A file's old copy stays 15 days after its move.
+        made. IDs and links do not change. A file's old copy stays 97 days after its move, longer than any database backup.
       requestBody:
         required: true
         content:
@@ -4630,6 +4634,13 @@ components:
       in: query
       description: The version you expect. Answers 409 version_changed when you would get another one.
       schema: {type: string, format: uuid}
+    Width:
+      name: width
+      in: query
+      description: >-
+        Give a ready-made WebP size of a photo instead of the file: the smallest one at least this many pixels wide,
+        else the largest there is. Answers 404 no_size when there is none, and 503 preview_pending while it is being made.
+      schema: {type: integer, minimum: 1, maximum: 4096}
     Device:
       name: X-Device-ID
       in: header
@@ -4991,8 +5002,8 @@ components:
       required: [kind, bytes, requests]
       properties:
         kind:
-          enum: [files, previews, shared, links, export]
-          description: Members' own reads, smaller photo sizes, people it was shared with, links and public pages, exports.
+          enum: [files, previews, shared, links, export, media]
+          description: Members' own reads, smaller photo sizes, people it was shared with, links and public pages, exports, and media addresses.
         bytes: {$ref: '#/components/schemas/Bytes'}
         requests: {type: integer, minimum: 0}
     MonthUsage:
@@ -5005,6 +5016,18 @@ components:
         averageBytes: {$ref: '#/components/schemas/Bytes', description: 'Stored bytes, averaged over the whole month so far.'}
         addedBytes: {$ref: '#/components/schemas/Bytes'}
         transfers: {type: array, items: {$ref: '#/components/schemas/TransferUsage'}}
+        processing:
+          type: array
+          description: What DonLoft's size makers made for this workspace (29-media.md).
+          items:
+            type: object
+            additionalProperties: false
+            required: [profile, jobs, outputMs, bytes]
+            properties:
+              profile: {type: string}
+              jobs: {type: integer, minimum: 0}
+              outputMs: {type: integer, minimum: 0, description: 'Length of the clips and audio made, in milliseconds.'}
+              bytes: {$ref: '#/components/schemas/Bytes'}
     PlanLimits:
       type: object
       additionalProperties: false
@@ -5314,6 +5337,16 @@ components:
               previewBytes: {$ref: '#/components/schemas/Bytes'}
               freeBytes: {$ref: '#/components/schemas/Bytes'}
               totalBytes: {$ref: '#/components/schemas/Bytes'}
+              reread:
+                type: object
+                description: Stored files read again, a sample every day, and compared with what was saved. Absent until the first one.
+                additionalProperties: false
+                required: [at, copies, damaged, unproven]
+                properties:
+                  at: {type: string, format: date-time}
+                  copies: {type: integer, description: Copies read in the last 90 days.}
+                  damaged: {type: integer, description: Copies that hold other bytes than were saved or cannot be read. Nothing deletes them. It should be 0.}
+                  unproven: {type: integer, description: Copies that differ from a SHA-256 only the uploader worked out.}
               check:
                 type: object
                 description: The last daily comparison of this storage with DonLoft's records. Absent until the first one.
@@ -5499,7 +5532,7 @@ components:
           items:
             type: object
             additionalProperties: false
-            required: [profile, name, mediaType, width, height, bytes, url]
+            required: [profile, name, mediaType, bytes, url]
             properties:
               profile: {type: string}
               name: {type: string}

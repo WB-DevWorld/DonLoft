@@ -66,6 +66,7 @@ Look it up by its ID in Support. Run `node dist/storage-cli.js report` in the `a
 | Storage key | None for people, if the new one works first |
 | Database password | A short stop. Change it in the database and the settings together |
 | `DONLOFT_SECRETS_KEY` | Copies to customers' storage pause until the owner enters their key again |
+| `DONLOFT_MEDIA_SIGNING_SECRET` | Every signed media address stops working. Give the media edge the same new value; apps need new keys |
 | Email password | Emails wait and are tried again |
 | An app's key | Changed in AccessLobby, not here |
 
@@ -90,9 +91,9 @@ On the shared server this hits everyone. Find out what grew before deleting. Nev
 
 **After restoring the database:**
 
-- Read the log. It says which withdrawn access was closed again and what needs a person to look at.
+- Read the log. It says which withdrawn access was closed again, from when the record of it is, and what needs a person to look at. If the restore stopped, it changed nothing and says what to choose.
 - Files added since the backup have no record any more. The storage report lists them as "without a record", and they are the only copy. **Do not delete them.**
-- Tell people what period is missing.
+- Tell people what period is missing. After the loss of the database, what they withdrew in its last minutes may be open again.
 
 The targets are not decided: how much may be lost (today a day), and how long a recovery may take (UNKNOWN, never timed). The owner decides.
 

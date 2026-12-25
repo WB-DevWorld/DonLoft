@@ -48,6 +48,18 @@ build step. So a step removes what later steps do not need (the npm cache, `.nex
 tests or the API then reuses the last site build. A new folder the site needs is let in by itself; a
 new one it does not need should be added to `.dockerignore`.
 
+## A merge that must build
+
+GitHub runs no checks, and Dokploy starts no build, when the text of a commit holds `[skip ci]`. A
+squash merge copies the text of every commit in the pull request, so one such commit can stop the
+build of the whole merge. It happened with pull request 120 on 24 December 2026. Give a merge its own
+title and text, and look afterwards that the checks of `main` started.
+
+## Releases built in GitHub
+
+Prepared, not switched on: [releases](releases.md) describes how staging gets finished images, a backup
+before each update and a way back.
+
 ## Smoke test
 
 `.github/workflows/staging-smoke.yml` checks staging from outside after every merge to `main` (it

@@ -69,6 +69,8 @@ jobs:
           cache-dependency-path: api/package-lock.json
       # An S3-compatible server that checks signatures and body digests, for the storage tests
       - run: ../scripts/test-s3.sh
+      # The tools DonLoft's own clip, audio and page makers run (src/makers.ts)
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ffmpeg poppler-utils
       - run: npm ci --no-audit --no-fund
       # Type check, tests against PostgreSQL 16 and S3, production build
       - run: npm run verify
@@ -83,6 +85,10 @@ jobs:
       - run: docker build -t donloft-backup deploy/backup
       - run: >-
           docker run --rm -v "$PWD/deploy/backup/test.sh:/test.sh:ro" -v "$PWD/api/migrations:/migrations:ro"
+          --entrypoint sh donloft-backup /test.sh
+      # The database itself is lost: what was withdrawn after the backup stays closed
+      - run: >-
+          docker run --rm -v "$PWD/deploy/backup/test-lost.sh:/test.sh:ro" -v "$PWD/api/migrations:/migrations:ro"
           --entrypoint sh donloft-backup /test.sh
       # Copies off the server, against an S3-compatible storage server
       - run: scripts/test-s3.sh
@@ -238,6 +244,9 @@ jobs:
           COMPOSE_PROFILES=scanner docker compose config --services | grep -x scanner
           COMPOSE_PROFILES=scanner docker compose config | grep 'DONLOFT_SCANNER: scanner:3310'
           rm .env
+      - name: Every container has a log limit
+        working-directory: .
+        run: scripts/check-log-limits.sh
       # The whole production kit with made-up keys and a throwaway storage server; never deployed from CI.
       - name: Rehearse the production kit
         working-directory: .
@@ -260,6 +269,11 @@ jobs:
             echo "DONLOFT_ALLOW_DEV_AUTH=1"
           } > .env
           docker compose up -d --build --wait
+      - name: Show how big the images are
+        run: |
+          docker compose images
+          # The largest layers of the API image, for the staging server's disk.
+          docker history --format '{{.Size}}\t{{.CreatedBy}}' "$(docker compose images -q api)" | sort -h -r | head -n 5 | cut -c1-160
       - name: Check the site, the password and the API
         run: |
           code() { curl -sk -o /dev/null -w '%{http_code}' "$@"; }
@@ -326,10 +340,25 @@ jobs:
       - if: failure()
         run: docker compose logs --no-color | tail -200
 
+  # Staging's releases with real images: first, update, failed backup, failed start, going back.
+  release-rehearsal:
+    # Slow job: on PRs it runs only with the "full-ci" label; always on main, weekly and by hand.
+    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-ci')
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - run: deploy/release/rehearse.sh
+
   # Open an issue when main or the weekly health check fails, so it does not go unnoticed
   # (the slow jobs are skipped on most PRs, so main is where they first run).
   report:
-    needs: [verify, api, backups, scanner, e2e, webkit, staging-kit]
+    needs: [verify, api, backups, scanner, e2e, webkit, staging-kit, release-rehearsal]
     if: failure() && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     permissions:

@@ -16,6 +16,7 @@ cleanup() {
 trap cleanup EXIT
 
 sed -E -e "s#^DONLOFT_SECRETS_KEY=\$#DONLOFT_SECRETS_KEY=$(openssl rand -hex 32)#" \
+  -e "s#^DONLOFT_MEDIA_SIGNING_SECRET=\$#DONLOFT_MEDIA_SIGNING_SECRET=$(openssl rand -hex 32)#" \
   -e 's#^SITE_HOST=$#SITE_HOST=app.example.com#' -e "s#^POSTGRES_PASSWORD=\$#POSTGRES_PASSWORD=$(openssl rand -hex 16)#" \
   -e 's#^DONLOFT_S3_BUCKET=$#DONLOFT_S3_BUCKET=files#' -e 's#^BACKUP_S3_BUCKET=$#BACKUP_S3_BUCKET=backups#' \
   -e 's#^(DONLOFT|BACKUP)_S3_ENDPOINT=$#\1_S3_ENDPOINT=http://storage:7070#' -e 's#^(DONLOFT|BACKUP)_S3_REGION=$#\1_S3_REGION=us-east-1#' \
@@ -24,7 +25,7 @@ sed -E -e "s#^DONLOFT_SECRETS_KEY=\$#DONLOFT_SECRETS_KEY=$(openssl rand -hex 32)
 cp "$env" .env # the api reads it too, as Dokploy writes it
 
 # Every required value left empty must stop the deploy.
-for name in SITE_HOST POSTGRES_PASSWORD DONLOFT_OIDC_ISSUER DONLOFT_ACCESSLOBBY_API DONLOFT_OIDC_CLIENT_ID DONLOFT_SECRETS_KEY \
+for name in SITE_HOST POSTGRES_PASSWORD DONLOFT_OIDC_ISSUER DONLOFT_ACCESSLOBBY_API DONLOFT_OIDC_CLIENT_ID DONLOFT_SECRETS_KEY DONLOFT_MEDIA_SIGNING_SECRET \
   {DONLOFT,BACKUP}_S3_{BUCKET,ENDPOINT,REGION,ACCESS_KEY_ID,SECRET_ACCESS_KEY}; do
   sed "s#^$name=.*#$name=#" "$env" >"$here/missing"
   if docker compose --env-file "$here/missing" -f docker-compose.yml config --quiet 2>/dev/null; then
@@ -56,5 +57,18 @@ for _ in $(seq 40); do
   ! curl -s http://127.0.0.1:18090/health/backups | grep -q '"status":"ok"' || break
   sleep 3
 done
+
+# Logs: nothing is replaced while it is young; with a limit of 0 days everything is, and the data stays.
+running() { docker ps -q --filter label=com.docker.compose.project=donloft-rehearsal | sort; }
+young=$(running)
+./renew-logs.sh donloft-rehearsal
+[ "$(running)" = "$young" ] || { echo "FAIL a young container was replaced"; exit 1; }
+compose exec -T db psql -q -U donloft -d donloft -c 'create table rehearsal (id int)'
+sleep 2
+./renew-logs.sh donloft-rehearsal 0
+[ -z "$(comm -12 <(echo "$young") <(running))" ] || { echo "FAIL a log was kept"; exit 1; }
+[ "$(wc -l <<<"$young")" = "$(running | wc -l)" ] || { echo "FAIL a container is missing"; compose ps -a; exit 1; }
+compose exec -T db psql -q -U donloft -d donloft -c 'select id from rehearsal' >/dev/null || { echo "FAIL the data is gone"; exit 1; }
+echo "ok   old logs end, and the data stays"
 (cd ../.. && scripts/staging-smoke.sh http://127.0.0.1:18090 production) || { compose logs --tail 40; exit 1; }
 echo "Rehearsal passed"

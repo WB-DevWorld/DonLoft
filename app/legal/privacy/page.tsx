@@ -76,7 +76,7 @@ const sections: Section[] = [
         'Hetzner Online GmbH (Germany), which hosts our servers and database.',
         'Cloudflare, which delivers the website and protects it from attacks.',
         '[STORAGE PROVIDER], which stores the files you upload (encrypted at rest).',
-        '[EMAIL PROVIDER], which delivers the emails DonLoft sends: invitations, and notices you ask for.',
+        '[EMAIL PROVIDER], which delivers the emails DonLoft sends: invitations, notices you ask for, and messages about closing your account.',
       ],
       'We may also disclose data when the law requires it, to protect people from harm, or as part of a merger or sale of the business, in which case this notice continues to protect your data.',
     ],

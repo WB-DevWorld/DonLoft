@@ -52,6 +52,16 @@ sql -c "insert into note values (2, 'newer')"
 backup.sh once >/dev/null
 echo 00000000-0000-4000-8000-00000000000a >"$BACKUP_DIR/closed-accounts"
 passes "a newer backup is copied" offsite.sh push
+# The record of who may open what, of two databases, each with an older copy
+for x in 100.5 200; do
+  for t in 01 02; do
+    printf 'recorded\t2026-12-24T10:%s:00Z\t\tf\tnow\nshare\t%s-%s\t\tt\tkept\n' "$t" "$x" "$t" >"$BACKUP_DIR/access-$x"
+    offsite.sh record
+  done
+  sed -i '1s/10:02/10:03/' "$BACKUP_DIR/access-$x"
+  offsite.sh record # only the time changed: not copied again
+done
+is "the record is copied when it changed" "$(s3 lsf t:offsite-test/donloft | grep -c '^access-')" 4
 is "the older copy stays when the server drops its own" "$(find "$BACKUP_DIR" -name 'donloft-*.dump' | wc -l) $(copies)" "1 2"
 
 # Someone changes a backup on the server: the copy is not replaced.
@@ -66,6 +76,7 @@ rm -rf "$BACKUP_DIR"
 mkdir "$BACKUP_DIR"
 sql -c "drop table note"
 passes "the newest copy comes back" offsite.sh fetch
+is "with the newest record of each database" "$(tail -qn 1 "$BACKUP_DIR/access-100.5" "$BACKUP_DIR/access-200" | cut -f2 | paste -sd' ')" "100.5-02 200-02"
 is "with the accounts that people closed" "$(cat "$BACKUP_DIR/closed-accounts")" 00000000-0000-4000-8000-00000000000a
 passes "and restores into an empty database" backup.sh restore "$(find "$BACKUP_DIR" -name 'donloft-*.dump')"
 is "with everything in it" "$(sql -c "select string_agg(body, ',' order by id) from note")" kept,newer
@@ -77,4 +88,12 @@ backup.sh once >/dev/null
 date >"$BACKUP_DIR/LAST_OFFSITE"
 loop
 is "and the public status is failing" "$(published offsite)" failing
+# The copy made before an update goes too, and does not take the place of the newest nightly one.
+sql -c "create table if not exists schema_migration (name text primary key, applied_at timestamptz not null default now())"
+rm -rf "$BACKUP_DIR"
+mkdir "$BACKUP_DIR"
+backup.sh before-update 77 >/dev/null
+passes "the copy made before an update leaves the server" offsite.sh push
+is "with its checksum and fingerprints" "$(s3 lsf t:offsite-test/donloft --include 'before-update-*' | wc -l)" 3
+
 echo "All off-server tests passed"

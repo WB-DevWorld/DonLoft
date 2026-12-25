@@ -178,6 +178,11 @@ export const JOBS = `
 
 const STORED = `SELECT account_id AS account, extract(epoch FROM now() - at)::float8 AS since, counts FROM storage_report`
 
+const DAMAGE = `SELECT a.id AS account, count(*) FILTER (WHERE d.found IN ('contents', 'unreadable'))::int AS damaged,
+    count(*) FILTER (WHERE d.found = 'unproven')::int AS unproven
+  FROM provider_account a LEFT JOIN (storage_damage d JOIN placement p ON p.scope_id = d.scope_id AND p.id = d.placement_id AND p.status = 'verified')
+    ON p.account_id = a.id GROUP BY a.id`
+
 const HEALTH = `SELECT account_id AS account, failures, milliseconds, extract(epoch FROM now() - checked_at)::float8 AS since FROM storage_health`
 
 /**
@@ -217,6 +222,12 @@ export function metricsRoute(app: FastifyInstance, metrics: Metrics, db: Db) {
     labelNames: ['account'],
     registers,
   })
+  const damage = new Gauge({
+    name: 'donloft_storage_damaged',
+    help: 'Stored copies that did not read back as what was saved (docs/ops/storage.md)',
+    labelNames: ['account', 'found'],
+    registers,
+  })
   const healthFailures = new Gauge({
     name: 'donloft_storage_check_failures',
     help: 'Checks of a storage (write, read, delete) that failed since its last good one',
@@ -237,16 +248,17 @@ export function metricsRoute(app: FastifyInstance, metrics: Metrics, db: Db) {
   })
 
   app.get('/metrics', async (_req, reply) => {
-    for (const g of [waiting, failed, oldest, jobFailures, jobSince, stored, storedSince, healthFailures, healthSeconds, healthSince])
+    for (const g of [waiting, failed, oldest, jobFailures, jobSince, stored, storedSince, damage, healthFailures, healthSeconds, healthSince])
       g.reset()
     let timer: NodeJS.Timeout | undefined
     try {
       const late = new Promise<never>((_, no) => (timer = setTimeout(() => no(new Error('The database did not answer in time')), 2000)))
-      const [queues, jobs, reports, health] = await Promise.race([
+      const [queues, jobs, reports, damages, health] = await Promise.race([
         Promise.all([
           db.query<{ queue: string; waiting: number; failed: number; oldest: number | null }>(QUEUES),
           db.query<{ job: string; failures: number; since: number | null }>(JOBS),
           db.query<{ account: string; since: number; counts: Record<string, number> }>(STORED),
+          db.query<{ account: string; damaged: number; unproven: number }>(DAMAGE),
           db.query<{ account: string; failures: number; milliseconds: number; since: number }>(HEALTH),
         ]),
         late,
@@ -258,6 +270,10 @@ export function metricsRoute(app: FastifyInstance, metrics: Metrics, db: Db) {
       for (const { account, since, counts } of reports.rows) {
         storedSince.set({ account }, since)
         for (const [count, n] of Object.entries(counts)) stored.set({ account, count }, n)
+      }
+      for (const { account, damaged, unproven } of damages.rows) {
+        damage.set({ account, found: 'damaged' }, damaged)
+        damage.set({ account, found: 'unproven' }, unproven)
       }
       for (const { account, failures, milliseconds, since } of health.rows) {
         healthFailures.set({ account }, failures)

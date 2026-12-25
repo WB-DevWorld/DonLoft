@@ -41,7 +41,7 @@ export class Mismatch extends Error {}
 
 const STOP_AFTER = 3
 
-async function digestOf(source: AsyncIterable<unknown>) {
+export async function digestOf(source: AsyncIterable<unknown>) {
   const hash = createHash('sha256')
   let bytes = 0
   for await (const chunk of source) {
@@ -99,8 +99,12 @@ const preferredAccount = async (q: Queryable, x: Copied) =>
     )
   ).rows[0]?.account_id
 
-/** How long the copy a file left behind stays: longer than the 14 nightly database backups. */
-export const KEEP_OLD_DAYS = 15
+/**
+ * How long the copy a file left behind stays. A database restored from a backup made before the move
+ * looks for the file there, so this is longer than the oldest backup: 90 days in the copy away from
+ * the server (docs/ops/production.md), and a week for its clearing up to run.
+ */
+export const KEEP_OLD_DAYS = 97
 
 export interface CopyAs {
   /** main: read the file from there from now on. second: keep it there as well. */
@@ -149,12 +153,14 @@ export async function copyFile(db: Db, store: BlobStore, to: BlobStore, x: Copie
          WHERE scope_id = $1 AND content_id = $2 AND preferred`,
         [x.scope_id, x.id, left, KEEP_OLD_DAYS],
       )
-    const r = await q.query(
-      `UPDATE placement SET status = 'verified', preferred = $5, purpose = $6, retire_after = NULL, verified_at = now()
-       WHERE ${COPY} AND status <> 'retired'`,
+    const r = await q.query<{ id: string }>(
+      `UPDATE placement SET status = 'verified', preferred = $5, purpose = $6, retire_after = NULL, verified_at = now(), checked_at = now()
+       WHERE ${COPY} AND status <> 'retired' RETURNING id`,
       [...copy, as === 'main', as === 'main' ? 'primary' : 'replica'],
     )
     if (!r.rowCount) throw new Error('another run is copying this file; run this again')
+    // It was read back just now, so an earlier finding about it no longer holds.
+    await q.query(`DELETE FROM storage_damage WHERE scope_id = $1 AND placement_id = $2`, [x.scope_id, r.rows[0]!.id])
     return 'copied'
   })
   // The sweep may have run before these bytes arrived.

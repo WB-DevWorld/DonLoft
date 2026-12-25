@@ -1,4 +1,6 @@
+import type { Config } from './config.ts'
 import type { Db, Queryable } from './db.ts'
+import { queueAccountNotice } from './email.ts'
 import { lockTree } from './entries.ts'
 import { ApiError, conflict } from './errors.ts'
 import { emit, endHandoffs } from './events.ts'
@@ -74,17 +76,34 @@ export async function describeAccount(q: Queryable, principalId: string, waitDay
   }
 }
 
-/** Start the waiting time. Asking again changes nothing, so the date stays. */
-export async function startClosing(q: Queryable, principalId: string, waitDays: number, by: { actorId: string | null; requestId?: string }) {
+/** With email switched on, the address to tell: of the session that asks, or for staff the person's newest one. */
+async function addressOf(q: Queryable, principalId: string, given?: string) {
+  if (given) return given
+  const r = await q.query<{ email: string }>(
+    `SELECT verified_email AS email FROM browser_session WHERE principal_id = $1 AND verified_email IS NOT NULL ORDER BY created_at DESC LIMIT 1`,
+    [principalId],
+  )
+  return r.rows[0]?.email ?? null
+}
+
+/** Start the waiting time, and tell the person by email. Asking again changes nothing, so the date stays. */
+export async function startClosing(
+  q: Queryable,
+  config: Pick<Config, 'accountClosingDays' | 'email'>,
+  principalId: string,
+  by: { actorId: string | null; requestId?: string; email?: string },
+) {
   await lockPerson(q, principalId)
   const on = await q.query(`SELECT 1 FROM connected_app WHERE state = 'on' AND scope_id IN (${OWN})`, [principalId])
   if (on.rowCount)
     throw conflict('apps_on', 'An app you connected is still on. Turn it off on the Developers page first: its files are deleted with your account.')
-  const made = await q.query(
-    `INSERT INTO account_closing (principal_id, closes_at) VALUES ($1, now() + make_interval(days => $2)) ON CONFLICT DO NOTHING`,
-    [principalId, waitDays],
+  const email = config.email ? await addressOf(q, principalId, by.email) : null
+  const made = await q.query<{ closes_at: Date }>(
+    `INSERT INTO account_closing (principal_id, closes_at, email) VALUES ($1, now() + make_interval(days => $2), $3) ON CONFLICT DO NOTHING RETURNING closes_at`,
+    [principalId, config.accountClosingDays, email],
   )
-  if (!made.rowCount) return
+  if (!made.rows[0]) return
+  if (email) await queueAccountNotice(q, 'account_closing', principalId, email, made.rows[0].closes_at)
   const own = await q.query<{ id: string }>(
     `UPDATE storage_scope SET state = 'closing', policy_generation = policy_generation + 1 WHERE state = 'active' AND id IN (${OWN}) RETURNING id`,
     [principalId],
@@ -103,6 +122,10 @@ export async function keepAccount(q: Queryable, principalId: string, by: { actor
     [principalId],
   )
   for (const s of own.rows) await mediaTakedown(q, s.id, 'workspace', s.id, true)
+  await q.query(
+    `UPDATE email_message SET state = 'cancelled', data = '{}', finished_at = now() WHERE kind = 'account_closing' AND ref_id = $1 AND state = 'pending'`,
+    [principalId],
+  )
   await audit(q, principalId, 'account.keep', by.actorId, by.requestId)
 }
 
@@ -133,7 +156,7 @@ const DUE = `p.kind = 'person' AND c.finished_at IS NULL AND (p.status = 'disabl
  * Close the accounts whose waiting time is over, and go on deleting what had to be kept until now. A
  * disabled person without a closing row, or with an unfinished one, came back with a restored backup.
  */
-export async function closeDueAccounts(db: Db, store: BlobStore, limit = 20) {
+export async function closeDueAccounts(db: Db, store: BlobStore, config: Pick<Config, 'email'>, limit = 20) {
   const due = await db.query<{ id: string }>(
     `SELECT p.id FROM principal p LEFT JOIN account_closing c ON c.principal_id = p.id
      WHERE ${DUE} ORDER BY c.closed_at NULLS FIRST, random() LIMIT $1`,
@@ -141,7 +164,7 @@ export async function closeDueAccounts(db: Db, store: BlobStore, limit = 20) {
   )
   let finished = 0
   for (const { id } of due.rows) {
-    if (!(await db.tx((q) => shut(q, id)))) continue
+    if (!(await db.tx((q) => shut(q, config, id)))) continue
     const own = await db.query<{ id: string }>(OWN, [id])
     let left = false
     for (const s of own.rows) {
@@ -159,10 +182,11 @@ export async function closeDueAccounts(db: Db, store: BlobStore, limit = 20) {
  * The account ends: nobody can use it, its access ends everywhere, and what names the person goes. The
  * bare row stays, because team files and records point at it. Signing in again makes a new account.
  */
-async function shut(q: Queryable, id: string): Promise<boolean> {
+async function shut(q: Queryable, config: Pick<Config, 'email'>, id: string): Promise<boolean> {
   await lockPerson(q, id)
-  const p = await q.query<{ name: string | null; shut: boolean }>(
-    `SELECT p.display_name AS name, c.closed_at IS NOT NULL AS shut FROM principal p LEFT JOIN account_closing c ON c.principal_id = p.id
+  const p = await q.query<{ name: string | null; shut: boolean; email: string | null }>(
+    // Someone already disabled closed before, and came back with a backup: they were told then.
+    `SELECT p.display_name AS name, c.closed_at IS NOT NULL AS shut, CASE WHEN p.status = 'active' THEN c.email END AS email FROM principal p LEFT JOIN account_closing c ON c.principal_id = p.id
      WHERE p.id = $1 AND ${DUE}`,
     [id],
   )
@@ -212,9 +236,10 @@ async function shut(q: Queryable, id: string): Promise<boolean> {
   await q.query(`UPDATE principal SET status = 'disabled', display_name = NULL, person_ref = 'closed:' || $1::text WHERE id = $1::uuid`, [id])
   await q.query(
     `INSERT INTO account_closing (principal_id, closes_at, closed_at) VALUES ($1, now(), now())
-     ON CONFLICT (principal_id) DO UPDATE SET closed_at = now()`,
+     ON CONFLICT (principal_id) DO UPDATE SET closed_at = now(), email = NULL`,
     [id],
   )
+  if (config.email && p.rows[0].email) await queueAccountNotice(q, 'account_closed', id, p.rows[0].email, new Date())
   await audit(q, id, 'account.closed', null)
   return true
 }
@@ -257,8 +282,10 @@ async function erase(q: Queryable, scopeId: string): Promise<boolean> {
   )
   if (gone.rows.length) await purgeEntries(q, scopeId, gone.rows.map((e) => e.id))
 
-  for (const table of ['access_request', 'share_cut', 'activity', 'entry_mark', 'ended_share', 'email_message', 'collection', 'file_request', 'webhook_endpoint', 'version_rule', 'public_page', 'page_view', 'command_receipt'])
+  for (const table of ['access_request', 'share_cut', 'activity', 'entry_mark', 'ended_share', 'collection', 'file_request', 'webhook_endpoint', 'version_rule', 'public_page', 'page_view', 'command_receipt'])
     await q.query(`DELETE FROM ${table} WHERE scope_id = $1`, [scopeId])
+  // The last message, that the account has closed, goes once it is sent (src/email.ts).
+  await q.query(`DELETE FROM email_message WHERE scope_id = $1 AND kind <> 'account_closed'`, [scopeId])
   await q.query(`UPDATE entry SET display_name = 'Deleted', normalized_name = 'deleted' WHERE scope_id = $1 AND state = 'purged' AND display_name <> 'Deleted'`, [scopeId])
   // Whoever has a file could otherwise tell from its fingerprint that it was here.
   await q.query(

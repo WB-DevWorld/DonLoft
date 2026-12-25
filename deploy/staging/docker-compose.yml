@@ -6,10 +6,17 @@
 #   docker compose up -d --build
 name: donloft-staging
 
+# Docker keeps every line an app writes, for good, unless told otherwise. Newest 50 MB for each container
+# (docs/ops/monitoring.md).
+x-logging: &logging
+  driver: json-file
+  options: { max-size: 10m, max-file: '5' }
+
 services:
   db:
     image: postgres:16
     restart: unless-stopped
+    logging: *logging
     environment:
       POSTGRES_DB: donloft
       POSTGRES_USER: donloft
@@ -24,6 +31,7 @@ services:
   api:
     build: ../../api
     restart: unless-stopped
+    logging: *logging
     depends_on:
       db:
         condition: service_healthy
@@ -51,6 +59,7 @@ services:
   backup:
     build: ../backup
     restart: unless-stopped
+    logging: *logging
     depends_on:
       db:
         condition: service_healthy
@@ -73,6 +82,7 @@ services:
       args:
         SITE_URL: https://${SITE_HOST:?set SITE_HOST in .env}
     restart: unless-stopped
+    logging: *logging
     depends_on:
       - api
     ports:

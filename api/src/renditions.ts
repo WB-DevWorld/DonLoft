@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import sharp, { type Metadata } from 'sharp'
 import type { Db, Queryable } from './db.ts'
 import { withdraw, withdrawalKeysFor } from './media-addresses.ts'
+import { makeAudio, makeClip, makePage, makerFor, MAX_AUDIO_BYTES, MAX_DOCUMENT_BYTES, MAX_VIDEO_BYTES, Unmakeable, withSource, type Made } from './makers.ts'
 import { accountsOf, allStores, readObject, type BlobStore } from './storage.ts'
 import { chooseStore } from './store-rules.ts'
 
@@ -30,7 +31,7 @@ export const MAX_SOURCE_BYTES = 64 * 1024 * 1024
 const MAX_PIXELS = 100_000_000
 const MAX_ATTEMPTS = 3
 /** Recorded with each size, so a change of tool or settings can be found and rebuilt. */
-export const PHOTO_PROCESSOR = `sharp ${sharp.versions.sharp ?? 'unknown'}; webp q78 e4; v1`
+export const PHOTO_PROCESSOR = `sharp ${sharp.versions.sharp ?? 'unknown'}; webp q78 e4; source type kept; v2`
 /** The one size profile so far; video, audio and documents will add their own. */
 export const PHOTO_PROFILE = 'photo'
 
@@ -65,6 +66,9 @@ export async function makePhotoRenditions(input: Buffer): Promise<MadeRendition[
     throw new Unrenderable(`Not a readable image: ${(e as Error).message}`)
   }
   if (!meta.width || !meta.height) throw new Unrenderable('Image has no size')
+  // Sizes carry no metadata of the original (place, camera, names), except whether a person or an
+  // AI made the picture: search engines require that mark to stay (IPTC DigitalSourceType).
+  const source = digitalSourceType(meta.xmp)
   // autoOrient swaps the axes of photos taken sideways.
   const turned = (meta.orientation ?? 1) >= 5
   const fullWidth = turned ? meta.height : meta.width
@@ -73,8 +77,8 @@ export async function makePhotoRenditions(input: Buffer): Promise<MadeRendition[
     const smaller = PHOTO_WIDTHS.filter((x) => x < w)
     // Skip a size when a smaller one already holds the whole photo.
     if (smaller.length && fullWidth <= smaller.at(-1)!) break
-    const { data, info } = await open()
-      .resize({ width: w, withoutEnlargement: true })
+    const sized = open().resize({ width: w, withoutEnlargement: true })
+    const { data, info } = await (source ? sized.withXmp(sourceXmp(source)) : sized)
       .webp({ quality: 78, effort: 4 })
       .timeout({ seconds: 30 })
       .toBuffer({ resolveWithObject: true })
@@ -88,6 +92,21 @@ export async function makePhotoRenditions(input: Buffer): Promise<MadeRendition[
   }
   return out
 }
+
+// The attribute (either quote), the element, or the element with rdf:resource.
+const SOURCE_TYPE =
+  /DigitalSourceType(?:\s*=\s*["']|\s*>\s*|\s+rdf:resource\s*=\s*["'])(https?:\/\/cv\.iptc\.org\/newscodes\/digitalsourcetype\/[a-zA-Z]{1,60})\s*["'<]/
+
+/** The IPTC digital source type in a picture's XMP, such as trainedAlgorithmicMedia, if any. */
+export function digitalSourceType(xmp: Buffer | undefined): string | null {
+  return xmp ? (SOURCE_TYPE.exec(xmp.toString('utf8'))?.[1] ?? null) : null
+}
+
+/** XMP that says only how the picture was made. */
+export const sourceXmp = (type: string) =>
+  `<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">` +
+  `<rdf:Description rdf:about="" xmlns:Iptc4xmpExt="http://iptc.org/std/Iptc4xmpExt/2008-02-29/" Iptc4xmpExt:DigitalSourceType="${type}"/>` +
+  `</rdf:RDF></x:xmpmeta>`
 
 /** Queue sizes for new content, inside the commit's transaction. */
 export async function queueMedia(q: Queryable, scopeId: string, contentId: string) {
@@ -154,13 +173,24 @@ async function runJobs(db: Db, store: BlobStore, limit: number) {
   for (; n < limit; n++) {
     const job = await claimMediaJob(db)
     if (!job) break
+    // Clips can take minutes: keep the lease while the work goes on.
+    const keep = setInterval(() => {
+      void db
+        .query(
+          `UPDATE processing_job SET lease_until = now() + interval '5 minutes' WHERE scope_id = $1 AND content_id = $2 AND attempts = $3 AND state = 'running'`,
+          [job.scope_id, job.content_id, job.attempts],
+        )
+        .catch(() => {})
+    }, 60_000)
     try {
       const made = await renderOne(db, store, job.scope_id, job.content_id)
       await finishMediaJob(db, job, made ? 'done' : 'skipped', made ? null : 'unsupported')
     } catch (e) {
       const state =
-        e instanceof Unrenderable ? 'skipped' : job.attempts >= MAX_ATTEMPTS ? 'failed' : 'pending'
+        e instanceof Unrenderable || e instanceof Unmakeable ? 'skipped' : job.attempts >= MAX_ATTEMPTS ? 'failed' : 'pending'
       await finishMediaJob(db, job, state, (e as Error).message.slice(0, 200))
+    } finally {
+      clearInterval(keep)
     }
   }
   return n
@@ -179,8 +209,8 @@ async function renderOne(
     [scopeId, contentId],
   )
   const c = r.rows[0]
-  // Gone (purged) or a kind without sizes yet.
-  if (!c || !PHOTO_TYPES.has(c.media_type)) return false
+  if (!c) return false
+  if (!PHOTO_TYPES.has(c.media_type)) return renderOther(db, store, scopeId, contentId, c)
   if (c.byte_length > MAX_SOURCE_BYTES)
     throw new Unrenderable('Original is too large to make sizes from')
   const chunks: Buffer[] = []
@@ -214,6 +244,7 @@ async function renderOne(
     )
     if (ins.rowCount === 0) await to.remove(locator)
   }
+  await countMade(db, scopeId, made.map((m) => ({ profile: PHOTO_PROFILE, durationMs: null, bytes: m.body.length })))
   return true
 }
 
@@ -254,7 +285,7 @@ export interface MediaBlock {
   /** Ready for an img srcset attribute; URLs are relative to the API origin. */
   srcset?: string
   /** Sizes of other profiles: clips, audio, page previews, and sizes apps registered. */
-  others?: (MediaVariant & { profile: string; durationMs?: number })[]
+  others?: (Omit<MediaVariant, 'width' | 'height'> & { profile: string; width?: number; height?: number; durationMs?: number })[]
 }
 
 /**
@@ -284,8 +315,8 @@ export async function mediaFor(
       duration_ms: number | null
       variant: string
       media_type: string
-      width: number
-      height: number
+      width: number | null
+      height: number | null
       byte_length: number
     }>(
       `SELECT content_id, profile, duration_ms, variant, media_type, width, height, byte_length FROM rendition
@@ -306,8 +337,8 @@ export async function mediaFor(
         profile: r.profile,
         name: r.variant,
         mediaType: r.media_type,
-        width: r.width,
-        height: r.height,
+        // Audio has no picture.
+        ...(r.width != null ? { width: r.width, height: r.height! } : {}),
         bytes: Number(r.byte_length),
         ...(r.duration_ms != null ? { durationMs: r.duration_ms } : {}),
         url: `${base}/${r.profile}/${r.variant}`,
@@ -318,8 +349,8 @@ export async function mediaFor(
       .map((r) => ({
         name: r.variant,
         mediaType: r.media_type,
-        width: r.width,
-        height: r.height,
+        width: r.width!,
+        height: r.height!,
         bytes: r.byte_length,
         url: `${base}/${r.variant}`,
       }))
@@ -343,4 +374,52 @@ export async function mediaFor(
     out.set(f.id, { state, ...extra })
   }
   return out
+}
+
+/** Clips, audio and page previews, by DonLoft's own makers (src/makers.ts). */
+/** Count what the makers made, for usage per workspace and app (migration 0046). */
+async function countMade(db: Db, scopeId: string, made: { profile: string; durationMs: number | null; bytes: number }[]) {
+  const by = new Map<string, { jobs: number; ms: number; bytes: number }>()
+  for (const m of made) {
+    const x = by.get(m.profile) ?? { jobs: 1, ms: 0, bytes: 0 }
+    x.ms += m.durationMs ?? 0
+    x.bytes += m.bytes
+    by.set(m.profile, x)
+  }
+  for (const [profile, x] of by)
+    await db.query(
+      `INSERT INTO usage_processing (scope_id, day, profile, jobs, output_ms, bytes) VALUES ($1, current_date, $2, $3, $4, $5)
+       ON CONFLICT (scope_id, day, profile) DO UPDATE SET jobs = usage_processing.jobs + EXCLUDED.jobs,
+         output_ms = usage_processing.output_ms + EXCLUDED.output_ms, bytes = usage_processing.bytes + EXCLUDED.bytes`,
+      [scopeId, profile, x.jobs, x.ms, x.bytes],
+    )
+}
+
+async function renderOther(
+  db: Db,
+  store: BlobStore,
+  scopeId: string,
+  contentId: string,
+  c: { media_type: string; byte_length: number; account_id: string; locator: string },
+): Promise<boolean> {
+  const kind = makerFor(c.media_type)
+  if (!kind) return false
+  const limit = kind === 'clip' ? MAX_VIDEO_BYTES : kind === 'audio' ? MAX_AUDIO_BYTES : MAX_DOCUMENT_BYTES
+  if (c.byte_length > limit) throw new Unmakeable('Original is too large to make sizes from')
+  const make = kind === 'clip' ? makeClip : kind === 'audio' ? makeAudio : makePage
+  const made: Made[] = await withSource(await readObject(store, c), (file, dir) => make(c.media_type, file, dir))
+  const to = await chooseStore(db, store, { what: 'previews', scopeId })
+  await db.query(`INSERT INTO provider_account (id, adapter) VALUES ($1, $2) ON CONFLICT (id) DO NOTHING`, [to.account, to.adapter])
+  for (const m of made) {
+    const locator = `renditions/${scopeId}/${randomUUID()}.${m.ext}`
+    await to.put(locator, m.body)
+    const ins = await db.query(
+      `INSERT INTO rendition (scope_id, content_id, profile, processor, variant, media_type, width, height, byte_length, sha256, account_id, locator, duration_ms)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) ON CONFLICT (scope_id, content_id, profile, variant) DO NOTHING`,
+      [scopeId, contentId, m.profile, m.processor, m.variant, m.mediaType, m.width, m.height, m.body.length, createHash('sha256').update(m.body).digest(), to.account, locator, m.durationMs],
+    )
+    if (ins.rowCount === 0) await to.remove(locator)
+  }
+  await countMade(db, scopeId, made.map((m) => ({ profile: m.profile, durationMs: m.durationMs, bytes: m.body.length })))
+  return made.length > 0
 }

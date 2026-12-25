@@ -8,6 +8,7 @@ import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { createReadStream, existsSync, mkdtempSync, readFileSync, statSync } from 'node:fs'
 import { createServer } from 'node:http'
+import { createRequire } from 'node:module'
 import { createServer as createMailServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { extname, join, resolve } from 'node:path'
@@ -15,6 +16,7 @@ import { strFromU8, unzipSync } from 'fflate'
 import { browserType, ownAnswers } from './browser.mjs'
 import { apiClient } from '../../lib/api.ts'
 
+const sharp = createRequire(resolve('api/package.json'))('sharp')
 const API = 'http://127.0.0.1:8797'
 const WEB_PORT = 8795
 const WEB = `http://127.0.0.1:${WEB_PORT}`
@@ -418,8 +420,9 @@ try {
   await member.goto(WEB + '/?signin=setup#signin')
   await member.waitForSelector('[role=alert]:has-text("This is not about your account")')
 
-  // Small pictures are drawn from whole files: only those near the screen are fetched, and with
-  // "Use less data" only the small ones. Settings has an address of its own.
+  // Only pictures near the screen are fetched. A photo comes in a size the server made, never whole,
+  // however large it is; a picture without sizes comes whole, with "Use less data" only when small.
+  // Settings has an address of its own.
   const gallery = apiClient({ base: API, person: 'gallery' })
   const pictures = (await gallery.scopes())[0].id
   const dot = Buffer.from(
@@ -431,21 +434,51 @@ try {
       name: `dot-${String(i).padStart(2, '0')}.png`,
       parentId: null,
     })
-  const heavy = new Blob([dot, new Uint8Array(400 * 1024)], { type: 'image/png' })
-  await gallery.upload(pictures, heavy, { name: 'a-heavy.png', parentId: null })
-  const looking = await (await browser.newContext(ownAnswers)).newPage()
-  let fetched = 0
-  looking.on('request', (r) => {
-    if (r.method() === 'GET' && /\/versions\/[^/]+\/content/.test(r.url())) fetched++
+  // A drawing gets no sizes. Two photos do; one is over the 8 MB that a list may read whole.
+  const drawing = `<svg xmlns="http://www.w3.org/2000/svg"><!--${'x'.repeat(400 * 1024)}--></svg>`
+  await gallery.upload(pictures, new Blob([drawing], { type: 'image/svg+xml' }), {
+    name: 'a-drawing.svg',
+    parentId: null,
   })
+  const grain = Buffer.alloc(2000 * 1500 * 3)
+  for (let i = 0, n = 1; i < grain.length; i++) grain[i] = n = (n * 48271) % 2147483647
+  const raw = { raw: { width: 2000, height: 1500, channels: 3 } }
+  const big = await sharp(grain, raw).png({ compressionLevel: 0 }).toBuffer()
+  assert.ok(big.length > 8 * 1024 * 1024)
+  await gallery.upload(pictures, new Blob([big], { type: 'image/png' }), {
+    name: 'a-large.png',
+    parentId: null,
+  })
+  const looking = await (await browser.newContext(ownAnswers)).newPage()
+  const fetched = []
+  const small = []
+  looking.on('request', (r) => {
+    if (r.method() !== 'GET') return
+    if (/\/versions\/[^/]+\/content/.test(r.url())) fetched.push(r.url())
+    if (/\/versions\/[^/]+\/renditions\//.test(r.url())) small.push(r.url())
+  })
+  /** How wide the picture in a tile really is; 0 while it has none. */
+  const wide = (name) =>
+    looking
+      .locator(`.tile-main[title="${name}"] img`)
+      .evaluate((i) => i.decode().then(() => i.naturalWidth))
   await looking.goto(WEB + '/#signin')
   await looking.fill('input', 'gallery')
   await looking.click('button:has-text("Continue")')
   await looking.waitForSelector('text=Welcome back, gallery')
   await looking.goto(WEB + '/#private')
-  await looking.waitForSelector('.tile-main[title="a-heavy.png"] img')
+  await looking.waitForSelector('.tile-main[title="a-drawing.svg"] img')
+  // Its sizes may still be in the making; the page looks again by itself.
+  await looking.waitForSelector('.tile-main[title="a-large.png"] img', { timeout: 60_000 })
+  assert.equal(await wide('a-large.png'), 360, 'the small size, not the original')
   await looking.waitForTimeout(500)
-  assert.ok(fetched > 0 && fetched < 45, `only pictures near the screen are fetched: ${fetched}`)
+  const photo = (await gallery.list(pictures, { view: 'all' })).find(
+    (x) => x.name === 'a-large.png',
+  )
+  assert.ok(!fetched.some((u) => u.includes(photo.id)), 'the large original is never fetched')
+  assert.ok(small.some((u) => u.includes(photo.id)))
+  const n = fetched.length
+  assert.ok(n > 0 && n < 45, `only pictures near the screen are fetched: ${n}`)
   await looking.goto(WEB + '/#settings')
   await looking.waitForSelector('dialog[open] >> text=Use less data')
   assert.equal(new URL(looking.url()).hash, '#home', 'Settings opens over Home')
@@ -455,7 +488,8 @@ try {
   await looking.reload()
   await looking.waitForSelector('.tile-main[title^="dot-"] img')
   await looking.waitForTimeout(500)
-  assert.equal(await looking.locator('.tile-main[title="a-heavy.png"] img').count(), 0)
+  assert.equal(await looking.locator('.tile-main[title="a-drawing.svg"] img').count(), 0)
+  await looking.waitForSelector('.tile-main[title="a-large.png"] img')
 
   console.log(
     'Stability journey passed: link moved on while open, failed copy refresh, unreadable shared list, withdrawal across tabs, invitation by email, private restore, export, sign-out during a copy, sign-in ended elsewhere, pictures fetched when seen, less data.',

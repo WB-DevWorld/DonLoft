@@ -12,7 +12,7 @@ Checked on 24 December 2026 against `main` at [`01b7bc1`](https://github.com/WB-
 | Files on staging's disk have no backup | A lost disk loses them | A bucket, then the copy command ([storage](../ops/storage.md)) |
 | Storage never tried with the real provider | Differences in deletes, headers and signatures may appear | The storage check in the runbook, on a throwaway bucket |
 | Moving between storages and second copies were tried only with an S3 stand-in ([runbook](../ops/storage.md)) | A real provider may be slower, charge for reads or answer differently | A second bucket with real keys on staging, and a few files moved there and back |
-| The storage check cannot tell a provider that accepts files but loses them later | A lost file shows only in the daily comparison | A sample of stored files read back and compared each day |
+| A damaged stored file is reported, not repaired, even when a good second copy exists ([storage](../ops/storage.md#are-the-files-still-what-was-saved)) | Until a person acts, people get the damaged copy | After the first real finding: read the good copy instead, and offer the repair in Operations |
 | Copying a workspace to the owner's own storage was tried only with an S3 stand-in ([guide](../32-moving-out.md)) | A real service may answer differently | One copy to a throwaway bucket at each service we name |
 | `DONLOFT_SECRETS_KEY` is not set on staging | A copy under way pauses at each deploy, and the owner types the key again | Set it once in the staging settings |
 | Team workspaces never tried by a real AccessLobby person | Choosing an organization and opening its workspace may fail | Two people from one organization on staging |
@@ -20,6 +20,7 @@ Checked on 24 December 2026 against `main` at [`01b7bc1`](https://github.com/WB-
 | Someone who leaves an organization is noticed only when they next use DonLoft | Their review links stay open until then, or until a manager removes them | A message from AccessLobby when a membership ends |
 | New sign-in behaviour ([PR 76](https://github.com/WB-DevWorld/DonLoft/pull/76)) not tried by a signed-in person | Unknown | A two-minute check on staging |
 | The virus scanner is off on staging ([file safety](../33-file-safety.md)) | Files are not scanned for viruses | Check the server has 2 GB of free memory, then set `COMPOSE_PROFILES=scanner` |
+| The secret that signs media addresses is stored readable in the database unless `DONLOFT_MEDIA_SIGNING_SECRET` is set | Whoever gets a database backup can sign addresses of picture sizes | Set it in the settings before real users ([settings](../guide/CONFIGURATION.md#api-storage-and-file-safety)) |
 | Terms and privacy are drafts | Production refuses to build with them | The company's details and approval |
 
 ## Soon
@@ -34,8 +35,9 @@ Checked on 24 December 2026 against `main` at [`01b7bc1`](https://github.com/WB-
 | Safari itself, real phones and screen readers untested. The main journeys run in Safari's engine (WebKit) in CI | Unknown | People and devices |
 | Safari's engine keeps an export in memory: 2 GB took 5 GB of memory on a computer, and 4.3 GB failed. Single files over 32 MB go straight to disk instead (`contentAddress` in `lib/api.ts`); for signed-in people that is not yet tried on staging | A large export may fail in Safari, above all on a phone | A signed-in person downloads one large file; exports advise a computer with another browser |
 | DonLoft is not told when somebody's AccessLobby account ends ([more](../closing-an-account.md#accesslobby)) | Their files stay until somebody asks | A message from AccessLobby when a person's account ends |
-| No email says that an account is closing | Someone whose session was misused may notice only when they open DonLoft | Email switched on, then one message at the start and one at the end |
-| A restored backup brings back the state of a workspace staff suspended since | The workspace is open again. The block itself is in the audit records of the copy made before the restore | Close it in the restore, as with links |
+| The emails that an account is closing, and has closed, wait for an email service | Until then someone whose session was misused may notice only when they open DonLoft | [Email switched on](../ops/email.md) |
+| After a lost database, what was withdrawn in its last five minutes (longer if the last copy off the server is older) opens again ([restoring](../../deploy/staging/README.md#database-backups)) | Someone may get back in until the owner withdraws again | Continuous archiving of the database (WAL), once production exists |
+| Holds placed after a backup are gone when it is restored | A file kept as evidence could be deleted | Put them back in the restore, as with blocks |
 | Email never sent through a real provider ([runbook](../ops/email.md)) | Invitations must be copied by hand until then | A provider and one real message |
 | What one workspace's links and public pages send in a day has a ceiling, 50 GB until an operator changes it in Operations; what signed-in people and apps download is counted, not limited. With direct storage, a handed-out address counts as one full download, and each API copy notices the ceiling up to 10 seconds late | Costs can still grow through signed-in use | Real numbers from the first weeks, a limit per plan, then a check against the provider's own numbers |
 | [Load test](../ops/load.md) measured one copy on one computer, without Cloudflare, AccessLobby or the storage provider | An upper bound, not a promise | Watch [the metrics](../ops/monitoring.md) as people arrive; add a second copy before it is needed |
@@ -44,7 +46,7 @@ Checked on 24 December 2026 against `main` at [`01b7bc1`](https://github.com/WB-
 
 | Issue | Effect | What would close it |
 | --- | --- | --- |
-| Video, sound and document delivery designed, not built | Apps cannot rely on DonLoft for them | The owner's decision ([media](../29-media.md)) |
+| Clips only up to two minutes, one page of a PDF, no streaming in several qualities ([media](../29-media.md)) | Longer videos need a video service or a Video Engine, which registers its sizes like any app | When an Engine or a video service is chosen |
 | No command to move files from a bucket back to disk | One-way move | Build it if it is ever needed |
 | TypeScript 7 and newer Node type packages held back ([PR 6](https://github.com/WB-DevWorld/DonLoft/pull/6), [PR 7](https://github.com/WB-DevWorld/DonLoft/pull/7)) | The gap grows | A planned upgrade |
 | Version tags exist only as a list | `git checkout v0.3.3` does not work until they are made | The owner or a maintainer creates them from [VERSIONS.md](../../VERSIONS.md) |

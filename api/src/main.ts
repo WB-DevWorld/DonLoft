@@ -13,6 +13,7 @@ import { sealerFor } from './sealed.ts'
 import { jobRunner, registerJobs, type Job } from './jobs.ts'
 import { prunePages } from './pages.ts'
 import { pruneRateLimits } from './ratelimit.ts'
+import { rereadFiles } from './reread.ts'
 import { emptyExpiredTrash, removeExpiredFiles, removeRetired } from './routes/lifecycle.ts'
 import { pruneReports } from './routes/moderation.ts'
 import { expireUploads } from './routes/uploads.ts'
@@ -90,10 +91,20 @@ const jobs = [
   ...(scanner ? [{ name: 'virus-scanner', everyMs: 600_000, run: () => checkScanner(scanner) }] : []),
   minutely('prune-exports', () => pruneExports(db)),
   // Accounts whose waiting time is over, and accounts a restored backup brought back.
-  minutely('close-accounts', () => closeDueAccounts(db, store)),
+  minutely('close-accounts', () => closeDueAccounts(db, store, config)),
   minutely('prune-reports', () => pruneReports(db)),
   // Compares storage with the records and only counts (src/inventory.ts).
   { name: 'storage-report', everyMs: 24 * 3600_000, run: async () => app.log.info({ stores: await recordInventory(db, store) }, 'storage report') },
+  // Reads a sample of the stored files again to notice damage. Reports only (src/reread.ts).
+  {
+    name: 'read-stored-files',
+    everyMs: 24 * 3600_000,
+    run: async () => {
+      const stores = await rereadFiles(db, store)
+      if (stores.some((s) => s.damaged || s.unproven)) app.log.error({ stores }, 'stored files are not what was saved; nothing was deleted')
+      else app.log.info({ stores }, 'stored files read again')
+    },
+  },
 ]
 await registerJobs(db, jobs)
 if (!scanner) await db.query(`DELETE FROM scheduled_job WHERE name = 'virus-scanner'`)

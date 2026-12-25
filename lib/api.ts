@@ -102,7 +102,12 @@ export type Media = {
   variants?: MediaVariant[]
   srcset?: string
   /** Sizes of other profiles: clips, audio, page previews, sizes an app registered. */
-  others?: (MediaVariant & { profile: string; durationMs?: number })[]
+  others?: (Omit<MediaVariant, 'width' | 'height'> & {
+    profile: string
+    width?: number
+    height?: number
+    durationMs?: number
+  })[]
 }
 
 /** The smallest size at least `width` pixels wide, else the largest there is. */
@@ -433,7 +438,7 @@ export type Cleanup = {
   temporary: { files: number; bytes: number }
 }
 export type TransferUsage = {
-  kind: 'files' | 'previews' | 'shared' | 'links' | 'export'
+  kind: 'files' | 'previews' | 'shared' | 'links' | 'export' | 'media'
   bytes: number
   requests: number
 }
@@ -472,6 +477,8 @@ export type Operations = {
       lastOkAt?: string
       error?: string
     }
+    /** Files read again and compared with what was saved. `copies`: in the last 90 days. */
+    reread?: { at: string; copies: number; damaged: number; unproven: number }
     check?: {
       at: string
       leftovers: number
@@ -1414,12 +1421,16 @@ export function apiClient({ base, person, csrf, onEnded, fetch: f = fetch }: Api
           }),
         f,
       ),
-    /** The same file to look at, for someone who may not download it. */
-    sharedPreview: async (accessId: string, itemId: string, deviceId: string) =>
+    /** The same file to look at, for someone who may not download it. With `width`, a small size. */
+    sharedPreview: async (accessId: string, itemId: string, deviceId: string, width?: number) =>
       (
-        await call('GET', `/shared/${accessId}/items/${itemId}/preview`, {
-          headers: { 'X-Device-ID': deviceId },
-        })
+        await call(
+          'GET',
+          `/shared/${accessId}/items/${itemId}/preview${width ? `?width=${width}` : ''}`,
+          {
+            headers: { 'X-Device-ID': deviceId },
+          },
+        )
       ).blob(),
     createSharedFolder: (accessId: string, name: string, parentId: string | null) =>
       json<SharedEntry>('POST', `/shared/${accessId}/folders`, {

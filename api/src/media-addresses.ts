@@ -37,7 +37,7 @@ const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
 export const SIGNED_PATH = new RegExp(`^/s/(${UUID})/(${UUID})\\.(webp|jpg|mp4|m4a)$`)
 export const PUBLIC_PATH = new RegExp(`^/p/(${UUID})\\.(webp|jpg|mp4|m4a)$`)
 export const KID = /^[a-z0-9.-]{1,64}$/
-const DONLOFT_KID = 'donloft.1'
+const OWN_KID = 'donloft.1'
 
 export const keyFor = (master: Buffer, kid: string) =>
   createHmac('sha256', master).update(`donloft-media-key\n${kid}`).digest()
@@ -115,9 +115,9 @@ export async function signedAddress(
   const path = `/s/${m[1]}`
   const e = Math.floor(now / 1000) + seconds
   const master = await mediaSecret(q)
-  await q.query(`INSERT INTO media_key (kid) VALUES ($1) ON CONFLICT DO NOTHING`, [DONLOFT_KID])
-  const s = signPath(master, DONLOFT_KID, path, e)
-  return { url: `${base}${path}?e=${e}&k=${DONLOFT_KID}&s=${s}`, expiresAt: new Date(e * 1000) }
+  await q.query(`INSERT INTO media_key (kid) VALUES ($1) ON CONFLICT DO NOTHING`, [OWN_KID])
+  const s = signPath(master, OWN_KID, path, e)
+  return { url: `${base}${path}?e=${e}&k=${OWN_KID}&s=${s}`, expiresAt: new Date(e * 1000) }
 }
 
 export type CheckResult = { ok: true; scopeId: string; name: string; ext: string; kid: string } | { ok: false }

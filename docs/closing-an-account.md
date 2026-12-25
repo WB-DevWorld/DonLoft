@@ -18,6 +18,15 @@ How a person ends their DonLoft account, what is deleted, and what stays. This d
 
 **The wait is 30 days**: `DONLOFT_ACCOUNT_CLOSING_DAYS`. The draft terms name the same number (`app/legal/details.ts`), and a test keeps the two equal. Change both. Asking twice does not move the date. A copy to the person's own storage that is still running finishes first.
 
+## The two emails
+
+With [email](ops/email.md) switched on, the person gets one message when the wait starts, with the date and how to keep the account, and one when the account has closed. So somebody whose session was misused hears of it in time. With email off nothing is sent, and no address is kept.
+
+- They go to the address AccessLobby had verified for the session that asked. When staff start it, to the person's newest session that is still kept (a day after it expired at most); without one there is no email.
+- That address waits in `account_closing` for the last day. It goes when the account closes or is kept. The last message is deleted as soon as it is sent or given up on, about a day.
+- Keeping the account cancels a first message that has not left yet. At most 5 of each a day.
+- An account that a restored backup brings back closes again without a second message. If a request was made after that backup, the restore keeps the request but not the address, so there is no last message.
+
 ## AccessLobby
 
 DonLoft ends its own account only. The AccessLobby account stays, and the dialog says so.
@@ -46,7 +55,7 @@ The person is not told that a report or a hold exists: that could warn somebody 
 
 ## A restored backup does not bring an account back
 
-The backup service keeps `closed-accounts`, a list of random IDs, next to the backups and in the copy away from the server. It is brought up to date every hour and before each backup and restore. A restore disables those people in the same step, and the API deletes what came back of them within a minute of its start. This also holds with `--keep-access` and on a new server.
+The backup service keeps `closed-accounts`, a list of random IDs, next to the backups and in the copy away from the server. It is brought up to date every five minutes and before each backup and restore. A restore disables those people in the same step, and the API deletes what came back of them within a minute of its start. This also holds with `--keep-access` and on a new server.
 
 Accounts that were *closing* follow the live database: a request made after the backup stays, and so does a change of mind. On a new server, which knows of neither, the wait is at least 7 more days.
 
@@ -61,6 +70,5 @@ If a server is lost, the list can miss accounts that closed after its last copy 
 
 ## Not built
 
-- An email that the account is closing, or has closed. The notice is on every page.
 - A message from AccessLobby when a person's account there ends.
 - Closing a team. The organization owns it.

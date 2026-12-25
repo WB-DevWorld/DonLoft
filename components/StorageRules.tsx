@@ -6,6 +6,7 @@ import { ArrowDown, ArrowUp, Plus } from 'lucide-react'
 import type { OperatorUsage, PlanList, StorageRule, StorageRules as Rules } from '../lib/api'
 import { inGB, parseGB } from '../lib/operator'
 import type { RemoteSession } from '../lib/remote'
+import { OLD_COPY_DAYS } from '../lib/oldCopies'
 import { catchesAll, newRule, ruleWords, storeLabel, swap } from '../lib/storageRules'
 import { bytes } from '../lib/types'
 import { ownerOf } from './Operator'
@@ -175,8 +176,9 @@ export default function StorageRules({
           <p>Every file is where the rules want it.</p>
         )}
         <p>
-          Each copy is read back and checked before DonLoft uses it. The old copy stays for 15 days,
-          so both storages charge for it until then, and providers may charge for the download.
+          Each copy is read back and checked before DonLoft uses it. The old copy stays for{' '}
+          {OLD_COPY_DAYS} days, so that an older backup can still find it. Both storages charge for
+          it until then, and providers may charge for the download.
         </p>
         <button
           className={storage.moving ? 'btn' : 'btn primary'}
@@ -217,7 +219,7 @@ export default function StorageRules({
               <dd>{amount(storage.secondCopies)}</dd>
             </div>
             <div>
-              <dt>Old copies, removed after 15 days</dt>
+              <dt>Old copies, removed after {OLD_COPY_DAYS} days</dt>
               <dd>{amount(storage.leftBehind)}</dd>
             </div>
           </dl>

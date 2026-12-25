@@ -1,10 +1,11 @@
 import { useSyncExternalStore } from 'react'
 
-// "Use less data" in Settings. Lists then draw small pictures only from small files. What a person
-// opens, downloads or uploads is never changed by it.
+// "Use less data" in Settings. Lists then take the smallest picture the server has of a photo, and
+// draw one from the file itself only when the file is small. What a person opens, downloads or
+// uploads is never changed by it.
 const KEY = 'dl33-data'
 const CHANGED = 'donloft-data'
-/** Small pictures are drawn from whole files, so this is what one of them may cost. */
+/** What the picture of a photo without a small version may cost. */
 export const LESS_DATA_MAX_BYTES = 256 * 1024
 
 /** The person's own choice first. Without one, what their browser asks of every site. */

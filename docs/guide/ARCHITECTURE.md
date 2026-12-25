@@ -86,6 +86,7 @@ Jobs are rows in `scheduled_job`. A copy of the API leases a job, so it runs in 
 | `file-checks` | 1 minute | Queues older files for the virus scanner, or lets waiting ones through when there is none |
 | `virus-scanner` | 10 minutes | Checks the scanner itself. Only when one is set |
 | `storage-report` | 1 day | Compares storage with the records. Never deletes |
+| `read-stored-files` | 1 day | Reads a sample of the stored files again and compares them with what was saved. Never deletes |
 
 Photo sizes, virus scans, webhooks, emails, usage counts and copies to a customer's storage run on their own short timers in the same process.
 
@@ -118,7 +119,7 @@ With a bucket and a public storage address, parts go from the browser to storage
 
 ### Where files are kept
 
-There is one main storage, and there can be more. Operators' rules decide where a new file goes (`api/src/store-rules.ts`). Stored files follow only after an operator starts the move: each copy is read back and compared before it is used, and the old one stays 15 days (`store-moves.ts`). If a storage does not answer, a second copy is read, where a rule asked for one. An entry's ID and links never change. VERIFIED with a stand-in only; staging has one storage, its disk. See the [runbook](../ops/storage.md#several-storages-at-once).
+There is one main storage, and there can be more. Operators' rules decide where a new file goes (`api/src/store-rules.ts`). Stored files follow only after an operator starts the move: each copy is read back and compared before it is used, and the old one stays 97 days (`store-moves.ts`). If a storage does not answer, a second copy is read, where a rule asked for one. An entry's ID and links never change. VERIFIED with a stand-in only; staging has one storage, its disk. See the [runbook](../ops/storage.md#several-storages-at-once).
 
 ### Signing in
 
@@ -134,6 +135,8 @@ The browser goes to AccessLobby and comes back with a code. The API exchanges it
 | Public page | `file_link` (`public`) | Anyone | When unpublished or trashed |
 | Collection | `collection` | Anyone with the address | When unpublished |
 | File request | `file_request` | Anyone may add files, not read them | By date or by hand |
+| Signed picture address | none; key in `media_key` | Whoever has the address | After 5 minutes, or up to an hour if an app signed it; at once when the file is blocked or the key is ended |
+| Public picture sizes | `media_public` | Anyone with the address | When unpublished or trashed. A device may keep one for a day |
 | Given to an app | `file_handoff` | One app, one version | By date, by hand, in Trash, or when the app is switched off |
 
 Folders and roles are explained in [sharing with people](../33-sharing.md). Anyone can ask for access (`access_request`); asking gives nothing until someone who may share says yes.

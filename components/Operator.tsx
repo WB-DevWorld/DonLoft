@@ -241,7 +241,12 @@ function Health({ api, go }: PageProps) {
                 : 'everything stored has a record. Checked ' +
                   new Date(a.check.at).toLocaleString() +
                   '.'
-              : 'not compared with the records yet. This happens once a day.'}
+              : 'not compared with the records yet. This happens once a day.'}{' '}
+            {a.reread
+              ? a.reread.copies.toLocaleString() +
+                (a.reread.copies === 1 ? ' copy' : ' copies') +
+                ' read again in the last 90 days.'
+              : 'No files read again yet.'}
           </p>
         ))}
       </section>

@@ -18,7 +18,7 @@ import { pageSettings } from '../pages.ts'
 import { publicTraffic } from '../traffic.ts'
 import { safeSql } from '../safety.ts'
 import { outsideVersion, refuseIfTakenDown } from '../takedown.ts'
-import { liveVersion, sendVersion } from './versions.ts'
+import { liveVersion, noSize, sendPicture, sendVersion, smallPicture, WIDTH } from './versions.ts'
 
 /**
  * Review links and publications (migrations 0007 and 0052). Owners manage them on a file; anyone
@@ -175,6 +175,7 @@ export async function resolveLink(q: Queryable, req: FastifyRequest, t: string) 
   }
 }
 
+const PictureQuery = z.object({ width: WIDTH })
 const token = () => randomBytes(18).toString('base64url')
 
 export const linkRoutes =
@@ -456,11 +457,16 @@ export const linkRoutes =
 
     // Pass ?version= with the version that was shown: a link that has moved on since answers 409
     // instead of sending another version's bytes under the first one's details.
-    app.get<{ Params: { token: string }; Querystring: { version?: string } }>('/links/:token/content', async (req, reply) => {
+    app.get<{ Params: { token: string }; Querystring: { version?: string; width?: string } }>('/links/:token/content', async (req, reply) => {
       const { link, version, name } = await resolveLink(db, req, req.params.token)
       if (req.query.version !== undefined && req.query.version !== version.id)
         throw conflict('version_changed', 'This link now shows a newer version. Open it again.')
+      const { width } = parse(PictureQuery, req.query)
+      // A small picture is not a download, so a link that counts them for a limit gives none.
+      if (width && link.max_downloads !== null) throw noSize()
       await publicTraffic(db, config, link.scope_id)
+      if (width)
+        return sendPicture(req, reply, store, await smallPicture(db, link.scope_id, version.id, width), { scopeId: link.scope_id, kind: 'links' })
       await countDownload(req, reply, link, version.id)
       return sendVersion(req, reply, store, version, name, { scopeId: link.scope_id, kind: 'links' })
     })

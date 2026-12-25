@@ -8,10 +8,18 @@
 # Traefik (managed by Dokploy) terminates HTTPS and routes the domain to Caddy in `web`.
 # Caddy serves the static site, keeps the password gate and proxies /v1, /auth, /health and /metrics.
 # Nothing publishes host ports, so the other apps on the server are not affected.
+
+# Docker keeps every line an app writes, for good, unless told otherwise. Newest 50 MB for each container
+# (docs/ops/monitoring.md).
+x-logging: &logging
+  driver: json-file
+  options: { max-size: 10m, max-file: '5' }
+
 services:
   db:
     image: postgres:16
     restart: unless-stopped
+    logging: *logging
     environment:
       POSTGRES_DB: donloft
       POSTGRES_USER: donloft
@@ -26,6 +34,7 @@ services:
   api:
     build: ../../api
     restart: unless-stopped
+    logging: *logging
     depends_on:
       db:
         condition: service_healthy
@@ -74,6 +83,7 @@ services:
   backup:
     build: ../backup
     restart: unless-stopped
+    logging: *logging
     depends_on:
       db:
         condition: service_healthy
@@ -109,6 +119,7 @@ services:
       args:
         SITE_URL: https://${SITE_HOST:?set SITE_HOST}
     restart: unless-stopped
+    logging: *logging
     depends_on:
       - api
     expose:

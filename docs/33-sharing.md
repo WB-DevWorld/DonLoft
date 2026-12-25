@@ -21,7 +21,7 @@ How a person outside a workspace gets a file or folder. Server: `api/src/shares.
 - Withdrawing, an end date, or the person giving it up ends it at once, for everything in the folder and for an upload that is still running.
 - Trash ends all sharing of the item. **A restore never gives access back**, also not through a shared folder above it: `share_cut` marks the item as out of reach for every live share above. Moving the item out of the folder and in again, on purpose, removes the mark.
 - Moving something out of a shared folder ends access to it.
-- Restoring a database backup closes what was withdrawn, trashed or moved out since (`share_reach`, `deploy/backup/backup.sh`).
+- Restoring a database backup closes what was withdrawn, trashed or moved out since, also when the database was lost (`share_reach`, `deploy/backup/backup.sh`).
 - A file blocked by staff disappears for recipients ([32-moderation.md](32-moderation.md)).
 
 ## Asking for access

@@ -1,7 +1,8 @@
 # Email DonLoft sends
 
-DonLoft sends two kinds of email: an invitation to the address it names, and a notice that files
-arrived for a file request, when its owner asked for one. Everything else is in the app.
+DonLoft sends an invitation to the address it names, a notice that files arrived for a file request
+when its owner asked for one, and two messages to someone who [closes their account](../closing-an-account.md#the-two-emails):
+when the wait starts and when it is over. Everything else is in the app.
 
 **It is off until `DONLOFT_SMTP_HOST` is set.** Until then an invitation still works: the owner
 copies the link and sends it. Nothing is queued for later.

@@ -12,7 +12,7 @@ import { activeStores, allStores, type BlobStore } from './storage.ts'
 
 const ANSWER_MS = 20_000
 
-async function tryStore(s: BlobStore, writes: boolean) {
+export async function tryStore(s: BlobStore, writes: boolean) {
   const key = `health/${randomUUID()}`
   if (!writes) return void (await s.size(key))
   const body = Buffer.from(key)

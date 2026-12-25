@@ -75,11 +75,11 @@ Write one when a fault surprised you, when an assumption was wrong, or when some
 | --- | --- |
 | Links between documents, and to headings, exist | The merge stops |
 | No private key, common token format or server address in a document | The merge stops |
-| Every document is reachable from the index | Reported for now |
-| Every setting the API reads is in the configuration page | Reported for now |
-| Every table is in the database page | Reported for now |
+| Every document is reachable from the index | The merge stops |
+| Every setting the API reads is in the configuration page | The merge stops |
+| Every table is in the database page | The merge stops |
 
-The last three become strict once the pull requests that were open on 24 December have landed. Links to other websites are not checked. No computer can see whether a sentence is true.
+Links to other websites are not checked. No computer can see whether a sentence is true.
 
 ## Regular care
 
