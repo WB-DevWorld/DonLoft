@@ -7,6 +7,7 @@ import {
   billTotals,
   costShare,
   countedFrom,
+  damageWords,
   measuredWork,
   monthsSince,
   parseAmount,
@@ -67,7 +68,7 @@ test('operators are told what is wrong, and nothing when all is well', () => {
   const reading = (r: object) =>
     attention({ ...quiet, accounts: [{ ...quiet.accounts[0], reread: { ...reread, ...r } }] })
   assert.deepEqual(reading({}), [
-    '1 stored copy on this server’s disk can no longer be read as saved. Nothing was deleted.',
+    '1 stored copy on this server’s disk can no longer be read as saved. Nothing was deleted; see Damaged copies below.',
   ])
   assert.deepEqual(reading({ damaged: 0 }), [])
   assert.match(reading({ damaged: 0, unproven: 2 })[0], /^2 stored copies differ on this server/)
@@ -77,6 +78,31 @@ test('operators are told what is wrong, and nothing when all is well', () => {
   const fine = { ...quiet, jobs: [job], accounts: [{ ...quiet.accounts[0], check }] }
   assert.deepEqual(attention(fine), [])
   assert.equal(attention({ ...fine, jobs: [{ ...job, finishedSecondsAgo: 200_000 }] }).length, 1)
+})
+
+test('each damaged copy says what people get, and only a replaced one can go', () => {
+  const copy = {
+    workspaceId: 'w',
+    copyId: 'c',
+    storage: 'a',
+    key: 'k',
+    bytes: 1,
+    found: 'contents' as const,
+    foundAt: quiet.asOf,
+    served: false,
+    others: ['b'],
+    deleting: false,
+  }
+  const say = (part: object) => damageWords({ ...copy, ...part }, (s) => s.toUpperCase())
+  assert.deepEqual(say({}), {
+    what: 'other contents than were saved',
+    now: 'People get the good copy on B.',
+    canDelete: true,
+  })
+  assert.equal(say({ deleting: true }).canDelete, false)
+  assert.equal(say({ others: [] }).canDelete, false)
+  assert.equal(say({ served: true }).canDelete, false)
+  assert.match(say({ served: true, others: [] }).now, /only copy/)
 })
 
 test('bills in different currencies are never added together', () => {

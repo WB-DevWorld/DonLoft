@@ -390,6 +390,7 @@ const STAYS: Record<string, string> = {
   share_reach: 'a view',
   storage_damage: 'IDs only, gone with the stored copy',
   storage_problem: 'IDs only',
+  storage_repair: 'IDs only, so that repairs stay explainable',
   storage_rule: 'written by the operators',
   usage_processing: 'amounts, for the bills',
   usage_transfer: 'amounts, for the bills',

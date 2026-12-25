@@ -4444,6 +4444,38 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/StorageRules'}
         default: {$ref: '#/components/responses/Error'}
+  /v1/operator/storage/damage:
+    get:
+      operationId: listDamagedCopies
+      tags: [Operators]
+      summary: Stored copies that did not read back as what was saved
+      description: Operator. The first 100, oldest finding first. When another copy reads well, people already get that one.
+      responses:
+        '200':
+          description: Findings
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DamagedCopies'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/operator/storage/damage/{workspaceId}/{copyId}/delete:
+    parameters:
+    - {name: workspaceId, in: path, required: true, schema: {type: string, format: uuid}}
+    - {name: copyId, in: path, required: true, schema: {type: string, format: uuid}}
+    post:
+      operationId: deleteDamagedCopy
+      tags: [Operators]
+      summary: Ask for a damaged copy to be deleted
+      description: >-
+        Operator. The server first reads the copy people get from beginning to end, and deletes the damaged one
+        only if that is fine. Refused with `no_good_copy` while people still get the damaged copy or theirs is damaged too.
+        Safe to repeat.
+      responses:
+        '200':
+          description: Asked
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DamagedCopies'}
+        default: {$ref: '#/components/responses/Error'}
   /v1/operator/storage/moving:
     put:
       operationId: setStorageMoving
@@ -5093,6 +5125,29 @@ components:
           type: array
           description: Files that could not be moved or copied. They are tried again, later each time.
           items: {type: object, additionalProperties: false, required: [reason, count], properties: {reason: {type: string}, count: {type: integer}}}
+    DamagedCopies:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [workspaceId, copyId, storage, key, bytes, found, foundAt, served, others, deleting]
+            properties:
+              workspaceId: {type: string, format: uuid}
+              copyId: {type: string, format: uuid}
+              storage: {type: string}
+              key: {type: string, description: The name in storage. It holds no names of people or files.}
+              bytes: {$ref: '#/components/schemas/Bytes'}
+              found: {enum: [contents, unreadable, unproven, missing, size]}
+              foundAt: {type: string, format: date-time}
+              served: {type: boolean, description: Whether people still get this copy.}
+              others: {type: array, items: {type: string}, description: 'Storages with a copy that was not found damaged, the served one first.'}
+              repairedAt: {type: string, format: date-time, description: When another copy took over.}
+              deleting: {type: boolean, description: An operator asked for it to be deleted.}
     CostBody:
       type: object
       additionalProperties: false

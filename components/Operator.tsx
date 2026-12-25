@@ -31,6 +31,7 @@ import { plans as tariffs } from '../lib/prices'
 import type { RemoteSession } from '../lib/remote'
 import { bytes, type Space } from '../lib/types'
 import Costs from './Costs'
+import DamagedCopies from './DamagedCopies'
 import { Reports, Records, Support } from './Staff'
 import StorageRules from './StorageRules'
 import { useServer, Waiting } from './useServer'
@@ -128,7 +129,7 @@ const Figure = ({ name, children, note }: { name: string; children: ReactNode; n
   </div>
 )
 
-function Health({ api, go }: PageProps) {
+function Health({ api, go, notify }: PageProps) {
   const read = useCallback(() => api.operations(), [api])
   const { data: o, error, reload } = useServer<Operations>(read)
   if (!o) return <Waiting {...{ error, reload }} />
@@ -250,6 +251,12 @@ function Health({ api, go }: PageProps) {
           </p>
         ))}
       </section>
+      <DamagedCopies
+        {...{ api, notify }}
+        label={(id) =>
+          o.accounts.find((a) => a.id === id)?.adapter === 'disk' ? 'this server’s disk' : id
+        }
+      />
       <div className="op-columns">
         <section className="op-card">
           <h2>Uploads, last 7 days</h2>

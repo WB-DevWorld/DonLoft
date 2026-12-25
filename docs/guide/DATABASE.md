@@ -57,7 +57,8 @@ A **scope** is a workspace. An **entry** is a file or folder. A **version** poin
 | `storage_setting` | 0037 | One row: whether files already stored are being moved to follow the rules |
 | `preview_old_copy` | 0038 | Old copies of picture sizes that have moved, and when they may go |
 | `storage_problem` | 0038 | Files that could not be moved or copied, why, and when to try again |
-| `storage_damage` | 0070 | Stored copies that did not read back as what was saved |
+| `storage_damage` | 0070, 0073 | Stored copies that did not read back as what was saved, and whether an operator asked for one to go |
+| `storage_repair` | 0073 | Each time a good copy took over from a damaged one. IDs only |
 | `version_about` | 0015 | Source, credit, licence, description and transcript of one version |
 | `entry_mark` | 0005 | Each person's own stars, colours and tags |
 | `version_rule` | 0063 | How many earlier versions a workspace keeps, if its owner set a limit |

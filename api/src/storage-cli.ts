@@ -109,7 +109,7 @@ if (command === 'cors' && origins.length) {
     console.log(`Copies that did not read back as what was saved: ${damaged.length}`)
     for (const d of damaged) {
       if (origins.length)
-        console.log(`  ${d.found} ${d.account_id} ${d.locator}, ${d.others.length ? `also kept on ${d.others.join(', ')}` : 'the only copy'}`)
+        console.log(`  ${d.found} ${d.account_id} ${d.locator}, ${d.others.length ? `also kept on ${d.others.join(', ')}` : 'the only copy'}${d.preferred ? '' : ', not the copy people get'}`)
       process.exitCode = 1
     }
     console.log('Nothing was changed or deleted.')
