@@ -768,6 +768,7 @@ export function itemOf(e: Entry, history?: Revision[], whose?: Partial<Whose>): 
     ...(e.deletesAt ? { deletes: Date.parse(e.deletesAt) } : {}),
     ...(e.takenDown ? { takenDown: e.takenDown } : {}),
     ...(e.kept ? { kept: e.kept.until ? Date.parse(e.kept.until) : ('open' as const) } : {}),
+    ...(e.sensitive ? { sensitive: e.sensitive } : {}),
     grants: e.sharedWith?.map((name) => ({ email: name, role: 'Viewer' as const })),
     ...(e.review
       ? {
@@ -961,6 +962,8 @@ export function activityOf(a: ServerActivity, space: Space = 'personal'): Activi
     'file.copied': verb('made a copy: ' + name),
     'item.renamed': verb('renamed ' + (a.detail.from ?? 'an item') + ' to ' + name),
     'item.moved': verb('moved ' + name),
+    'item.labelled': verb('marked ' + name + ' as sensitive'),
+    'item.unlabelled': verb('took the sensitive mark off ' + name),
     'item.trashed': verb('moved ' + name + ' to Trash'),
     'item.restored': verb('restored ' + name),
     'item.purged': verb('deleted ' + name + ' forever'),
@@ -1077,6 +1080,7 @@ async function dropSharedCopies() {
 /** Keep (or stop keeping) a copy of a file's current version on this device. */
 export async function pinOffline(x: Item, on: boolean) {
   if (on && x.from) throw Error('Only your own files can be kept offline.')
+  if (on && x.sensitive) throw Error('Sensitive files can’t be kept offline.')
   const stay = current?.stay ?? deviceStay()
   const v = newest(x)
   if (on) {
@@ -1127,7 +1131,7 @@ async function applyPins(s: RemoteSession, items: Item[], kept?: () => void): Pr
   let changed = false
   for (const [id, pin] of Object.entries(pins)) {
     const x = live.get(id)
-    if (!x || x.trash) {
+    if (!x || x.trash || x.sensitive) {
       dropOffline(pin.src).catch(() => {})
       delete pins[id]
       changed = true

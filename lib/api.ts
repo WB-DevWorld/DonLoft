@@ -1,6 +1,7 @@
 // Client for the DonLoft API (api/ in this repository, contract in docs/06-api.yaml).
 // Used by the Server page. The local review workspace keeps working without it.
 
+import type { Sensitive, Sensitivity } from './sensitive'
 import type { About } from './about'
 import { sha256Stream } from './sha256'
 
@@ -40,6 +41,16 @@ export interface ManagedLink extends ReviewLink {
   createdAt: string
   lastDownloadAt?: string
 }
+/** One time somebody opened a sensitive file, at most once an hour for the same version. */
+export type Opened = {
+  fileId: string
+  fileName: string
+  name: string
+  /** Whether they belong to the workspace now. */
+  member: boolean
+  how: 'download' | 'look'
+  at: string
+}
 export type Entry = {
   id: string
   parentId: string | null
@@ -66,6 +77,7 @@ export type Entry = {
   deletesAt?: string
   /** Set while the file may not be deleted for good; without `until`, no end is known. */
   kept?: { until?: string }
+  sensitive?: Sensitive
   sharedWith?: string[]
   /** One of its live review links: the newest with comments, or else the newest. */
   review?: ReviewLink
@@ -1116,12 +1128,20 @@ export function apiClient({ base, person, csrf, onEnded, fetch: f = fetch }: Api
       s: string,
       e: Entry,
       principalId: string,
-      what: { role: ShareRole; versionId?: string },
+      what: { role: ShareRole; versionId?: string; expiresAt?: string },
     ) =>
       json<Access>('POST', `/scopes/${s}/items/${e.id}/grants`, {
         body: { principalId, ...what },
         headers: cmd(e.revision),
       }),
+    /** Mark something as an identity, money or legal document, or with null take the mark off. */
+    mark: (s: string, e: Entry, kind: Sensitivity | null) =>
+      json<Entry>('PUT', `/scopes/${s}/items/${e.id}/sensitivity`, {
+        body: { kind },
+        headers: cmd(e.revision),
+      }),
+    opens: async (s: string, id: string) =>
+      (await json<{ items: Opened[] }>('GET', `/scopes/${s}/items/${id}/opens`)).items,
     setReview: (
       s: string,
       id: string,

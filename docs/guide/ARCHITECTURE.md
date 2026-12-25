@@ -143,7 +143,9 @@ Folders and roles are explained in [sharing with people](../33-sharing.md). Anyo
 
 Moving a file to Trash ends all of them for good (`api/src/ended.ts`). Every way also refuses a file that is waiting for, or was blocked by, the [safety check](../33-file-safety.md).
 
-**A new way of sharing must be added there, in `inUse` (`api/src/cleanup.ts`), in the takedown rules (`api/src/takedown.ts`) and in the backup's closing step (`deploy/backup/backup.sh`).** Forgetting one reopens or deletes something silently.
+Identity, money and legal files refuse every way that needs no sign-in, and the others end sooner ([sensitive files](../sensitive-files.md)).
+
+**A new way of sharing must be added there, in `closeSensitive` (`api/src/sensitive.ts`), in `inUse` (`api/src/cleanup.ts`), in the takedown rules (`api/src/takedown.ts`) and in the backup's closing step (`deploy/backup/backup.sh`).** Forgetting one reopens or deletes something silently.
 
 ### Telling other apps
 

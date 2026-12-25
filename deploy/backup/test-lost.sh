@@ -47,6 +47,8 @@ select 'session', count(*) from browser_session;
 select 'unblocked', count(*) from storage_scope s where state = 'active' and not exists (select 1 from takedown t where t.scope_id = s.id and t.target_kind = 'workspace' and t.lifted_at is null);
 select 'unblocked-file', 1 - count(*) from takedown where target_kind = 'file' and lifted_at is null;
 select 'safe', count(*) from content where safety <> 'blocked';
+select 'unmarked', count(*) from entry where sensitivity is null;
+select 'endless', count(*) from access_grant where revoked_at is null and expires_at is null;
 SQL
 }
 line() { open_now | paste -sd, | sed 's/,/, /g'; }
@@ -110,13 +112,15 @@ insert into takedown (scope_id, target_kind, target_id, digests, reason, message
 and line \\ slash', '$A'), ('$T', 'workspace', '$T', '{}', 'other', 'x', '$A');
 update storage_scope set state = 'suspended' where id = '$T';
 update content set safety = 'blocked', safety_reason = 'malware' where id = '$C2';
+update entry set sensitivity = 'legal' where id = '$G';
+update access_grant set expires_at = now() + interval '30 days' where version_id is null;
 SQL
 }
-closed="share 1, folder-item 1, invitation 0, link 0, page 1, found 0, embedded 0, gallery 0, request 0, member 0, app 0, handoff 0, webhook 0, media-key 0, public-size 0, session 0, unblocked 2, unblocked-file 0, safe 1"
+closed="share 1, folder-item 1, invitation 0, link 0, page 1, found 0, embedded 0, gallery 0, request 0, member 0, app 0, handoff 0, webhook 0, media-key 0, public-size 0, session 0, unblocked 2, unblocked-file 0, safe 1, unmarked 3, endless 0"
 
-# Blocks by staff and the virus check stay even with --keep-access, so they are lifted first.
+# Blocks by staff, the virus check and marks stay even with --keep-access, so they are lifted first.
 again() {
-  sql -c "delete from takedown" -c "update content set safety = 'clean'" -c "delete from media_withdrawal"
+  sql -c "delete from takedown" -c "update content set safety = 'clean'" -c "update entry set sensitivity = null" -c "delete from media_withdrawal"
   passes "back to the start" backup.sh restore "$first" --keep-access
   is "with everything open" "$(line | sed 's/session ./session/')" "$(echo "$all" | sed 's/session ./session/')"
 }
@@ -126,6 +130,7 @@ withdraw
 passes "a restore over the live database" backup.sh restore "$first"
 is "nothing that was withdrawn is open, and the rest is" "$(line)" "$(echo "$closed" | sed 's/session 0/session 1/')"
 says "blocked again.*: 1 item, 1 unsafe-file, 1 workspace"
+says "marked as sensitive again.*: 1"
 is "what the owner is told is intact" "$(sql -c "select message = E'Say \"why\",\ttab\nand line \\\\ slash' from takedown where target_kind = 'file'")" t
 is "and no address of the blocked workspace's media works" "$(sql -c "select count(*) from media_withdrawal where key = 'w:$T'")" 1
 
@@ -162,7 +167,7 @@ refuses "a restore without any record stops" "It would open: .*2 share" backup.s
 says "--close-access closes all sharing"
 is "and changed nothing" "$(sql -c "select to_regclass('entry') is null")" t
 passes "unless everything is to be closed" backup.sh restore "$first" --close-access
-is "then only owners get in" "$(line)" "share 0, folder-item 0, invitation 0, link 0, page 0, found 0, embedded 0, gallery 0, request 0, member 0, app 0, handoff 0, webhook 0, media-key 0, public-size 0, session 0, unblocked 3, unblocked-file 1, safe 2"
+is "then only owners get in" "$(line)" "share 0, folder-item 0, invitation 0, link 0, page 0, found 0, embedded 0, gallery 0, request 0, member 0, app 0, handoff 0, webhook 0, media-key 0, public-size 0, session 0, unblocked 3, unblocked-file 1, safe 2, unmarked 4, endless 0"
 is "with their files and DonLoft's own media key" "$(sql -F ' ' -c "select (select count(*) from scope_binding where role = 'owner' and status = 'active'), (select count(*) from principal where status = 'active'), (select count(*) from media_key where revoked_at is null)")" "3 4 1"
 again
 

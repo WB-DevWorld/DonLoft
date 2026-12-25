@@ -1,4 +1,4 @@
--- Identity, money and legal files (docs/35-sensitive-files.md). A label on a folder covers everything
+-- Identity, money and legal files (docs/sensitive-files.md). A label on a folder covers everything
 -- in it. Whatever is labelled has no public links, and people it is shared with lose it after a while.
 ALTER TABLE entry ADD COLUMN sensitivity text CHECK (sensitivity IN ('identity', 'money', 'legal'));
 CREATE INDEX entry_labelled ON entry (scope_id) WHERE sensitivity IS NOT NULL;

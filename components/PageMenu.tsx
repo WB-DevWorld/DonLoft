@@ -33,6 +33,7 @@ import {
   X,
   UserRound,
   UsersRound,
+  ShieldAlert,
   ArrowUp,
   ArrowDown,
 } from 'lucide-react'
@@ -63,6 +64,7 @@ export function PageMenu(p: {
   home: boolean
   publicView: boolean
   mayManage: boolean
+  mayEdit: boolean
   isSelected: boolean
   /** Whether anyone else can open the file. */
   shared: boolean
@@ -233,7 +235,7 @@ export function PageMenu(p: {
               )}
               {!cur.folder &&
                 !(connected && space === 'cetech') &&
-                (cur.from === undefined || cur.offline) &&
+                ((cur.from === undefined && !cur.sensitive) || cur.offline) &&
                 menuBtn(
                   <CloudCheck />,
                   cur.offline ? 'Remove from Offline' : 'Make available offline',
@@ -263,9 +265,10 @@ export function PageMenu(p: {
                       {menuBtn(<UsersRound />, p.shared ? 'Manage access' : 'Share', () =>
                         p.ask('share', [cur.id]),
                       )}
-                      {menuBtn(<Globe2 />, cur.publicId ? 'Manage publication' : 'Publish', () =>
-                        p.ask('publish', [cur.id]),
-                      )}
+                      {!cur.sensitive &&
+                        menuBtn(<Globe2 />, cur.publicId ? 'Manage publication' : 'Publish', () =>
+                          p.ask('publish', [cur.id]),
+                        )}
                       {canCompare(cur) &&
                         menuBtn(<Columns2 />, 'Compare versions', () => {
                           p.view('compare')
@@ -280,6 +283,13 @@ export function PageMenu(p: {
                       <hr />
                     </>
                   )}
+                  {connected &&
+                    p.mayEdit &&
+                    menuBtn(
+                      <ShieldAlert />,
+                      cur.sensitive ? 'Sensitive document' : 'Mark as sensitive',
+                      () => p.ask('sensitive', [cur.id]),
+                    )}
                   {menuBtn(<PenLine />, 'Rename', () => p.ask('rename', [cur.id]))}
                   {menuBtn(<FolderInput />, 'Move', () => p.ask('move', [cur.id]))}
                   {menuBtn(<Copy />, 'Copy', () => p.ask('copy', [cur.id]))}

@@ -7,7 +7,7 @@ import { emit } from './events.ts'
 import { withdrawMedia } from './media-addresses.ts'
 
 /**
- * Identity, money and legal files (docs/35-sensitive-files.md). The label is on a file or a folder, and
+ * Identity, money and legal files (docs/sensitive-files.md). The label is on a file or a folder, and
  * a folder's label covers everything in it. What is labelled:
  * - never opens for someone who is not signed in: no review links, public pages, galleries or addresses
  *   that work by themselves;

@@ -213,3 +213,19 @@ test('nothing that finishes after sign-out is saved on the device', async () => 
   assert.deepEqual(pins(), [])
   assert.equal(await readSnapshot(), undefined)
 })
+
+test('a file marked as sensitive is not kept offline, and a copy kept before goes', async () => {
+  const s = session()
+  saved.set('donloft.offline', JSON.stringify({ a: 'api:a/v1' }))
+  await saveBlob('offline:api:a/v1', new Blob(['mine']))
+  setPinned(['api:a/v1'])
+  live = [{ ...entry('a', 'v1'), sensitive: { kind: 'identity' } }]
+  const item = (await load(s)).find((x) => x.id === 'a')!
+  await settle()
+  assert.deepEqual(item.sensitive, { kind: 'identity' })
+  assert.ok(!item.offline)
+  assert.deepEqual(pins(), [])
+  content = async () => Promise.reject(down)
+  await assert.rejects(getBlob('api:a/v1'))
+  await assert.rejects(pinOffline(item, true))
+})

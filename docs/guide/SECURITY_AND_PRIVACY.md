@@ -24,6 +24,7 @@
 | Changes from a browser | `SameSite=Lax` and an `X-CSRF-Token` | `api/src/oidc.ts` |
 | Permission | `requireRole` for workspaces; a separate check for each way of sharing | `api/src/auth.ts` |
 | Apps | Short-lived tokens from AccessLobby, a closed list of routes, only the app's own storage | `api/src/apps.ts` |
+| Identity, money and legal files | Marked by hand. No links or public pages, access for named people that ends within 30 days, and a note of each opening | [Sensitive files](../sensitive-files.md) |
 | Link passwords | Salted scrypt; 10 tries in 10 minutes from one address, 200 an hour for one link | `api/src/linkpass.ts` |
 | Keys customers lend | Encrypted, kept 7 days at most, deleted when the copy ends | `api/src/sealed.ts`, `api/src/moving-out.ts` |
 | Webhooks | Signed; public addresses only | `api/src/webhooks.ts` |
@@ -50,7 +51,7 @@
 | Requests for access: verified email, message, answer | So whoever may share knows who asks | Until the asker or the workspace's owner closes their account |
 | Devices that opened a shared file | To show whether a withdrawal arrived. A random number | Until the owner closes their account |
 | Activity | To show what happened | Until the account closes. In a team: no end |
-| Audit records | To explain what was done. IDs, no names | No end |
+| Audit records, with who opened a file marked as sensitive and when | To explain what was done, and so its owner knows who saw it. IDs, no names | No end |
 | Events for apps | To deliver them | 30 days after they are handed out |
 | Report details and contact | To decide the report | 180 days after it closes |
 | Addresses in rate limits | To limit requests | About a minute, not in backups |

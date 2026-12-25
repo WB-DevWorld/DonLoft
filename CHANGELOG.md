@@ -4,6 +4,11 @@ What changed for people, newest first. DonLoft has **no public release**: everyt
 
 ## Not released
 
+### After the launch
+
+**Added**
+- Mark a file or folder as an identity, money or legal document: no links or public pages, access for named people that ends within 30 days, and a list of who opened it
+
 ### 24 December 2026
 
 **Added**

@@ -962,7 +962,7 @@ paths:
       description: >-
         Editor to mark, owner to take the mark off with null. A mark on a folder covers everything in it. Marking ends
         review links, public pages, gallery places and invitations for anyone, for good, and gives people and apps
-        that have access an end date (35-sensitive-files.md). Afterwards those answer 403 sensitive_item.
+        that have access an end date (docs/sensitive-files.md). Afterwards those answer 403 sensitive_item.
       security: *change
       parameters:
       - $ref: '#/components/parameters/Key'
@@ -5633,7 +5633,7 @@ components:
         description: {type: string, maxLength: 200}
     Sensitivity:
       enum: [identity, money, legal]
-      description: What makes a file sensitive (35-sensitive-files.md). All three have the same rules.
+      description: What makes a file sensitive (docs/sensitive-files.md). All three have the same rules.
     Sensitive:
       type: object
       additionalProperties: false

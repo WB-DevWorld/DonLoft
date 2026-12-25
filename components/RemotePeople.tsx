@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Copy, FolderOpen, History, Link2, ShieldCheck, Trash2, UsersRound } from 'lucide-react'
 import type { Access, EndedShare, Entry, Inherited, Invite, ShareRole } from '../lib/api'
 import type { RemoteSession } from '../lib/remote'
+import { markOf, MAX_SHARE_DAYS } from '../lib/sensitive'
 import { versionNumber, type Item } from '../lib/types'
 import { EndedRows } from './EndedSharing'
 import { Choice } from './Visual'
@@ -51,6 +52,7 @@ export default function RemotePeople({ session, entry, item, notify, changed }: 
   const [role, setRole] = useState<ShareRole>('downloader')
   const [which, setWhich] = useState(LATEST)
   const folder = entry.kind === 'folder'
+  const sensitive = !!item.sensitive
   const onlyThis = 'Only version ' + versionNumber(item)
   /** What an invitation gives, as chosen above it. */
   const what = {
@@ -141,7 +143,7 @@ export default function RemotePeople({ session, entry, item, notify, changed }: 
         'Shared with ' + x.label,
       )
     else if (x.kind === 'invite') {
-      setAnyone(!x.label.includes('@'))
+      setAnyone(!sensitive && !x.label.includes('@'))
       setLabel(x.label)
       field.current?.focus()
     }
@@ -162,7 +164,11 @@ export default function RemotePeople({ session, entry, item, notify, changed }: 
         <span>
           {folder
             ? 'People you add get everything in this folder, also what is added later. Moving something out or to Trash ends their access to it.'
-            : 'People you add get only this file. You can remove them at any time.'}
+            : 'People you add get only this file. You can remove them at any time.'}{' '}
+          {sensitive
+            ? `Marked as sensitive (${markOf(item)}): they have it for 7 days, and DonLoft notes each time they open it.`
+            : folder &&
+              'Folders and files in it that are marked as sensitive stay hidden from them.'}
         </span>
       </div>
       <section aria-label="Invite someone">
@@ -189,24 +195,26 @@ export default function RemotePeople({ session, entry, item, notify, changed }: 
               </small>
             </span>
           </label>
-          <label>
-            <input
-              type="radio"
-              name="who"
-              checked={anyone}
-              onChange={() => {
-                setAnyone(true)
-                setLabel('')
-              }}
-            />
-            <span>
-              Anyone with the link
-              <small>
-                The first person to sign in with the link gets the {folder ? 'folder' : 'file'},
-                whoever it is.
-              </small>
-            </span>
-          </label>
+          {!sensitive && (
+            <label>
+              <input
+                type="radio"
+                name="who"
+                checked={anyone}
+                onChange={() => {
+                  setAnyone(true)
+                  setLabel('')
+                }}
+              />
+              <span>
+                Anyone with the link
+                <small>
+                  The first person to sign in with the link gets the {folder ? 'folder' : 'file'},
+                  whoever it is.
+                </small>
+              </span>
+            </label>
+          )}
         </fieldset>
         <div className="dl-what">
           <Choice
@@ -325,6 +333,7 @@ export default function RemotePeople({ session, entry, item, notify, changed }: 
                     : g.versionId
                       ? 'version ' + (n || '?') + ' only'
                       : 'always the latest version'}
+                  {g.expiresAt && ', until ' + day(g.expiresAt)}
                 </small>
               </span>
               <Choice
@@ -344,6 +353,30 @@ export default function RemotePeople({ session, entry, item, notify, changed }: 
                   )
                 }}
               />
+              {sensitive &&
+                g.expiresAt &&
+                Date.parse(g.expiresAt) < Date.now() + (MAX_SHARE_DAYS - 1) * 86_400_000 && (
+                  <button
+                    className="btn"
+                    disabled={busy}
+                    aria-label={`Give ${g.name || 'this person'} ${MAX_SHARE_DAYS} days`}
+                    onClick={() =>
+                      act(
+                        () =>
+                          api.grant(scope, entry, g.principalId, {
+                            role: g.role,
+                            versionId: g.versionId,
+                            expiresAt: new Date(
+                              Date.now() + MAX_SHARE_DAYS * 86_400_000,
+                            ).toISOString(),
+                          }),
+                        `${g.name || 'They'} can open it for ${MAX_SHARE_DAYS} more days`,
+                      )
+                    }
+                  >
+                    Give {MAX_SHARE_DAYS} days
+                  </button>
+                )}
               {behind && entry.versionId && (
                 <button
                   className="btn"

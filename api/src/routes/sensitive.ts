@@ -13,7 +13,7 @@ import { cutAbove, grantsAbove } from '../shares.ts'
 import { checkRevision } from './lifecycle.ts'
 import { ifMatch } from './sharing.ts'
 
-/** Marking identity, money and legal files, and seeing who opened them (docs/35-sensitive-files.md). */
+/** Marking identity, money and legal files, and seeing who opened them (docs/sensitive-files.md). */
 const Body = z.object({ kind: z.enum(['identity', 'money', 'legal']).nullable() }).strict()
 
 export const sensitiveRoutes =

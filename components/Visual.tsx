@@ -22,6 +22,7 @@ import {
   ChevronDown,
   Folder,
   FileType2,
+  ShieldAlert,
 } from 'lucide-react'
 import { Item, latest, stamp, bytes } from '../lib/types'
 import { category, mediaType } from '../lib/model'
@@ -366,6 +367,7 @@ export function Tile({
                 </>
               )}
               {!list && shared && <Sign icon={<UsersRound />} says={x.from ? '' : 'Shared'} />}
+              {!list && x.sensitive && <Sign icon={<ShieldAlert />} says="Sensitive" />}
               {!list && x.publicId && <Sign icon={<Globe2 />} says="On a public page" />}
               {!list && x.offline && <Sign icon={<CloudCheck />} says="Kept offline" />}
             </div>

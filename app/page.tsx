@@ -50,6 +50,7 @@ import Costs from '../components/Costs'
 import AppsPage, { HandOver } from '../components/AppsPage'
 import PickPage from '../components/PickPage'
 import RemotePeople from '../components/RemotePeople'
+import SensitiveDialog from '../components/SensitiveDialog'
 import ReviewLinks from '../components/ReviewLinks'
 import PageSettings from '../components/PageSettings'
 import { ReportDialog } from '../components/Report'
@@ -1682,7 +1683,7 @@ export default function Home() {
           more={() => cur && askMore(cur)}
           update={() => cur && updateShared(cur)}
           {...{ space, switchTo, connected, who, busy, notify, go, show }}
-          {...{ mayManage, publicView, ask, picker }}
+          {...{ mayManage, mayEdit, publicView, ask, picker }}
         />
       )}
       {reporting && remote.current && (
@@ -1779,57 +1780,77 @@ export default function Home() {
           }}
         />
       )}
-      {mode && !(connected && mode === 'peer') && (mode === 'new' || acting.length > 0) && (
-        <Actions
-          people={
-            connected &&
-            mode === 'share' &&
-            remote.current &&
-            entries.current.get(acting[0]?.id) ? (
-              <RemotePeople
-                session={remote.current}
-                entry={entries.current.get(acting[0].id)!}
-                item={acting[0]}
-                notify={notify}
-                changed={() => void reload().catch(() => {})}
-              />
-            ) : undefined
-          }
-          page={
-            connected && remote.current && acting[0]?.publicId ? (
-              <PageSettings
-                key={acting[0].publicId}
-                session={remote.current}
-                token={acting[0].publicId}
-                name={acting[0].publishedName || acting[0].name}
-                picture={category(acting[0]) === 'Images'}
-                notify={notify}
-              />
-            ) : undefined
-          }
-          links={
-            connected && remote.current && entries.current.get(acting[0]?.id) ? (
-              <ReviewLinks
-                session={remote.current}
-                entry={entries.current.get(acting[0].id)!}
-                item={acting[0]}
-                notify={notify}
-                changed={() => void reload().catch(() => {})}
-              />
-            ) : undefined
-          }
-          collections={collections}
-          mode={mode}
-          preferredApp={preferredApp}
-          all={items}
-          chosen={acting}
-          close={closeAction}
-          apply={apply}
-          patch={(p, msg, intents) => patch(acting[0], p, msg, intents)}
-          saving={saving}
-          settled={() => settled.current}
-        />
-      )}
+      {connected &&
+        mode === 'sensitive' &&
+        remote.current &&
+        entries.current.get(acting[0]?.id) && (
+          <SensitiveDialog
+            session={remote.current}
+            entry={entries.current.get(acting[0].id)!}
+            item={acting[0]}
+            mayManage={mayManage}
+            close={closeAction}
+            done={(message) => {
+              closeAction()
+              notify(message)
+              void reload().catch(() => {})
+            }}
+          />
+        )}
+      {mode &&
+        mode !== 'sensitive' &&
+        !(connected && mode === 'peer') &&
+        (mode === 'new' || acting.length > 0) && (
+          <Actions
+            people={
+              connected &&
+              mode === 'share' &&
+              remote.current &&
+              entries.current.get(acting[0]?.id) ? (
+                <RemotePeople
+                  session={remote.current}
+                  entry={entries.current.get(acting[0].id)!}
+                  item={acting[0]}
+                  notify={notify}
+                  changed={() => void reload().catch(() => {})}
+                />
+              ) : undefined
+            }
+            page={
+              connected && remote.current && acting[0]?.publicId ? (
+                <PageSettings
+                  key={acting[0].publicId}
+                  session={remote.current}
+                  token={acting[0].publicId}
+                  name={acting[0].publishedName || acting[0].name}
+                  picture={category(acting[0]) === 'Images'}
+                  notify={notify}
+                />
+              ) : undefined
+            }
+            links={
+              connected && remote.current && entries.current.get(acting[0]?.id) ? (
+                <ReviewLinks
+                  session={remote.current}
+                  entry={entries.current.get(acting[0].id)!}
+                  item={acting[0]}
+                  notify={notify}
+                  changed={() => void reload().catch(() => {})}
+                />
+              ) : undefined
+            }
+            collections={collections}
+            mode={mode}
+            preferredApp={preferredApp}
+            all={items}
+            chosen={acting}
+            close={closeAction}
+            apply={apply}
+            patch={(p, msg, intents) => patch(acting[0], p, msg, intents)}
+            saving={saving}
+            settled={() => settled.current}
+          />
+        )}
       {active && !active.trash && (!publicView || publication(active)) && (
         <Preview
           key={active.id}

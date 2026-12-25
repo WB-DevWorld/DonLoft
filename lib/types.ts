@@ -48,6 +48,8 @@ export type Item = {
   deletes?: number
   /** The file must be kept until this time, or until further notice. It cannot be deleted for good. */
   kept?: number | 'open'
+  /** Marked as an identity, money or legal document, itself or by a folder above it. */
+  sensitive?: import('./sensitive').Sensitive
   grants?: Grant[]
   link?: string
   reviewRoom?: string

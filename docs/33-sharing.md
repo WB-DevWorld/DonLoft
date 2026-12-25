@@ -22,6 +22,7 @@ How a person outside a workspace gets a file or folder. Server: `api/src/shares.
 - Trash ends all sharing of the item. **A restore never gives access back**, also not through a shared folder above it: `share_cut` marks the item as out of reach for every live share above. Moving the item out of the folder and in again, on purpose, removes the mark.
 - Moving something out of a shared folder ends access to it.
 - Restoring a database backup closes what was withdrawn, trashed or moved out since, also when the database was lost (`share_reach`, `deploy/backup/backup.sh`).
+- Identity, money and legal files have shorter access and no links, and stay hidden from people who have a folder above them ([sensitive files](sensitive-files.md)).
 - A file blocked by staff disappears for recipients ([32-moderation.md](32-moderation.md)).
 
 ## Asking for access
