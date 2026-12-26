@@ -2,7 +2,7 @@
 
 **Live copy: [on the working branch](https://github.com/WB-DevWorld/DonLoft/blob/claude/project-thread-95hy5z/docs/handoff/STATUS.md)**, updated every 15 minutes while work is under way. `main` gets a copy with each merge.
 
-**Updated: 26 December 2026, 18:32 UTC** · main `b017a5f`
+**Updated: 26 December 2026, 18:46 UTC** · main `b017a5f`
 
 **Opening day: not set. DonLoft opens when the Matlao and CETECH shops open** (the owner's answer on 26 December, 18:37 UTC; it was Monday 28 December). By their teams' records those shops moved away from Monday and have no new date.
 
@@ -31,13 +31,13 @@ On 24 December, 08:33 UTC, the owner asked for everything in ten design document
 
 | Work | State |
 | --- | --- |
-| Stricter rules for sensitive files, and department folders | [133](https://github.com/WB-DevWorld/DonLoft/pull/133): in the joined build PRNUM, whose checks run |
-| Product files page, what the teams wrote until 25 December, one new API test and answers for the product cycle brief | [135](https://github.com/WB-DevWorld/DonLoft/pull/135): in the joined build PRNUM, whose checks run |
-| Keep the shops of one connected app apart | [139](https://github.com/WB-DevWorld/DonLoft/pull/139): in the joined build PRNUM, whose checks run |
-| Lessons 36 to 49 and what we take from other teams | [138](https://github.com/WB-DevWorld/DonLoft/pull/138): in the joined build PRNUM, whose checks run |
-| Serve the good copy when a stored file is damaged | [131](https://github.com/WB-DevWorld/DonLoft/pull/131): in the joined build PRNUM, whose checks run |
+| Stricter rules for sensitive files, and department folders | [133](https://github.com/WB-DevWorld/DonLoft/pull/133): in the joined build [140](https://github.com/WB-DevWorld/DonLoft/pull/140), whose checks run |
+| Product files page, what the teams wrote until 25 December, one new API test and answers for the product cycle brief | [135](https://github.com/WB-DevWorld/DonLoft/pull/135): in the joined build [140](https://github.com/WB-DevWorld/DonLoft/pull/140), whose checks run |
+| Keep the shops of one connected app apart | [139](https://github.com/WB-DevWorld/DonLoft/pull/139): in the joined build [140](https://github.com/WB-DevWorld/DonLoft/pull/140), whose checks run |
+| Lessons 36 to 49 and what we take from other teams | [138](https://github.com/WB-DevWorld/DonLoft/pull/138): in the joined build [140](https://github.com/WB-DevWorld/DonLoft/pull/140), whose checks run |
+| Serve the good copy when a stored file is damaged | [131](https://github.com/WB-DevWorld/DonLoft/pull/131): in the joined build [140](https://github.com/WB-DevWorld/DonLoft/pull/140), whose checks run |
 | iPhone photos and HEVC video, off by default | [132](https://github.com/WB-DevWorld/DonLoft/pull/132): waits for the owner's answer on the licence |
-| Ask AccessLobby who closed their account or left a team, off until its key is set | [134](https://github.com/WB-DevWorld/DonLoft/pull/134): in the joined build PRNUM, whose checks run |
+| Ask AccessLobby who closed their account or left a team, off until its key is set | [134](https://github.com/WB-DevWorld/DonLoft/pull/134): in the joined build [140](https://github.com/WB-DevWorld/DonLoft/pull/140), whose checks run |
 
 The six pieces above go to staging in one build once every check has passed on the joined code and the shared server is free with enough space.
 
@@ -140,7 +140,7 @@ Older and technical decisions: [technical decisions](../knowledge/TECHNICAL_DECI
 
 ## Other teams
 
-Main branches read on 26 December, 18:32 UTC, with the Medusa, ERPNext and Tool Tracker live status files searched for DonLoft.
+Main branches read on 26 December, 18:46 UTC, with the Medusa, ERPNext and Tool Tracker live status files searched for DonLoft.
 
 | Team | Read at | What it means for DonLoft |
 | --- | --- | --- |
@@ -166,6 +166,7 @@ Main branches read on 26 December, 18:32 UTC, with the Medusa, ERPNext and Tool 
 
 ## Update log
 
+- 26 December, 18:46 UTC: the owner decided that DonLoft opens when the two shops open. Six waiting pieces are joined in 140; web and API tests pass on the joined code, the full checks run at GitHub.
 - 26 December, 18:32 UTC: the outside check of staging passed again at 18:33. 18 GB free there at 17:47 (Matlao's reading). The owner's answer about the opening day is still open.
 - 26 December, 17:33 UTC: the Matlao and CETECH shops no longer open on Monday 28 December, by the records of Medusa and ERPNext; the owner is asked about DonLoft's day. DonLoft's code works with AccessLobby's newest staging release (25 of 25), where a refused person can now ask to be let in. 20.8 GB free on staging at 16:50 (Medusa's reading).
 - 26 December, 16:33 UTC: the outside check of staging passed again at 16:33. 22.5 GB free there at 16:14 (Medusa's reading). Nothing asked of DonLoft.
@@ -175,7 +176,6 @@ Main branches read on 26 December, 18:32 UTC, with the Medusa, ERPNext and Tool 
 - 26 December, 12:33 UTC: the outside check of staging passed again at 12:33. Nothing asked of DonLoft.
 - 26 December, 11:32 UTC: looked at the other teams' repositories; nothing asked of DonLoft.
 - 26 December, 10:33 UTC: the outside check of staging passed again at 10:33. Nothing asked of DonLoft.
-- 26 December, 09:32 UTC: looked at the other teams' repositories; nothing asked of DonLoft.
 
 ## How this file is updated
 
