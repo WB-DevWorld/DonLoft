@@ -650,6 +650,55 @@ test('a reader who missed dropped events, or whose server was restored, is told'
   assert.equal((await list(`?cursor=${two}&from=end`)).statusCode, 400)
 })
 
+// docs/31-apps.md, "Originals of product files": what the brief of 26 December asks of the files of one product.
+test('the files of one product: originals by selling unit, words and pictures made from them, shops, countries and companies', async () => {
+  const own = await connect('write', 'esi')
+  const pim = kitFor(own.accessLobbyId)
+  const product = { type: 'product', id: 'toothbrush' }
+
+  // An original photo for each selling unit, and the safety sheet.
+  const originals: Record<string, Awaited<ReturnType<typeof pim.put>>> = {}
+  for (const unit of ['piece', 'pack', 'carton', 'pallet']) {
+    originals[unit] = await pim.put(`toothbrush-${unit}.txt`, `photo of a ${unit}`, { once: `original-${unit}` })
+    await pim.link({ ...product, purpose: `original.${unit}` }, originals[unit])
+  }
+  const sheet = await pim.put('toothbrush-safety.txt', 'safety sheet', { once: 'sheet' })
+  await pim.link({ ...product, purpose: 'safety-sheet' }, sheet)
+  const purposes = async (record: string) => (await pim.links({ type: 'product', record })).map((l) => l.record.purpose)
+  assert.deepEqual(await purposes('toothbrush'), ['original.piece', 'original.pack', 'original.carton', 'original.pallet', 'safety-sheet'])
+
+  // What was read or made from an original points at that exact version of it.
+  const from = (o: { versionId: string }, purpose: string) => ({ type: 'made-from', id: o.versionId, purpose })
+  const text = await pim.put('toothbrush-pack-words.txt', 'Soft. 6 pieces.', { once: 'words' })
+  await pim.link(from(originals.pack!, 'text'), text)
+  const refined: typeof text[] = []
+  for (const unit of ['piece', 'pack']) {
+    const made = await pim.put(`toothbrush-${unit}-refined-1.txt`, `refined ${unit}`, { once: `refined-${unit}-1` })
+    await pim.link(from(originals[unit]!, 'refined'), made)
+    refined.push(made)
+  }
+  // Only the pack is done again. The first try, the original and the piece stay as they were.
+  const again = await pim.put('toothbrush-pack-refined-2.txt', 'refined pack, better', { once: 'refined-pack-2' })
+  await pim.link(from(originals.pack!, 'refined'), again)
+  const madeFrom = async (o: { versionId: string }) => (await pim.links({ type: 'made-from', record: o.versionId })).map((l) => l.fileId)
+  assert.deepEqual(await madeFrom(originals.pack!), [text.fileId, refined[1]!.fileId, again.fileId])
+  assert.deepEqual(await madeFrom(originals.piece!), [refined[0]!.fileId])
+  assert.equal(await (await pim.get(originals.pack!.fileId, originals.pack!.versionId)).text(), 'photo of a pack')
+
+  // One file for two countries and two companies, a different one for another shop: nothing is stored again.
+  const used = async () => (await asApp(own.accessLobbyId, `/v1/scopes/${own.id}/usage`)).json().usedBytes
+  const before = await used()
+  for (const id of ['shop-gh/company-a', 'shop-tg/company-a', 'shop-gh/company-b']) await pim.link({ type: 'listing', id: `toothbrush/${id}`, purpose: 'main' }, again)
+  await pim.link({ type: 'listing', id: 'toothbrush/other-shop/company-a', purpose: 'main' }, refined[0]!)
+  assert.equal(await used(), before)
+  assert.equal((await pim.links({ fileId: again.fileId })).filter((l) => l.record.type === 'listing').length, 3)
+  // One company stops selling it: the others keep the picture.
+  const [ended] = await pim.links({ type: 'listing', record: 'toothbrush/shop-gh/company-b' })
+  await pim.unlink(ended!.id)
+  const left = (await pim.links({ fileId: again.fileId })).filter((l) => l.record.type === 'listing')
+  assert.deepEqual(left.map((l) => [l.record.id, l.state]), [['toothbrush/shop-gh/company-a', 'available'], ['toothbrush/shop-tg/company-a', 'available']])
+})
+
 test('the kit reads a genuine webhook and refuses any other', () => {
   const secret = `whsec_${Buffer.from('a secret of the right length 1234').toString('base64')}`
   const body = '{"type":"handoff.created","timestamp":"2026-12-24T09:00:00.000Z","data":{"scopeId":"s","resourceId":"é"}}'

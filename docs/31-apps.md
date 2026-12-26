@@ -125,6 +125,27 @@ file. A pick with a `record` does it by itself. `files.links()` lists them and `
 - `state` is `unavailable` when the file is in Trash or gone, or the permission ended.
 - DonLoft keeps only what you send: type, ID, label, address and purpose. Leave out anything private.
 
+### Originals of product files
+
+An app that manages products can keep the originals here and note, with links alone, which file shows what. A test
+runs this whole example (`the files of one product` in `api/tests/apps.test.ts`). No real app does it yet.
+
+```js
+const photo = await files.put(name, data, { once })
+await files.link({ type: 'product', id: productId, purpose: 'original.carton' }, photo) // one for each selling unit
+// Read or made from it: point at that exact version, which never changes.
+await files.link({ type: 'made-from', id: photo.versionId, purpose: 'text' }, words)
+await files.link({ type: 'made-from', id: photo.versionId, purpose: 'refined' }, better)
+// The same file for several shops, countries and companies is stored once.
+await files.link({ type: 'listing', id: `${productId}/${shop}/${company}`, purpose: 'main' }, better)
+```
+
+- `files.links({ type: 'made-from', record: photo.versionId })` finds everything made from one original.
+- **To do one picture again,** store the new one as a file of its own. The original and the first try stay.
+- **The app keeps the meaning:** units, order, approval and which shop shows what. One file can have 200 links.
+- **The link names no company to DonLoft.** The app decides who sees what, and it keeps private papers out of a shared set.
+- **Not for shop pages.** Shops show the addresses of their own [picture store](34-product-files.md).
+
 ## Hear what changed
 
 Webhooks tell the app within seconds. The event list has the same events, for catching up after a webhook
