@@ -2,7 +2,7 @@
 
 **Live copy: [on the working branch](https://github.com/WB-DevWorld/DonLoft/blob/claude/project-thread-95hy5z/docs/handoff/STATUS.md)**, updated every 15 minutes while work is under way. `main` gets a copy with each merge.
 
-**Updated: 26 December 2026, 12:33 UTC** · main `b017a5f`
+**Updated: 26 December 2026, 13:32 UTC** · main `b017a5f`
 
 **Opening day: Monday 28 December 2026** (the owner's answer on 25 December, 22:16 UTC; it was 26 December).
 
@@ -16,7 +16,7 @@ The file workspace (private files, versions, sharing, links, galleries, file req
 
 | Environment | Running | Evidence |
 | --- | --- | --- |
-| Staging (`staging.donloft.com`, password gate, AccessLobby sign-in) | `b017a5f` (`main`), deployed by Dokploy on each merge | The [outside check](https://github.com/WB-DevWorld/DonLoft/actions/runs/51698311446) passed all ten points on 25 December, 01:09 UTC: the API and the site run `b017a5f`, sign-in is on, and the backups restore. Not read on the server itself: signing in to it fails for all teams since about 00:10 UTC |
+| Staging (`staging.donloft.com`, password gate, AccessLobby sign-in) | `b017a5f` (`main`), deployed by Dokploy on each merge | The [outside check](https://github.com/WB-DevWorld/DonLoft/actions/runs/51698311446) passed all ten points on 25 December, 01:09 UTC: the API and the site run `b017a5f`, sign-in is on, and the backups restore. Not read on the server itself |
 | Production | Nothing deployed | [Production kit](../ops/production.md) is prepared; none of its seven gates is closed |
 
 ## Completed
@@ -97,7 +97,7 @@ The owner began connecting and checking AccessLobby sign-in on staging at 12:01 
 
 ## Next steps
 
-1. Read the free space on the staging server once signing in to it works again.
+1. Signing in to the staging server works again since 26 December, 12:54 UTC (ERPNext's note). 23 GB was free at 13:15.
 2. Read the other teams' records and answer what they ask of DonLoft.
 3. Once the owner has given the web address, server and keys: send the AccessLobby production request, set up storage and off-server backups, then deploy production by its [seven gates](../ops/production.md).
 4. After the signed-in walk through staging, fix what it shows.
@@ -122,7 +122,7 @@ Older and technical decisions: [technical decisions](../knowledge/TECHNICAL_DECI
 
 - Payments are not built: plans have limits, no prices.
 - Uploaded files on staging's disk are not backed up; only the database is.
-- **Space on the shared staging server:** about 17 GB free on 25 December, 07:44 UTC (Medusa's reading), before one small build by Matlao. All teams keep to one plan in [AccessLobby issue 367](https://github.com/WB-DevWorld/AccessLobby/issues/367). The nightly clean-up removes every unused image, so going back on staging means building the older version again.
+- **Space on the shared staging server:** 23 GB free on 26 December, 13:15 UTC (ERPNext's reading). All teams keep to one plan in [AccessLobby issue 367](https://github.com/WB-DevWorld/AccessLobby/issues/367). The nightly clean-up removes every unused image, so going back on staging means building the older version again.
 - *Not checked:* the new sign-in behaviour by a signed-in person on staging, real phones, Safari itself, a multi-gigabyte export, storage on real Backblaze B2, a real app, a real email, a team workspace with a real organization.
 
 ## Blocked on the owner
@@ -139,14 +139,14 @@ Older and technical decisions: [technical decisions](../knowledge/TECHNICAL_DECI
 
 ## Other teams
 
-Main branches read on 26 December, 12:33 UTC, with the Medusa, ERPNext and Tool Tracker live status files searched for DonLoft.
+Main branches read on 26 December, 13:32 UTC, with the Medusa, ERPNext and Tool Tracker live status files searched for DonLoft.
 
 | Team | Read at | What it means for DonLoft |
 | --- | --- | --- |
 | AccessLobby | `67e1677` | Guests and suppliers of an organization now have an end date; DonLoft asks AccessLobby who belongs to a team, so an ended guest loses the team. Also offers 12-hour session receipts and one chosen organization per app (memberships v0.3). A move of its production to three servers is prepared, not installed. Its production still runs the 14 December release and refuses v0.3. |
 | Matlao (ContentDomains) | `eada998` | Now has code to take plan payments through Medusa. Uses its own media storage. No DonLoft dependency for the launch. |
 | [CETECH_Medusa](https://github.com/WB-DevWorld/CETECH_Medusa/blob/claude/project-thread-vemhgr/docs/handover/LAUNCH-STATUS.md) | `f57be45` | Its record says the owner moved the opening of the Matlao and CETECH shops to Monday 28 December (17:21 UTC, 24 December); DonLoft's owner chose the same day on 25 December. The shop launches on three new production servers, which are set up and passed their crash tests; the shop itself is not open yet. Asks nothing of DonLoft. |
-| [ERPNext](https://github.com/WB-DevWorld/CETECH-ERPNext/blob/claude/launch-status/docs/status/LAUNCH_STATUS.md), commerce bridge, PIM | `1448545`, `a731da6`, `249e963` | Shop launch. Product pictures now go to their own shared picture store on Cloudflare R2, not to DonLoft. No dependency found. |
+| [ERPNext](https://github.com/WB-DevWorld/CETECH-ERPNext/blob/claude/launch-status/docs/status/LAUNCH_STATUS.md), commerce bridge, PIM | `7ac3548`, `a731da6`, `bc17de7` | Shop launch. Product pictures now go to their own shared picture store on Cloudflare R2, not to DonLoft. No dependency found. |
 | [Tool Tracker](https://github.com/WB-DevWorld/Tool-Tracker/blob/claude/project-thread-7tqevz/docs/handoff/LAUNCH-STATUS.md) | `8011e39` | By its own record, the owner signed in to its staging with AccessLobby at 13:04 UTC on 24 December, and it worked. Its file attachments through DonLoft are merged, off until connected, and not part of its launch. Next for DonLoft: its registration as a service, then the connection on our Developers page. |
 | POII, Monitoring-Stack | `fa731db`, `24a29f6` | No dependency found. Monitoring does not watch DonLoft. |
 
@@ -165,6 +165,7 @@ Main branches read on 26 December, 12:33 UTC, with the Medusa, ERPNext and Tool 
 
 ## Update log
 
+- 26 December, 13:32 UTC: signing in to the shared staging server works again since 12:54, by ERPNext's note, and 23 GB is free there. Other teams take turns on it; DonLoft asks for none.
 - 26 December, 12:33 UTC: the outside check of staging passed again at 12:33. Nothing asked of DonLoft.
 - 26 December, 11:32 UTC: looked at the other teams' repositories; nothing asked of DonLoft.
 - 26 December, 10:33 UTC: the outside check of staging passed again at 10:33. Nothing asked of DonLoft.
@@ -174,7 +175,6 @@ Main branches read on 26 December, 12:33 UTC, with the Medusa, ERPNext and Tool 
 - 26 December, 06:33 UTC: the outside check of staging passed again at 06:33. The PIM now names the selling unit of a picture and can refine pictures with AI; nothing asked of DonLoft.
 - 26 December, 05:32 UTC: nothing new for DonLoft in the other teams' repositories. AccessLobby changed texts on its legal pages on staging; the CETECH shop signed in there with real accounts afterwards, on its own app.
 - 26 December, 04:33 UTC: the outside check of staging passed again at 04:33. DonLoft's code works with AccessLobby's newest staging release (25 of 25). The 03:33 update reached only the owner's computer; the two are in step again. The ERPNext, PIM and Bridge team answered issue 201 and needs nothing more before the opening.
-- 26 December, 02:35 UTC: the outside check of staging passed again at 02:34. AccessLobby answered that every sign-in with a password carries a name, so its username change shows no email addresses in DonLoft. A sign-in through a company's own system was not tried. Staging had 28.2 GB free at 02:18 (Medusa's reading).
 
 ## How this file is updated
 
