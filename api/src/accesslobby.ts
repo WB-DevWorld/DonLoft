@@ -134,6 +134,70 @@ export interface OrganizationAnswer {
   organization: { id: string; name: string; role: (typeof ORG_ROLES)[number]; status: (typeof ORG_STATUSES)[number] } | null
 }
 
+const STANDING_CONTRACT = 'accesslobby.standing.v0.1'
+/** People and memberships together, in one question. */
+export const STANDING_LIMIT = 100
+const PERSON_STANDINGS = ['active', 'suspended', 'closed', 'unknown'] as const
+const MEMBERSHIP_STANDINGS = ['active', 'suspended', 'ended', 'not_shared', 'unknown'] as const
+export interface MembershipQuestion {
+  personId: string
+  organizationId: string
+}
+export interface StandingAnswer {
+  /** In the order asked. closedAt is there exactly when the account is closed. */
+  people: { id: string; standing: (typeof PERSON_STANDINGS)[number]; closedAt: string | null }[]
+  memberships: (MembershipQuestion & { standing: (typeof MEMBERSHIP_STANDINGS)[number] })[]
+}
+
+/**
+ * POST /v1/standing: do these people and memberships still stand? Asked with a service's own token, about
+ * people who are not here. Anything but a complete, clear answer throws, so that nothing is done because of it.
+ */
+export async function askStanding(
+  api: string,
+  accessToken: string,
+  clientId: string,
+  people: string[],
+  memberships: MembershipQuestion[],
+  f: typeof fetch = fetch,
+): Promise<StandingAnswer> {
+  const r = await f(api + '/v1/standing', {
+    method: 'POST',
+    headers: { authorization: `Bearer ${accessToken}`, accept: 'application/json', 'content-type': 'application/json' },
+    body: JSON.stringify({ clientId, people, memberships }),
+    redirect: 'error',
+    signal: AbortSignal.timeout(10_000),
+  })
+  const body = ((await r.json().catch(() => null)) ?? {}) as Record<string, any>
+  if (r.status !== 200) throw new Error(`/v1/standing ${r.status} ${code(body).slice(0, 80)}`)
+  const same = (a: unknown, b: string) => typeof a === 'string' && a.toLowerCase() === b.toLowerCase()
+  if (
+    body.contract !== STANDING_CONTRACT ||
+    body.clientId !== clientId ||
+    !Array.isArray(body.people) ||
+    !Array.isArray(body.memberships) ||
+    body.people.length !== people.length ||
+    body.memberships.length !== memberships.length ||
+    !people.every((id, i) => {
+      const a = body.people[i]
+      return (
+        same(a?.id, id) &&
+        PERSON_STANDINGS.includes(a.standing) &&
+        (a.standing === 'closed' ? typeof a.closedAt === 'string' && Date.parse(a.closedAt) <= Date.now() + 300_000 : a.closedAt === null)
+      )
+    }) ||
+    !memberships.every((m, i) => {
+      const a = body.memberships[i]
+      return same(a?.personId, m.personId) && same(a.organizationId, m.organizationId) && MEMBERSHIP_STANDINGS.includes(a.standing)
+    })
+  )
+    throw new Error('/v1/standing answered an unknown contract')
+  return {
+    people: people.map((id, i) => ({ id, standing: body.people[i].standing, closedAt: body.people[i].closedAt })),
+    memberships: memberships.map((m, i) => ({ ...m, standing: body.memberships[i].standing })),
+  }
+}
+
 /** Where a person chooses the organization DonLoft may see, on the AccessLobby website. */
 export const choicePath = (clientId: string) => `/apps/connected/${clientId}/organization`
 

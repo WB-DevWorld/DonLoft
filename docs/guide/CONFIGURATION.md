@@ -36,6 +36,7 @@ Secrets are marked 🔑.
 | `DONLOFT_ACCESSLOBBY_WEB` | worked out from the API's address | AccessLobby's website |
 | `DONLOFT_ACCESSLOBBY_AUDIENCE` | `accesslobby-api` | Audience the access token must have |
 | `DONLOFT_SESSION_HOURS` | `8` | Longest sign-in |
+| `DONLOFT_STANDING_SERVICE_ID`, `DONLOFT_STANDING_KEY` 🔑 | empty: off | DonLoft's own service in AccessLobby and its private key (PEM in base64, on one line), to [ask who closed their account or left a team](../ops/accesslobby.md#ask-who-closed-their-account-or-left). Both or neither |
 
 How to register and test: [AccessLobby runbook](../ops/accesslobby.md).
 

@@ -10,6 +10,7 @@ What changed for people, newest first. DonLoft has **no public release**: everyt
 - When a stored file is found damaged and another copy is good, people get the good one. The damaged copy stays until an operator deletes it on the Operations page
 - Mark a file or folder as an identity, money or legal document: no links or public pages, access for named people that ends within 30 days, and a list of who opened it
 - Departments: folders in a team that only the members you choose can open
+- When somebody deletes their AccessLobby account, their DonLoft account can close too, after the same 30 days, and people who left a team lose their review links there without coming back first. Off until DonLoft has its key in AccessLobby
 
 ### 24 December 2026
 

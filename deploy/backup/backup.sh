@@ -216,8 +216,9 @@ access() {
     copy_if entry sensitivity "select 'sensitive', scope_id || '/' || id, sensitivity, false, 'now' from public.entry where sensitivity is not null and state <> 'purged'"
     # Folders that only some members of a team may open (docs/departments.md).
     copy_if department folder_id "select 'department', scope_id || '/' || folder_id, created_by::text, false, 'now' from public.department"
-    # Accounts in their waiting time.
-    copy_if account_closing closed_at "select 'account-closing', principal_id, json_build_array(requested_at, closes_at)::text, false, 'now' from public.account_closing where closed_at is null"
+    # Accounts in their waiting time. Not those that wait because AccessLobby said the person's account there
+    # closed: the API asks AccessLobby again after a restore, and the days start anew (api/src/standing.ts).
+    copy_if account_closing closed_at "select 'account-closing', principal_id, json_build_array(requested_at, closes_at)::text, false, 'now' from public.account_closing where closed_at is null and to_jsonb(account_closing) ->> 'accesslobby_closed_at' is null"
     put 'commit;'
   } >"$1.sql"
   PGOPTIONS="$PGOPTIONS -c default_transaction_read_only=on" psql -X -q -At -v ON_ERROR_STOP=1 -f "$1.sql" >"$1"

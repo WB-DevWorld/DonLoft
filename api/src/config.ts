@@ -1,3 +1,5 @@
+import { createPrivateKey, type KeyObject } from 'node:crypto'
+
 export interface Config {
   /** 'dev' trusts an X-Dev-Person header and must never face the public internet. */
   authMode: 'dev' | 'oidc'
@@ -53,6 +55,8 @@ export interface Config {
   email: EmailConfig | null
   /** AccessLobby (or any OpenID Connect provider) settings, required in oidc mode. */
   oidc: OidcConfig | null
+  /** The service that asks AccessLobby whether accounts and memberships still stand (src/standing.ts). Null: never asked. */
+  standing: { serviceId: string; key: KeyObject } | null
 }
 
 export interface DevTeam {
@@ -136,6 +140,27 @@ function need(env: NodeJS.ProcessEnv, name: string, because = 'DONLOFT_OIDC_ISSU
 /** https://stagingapi.accesslobby.com is behind https://staging.accesslobby.com; https://api. is behind https://app. */
 export const websiteOf = (api: string) => api.replace(/^(https?:\/\/)(\w+)api\./, '$1$2.').replace(/^(https?:\/\/)api\./, '$1app.')
 
+/** Off until both are set. The key is a PEM file, as it is or on one line in base64. No message shows it. */
+function standingConfig(env: NodeJS.ProcessEnv): Config['standing'] {
+  const id = (env.DONLOFT_STANDING_SERVICE_ID ?? '').trim().toLowerCase().replace(/^machine-/, '')
+  const given = (env.DONLOFT_STANDING_KEY ?? '').trim()
+  if (!id && !given) return null
+  if (!id || !given) throw new Error('Set DONLOFT_STANDING_SERVICE_ID and DONLOFT_STANDING_KEY together, or neither')
+  if (!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id)) throw new Error('DONLOFT_STANDING_SERVICE_ID must be the ID of the service in AccessLobby')
+  need(env, 'DONLOFT_OIDC_ISSUER', 'DONLOFT_STANDING_KEY')
+  need(env, 'DONLOFT_ACCESSLOBBY_API', 'DONLOFT_STANDING_KEY')
+  let key: KeyObject | null = null
+  try {
+    key = createPrivateKey(given.includes('-----BEGIN') ? given.replaceAll('\\n', '\n') : Buffer.from(given, 'base64').toString())
+  } catch {
+    /* said below, without the key */
+  }
+  const d = key?.asymmetricKeyDetails
+  if (!key || !(d?.namedCurve === 'prime256v1' || (key.asymmetricKeyType === 'rsa' && (d?.modulusLength ?? 0) >= 2048)))
+    throw new Error('DONLOFT_STANDING_KEY must be a private key, P-256 or RSA of at least 2048 bits, as PEM text or its base64')
+  return { serviceId: id, key }
+}
+
 /** Email is off until DONLOFT_SMTP_HOST is set. */
 function emailConfig(env: NodeJS.ProcessEnv): EmailConfig | null {
   const host = env.DONLOFT_SMTP_HOST
@@ -175,6 +200,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     siteUrl,
     accessLobbyWeb: (env.DONLOFT_ACCESSLOBBY_WEB ?? '').replace(/\/+$/, ''),
     email,
+    standing: standingConfig(env),
     defaultQuotaBytes: int(env.DONLOFT_DEFAULT_QUOTA_BYTES, 2 * 1024 ** 3),
     teamQuotaBytes: int(env.DONLOFT_TEAM_QUOTA_BYTES, 2 * 1024 ** 3),
     devTeams: authMode === 'dev' && env.DONLOFT_DEV_TEAMS ? (JSON.parse(env.DONLOFT_DEV_TEAMS) as DevTeam[]) : [],

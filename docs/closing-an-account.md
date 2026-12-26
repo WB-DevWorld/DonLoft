@@ -1,6 +1,6 @@
 # Closing a DonLoft account
 
-How a person ends their DonLoft account, what is deleted, and what stays. This describes **what exists**, 24 December 2026 (VERIFIED in the code and its tests, not yet by a real person). Code: `api/src/account.ts`, `api/src/routes/account.ts`, `components/CloseAccount.tsx`.
+How a person ends their DonLoft account, what is deleted, and what stays. This describes **what exists**, 25 December 2026 (VERIFIED in the code and its tests, not yet by a real person). Code: `api/src/account.ts`, `api/src/routes/account.ts`, `components/CloseAccount.tsx`.
 
 ## What the person does
 
@@ -31,12 +31,34 @@ With [email](ops/email.md) switched on, the person gets one message when the wai
 
 DonLoft ends its own account only. The AccessLobby account stays, and the dialog says so.
 
-**DonLoft does not learn when somebody's AccessLobby account ends** (VERIFIED: the contract has a sign-out message and refusals at sign-in, and nothing that says "this person is gone"). Their DonLoft account then stays, closed to them, until somebody asks. A suspension at AccessLobby can be temporary, so **it must never start a deletion here**. A signed notice of its own kind was asked for on 24 December ([request](https://github.com/WB-DevWorld/AccessLobby/issues/346)); once it exists and can be confirmed, it would start the same 30 days. For a person who can no longer sign in, staff use the command below, after making sure that the request really comes from that person.
+### When the AccessLobby account ends first
+
+Somebody who deletes their AccessLobby account can no longer sign in here to close this one. DonLoft can ask AccessLobby about that (`api/src/standing.ts`, their [`POST /v1/standing`](https://github.com/WB-DevWorld/AccessLobby/blob/main/docs/integration-contract-v0.1.md)). **It is off until DonLoft has its own service and key there** ([how](ops/accesslobby.md#ask-who-closed-their-account-or-left)). VERIFIED in tests, and the account answers also against AccessLobby's own code on a test machine; never yet on staging.
+
+Everyone is asked about once an hour, with their teams:
+
+| AccessLobby says | DonLoft does |
+| --- | --- |
+| The account is `closed` | Starts the same 30 days, from the moment DonLoft hears it, with an email that gives the reason |
+| `closed`, on the last day | Deletes, as above. Without this second word, said after the 30 days and in the last two hours, **nothing is deleted** |
+| `active` or `suspended` | Starts nothing. Stops a wait that AccessLobby's word had started: the deletion there was undone |
+| The membership has `ended` | Takes the person out of the team, as their own next visit would. Their review links for it close; the team keeps its files and public pages |
+| The membership is `not_shared` | Closes the review links they made for that team. Their place stays, so choosing the team again brings it back. The links do not come back |
+| `unknown`, an error, no answer, or an answer that is not complete | Nothing at all |
+
+- A wait the person or staff started needs nobody's word, and goes on whatever AccessLobby says.
+- An account that staff `keep` does not start again for the same deletion.
+- An account whose connected app is still on does not start, because others may use that app. `account-cli.js gone` lists such people. There is no command yet for staff to turn the app off.
+- With the key removed, waits that AccessLobby's word started never end in a deletion.
+- After a restore into the same database, such a wait starts anew once AccessLobby has been asked. What the person shared is open until then, about an hour at most.
+
+While it is off, staff use the command below, after making sure that the request really comes from that person.
 
 ```sh
 docker compose exec api node dist/account-cli.js show  <person ID>   # what it holds, and whether it is closing
 docker compose exec api node dist/account-cli.js close <person ID>   # start the 30 days, as the person's button does
 docker compose exec api node dist/account-cli.js keep  <person ID>   # stop it
+docker compose exec api node dist/account-cli.js gone                # whose AccessLobby account closed while this one is not closing
 ```
 
 ## What stays, and why
@@ -70,5 +92,6 @@ If a server is lost, the list can miss accounts that closed after its last copy 
 
 ## Not built
 
-- A message from AccessLobby when a person's account there ends.
+- A way for staff to turn off an app whose owner is gone.
+- The texts for the terms and the privacy notice once DonLoft asks AccessLobby. Both drafts say that DonLoft is not told; the owner approves the change before the key is set in production.
 - Closing a team. The organization owns it.
