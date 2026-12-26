@@ -4,6 +4,11 @@ What changed for people, newest first. DonLoft has **no public release**: everyt
 
 ## Not released
 
+### 25 December 2026
+
+**Added**
+- When a stored file is found damaged and another copy is good, people get the good one. The damaged copy stays until an operator deletes it on the Operations page
+
 ### 24 December 2026
 
 **Added**

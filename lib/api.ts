@@ -491,6 +491,23 @@ export type Operations = {
   queues: { name: string; waiting: number; failed: number; oldestSeconds: number }[]
   jobs: { name: string; failures: number; finishedSecondsAgo?: number; lastError?: string }[]
 }
+/** A stored copy that did not read back as what was saved. `key` holds no names. */
+export type DamagedCopy = {
+  workspaceId: string
+  copyId: string
+  storage: string
+  key: string
+  bytes: number
+  found: 'contents' | 'unreadable' | 'unproven' | 'missing' | 'size'
+  foundAt: string
+  /** People still get this one. */
+  served: boolean
+  /** Where other copies are that were not found damaged, the served one first. */
+  others: string[]
+  /** When another copy took over. */
+  repairedAt?: string
+  deleting: boolean
+}
 /** Which storage keeps which files. Every condition that is not null has to be true. */
 export type StorageRule = {
   id: string
@@ -1032,6 +1049,12 @@ export function apiClient({ base, person, csrf, onEnded, fetch: f = fetch }: Api
       json<StorageRules>('PUT', '/operator/storage/rules', { body: { revision, rules } }),
     moveStorage: (revision: number, moving: boolean) =>
       json<StorageRules>('PUT', '/operator/storage/moving', { body: { revision, moving } }),
+    damagedCopies: () => json<{ items: DamagedCopy[] }>('GET', '/operator/storage/damage'),
+    deleteDamagedCopy: (workspaceId: string, copyId: string) =>
+      json<{ items: DamagedCopy[] }>(
+        'POST',
+        `/operator/storage/damage/${workspaceId}/${copyId}/delete`,
+      ),
     plans: () => json<PlanList>('GET', '/operator/plans'),
     savePlan: (id: string, body: PlanLimits) =>
       json<PlanRecord>('PUT', `/operator/plans/${id}`, { body }),

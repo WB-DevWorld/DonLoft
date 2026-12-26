@@ -172,6 +172,58 @@ try {
   await jane.click('.sidebar nav button:has-text("Operations")')
   await jane.waitForSelector('text=Everything is working')
   await shot(jane, 'health')
+
+  // Damaged copies. Real damage takes a day to be found, so the page gets made-up answers here;
+  // api/tests/reread.test.ts tests the server.
+  const damagePath = '**/v1/operator/storage/damage**'
+  const copy = {
+    workspaceId: '00000000-0000-4000-8000-000000000001',
+    storage: 'local-disk',
+    key: 'content/00000000-0000-4000-8000-000000000001/00000000-0000-4000-8000-000000000009',
+    bytes: 2048,
+    found: 'contents',
+    foundAt: new Date().toISOString(),
+    deleting: false,
+  }
+  const only = { ...copy, copyId: '00000000-0000-4000-8000-000000000003', served: true, others: [] }
+  const replaced = {
+    ...copy,
+    copyId: '00000000-0000-4000-8000-000000000002',
+    served: false,
+    others: ['second-provider'],
+  }
+  await jane.route(damagePath, (route) => {
+    const headers = {
+      'access-control-allow-origin': WEB,
+      'access-control-allow-credentials': 'true',
+      'access-control-allow-headers':
+        route.request().headers()['access-control-request-headers'] ?? '',
+    }
+    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers })
+    if (route.request().method() === 'POST') {
+      assert.ok(route.request().url().endsWith(`/${replaced.copyId}/delete`))
+      replaced.deleting = true
+    }
+    return route.fulfill({ headers, json: { items: [replaced, only] } })
+  })
+  await jane.reload()
+  await jane.waitForSelector('text=People get the good copy on second-provider.')
+  await jane.waitForSelector('text=This is the only copy, and people get it.')
+  const remove = jane.locator('button:has-text("Delete the damaged copy")')
+  assert.equal(await remove.count(), 1, 'the only copy cannot go')
+  await shot(jane, 'damaged')
+  await remove.click()
+  await jane.waitForSelector(
+    'dialog[open]:has-text("first reads the good copy on second-provider")',
+  )
+  await shot(jane, 'damaged-delete')
+  await jane.click('dialog[open] button:has-text("Delete it")')
+  await jane.waitForSelector('text=Goes once the good copy has been read again.')
+  assert.equal(await remove.count(), 0)
+  await jane.unroute(damagePath)
+  await jane.reload()
+  await jane.waitForSelector('text=Everything is working')
+  assert.equal(await jane.locator('h2:text-is("Damaged copies")').count(), 0)
   await jane.click('.op-tabs button:has-text("Workspaces and plans")')
   await jane.click('button:has-text("Add plan")')
   await jane.fill('dialog[open] label:has-text("Name") input', 'Tiny')
@@ -305,7 +357,7 @@ try {
 
   assert.deepEqual(errors, [])
   console.log(
-    'Operator journey passed: refusal, clean-up, time in Trash, health, plan limit, bill, profit, calculator, plan page, report, block, support, suspension, records.',
+    'Operator journey passed: refusal, clean-up, time in Trash, health, damaged copies, plan limit, bill, profit, calculator, plan page, report, block, support, suspension, records.',
   )
 } finally {
   await browser?.close()

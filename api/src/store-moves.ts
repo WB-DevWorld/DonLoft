@@ -26,9 +26,12 @@ const AT_ONCE = 4
 const lists = (store: BlobStore) => [activeStores(store).map((s) => s.account), (store.older ?? []).map((s) => s.account)]
 
 // $2: stores used before.
-const TO_MOVE = `x.account_id <> x.target AND x.account_id <> ALL($2::text[])`
+// Nothing is written over a damaged copy, so its storage is out until an operator has decided.
+const free = (account: string) => `NOT EXISTS (SELECT 1 FROM placement p JOIN storage_damage d ON d.scope_id = p.scope_id AND d.placement_id = p.id
+  WHERE p.scope_id = x.scope_id AND p.content_id = x.id AND p.account_id = ${account} AND p.status = 'verified' AND d.found <> 'missing')`
+const TO_MOVE = `x.account_id <> x.target AND x.account_id <> ALL($2::text[]) AND ${free('x.target')}`
 const TO_COPY = `x.second IS NOT NULL AND x.second <> x.target AND NOT EXISTS (SELECT 1 FROM placement p
-  WHERE p.scope_id = x.scope_id AND p.content_id = x.id AND p.account_id = x.second AND p.status = 'verified' AND p.retire_after IS NULL)`
+  WHERE p.scope_id = x.scope_id AND p.content_id = x.id AND p.account_id = x.second AND p.status = 'verified' AND p.retire_after IS NULL) AND ${free('x.second')}`
 
 export interface MovePlan {
   move: { files: number; bytes: number }
