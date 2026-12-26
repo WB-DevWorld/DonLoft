@@ -164,9 +164,28 @@ Nothing here is needed for the opening. "Built" means that the code exists, not 
 - A size chart that several products share. Copying the text is fine until a brand's chart changes for the first time.
 - A basket that waits more than 30 days after its picture was replaced shows a gap.
 - A copy in somebody's browser can't be called back.
-- **"Take down now" doesn't reach the shops' own copies.** The storefront makes smaller copies, and browsers and the network in front of the shop may keep them for up to a year ([read in its code by that team, not measured](https://github.com/WB-DevWorld/DonLoft/issues/122#issuecomment-8073438127)). It can empty them only if it is told the address, and has asked the PIM and Bridge team whether a take-down can name it. Not answered yet. In a WooCommerce shop, staff delete the picture in the media library and clear the caches by hand ([Delivery Engine](https://github.com/WB-DevWorld/DonLoft/issues/122#issuecomment-8073213643), read, not tried).
+- **"Take down now" doesn't reach the shops' own copies.** The storefront makes smaller copies, and browsers and the network in front of the shop may keep them for up to a year ([read in its code by that team, not measured](https://github.com/WB-DevWorld/DonLoft/issues/122#issuecomment-8073438127)). Agreed for after the opening: the Bridge writes one line without addresses once the file is gone at its source, and the storefront empties all its picture copies. Later it becomes a signed message and a private list, and browsers keep a picture for one day ([Bridge team](https://github.com/WB-DevWorld/DonLoft/issues/122#issuecomment-8073947334), [storefront](https://github.com/WB-DevWorld/DonLoft/issues/122#issuecomment-8074038272)). Not tried. In a WooCommerce shop, staff delete the picture in the media library and clear the caches by hand ([Delivery Engine](https://github.com/WB-DevWorld/DonLoft/issues/122#issuecomment-8073213643), read, not tried).
 - After a take-down Medusa's product has no picture, but baskets and orders made earlier keep the old address ([tried by the Medusa team on a local copy](https://github.com/WB-DevWorld/DonLoft/issues/122#issuecomment-8073163406)).
 - For the owner: the bucket and public address of the picture store, and whether Cloudflare's copy may be cleared by a key instead of by hand.
+
+## The product cycle: what files need, and who does it
+
+**26 December 2026.** The owner gave the ERPNext, PIM and Bridge team a brief for the whole life of a product, from a customer's request to delivery. Its files were checked against that team's code on `main` (`cetech_pim` 0.36.0 at `11803bc`, `cetech_commerce_bridge` 0.30.0 at `4509fe1`) by reading. Nothing was run there. The DonLoft column was tested against a stand-in for the sign-in.
+
+**The opening does not depend on DonLoft for any of it.** DonLoft has no production yet, and neither app talks to it.
+
+| Need | In the PIM and the Bridge today | Missing there | DonLoft |
+| --- | --- | --- | --- |
+| Original photos for each selling unit | Guided photos of the pack, the carton and the product, at most 12 for one check-in | No place for a pallet. Afterwards a picture on the product does not say which unit it shows, though the PIM knows the units and the size of each pack | Can keep originals with their unit |
+| Data sheets, safety sheets | Documents with a kind, public once approved. Private papers apart | An order does not name the sheet it was sold with | Can keep them, and hold one so that nobody deletes it |
+| Words linked to the photo or paper they came from | Built: words are kept for each photo at check-in, and every value that the AI proposes names the photos, papers or notes it was read from | – | Not needed |
+| Refined pictures beside the originals | Cleaned copies and white backgrounds, worked out on the site. A person accepts each. The original stays | No refining by AI: the team decided against pictures made by AI (its D38), and the brief asks for it | Keeps both and what came from what. Does not refine |
+| Doing one picture again | Each copy is accepted or refused by itself | The button makes copies for all pictures of the product | One picture at a time |
+| Pictures chosen for each shop | Built: shared, own choice, or left to the shop | – | Not needed |
+| The same pictures in several countries | Built: one file for every shop | – | Not needed |
+| Several companies, one product | Built: one product record and one set of files | Private papers have no company. Every PIM Manager and Reviewer can read them | One file, several companies. Separate storage for each company's own papers is in [pull request 139](https://github.com/WB-DevWorld/DonLoft/pull/139), not merged |
+
+**RECOMMENDED:** the gaps in the PIM are best closed in the PIM, since it holds the units, the approval and the people. A second system would add a step for staff and could fail on its own. DonLoft helps where the PIM has no answer: files from people outside (PF10), and masters too large or too many for the ERPNext server. How an app keeps originals here is in [Connected apps](31-apps.md#originals-of-product-files).
 
 ## The ideal, for the next 10 to 20 years
 
