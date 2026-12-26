@@ -2,7 +2,7 @@
 
 **Live copy: [on the working branch](https://github.com/WB-DevWorld/DonLoft/blob/claude/project-thread-95hy5z/docs/handoff/STATUS.md)**, updated every 15 minutes while work is under way. `main` gets a copy with each merge.
 
-**Updated: 26 December 2026, 21:42 UTC** · main `4c8fdae`
+**Updated: 26 December 2026, 21:44 UTC** · main `4c8fdae`
 
 **Opening day: not set. DonLoft opens when the Matlao and CETECH shops open** (the owner's answer on 26 December, 18:37 UTC; it was Monday 28 December). By their teams' records those shops moved away from Monday and have no new date.
 
@@ -134,7 +134,7 @@ Older and technical decisions: [technical decisions](../knowledge/TECHNICAL_DECI
 
 ## Other teams
 
-Main branches read on 26 December, 21:42 UTC, with the Medusa, ERPNext and Tool Tracker live status files searched for DonLoft.
+Main branches read on 26 December, 21:44 UTC, with the Medusa, ERPNext and Tool Tracker live status files searched for DonLoft.
 
 | Team | Read at | What it means for DonLoft |
 | --- | --- | --- |
@@ -160,6 +160,7 @@ Main branches read on 26 December, 21:42 UTC, with the Medusa, ERPNext and Tool 
 
 ## Update log
 
+- 26 December, 21:44 UTC: the challenge for robots in the [production guide](../ops/production.md#robots) now leaves out the pictures of public pages, which other websites show. The guide lists every address that programs use, and asks for a trial on staging first.
 - 26 December, 21:42 UTC: the robot steps in the [production guide](../ops/production.md#robots) now put a check for robots first, because a limit per address misses a flood from many addresses. On a test computer one copy of the API answered about 700 public pages a second, each from a new address.
 - 26 December, 21:34 UTC: the outside check of staging passed again, and DonLoft's code works with AccessLobby's newest staging release (25 of 25). Our next small build has the first place after the nightly clean-up. Nothing asked of DonLoft.
 - 26 December, 21:22 UTC: the owner asked whether robots could overload DonLoft. We read the code: the site is ready-made files, and the API limits one address and one person, but not many addresses at once. The [production guide](../ops/production.md#robots) now has the Cloudflare steps to do before opening.
@@ -169,7 +170,6 @@ Main branches read on 26 December, 21:42 UTC, with the Medusa, ERPNext and Tool 
 - 26 December, 18:32 UTC: the outside check of staging passed again at 18:33. 18 GB free there at 17:47 (Matlao's reading). The owner's answer about the opening day is still open.
 - 26 December, 17:33 UTC: the Matlao and CETECH shops no longer open on Monday 28 December, by the records of Medusa and ERPNext; the owner is asked about DonLoft's day. DonLoft's code works with AccessLobby's newest staging release (25 of 25), where a refused person can now ask to be let in. 20.8 GB free on staging at 16:50 (Medusa's reading).
 - 26 December, 16:33 UTC: the outside check of staging passed again at 16:33. 22.5 GB free there at 16:14 (Medusa's reading). Nothing asked of DonLoft.
-- 26 December, 15:33 UTC: DonLoft's code works with AccessLobby's newest staging release (25 of 25). 21 GB free on staging at 15:28 (ERPNext's reading).
 
 ## How this file is updated
 

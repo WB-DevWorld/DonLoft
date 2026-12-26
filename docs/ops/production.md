@@ -115,13 +115,18 @@ Do these before opening. The names of settings and the limits of each plan are f
 
    ```
    http.host eq "SITE_HOST" and not cf.client.bot
-   and (starts_with(http.request.uri.path, "/p/") or http.request.uri.path eq "/auth/login")
+   and ((starts_with(http.request.uri.path, "/p/") and not http.request.uri.path contains "/picture/")
+     or http.request.uri.path eq "/auth/login")
    ```
 
    People see a short check, usually without a puzzle; the robots Cloudflare knows as good, such as search engines, pass.
    Previews of links in some chat apps may stop while it is on, and public pages are made to be passed on. So switch it on only
    during a flood, and off afterwards. Picking out only likely robots needs a paid plan (Super Bot Fight Mode, from Pro).
-   Test once before opening: switch it on, open a public page and sign in, switch it off.
+   It names only addresses that a person opens as a page. Pictures of public pages are left out, because other websites
+   show them in embedded pages.
+   Try it on staging first, with staging's host name, then once in production before opening. While it is on, all of this must work: open
+   a public page and a gallery, show one embedded in another website, open a share link, sign in, sign out of all apps, upload and
+   download a file, and one call from a connected app. Then switch it off.
 3. **One [rate limiting rule](https://developers.cloudflare.com/waf/rate-limiting-rules/)**, against a single address that asks
    too often. The free plan counts each address over 10 seconds:
 
@@ -134,8 +139,20 @@ Do these before opening. The names of settings and the limits of each plan are f
    Block after 100 requests in 10 seconds, for 10 seconds. The number is a careful first guess, because a mobile network
    or an office can be one address; lower it after a week of real numbers. Pictures are left out because one page can have many.
    Test: 150 quick requests to `/p/test` from one computer end in 429, and a gallery still opens.
-4. **Never challenge** `/v1/`, `/auth/backchannel-logout`, `/health` or `/embed/`. Connected apps, AccessLobby, our own checks
-   and pages inside other websites cannot answer a challenge.
+4. **Never challenge what a program asks for.** A challenge is a web page, and
+   [only a browser that opens a page can answer it](https://developers.cloudflare.com/cloudflare-challenges/challenge-types/challenge-pages/).
+   Anything else fails, often without anyone noticing. In DonLoft that is:
+
+   | Address | Who asks |
+   |---|---|
+   | `/v1/` | DonLoft's own pages in the background, connected apps, uploads, downloads, share links, and media addresses that other websites show |
+   | `/p/…/picture/…`, `/embed/` | Pages inside other websites, and link previews |
+   | `/auth/session`, `/auth/logout`, `/auth/callback` | DonLoft's own pages, and people on their way back from AccessLobby |
+   | `/auth/backchannel-logout` | AccessLobby, when somebody signs out of all apps |
+   | `/health`, `/health/…` | Our checks and the server itself |
+   | The storage and media host names, if used ([storage](storage.md)) | Uploads, downloads and pictures |
+
+   The webhooks DonLoft sends go out to other servers, so these rules do not touch them; the receiver's rules do.
    For the same reason keep [Bot Fight Mode](https://developers.cloudflare.com/bots/get-started/bot-fight-mode/) off:
    it covers the whole domain and no rule can make an exception.
 5. **Notice it early.** Look at Security > Analytics in Cloudflare after the first day and the first week. During a flood:
