@@ -49,6 +49,7 @@ A **scope** is a workspace. An **entry** is a file or folder. A **version** poin
 | `department` | 0071 | Folders of a team that only some members can open. `entry.department_id` follows it by trigger |
 | `department_member` | 0071 | Who is in a department, and whether they may edit there. Managers are not listed |
 | `connected_app` | 0017 | An app and the storage that is its own |
+| `app_space` | 0075 | Separate storage inside one app, for one shop or customer it serves, by the app's own key |
 | **Files** | | |
 | `entry` | 0001, 0056 | A file or folder: name, parent, state (`active`, `trashed`, `purged`), revision, and in a team who looks after it when that is not who added it |
 | `file_version` | 0001, 0063 | One saved state of a file. `removed_at` when an earlier version was cleaned up; the row stays |

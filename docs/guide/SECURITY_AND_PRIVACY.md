@@ -23,7 +23,7 @@
 | Session | The cookie is stored only as a digest. AccessLobby's receipt and tokens are encrypted (AES-256-GCM) with a key made from the cookie, so the database alone cannot use them | `api/src/receipts.ts` |
 | Changes from a browser | `SameSite=Lax` and an `X-CSRF-Token` | `api/src/oidc.ts` |
 | Permission | `requireRole` for workspaces; a separate check for each way of sharing | `api/src/auth.ts` |
-| Apps | Short-lived tokens from AccessLobby, a closed list of routes, only the app's own storage | `api/src/apps.ts` |
+| Apps | Short-lived tokens from AccessLobby, a closed list of routes, only the app's own storage. An app can keep its shops or customers apart in spaces; its key opens all of them | `api/src/apps.ts`, `api/src/routes/spaces.ts` |
 | Identity, money and legal files | Marked by hand. No links or public pages, access for named people that ends within 30 days, and a note of each opening | [Sensitive files](../sensitive-files.md) |
 | Departments in a team | A folder that only its members and the managers can open. For others in the team every route answers as if it did not exist | [Departments](../departments.md) |
 | Link passwords | Salted scrypt; 10 tries in 10 minutes from one address, 200 an hour for one link | `api/src/linkpass.ts` |

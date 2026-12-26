@@ -12,6 +12,7 @@ It is not on a public package registry. Install the `.tgz` attached to a
 | `donloft({ url, issuer, appId, privateKey })` | The client. It signs in through AccessLobby and repeats what is safe to repeat |
 | `put`, `keep`, `get`, `item`, `list`, `createFolder`, `remove` | Your app's own files |
 | `askForFile`, `pick` | Ask a person for a file, and see what became of it |
+| `space(key, name)`, `spaces`, `makeSpace` | Separate storage for each shop or customer your app serves |
 | `received`, `receive` | Files people gave your app |
 | `link`, `unlink`, `links` | Which of your records uses a file |
 | `events`, `catchUp` | What changed since a saved position |

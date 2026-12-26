@@ -3,7 +3,7 @@
 // is read from and saved to the server. AccessLobby says who an app is; this page gives it storage.
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { AppWindow, Copy, Plus } from 'lucide-react'
-import type { AppList, ConnectedApp } from '../lib/api'
+import type { AppList, AppSpace, ConnectedApp } from '../lib/api'
 import { accessLobbyId, appState } from '../lib/apps'
 import type { RemoteSession } from '../lib/remote'
 import { bytes } from '../lib/types'
@@ -181,7 +181,9 @@ function Card({
   turn: (state: 'on' | 'off') => void
   edit: () => void
 }) {
-  const [open, setOpen] = useState<'' | 'details' | 'webhooks'>(app.lastSeenAt ? '' : 'details')
+  const [open, setOpen] = useState<'' | 'details' | 'spaces' | 'webhooks'>(
+    app.lastSeenAt ? '' : 'details',
+  )
   const state = appState(app)
   const share = Math.min(100, app.limitBytes ? (app.usedBytes / app.limitBytes) * 100 : 0)
   const details = [
@@ -202,7 +204,8 @@ function Card({
       notify('Select the details and copy them')
     }
   }
-  const toggle = (what: 'details' | 'webhooks') => () => setOpen(open === what ? '' : what)
+  const toggle = (what: 'details' | 'spaces' | 'webhooks') => () =>
+    setOpen(open === what ? '' : what)
   return (
     <section className="wh-card" aria-label={app.name}>
       <header>
@@ -232,6 +235,9 @@ function Card({
         </button>
         <button className="textbtn" aria-expanded={open === 'details'} onClick={toggle('details')}>
           Connection details
+        </button>
+        <button className="textbtn" aria-expanded={open === 'spaces'} onClick={toggle('spaces')}>
+          Shops and customers
         </button>
         <button
           className="textbtn"
@@ -263,6 +269,7 @@ function Card({
           </button>
         </div>
       )}
+      {open === 'spaces' && <Spaces app={app} session={session} />}
       {open === 'webhooks' && (
         <div className="dev-details">
           <Webhooks
@@ -273,6 +280,56 @@ function Card({
         </div>
       )}
     </section>
+  )
+}
+
+/** The separate storages the app made for the shops or customers it serves. */
+function Spaces({ app, session: { api } }: { app: ConnectedApp; session: RemoteSession }) {
+  const [list, setList] = useState<AppSpace[] | null>(null)
+  const [error, setError] = useState('')
+  const load = useCallback(async () => {
+    try {
+      setList((await api.appSpaces(app.id)).items)
+      setError('')
+    } catch (e) {
+      setError((e as Error).message)
+    }
+  }, [api, app.id])
+  useEffect(() => {
+    void load()
+  }, [load])
+  return (
+    <div className="dev-details">
+      {error ? (
+        <p role="alert" className="wh-error">
+          {error}{' '}
+          <button className="textbtn" onClick={load}>
+            Try again
+          </button>
+        </p>
+      ) : !list ? (
+        <p role="status">Loading…</p>
+      ) : list.length === 0 ? (
+        <p>
+          This app keeps all its files together. An app that serves several shops or customers can
+          give each one separate storage.
+        </p>
+      ) : (
+        <>
+          <p>The app keeps the files of each of these apart. Their space is not counted above.</p>
+          <dl>
+            {list.map((s) => (
+              <div key={s.id}>
+                <dt>{s.name}</dt>
+                <dd>
+                  {bytes(s.usedBytes)} of {bytes(s.limitBytes)} used
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </>
+      )}
+    </div>
   )
 }
 
