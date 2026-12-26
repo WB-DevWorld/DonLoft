@@ -178,7 +178,8 @@ export async function oidcRoutes(app: FastifyInstance, db: Db, config: Config, c
     }
     const claims = tokens.claims()
     if (!claims) throw new ApiError(401, 'sign_in_failed', 'Sign-in did not complete. Try again.')
-    const name = [claims.name, claims.preferred_username, claims.email].find((v) => typeof v === 'string') as string | undefined
+    // Other people see this name, and AccessLobby's username is the email address: without a name there is none.
+    const name = typeof claims.name === 'string' ? claims.name.trim() : ''
 
     let person: string
     let receipt: { value: string; expiresAt: number } | null = null
@@ -212,7 +213,7 @@ export async function oidcRoutes(app: FastifyInstance, db: Db, config: Config, c
       if (typeof p !== 'string' || !p) throw new ApiError(401, 'sign_in_failed', 'Your account has no person ID.')
       person = p
     }
-    const principalId = await linkIdentity(db, config, claims.iss, claims.sub, person, name ?? '')
+    const principalId = await linkIdentity(db, config, claims.iss, claims.sub, person, name)
 
     // Only an address AccessLobby says it verified. It is read again at every sign-in.
     const email = claims.email_verified === true ? normalizeEmail(claims.email) : null

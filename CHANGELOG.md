@@ -13,6 +13,9 @@ What changed for people, newest first. DonLoft has **no public release**: everyt
 - When somebody deletes their AccessLobby account, their DonLoft account can close too, after the same 30 days, and people who left a team lose their review links there without coming back first. Off until DonLoft has its key in AccessLobby
 - An app that serves several shops or customers can keep each one's files in separate storage ([guide](docs/31-apps.md#keep-shops-or-customers-apart))
 
+**Changed**
+- Somebody who signs in without a name is shown without one; their email address is never used as the name others see
+
 ### 24 December 2026
 
 **Added**

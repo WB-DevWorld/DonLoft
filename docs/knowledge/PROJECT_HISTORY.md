@@ -200,7 +200,7 @@
 - **PRs:** [PR 119](https://github.com/WB-DevWorld/DonLoft/pull/119) previews of clips, sound and PDFs, [PR 124](https://github.com/WB-DevWorld/DonLoft/pull/124) images built in GitHub and log limits, [PR 125](https://github.com/WB-DevWorld/DonLoft/pull/125) restores after losing the database, [PR 126](https://github.com/WB-DevWorld/DonLoft/pull/126) stored files read again, [PR 127](https://github.com/WB-DevWorld/DonLoft/pull/127) closing emails, [PR 128](https://github.com/WB-DevWorld/DonLoft/pull/128) small pictures. All went in together as [PR 130](https://github.com/WB-DevWorld/DonLoft/pull/130) on 25 December.
 - **What and why:** the last gaps from the plan, and the promises DonLoft made to the teams on the shared server.
 - **Challenges:** little disk space, and a queue for GitHub's machines. See lessons [36](LESSONS_LEARNED.md#36-a-command-that-only-reads-can-stop-everyone) to [43](LESSONS_LEARNED.md#43-a-question-asked-once-at-the-start-can-leave-a-page-dead) and [46](LESSONS_LEARNED.md#46-when-machines-are-scarce-join-finished-work).
-- **Unfinished:** staging still builds its own images. Pull requests 131 to 134 wait until after the opening.
+- **Unfinished:** staging still builds its own images. Pull requests 131, 133 to 135, 138 and 139 went into one more joined build on 26 December; 132 waits for the owner's answer on a licence.
 
 ## 22. Agreements between teams
 
