@@ -7,7 +7,7 @@ import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { extname, join, resolve } from 'node:path'
 import assert from 'node:assert/strict'
-import { browserType, isFault } from './browser.mjs'
+import { browserType, isFault, ownAnswers } from './browser.mjs'
 import { cspWithApi } from '../../scripts/csp.mjs'
 import { apiClient } from '../../lib/api.ts'
 
@@ -80,7 +80,10 @@ try {
     await page.setViewportSize({ width, height: 800 })
   }
   const signIn = async (who) => {
-    const context = await browser.newContext({ viewport: { width: 1280, height: 800 } })
+    const context = await browser.newContext({
+      ...ownAnswers,
+      viewport: { width: 1280, height: 800 },
+    })
     const page = await context.newPage()
     page.on('pageerror', (e) => isFault(e) && errors.push(String(e)))
     await page.goto(WEB + '/#signin')
