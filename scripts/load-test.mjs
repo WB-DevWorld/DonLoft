@@ -41,7 +41,8 @@ const api = spawn(process.execPath, ['dist/main.js'], {
     DATABASE_URL: url,
     DONLOFT_AUTH_MODE: 'dev',
     DONLOFT_STORAGE_DIR: join(work, 'objects'),
-    // Every request here comes from one address; the limits are looked at apart from capacity.
+    // Nearly every request here comes from one address; the limits are looked at apart from capacity.
+    DONLOFT_CLIENT_IP_HEADER: 'cf-connecting-ip',
     DONLOFT_RATE_LIMIT_PER_PERSON: '1000000000',
     DONLOFT_RATE_LIMIT_PER_IP: '1000000000',
     DONLOFT_DEFAULT_QUOTA_BYTES: String(1024 ** 4),
@@ -270,6 +271,13 @@ try {
     assert.ok(r.status === 200 && r.body.length === size, `download: ${r.status}`)
   }
   await run('Public page: details', 100, () => ok('GET', page))
+  // Robots that each come from another address, so no limit per address stops them.
+  const visit = page.replace('/v1/links/', '/p/')
+  await run('Public page as people and robots open it, a new address each time', 100, async () => {
+    const from = `10.${randomBytes(3).join('.')}`
+    const r = await send('GET', visit, undefined, undefined, { 'cf-connecting-ip': from })
+    assert.equal(r.status, 200)
+  })
   await run('Public page: 1 MB file', 100, get(`${page}/content`, photo.length))
   await run('Public page: 32 MB file', 20, get(`${film}/content`, video.length))
   await run('Everything at once: 50 opening pages, 10 uploading, 10 downloading', 70, (w) =>

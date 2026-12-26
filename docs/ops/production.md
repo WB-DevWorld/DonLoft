@@ -89,8 +89,17 @@ What already helps, read in the code on 26 December 2026:
 - Files of links and public pages have a daily limit for each workspace.
 
 What does not: **many addresses at once.** Every request to `/p/`, `/embed/`, `/v1/` and `/auth/` reaches the API and the
-database, and each address stays under its own limit. One copy of the API answered about 1,300 public pages'
-details a second in the [load test](load.md), so ordinary search robots do no harm. A real flood could.
+database, and each address stays under its own limit. A flood can be spread over so many addresses that each
+asks only a few times, and then a limit per address misses most of it.
+
+How much that takes: on a test computer, one copy of the API answered about 700 public pages a second, every one asked
+for from a new address, and nothing failed ([load test](load.md), 26 December 2026). That test had no Cloudflare and no other apps on
+the computer, so a real server will manage less.
+
+**If DonLoft's address is part of a domain that other sites use**, agree every rule with their teams first and never
+replace one that is there. The free plan allows one rate limiting rule and five custom rules, which we read as: for the whole domain
+(the documentation makes rules for a domain and does not say it outright). On the free plan the rate limiting rule can only look at
+the path, so it would also count `/p/` pages of the other sites. Custom rules can name DonLoft's host.
 
 Do these before opening. The names of settings and the limits of each plan are from Cloudflare's documentation on
 26 December 2026. None of it has been tried on DonLoft yet.
@@ -101,8 +110,20 @@ Do these before opening. The names of settings and the limits of each plan are f
    [another of its ways](https://developers.cloudflare.com/fundamentals/security/protect-your-origin-server/). On a
    shared server, agree it with the other teams first.
    Test: a request to the server's own address with DonLoft's host name gets no answer from DonLoft.
-2. **One [rate limiting rule](https://developers.cloudflare.com/waf/rate-limiting-rules/)** (the free plan has
-   exactly one, counted for each address over 10 seconds, by path):
+2. **One [custom rule](https://developers.cloudflare.com/waf/custom-rules/), made now and left switched off.** This is the one that
+   helps against many addresses. Action: Managed Challenge.
+
+   ```
+   http.host eq "SITE_HOST" and not cf.client.bot
+   and (starts_with(http.request.uri.path, "/p/") or http.request.uri.path eq "/auth/login")
+   ```
+
+   People see a short check, usually without a puzzle; the robots Cloudflare knows as good, such as search engines, pass.
+   Previews of links in some chat apps may stop while it is on, and public pages are made to be passed on. So switch it on only
+   during a flood, and off afterwards. Picking out only likely robots needs a paid plan (Super Bot Fight Mode, from Pro).
+   Test once before opening: switch it on, open a public page and sign in, switch it off.
+3. **One [rate limiting rule](https://developers.cloudflare.com/waf/rate-limiting-rules/)**, against a single address that asks
+   too often. The free plan counts each address over 10 seconds:
 
    ```
    (starts_with(http.request.uri.path, "/p/") and not http.request.uri.path contains "/picture/")
@@ -113,16 +134,6 @@ Do these before opening. The names of settings and the limits of each plan are f
    Block after 100 requests in 10 seconds, for 10 seconds. The number is a careful first guess, because a mobile network
    or an office can be one address; lower it after a week of real numbers. Pictures are left out because one page can have many.
    Test: 150 quick requests to `/p/test` from one computer end in 429, and a gallery still opens.
-3. **One [custom rule](https://developers.cloudflare.com/waf/custom-rules/), made now and left switched off**, for a flood
-   from many addresses. Action: Managed Challenge.
-
-   ```
-   (starts_with(http.request.uri.path, "/p/") or http.request.uri.path eq "/auth/login") and not cf.client.bot
-   ```
-
-   People see a short check, usually without a puzzle; known search engines pass. Previews of links in some
-   chat apps may stop while it is on. Switch it on only during a flood, and off afterwards.
-   Test once before opening: switch it on, open a public page and sign in, switch it off.
 4. **Never challenge** `/v1/`, `/auth/backchannel-logout`, `/health` or `/embed/`. Connected apps, AccessLobby, our own checks
    and pages inside other websites cannot answer a challenge.
    For the same reason keep [Bot Fight Mode](https://developers.cloudflare.com/bots/get-started/bot-fight-mode/) off:
