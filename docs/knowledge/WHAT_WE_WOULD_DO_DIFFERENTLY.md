@@ -2,7 +2,7 @@
 
 If DonLoft started again tomorrow. 24 December 2026. This is our recommendation, based on the [lessons](LESSONS_LEARNED.md); it is not a decided plan.
 
-## The seven biggest changes
+## The eight biggest changes
 
 1. **One real file before the second screen.** The prototype showed the idea well. After its first version, the next step should have been a real upload, not six more versions.
 2. **Owners of data first.** Person, organization and app as owners of a space, before sharing, limits or prices.
@@ -11,6 +11,7 @@ If DonLoft started again tomorrow. 24 December 2026. This is our recommendation,
 5. **Start what waits for others first.** Web address, server, storage account, sign-in registration, company details for the legal pages. They cost days of waiting and little work.
 6. **Test the wrong path first where it matters.** Wrong person, lost answer, half a list, two tabs, second server, full disk.
 7. **An outside reader after the first journey,** and one real person on a phone soon after.
+8. **Reasons beside dates.** Every "wait until" with its reason, so that a moved date frees the work at once ([lesson 56](LESSONS_LEARNED.md#56-when-a-date-moves-look-at-everything-that-waited-for-it)).
 
 ## The order we would use
 

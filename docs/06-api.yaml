@@ -152,7 +152,7 @@ paths:
       description: >-
         Sets the session cookie and opens the page asked for at the start. When sign-in does not finish, it opens
         the sign-in page the person came from with ?signin=<reason> and makes no session. Each state works once,
-        for 10 minutes.
+        for 45 minutes: a new person first opens AccessLobby's confirmation email, whose link works for 30.
       security: []
       parameters:
       - name: state

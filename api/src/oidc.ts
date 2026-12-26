@@ -128,9 +128,10 @@ export async function oidcRoutes(app: FastifyInstance, db: Db, config: Config, c
     const state = client.randomState()
     const nonce = client.randomNonce()
     await db.query(`DELETE FROM auth_attempt WHERE expires_at < now()`)
+    // A new person leaves to open AccessLobby's confirmation email, whose link works for 30 minutes.
     await db.query(
       `INSERT INTO auth_attempt (state_digest, code_verifier, nonce, return_to, expires_at)
-       VALUES ($1, $2, $3, $4, now() + interval '10 minutes')`,
+       VALUES ($1, $2, $3, $4, now() + interval '45 minutes')`,
       [digest(state), verifier, nonce, safeReturn(req.query.returnTo)],
     )
     const url = client.buildAuthorizationUrl(cfg, {

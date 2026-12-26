@@ -400,6 +400,31 @@ test('Join opens the sign-up form, and a public client signs in with PKCE alone'
   }
 })
 
+test('a new person has time to open the confirmation email, but not for ever', async () => {
+  reset()
+  const t = await lobbyApp()
+  // The person comes back from AccessLobby this many minutes after pressing Join.
+  const backAfter = async (minutes: number) => {
+    const login = await t.app.inject({ method: 'GET', url: '/auth/login?returnTo=%2Fserver%2F&intent=join' })
+    const atProvider = await fetch(String(login.headers.location), { redirect: 'manual' })
+    const back = new URL(atProvider.headers.get('location')!)
+    await t.db.query(`UPDATE auth_attempt SET expires_at = expires_at - make_interval(mins => $1)`, [minutes])
+    return t.app.inject({ method: 'GET', url: back.pathname + back.search })
+  }
+  try {
+    nextUser = { sub: 'al-sub-slow', person: 'al-person-slow', name: 'Slow' }
+    // AccessLobby's link works for 30 minutes, and the form comes before it.
+    const inTime = await backAfter(40)
+    assert.equal(inTime.headers.location, '/server/')
+    assert.ok(inTime.headers['set-cookie'])
+    const late = await backAfter(46)
+    assert.equal(late.headers['set-cookie'], undefined)
+    assert.match(String(late.headers.location), /signin=/)
+  } finally {
+    await t.close()
+  }
+})
+
 test('sign out of all apps returns the issuer logout address with the ID token hint', async () => {
   reset()
   const t = await lobbyApp()
