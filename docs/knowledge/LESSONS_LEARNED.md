@@ -295,3 +295,115 @@ The five that would help another team most: [1](#1-build-one-real-journey-before
 - **Cause (INFERRED):** several products build their images there and Docker keeps each step. DonLoft's part is VERIFIED: every merge built the site again, also one that changed only documents, and kept its caches. How much of the disk was ours was not measured.
 - **Outcome:** the site is built again only when its own files change, and build steps remove what later ones do not need. The teams on the server agreed that builds which can wait do wait below 10 GB. The saving on the server is not measured yet.
 - **Do this:** let the image build see only the files it needs. Watch the free space from the first day, and agree with your neighbours who cleans what. If you can, build elsewhere and send only the finished image.
+
+### 36. A command that only reads can stop everyone
+
+- **From:** staging, 24 December, 20:01 UTC ([shared record, finding F12](https://github.com/WB-DevWorld/AccessLobby/issues/367#issuecomment-8046621645)).
+- **What happened:** on the server that all teams share, one command that lists old builds (`docker buildx history ls`) crashed Docker. It stopped 71 containers. DonLoft was away for eleven minutes.
+- **Cause (VERIFIED by the other teams' tests; which bug it is, is INFERRED):** a fault in that Docker version. Containers with `restart: unless-stopped` did not come back by themselves after it, and the nightly clean-up would have deleted the ones still stopped.
+- **Outcome:** the existing containers were started again, ours with the database first and without a rebuild. The clean-up was held back until all of them ran.
+- **Do this:** try a new command on a throwaway copy of the same version before you use it on a shared server, also when it "only reads". Know which timed job turns a short outage into a loss, and how to hold it. Write down the order in which your parts start.
+
+### 37. A check can fail and still be green
+
+- **From:** the staging check ([PR 120](https://github.com/WB-DevWorld/DonLoft/pull/120)).
+- **What happened:** the workflow that looks at staging from outside was green on 24 December although its script had found a fault.
+- **Cause (VERIFIED):** the script's output went through `tee`, and a shell reports the result of the last command in a pipe. That was `tee`, and it always succeeds.
+- **Outcome:** one line, `set -o pipefail`. The logs of the earlier green runs were read again: one of them was false.
+- **Do this:** break each new check once on purpose and see it turn red. Search your workflows for `|` after a command that matters.
+
+### 38. A backup before the update can come after the stop
+
+- **From:** releases built in GitHub ([PR 124](https://github.com/WB-DevWorld/DonLoft/pull/124), [how it works](../ops/releases.md)).
+- **What happened:** the plan was: save the database, then replace the API. If saving fails, nothing has changed. The rehearsal showed something else.
+- **Cause (VERIFIED):** Docker Compose takes the old API away before the one-time backup service runs. A failed backup leaves the data untouched and the service down.
+- **Outcome:** the release puts the version before back when that happens, and the page says that there is an outage. Going back one and two versions was rehearsed as well. Staging does not use this way yet.
+- **Do this:** rehearse the failure of each step of a release, not only the release. Write down the order you saw, not the order you meant.
+
+### 39. Two time limits that depend on each other belong in one test
+
+- **From:** several storages ([PR 126](https://github.com/WB-DevWorld/DonLoft/pull/126)).
+- **What happened:** after a move between storages, the old copy of a file was deleted after 15 days. Copies of the database backups were meant to live for 90. An older backup would have pointed at files that were gone. It was found by reading, before it happened to anyone.
+- **Cause (VERIFIED):** the two numbers stood in two places, each sensible alone, and nothing compared them.
+- **Outcome:** old copies stay 97 days, and a test compares the numbers with the privacy notice.
+- **Do this:** list every "delete after N days" you have, side by side: files, backups, logs, sessions, promises in legal texts. Ask for each pair what happens when the shorter one ends first.
+
+### 40. The same name and size do not mean the same file
+
+- **From:** the same work ([PR 126](https://github.com/WB-DevWorld/DonLoft/pull/126)).
+- **What happened:** the daily report compared names and sizes. A stored file that was damaged and kept its size would never have been noticed.
+- **Cause (VERIFIED):** nothing read the contents again after the upload.
+- **Outcome:** a sample is read whole every day and compared with the fingerprint from the upload. A file is read twice before it is reported, and nothing is deleted or repaired by itself.
+- **Do this:** keep a fingerprint of everything you store for others, and read it again on a schedule. Reading costs money at some providers, so set a limit for each day.
+
+### 41. A tool drops what it does not know
+
+- **From:** files on product pages ([PR 123](https://github.com/WB-DevWorld/DonLoft/pull/123), [PR 119](https://github.com/WB-DevWorld/DonLoft/pull/119)).
+- **What happened:** two of our teams make smaller sizes of pictures, with two different libraries. Both lost the mark that says "made with AI", which search engines ask shops to keep.
+- **Cause (VERIFIED with both libraries):** they remove all hidden data by default. That is right for a photo's location and wrong for this mark.
+- **Outcome:** DonLoft removes everything and writes this one mark back. The storefront reports that its own smaller copies keep the mark as well.
+- **Do this:** decide field by field what a copy keeps. Test with a file that has the thing you must keep **and** the thing you must remove.
+
+### 42. A way out for errors can cost more than the error
+
+- **From:** small pictures in lists ([PR 128](https://github.com/WB-DevWorld/DonLoft/pull/128)).
+- **What happened:** when no small picture existed, the list quietly downloaded the whole photo to draw a small square. For photos above 8 MB that was always so.
+- **Cause (VERIFIED):** the fallback was written so that the page looks right. Nobody asked what it costs the person who pays for the data.
+- **Outcome:** a list never falls back to the original. It shows an icon until the small picture is ready.
+- **Do this:** for each fallback, write down what it costs in data, money and time. If that is more than the missing thing is worth, show honestly that it is missing.
+
+### 43. A question asked once at the start can leave a page dead
+
+- **From:** the sign-in page ([PR 120](https://github.com/WB-DevWorld/DonLoft/pull/120)).
+- **What happened:** the owner found the sign-in button grey, without a word. Separately, someone whose account was refused could press the button only to be refused again.
+- **Cause:** the page asked the server once how to sign in, and stayed as it was when no answer came (VERIFIED). Why that answer was missing for the owner is INFERRED: the password in front of staging. A refused account was tried again because AccessLobby keeps one account for each browser (VERIFIED).
+- **Outcome:** the button can always be pressed, the page says what is wrong and asks again by itself, and it offers another account.
+- **Do this:** open your first page with the server switched off, and with an account that is not allowed in. Both people need a next step.
+
+### 44. Ask who is already building it
+
+- **From:** disk space on the shared server, 24 December ([shared discussion](https://github.com/WB-DevWorld/AccessLobby/issues/367)).
+- **What happened:** six teams built the same clean-up tool on the same day, DonLoft among them. After two failed releases, three of the tools would have removed the last healthy one (reported in the shared record, F11).
+- **Cause (INFERRED):** each team saw its own problem. There was no place where a team says "we are starting this".
+- **Outcome:** one discussion, one agreement of all nine teams within a day, and one team that looks after the server. DonLoft withdrew its tool.
+- **Do this:** when a problem lies outside your own project, search the other teams' issues and write one line before you build. "Nobody has mentioned it" is worth writing only together with where you looked.
+
+### 45. Silence is not a yes, and eight yeses can be one
+
+- **From:** the talks on product files and on the product architecture, 24 and 25 December ([issue 122](https://github.com/WB-DevWorld/DonLoft/issues/122), [issue 141](https://github.com/WB-DevWorld/Complicated-Storefront/issues/141)).
+- **What happened:** the first positions were much alike. All the teams work with the same AI model, so they tend to share the same blind spots. What changed minds was looking closely and trying: the lost AI mark was found with a test, and a restore that opened old links was found by reading and then reproduced.
+- **Cause (INFERRED):** the same knowledge gives the same answer.
+- **Outcome:** each team stated its row in writing. Corrections had a date and an hour. The page says "agreed between the teams" and, separately, that the owner has not approved it.
+- **Do this:** ask each team for one test that could prove the plan wrong. List who has not answered. Never let "agreed between us" read like the owner's decision.
+
+### 46. When machines are scarce, join finished work
+
+- **From:** the evening of 24 December ([PR 130](https://github.com/WB-DevWorld/DonLoft/pull/130)).
+- **What happened:** all teams share the same few GitHub machines and one staging server. About 127 checks were waiting. Eight finished changes of ours each wanted full checks and a build.
+- **Cause (VERIFIED):** every push starts checks again, and every merge builds on the shared server. Another day a hanging check held one machine for almost four hours, because that job had no time limit.
+- **Outcome:** the eight were joined in one branch, checked in full once and built once. The conflicts were small: the changelog, the known issues and one script that two of them had changed.
+- **Do this:** run quick checks on each change and the slow ones on the joined result. Give every job a time limit. Joining makes it harder to say which change broke something, so keep the parts as separate, described pull requests.
+
+### 47. Count back from what only the owner can give
+
+- **From:** preparing the launch, 23 to 25 December ([launch status](../handoff/STATUS.md)).
+- **What happened:** everything DonLoft had finished was on staging on 25 December. What production needs was still missing: an address, a server, storage accounts and company details. The opening moved from 26 to 28 December.
+- **Cause (INFERRED):** we listed these needs among many others and kept building, because building did not have to wait. The list grew longer, and what decided the date was not on top of it.
+- **Outcome:** one short list with four points and a day by which they are needed.
+- **Do this:** on the first day, write down what only the owner or an outside company can give, how long it takes, and the last day it can arrive. Put that above the list of features. Ask for it in one message.
+
+### 48. A format can need a permission, not only code
+
+- **From:** photos and videos from iPhones ([PR 132](https://github.com/WB-DevWorld/DonLoft/pull/132), open).
+- **What happened:** reading HEIC photos and HEVC videos on the server works. Whether a service may do it without a patent licence is a question for the owner and a lawyer.
+- **Cause (VERIFIED that the question is open):** a free library gives a right to its code. It does not always give a right to the method inside it.
+- **Outcome:** built, tested and switched off, until the owner has decided.
+- **Do this:** for each format, font, map, data set and AI model, ask three questions: may we use the code, may we use the method, may we use the result. Keep the answer beside the setting that switches it on.
+
+### 49. Writing a lesson down is not sharing it
+
+- **From:** this round, 25 December ([POII issue 446](https://github.com/WB-DevWorld/POII/issues/446)).
+- **What happened:** nine teams keep lessons, most of them with a review every three days. Several had learned the same thing separately, among them that a restore brings back what people had withdrawn. DonLoft's documents pointed to no other team's lessons either.
+- **Cause (INFERRED):** each team was asked to write for others. Nobody's routine contained reading.
+- **Outcome:** one noticeboard for all teams, started by POII. DonLoft's round now reads the others first and records what it took over in [From other teams](FROM_OTHER_TEAMS.md).
+- **Do this:** put reading before writing in the routine. When you take something over, tell the team it came from. That is the only way they learn that it helped.

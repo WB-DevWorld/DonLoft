@@ -79,6 +79,7 @@ DonLoft keeps files for people, teams and other apps. It runs on staging; it has
 | --- | --- |
 | [Lessons learned](docs/knowledge/LESSONS_LEARNED.md) ([pointer](LESSONS_LEARNED.md)) | What happened, why, and what to do |
 | [For another team](docs/knowledge/TRANSFER_GUIDE.md) | Patterns, what to avoid, what fits only us |
+| [From other teams](docs/knowledge/FROM_OTHER_TEAMS.md) | Where all teams share, and what DonLoft took over |
 | [History](docs/knowledge/PROJECT_HISTORY.md), [versions](VERSIONS.md), [changelog](CHANGELOG.md) | What was done and when |
 | [Retrospective](docs/knowledge/PROJECT_RETROSPECTIVE.md), [what we would do differently](docs/knowledge/WHAT_WE_WOULD_DO_DIFFERENTLY.md) | Looking back |
 | [Glossary](docs/knowledge/GLOSSARY.md) | Words |
