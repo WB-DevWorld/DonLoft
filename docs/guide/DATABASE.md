@@ -42,10 +42,14 @@ A **scope** is a workspace. An **entry** is a file or folder. A **version** poin
 | `identity_link` | 0001 | Which AccessLobby identity is which principal. Never matched by email |
 | `storage_scope` | 0001 | A workspace: `personal`, `organization` or `application`. State `active`, `suspended`, `closing` or `closed` |
 | `scope_binding` | 0001, 0020 | A principal's role: `viewer`, `editor` or `owner`, and for teams whether they are waiting, declined or gone |
-| `account_closing` | 0065, 0072 | People who asked to close their account: when it closes, when it closed, and when the last kept file was gone. Until it closes, the address for the last email |
+| `account_closing` | 0065, 0072, 0074 | People who asked to close their account: when it closes, when it closed, and when the last kept file was gone. Until it closes, the address for the last email. When AccessLobby's word started it: when the account there closed, and when AccessLobby last said so |
+| `person_standing` | 0074 | When AccessLobby was last asked about a person, whether their account there closed, and whether staff kept this one all the same |
 | `team_membership` | 0020 | What AccessLobby last said about a person's organization, and when |
 | `team_settings` | 0020 | A team's own rules |
+| `department` | 0071 | Folders of a team that only some members can open. `entry.department_id` follows it by trigger |
+| `department_member` | 0071 | Who is in a department, and whether they may edit there. Managers are not listed |
 | `connected_app` | 0017 | An app and the storage that is its own |
+| `app_space` | 0075 | Separate storage inside one app, for one shop or customer it serves, by the app's own key |
 | **Files** | | |
 | `entry` | 0001, 0056 | A file or folder: name, parent, state (`active`, `trashed`, `purged`), revision, and in a team who looks after it when that is not who added it |
 | `file_version` | 0001, 0063 | One saved state of a file. `removed_at` when an earlier version was cleaned up; the row stays |
@@ -57,7 +61,8 @@ A **scope** is a workspace. An **entry** is a file or folder. A **version** poin
 | `storage_setting` | 0037 | One row: whether files already stored are being moved to follow the rules |
 | `preview_old_copy` | 0038 | Old copies of picture sizes that have moved, and when they may go |
 | `storage_problem` | 0038 | Files that could not be moved or copied, why, and when to try again |
-| `storage_damage` | 0070 | Stored copies that did not read back as what was saved |
+| `storage_damage` | 0070, 0073 | Stored copies that did not read back as what was saved, and whether an operator asked for one to go |
+| `storage_repair` | 0073 | Each time a good copy took over from a damaged one. IDs only |
 | `version_about` | 0015 | Source, credit, licence, description and transcript of one version |
 | `entry_mark` | 0005 | Each person's own stars, colours and tags |
 | `version_rule` | 0063 | How many earlier versions a workspace keeps, if its owner set a limit |
@@ -72,7 +77,7 @@ A **scope** is a workspace. An **entry** is a file or folder. A **version** poin
 | `access_grant` | 0002, 0054 | One person may view, download or edit a file or folder: one version, or always the latest when `version_id` is empty |
 | `access_invite` | 0006, 0054 | An invitation not yet opened |
 | `share_cut` | 0054 | Something inside a shared folder that a share no longer reaches, because it was restored from Trash |
-| `share_reach` | 0054 | A view: everything inside folders that people can reach now. The backup's closing step reads it |
+| `share_reach` | 0054, 0069 | A view: everything inside folders that people can reach now, without what is marked as sensitive. The backup's closing step reads it |
 | `access_request` | 0055 | Someone asked for access, with their verified email and message, and who decided |
 | `file_link` | 0007, 0052 | Review links and public pages, with password, limit and count |
 | `public_page` | 0053 | What an owner chose for a public page: title, description, picture text, search engines, other websites |

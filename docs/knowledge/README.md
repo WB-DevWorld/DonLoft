@@ -12,6 +12,7 @@
 | [Technical decisions](TECHNICAL_DECISIONS.md) | The choices behind the code, their reasons and what would change them |
 | [Known issues and technical debt](KNOWN_ISSUES_AND_TECHNICAL_DEBT.md) | What is missing, untested or fragile today |
 | [For another team](TRANSFER_GUIDE.md) | What to take, what to avoid, and how to take DonLoft over |
+| [From other teams](FROM_OTHER_TEAMS.md) | Where all teams share their lessons, and what we took over |
 | [Risks](RISKS.md) | What may go wrong, and who can lower it |
 | [Glossary](GLOSSARY.md) | Words |
 | [Sources](SOURCES.md) | What the whole knowledge base rests on, and references |
@@ -51,5 +52,6 @@ The owner asked for a new round every three days. A round reads what is new sinc
 | 24 December 2026 | `main` [`2b56bd5`](https://github.com/WB-DevWorld/DonLoft/commit/2b56bd5). Descriptions of pull requests 88 to 106; threads were not read | The [knowledge index](../../PROJECT_KNOWLEDGE_INDEX.md) and [maintenance rules](../../DOCUMENTATION_MAINTENANCE.md). Lessons 26 to 33, and a cause and an outcome for every older one. History 18 to 20, decisions, transfer guide, risks, glossary, sources |
 | 24 December 2026 | `main` [`e147c07`](https://github.com/WB-DevWorld/DonLoft/commit/e147c07). Pull request 110 only | Several storages: tables, settings, how it works, history. New risk R-16: old backups and moved files |
 | 24 December 2026 | `main` [`d4bb535`](https://github.com/WB-DevWorld/DonLoft/commit/d4bb535). Pull requests 103, 107, 109, 114 and 117, and 115 and 120 before their merge | Media addresses, public pages, folder sharing, closing an account. One known issue, lessons 34 and 35. The document checks now stop a merge |
+| 25 December 2026 | `main` [`b017a5f`](https://github.com/WB-DevWorld/DonLoft/commit/b017a5f). Pull requests 119 and 123 to 135 (131 to 135 are open), the threads on storage, the staging server, product files and the launch, and the lessons of eight other teams (titles of all, the text of some) | Lessons 36 to 49, history 21 and 22, [From other teams](FROM_OTHER_TEAMS.md), and the rule to tell others the same day |
 
-**Rule for every round:** read the [index](../../PROJECT_KNOWLEDGE_INDEX.md) and the [maintenance rules](../../DOCUMENTATION_MAINTENANCE.md) first, and add what they lack. This repository is public. No keys, passwords, server addresses, account numbers, personal names, private plans or business figures. Write "the owner".
+**Rule for every round:** read the [index](../../PROJECT_KNOWLEDGE_INDEX.md) and the [maintenance rules](../../DOCUMENTATION_MAINTENANCE.md) first, and add what they lack. Read the other teams' news before you write ours. This repository is public. No keys, passwords, server addresses, account numbers, personal names, private plans or business figures. Write "the owner".

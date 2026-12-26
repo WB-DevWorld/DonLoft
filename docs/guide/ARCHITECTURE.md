@@ -82,11 +82,13 @@ Jobs are rows in `scheduled_job`. A copy of the API leases a job, so it runs in 
 | `remove-orphan-renditions` | 1 minute | Deletes photo sizes nothing uses |
 | `prune-*` (9 jobs) | 1 minute | Sessions, sign-ins, logout tokens, receipts, events, file picks, emails, rate limits, exports |
 | `close-accounts` | 1 minute | Closes accounts whose waiting time is over, and deletes what they held ([how](../closing-an-account.md)) |
+| `check-standing` | 5 minutes | Asks AccessLobby about people not asked about for an hour: who closed their account there, who left a team. Only when its key is set ([what follows](../closing-an-account.md#when-the-accesslobby-account-ends-first)) |
 | `prune-reports` | 1 minute | Removes what reporters wrote, 180 days after a case closes |
 | `file-checks` | 1 minute | Queues older files for the virus scanner, or lets waiting ones through when there is none |
 | `virus-scanner` | 10 minutes | Checks the scanner itself. Only when one is set |
 | `storage-report` | 1 day | Compares storage with the records. Never deletes |
-| `read-stored-files` | 1 day | Reads a sample of the stored files again and compares them with what was saved. Never deletes |
+| `read-stored-files` | 1 day | Reads a sample of the stored files again and compares them with what was saved. Serves another copy when that one is good. Never deletes |
+| `remove-damaged-copies` | 1 minute | Deletes a damaged copy an operator asked to have deleted, after reading the good one again |
 
 Photo sizes, virus scans, webhooks, emails, usage counts and copies to a customer's storage run on their own short timers in the same process.
 
@@ -143,7 +145,11 @@ Folders and roles are explained in [sharing with people](../33-sharing.md). Anyo
 
 Moving a file to Trash ends all of them for good (`api/src/ended.ts`). Every way also refuses a file that is waiting for, or was blocked by, the [safety check](../33-file-safety.md).
 
-**A new way of sharing must be added there, in `inUse` (`api/src/cleanup.ts`), in the takedown rules (`api/src/takedown.ts`) and in the backup's closing step (`deploy/backup/backup.sh`).** Forgetting one reopens or deletes something silently.
+In a team, a department has its own members, and their role there replaces the one in the workspace ([departments](../departments.md)). A route that takes an item must ask with `member(actor, need)`, and a list must leave out what `inDepartment` hides.
+
+Identity, money and legal files refuse every way that needs no sign-in, and the others end sooner ([sensitive files](../sensitive-files.md)).
+
+**A new way of sharing must be added there, in `closeSensitive` (`api/src/sensitive.ts`), in `inUse` (`api/src/cleanup.ts`), in the takedown rules (`api/src/takedown.ts`) and in the backup's closing step (`deploy/backup/backup.sh`).** Forgetting one reopens or deletes something silently.
 
 ### Telling other apps
 

@@ -4,6 +4,18 @@ What changed for people, newest first. DonLoft has **no public release**: everyt
 
 ## Not released
 
+### 26 December 2026
+
+**Added**
+- When a stored file is found damaged and another copy is good, people get the good one. The damaged copy stays until an operator deletes it on the Operations page
+- Mark a file or folder as an identity, money or legal document: no links or public pages, access for named people that ends within 30 days, and a list of who opened it
+- Departments: folders in a team that only the members you choose can open
+- When somebody deletes their AccessLobby account, their DonLoft account can close too, after the same 30 days, and people who left a team lose their review links there without coming back first. Off until DonLoft has its key in AccessLobby
+- An app that serves several shops or customers can keep each one's files in separate storage ([guide](docs/31-apps.md#keep-shops-or-customers-apart))
+
+**Changed**
+- Somebody who signs in without a name is shown without one; their email address is never used as the name others see
+
 ### 24 December 2026
 
 **Added**

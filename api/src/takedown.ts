@@ -28,7 +28,7 @@ async function takenDown(q: Queryable, scopeId: string, versionId: string) {
 
 /** A version as people outside the workspace may read it: live, and not blocked by staff. */
 export async function outsideVersion(q: Queryable, scopeId: string, itemId: string, versionId: string) {
-  const found = await liveVersion(q, scopeId, itemId, versionId)
+  const found = await liveVersion(q, scopeId, itemId, versionId, null)
   if (await takenDown(q, scopeId, found.version.id)) throw notFound()
   return found
 }

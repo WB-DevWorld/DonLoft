@@ -2,14 +2,16 @@ import type { FastifyPluginAsync } from 'fastify'
 import { z } from 'zod'
 import { noteActivity } from '../activity.ts'
 import { actorOf, parse, type Deps } from '../app.ts'
-import { requireRole, requireSharing } from '../auth.ts'
+import { requireEditor, requireRole, requireSharing } from '../auth.ts'
 import type { Queryable } from '../db.ts'
+import { inDepartment, member, roleForItem } from '../departments.ts'
 import { decodeCursor, encodeCursor, liveEntry, lockTree } from '../entries.ts'
 import { ApiError, badRequest, conflict, notFound } from '../errors.ts'
 import { emit, endHandoffs } from '../events.ts'
 import { once } from '../idempotency.ts'
 import { answerPick, openPick } from './picks.ts'
 import { recordsFor } from './references.ts'
+import { HANDOFF_DAYS, noteOpened } from '../sensitive.ts'
 import { outsideVersion, refuseIfTakenDown } from '../takedown.ts'
 import { liveVersion, sendVersion } from './versions.ts'
 
@@ -166,9 +168,9 @@ export const handoffRoutes =
         await requireSharing(q, actor, scopeId)
         return once(q, actor, scopeId, 'createHandoff', req.headers['idempotency-key'], { itemId, body }, async () => {
           await lockTree(q, scopeId)
-          const file = await liveEntry(q, scopeId, itemId)
+          const file = await liveEntry(q, scopeId, itemId, member(actor, 'editor'))
           if (file.kind !== 'file') throw badRequest('not_a_file', 'Only files can be handed to an app.')
-          const { version } = await liveVersion(q, scopeId, file.id, body.versionId)
+          const { version } = await liveVersion(q, scopeId, file.id, body.versionId, null)
           await refuseIfTakenDown(q, scopeId, body.versionId)
           const to = await q.query<{ name: string; state: string }>(
             `SELECT s.label AS name, ${APP_STATE('$1', '$2')} AS state FROM connected_app a JOIN storage_scope s ON s.id = a.scope_id
@@ -189,7 +191,7 @@ export const handoffRoutes =
           const made = await q.query<{ id: string }>(
             `INSERT INTO file_handoff (scope_id, file_id, version_id, app_scope_id, note, created_by, expires_at)
              VALUES ($1, $2, $3, $4, $5, $6, now() + make_interval(days => $7::int)) RETURNING id`,
-            [scopeId, file.id, body.versionId, body.appId, body.note ?? pick?.note ?? null, actor.principalId, body.days],
+            [scopeId, file.id, body.versionId, body.appId, body.note ?? pick?.note ?? null, actor.principalId, file.sensitive ? Math.min(body.days, HANDOFF_DAYS) : body.days],
           )
           const id = made.rows[0]!.id
           await q.query('UPDATE file_reference SET handoff_id = $3 WHERE handoff_scope_id = $1 AND handoff_id = ANY($2::uuid[])', [
@@ -217,11 +219,12 @@ export const handoffRoutes =
       const p = parse(Page, req.query)
       const after = cursorOf(p.cursor)
       return db.tx(async (q) => {
-        await requireRole(q, actor, req.params.scopeId, 'editor', 'read')
+        await requireEditor(q, actor, req.params.scopeId, 'read')
         const r = await q.query<HandoffRow>(
           `${SELECT} WHERE h.scope_id = $1 AND ($3::timestamptz IS NULL OR (h.created_at, h.id) < ($3::timestamptz, $4::uuid))
+             AND ${inDepartment('e.scope_id', 'e.department_id', '$6')}
            ORDER BY h.created_at DESC, h.id DESC LIMIT $5`,
-          [req.params.scopeId, shared(), after?.[0] ?? null, after?.[1] ?? null, p.limit + 1],
+          [req.params.scopeId, shared(), after?.[0] ?? null, after?.[1] ?? null, p.limit + 1, actor.principalId],
         )
         const rows = r.rows.slice(0, p.limit)
         const last = rows.at(-1)
@@ -237,7 +240,7 @@ export const handoffRoutes =
       const actor = actorOf(req)
       const { scopeId, handoffId } = req.params
       await db.tx(async (q) => {
-        await requireRole(q, actor, scopeId, 'editor')
+        await requireEditor(q, actor, scopeId)
         const id = z.uuid().safeParse(handoffId)
         if (!id.success) throw notFound()
         const h = await q.query<{ file_id: string; ended_at: Date | null; app: string }>(
@@ -247,6 +250,7 @@ export const handoffRoutes =
         )
         const row = h.rows[0]
         if (!row) throw notFound()
+        await roleForItem(q, scopeId, row.file_id, member(actor, 'editor'))
         if (row.ended_at) return
         await endHandoffs(q, 'h.scope_id = $1 AND h.id = $2', [scopeId, id.data])
         await audit(q, scopeId, actor.principalId, 'handoff.end', id.data, req.id)
@@ -324,8 +328,9 @@ export const handoffRoutes =
         const found = await outsideVersion(q, h.scope_id, h.file_id, h.version_id)
         if (req.method !== 'HEAD')
           await q.query('UPDATE file_handoff SET fetched_at = now() WHERE scope_id = $1 AND id = $2 AND fetched_at IS NULL', [h.scope_id, id.data])
+        await noteOpened(q, actor, found.file, found.version.id, 'download', req.id)
         return found
       })
-      return sendVersion(req, reply, store, version, file.display_name, { scopeId: file.scope_id, kind: 'shared' })
+      return sendVersion(req, reply, store, version, file.display_name, { scopeId: file.scope_id, kind: 'shared', sensitive: !!file.sensitive })
     })
   }

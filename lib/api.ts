@@ -1,6 +1,7 @@
 // Client for the DonLoft API (api/ in this repository, contract in docs/06-api.yaml).
 // Used by the Server page. The local review workspace keeps working without it.
 
+import type { Sensitive, Sensitivity } from './sensitive'
 import type { About } from './about'
 import { sha256Stream } from './sha256'
 
@@ -40,6 +41,16 @@ export interface ManagedLink extends ReviewLink {
   createdAt: string
   lastDownloadAt?: string
 }
+/** One time somebody opened a sensitive file, at most once an hour for the same version. */
+export type Opened = {
+  fileId: string
+  fileName: string
+  name: string
+  /** Whether they belong to the workspace now. */
+  member: boolean
+  how: 'download' | 'look'
+  at: string
+}
 export type Entry = {
   id: string
   parentId: string | null
@@ -66,6 +77,9 @@ export type Entry = {
   deletesAt?: string
   /** Set while the file may not be deleted for good; without `until`, no end is known. */
   kept?: { until?: string }
+  sensitive?: Sensitive
+  /** Set on the folder of a department itself. */
+  department?: true
   sharedWith?: string[]
   /** One of its live review links: the newest with comments, or else the newest. */
   review?: ReviewLink
@@ -360,6 +374,15 @@ export type ConnectedApp = {
   access?: 'read' | 'write'
   identityEndsAt?: string
 }
+/** Separate storage inside an app, for one shop or customer it serves. */
+export type AppSpace = {
+  id: string
+  key: string
+  name: string
+  createdAt: string
+  usedBytes: number
+  limitBytes: number
+}
 /** An app this person can give files to. Only 'ready' has signed in and still can. */
 export type HandoffApp = {
   id: string
@@ -490,6 +513,23 @@ export type Operations = {
   uploads: { stage: string; count: number }[]
   queues: { name: string; waiting: number; failed: number; oldestSeconds: number }[]
   jobs: { name: string; failures: number; finishedSecondsAgo?: number; lastError?: string }[]
+}
+/** A stored copy that did not read back as what was saved. `key` holds no names. */
+export type DamagedCopy = {
+  workspaceId: string
+  copyId: string
+  storage: string
+  key: string
+  bytes: number
+  found: 'contents' | 'unreadable' | 'unproven' | 'missing' | 'size'
+  foundAt: string
+  /** People still get this one. */
+  served: boolean
+  /** Where other copies are that were not found damaged, the served one first. */
+  others: string[]
+  /** When another copy took over. */
+  repairedAt?: string
+  deleting: boolean
 }
 /** Which storage keeps which files. Every condition that is not null has to be true. */
 export type StorageRule = {
@@ -722,6 +762,15 @@ export type TeamMember = {
 /** What one person looks after in a team workspace, whether they are still in it or not. */
 export type Held = { files: number; folders: number; requests: number; shares: number }
 export type Responsible = Held & { id: string; name: string; left: boolean }
+/** A folder that only its members and the managers can open. */
+export type Department = {
+  folderId: string
+  name: string
+  /** Your own. */
+  access: Role
+  members: { id: string; name: string; access: 'viewer' | 'editor' }[]
+}
+type DepartmentMembers = { id: string; access: 'viewer' | 'editor' }[]
 export type Team = { role: Role; settings: TeamSettings; members: TeamMember[] }
 type Upload = {
   id: string
@@ -994,6 +1043,18 @@ export function apiClient({ base, person, csrf, onEnded, fetch: f = fetch }: Api
     async teamMember(s: string, memberId: string, access: 'viewer' | 'editor' | 'none') {
       await call('PUT', `/scopes/${s}/team/members/${memberId}`, { body: { access } })
     },
+    departments: async (s: string) =>
+      (await json<{ items: Department[] }>('GET', `/scopes/${s}/departments`)).items,
+    addDepartment: (s: string, name: string, members: DepartmentMembers) =>
+      json<Department>('POST', `/scopes/${s}/departments`, {
+        body: { name, members },
+        headers: cmd(),
+      }),
+    saveDepartment: (s: string, folderId: string, members: DepartmentMembers) =>
+      json<Department>('PUT', `/scopes/${s}/departments/${folderId}`, { body: { members } }),
+    async openDepartment(s: string, folderId: string) {
+      await call('DELETE', `/scopes/${s}/departments/${folderId}`)
+    },
     responsibilities: async (s: string) =>
       (await json<{ people: Responsible[] }>('GET', `/scopes/${s}/team/responsibilities`)).people,
     takeOver: (s: string, memberId: string, to: string) =>
@@ -1032,6 +1093,12 @@ export function apiClient({ base, person, csrf, onEnded, fetch: f = fetch }: Api
       json<StorageRules>('PUT', '/operator/storage/rules', { body: { revision, rules } }),
     moveStorage: (revision: number, moving: boolean) =>
       json<StorageRules>('PUT', '/operator/storage/moving', { body: { revision, moving } }),
+    damagedCopies: () => json<{ items: DamagedCopy[] }>('GET', '/operator/storage/damage'),
+    deleteDamagedCopy: (workspaceId: string, copyId: string) =>
+      json<{ items: DamagedCopy[] }>(
+        'POST',
+        `/operator/storage/damage/${workspaceId}/${copyId}/delete`,
+      ),
     plans: () => json<PlanList>('GET', '/operator/plans'),
     savePlan: (id: string, body: PlanLimits) =>
       json<PlanRecord>('PUT', `/operator/plans/${id}`, { body }),
@@ -1116,12 +1183,20 @@ export function apiClient({ base, person, csrf, onEnded, fetch: f = fetch }: Api
       s: string,
       e: Entry,
       principalId: string,
-      what: { role: ShareRole; versionId?: string },
+      what: { role: ShareRole; versionId?: string; expiresAt?: string },
     ) =>
       json<Access>('POST', `/scopes/${s}/items/${e.id}/grants`, {
         body: { principalId, ...what },
         headers: cmd(e.revision),
       }),
+    /** Mark something as an identity, money or legal document, or with null take the mark off. */
+    mark: (s: string, e: Entry, kind: Sensitivity | null) =>
+      json<Entry>('PUT', `/scopes/${s}/items/${e.id}/sensitivity`, {
+        body: { kind },
+        headers: cmd(e.revision),
+      }),
+    opens: async (s: string, id: string) =>
+      (await json<{ items: Opened[] }>('GET', `/scopes/${s}/items/${id}/opens`)).items,
     setReview: (
       s: string,
       id: string,
@@ -1242,6 +1317,7 @@ export function apiClient({ base, person, csrf, onEnded, fetch: f = fetch }: Api
     retryWebhook: (s: string, id: string, eventId: string) =>
       json<{ eventId: string }>('POST', `/scopes/${s}/webhooks/${id}/deliveries/${eventId}/retry`),
     apps: () => json<AppList>('GET', '/apps'),
+    appSpaces: (id: string) => json<{ items: AppSpace[] }>('GET', `/scopes/${id}/spaces`),
     connectApp: (body: { name: string; accessLobbyId: string; website?: string }) =>
       json<ConnectedApp>('POST', '/apps', { body }),
     changeApp: (

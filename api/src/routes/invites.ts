@@ -3,12 +3,14 @@ import type { FastifyPluginAsync } from 'fastify'
 import { z } from 'zod'
 import { noteActivity } from '../activity.ts'
 import { actorOf, parse, type Deps } from '../app.ts'
-import { requireRole, requireSharing } from '../auth.ts'
+import { requireEditor, requireRole, requireSharing } from '../auth.ts'
+import { member, roleForItem } from '../departments.ts'
 import { liveEntry, lockTree } from '../entries.ts'
 import { normalizeEmail, queueInvite } from '../email.ts'
 import { ApiError, badRequest, conflict, notFound } from '../errors.ts'
 import { once } from '../idempotency.ts'
 import { checkShare, giveAccess, mayBeShared, shownId, type ShareRole } from '../shares.ts'
+import { INVITE_DAYS, refuseSensitive } from '../sensitive.ts'
 import { outsideVersion } from '../takedown.ts'
 
 /**
@@ -87,10 +89,12 @@ export const inviteRoutes =
         await requireSharing(q, actor, scopeId)
         return once(q, actor, scopeId, 'createInvite', req.headers['idempotency-key'], { itemId, body }, async () => {
           await lockTree(q, scopeId)
-          const file = await liveEntry(q, scopeId, itemId)
+          const file = await liveEntry(q, scopeId, itemId, member(actor, 'editor'))
           const versionId = body.versionId ?? null
           checkShare(file.kind, versionId, body.role)
           await mayBeShared(q, file, versionId)
+          if (body.anyone) refuseSensitive(file)
+          const days = file.sensitive ? Math.min(body.days, INVITE_DAYS) : body.days
           // The token is returned once; only its digest is kept.
           const token = randomBytes(24).toString('base64url')
           const r = await q.query<InviteRow>(
@@ -98,7 +102,7 @@ export const inviteRoutes =
                INSERT INTO access_invite (scope_id, file_id, version_id, label, role, token_digest, created_by, expires_at, email)
                VALUES ($1, $2, $3, $4, $5, $6, $7, now() + make_interval(days => $8::int), $9) RETURNING *
              ) SELECT ${COLUMNS} FROM i LEFT JOIN principal p ON p.id = i.claimed_by`,
-            [scopeId, file.id, body.versionId ?? null, label, body.role, digest(token), actor.principalId, body.days, email],
+            [scopeId, file.id, body.versionId ?? null, label, body.role, digest(token), actor.principalId, days, email],
           )
           const invite = r.rows[0]!
           await q.query(
@@ -128,8 +132,8 @@ export const inviteRoutes =
       const actor = actorOf(req)
       const { scopeId, itemId } = req.params
       return db.tx(async (q) => {
-        await requireRole(q, actor, scopeId, 'editor', 'read')
-        const file = await liveEntry(q, scopeId, itemId)
+        await requireEditor(q, actor, scopeId, 'read')
+        const file = await liveEntry(q, scopeId, itemId, member(actor, 'editor'))
         const r = await q.query<InviteRow>(
           `SELECT ${COLUMNS} FROM ${FROM} WHERE i.scope_id = $1 AND i.file_id = $2 ORDER BY i.created_at DESC LIMIT 200`,
           [scopeId, file.id],
@@ -145,7 +149,8 @@ export const inviteRoutes =
         const { scopeId, itemId, inviteId } = req.params
         if (!/^[0-9a-f-]{36}$/i.test(inviteId)) throw notFound()
         await db.tx(async (q) => {
-          await requireRole(q, actor, scopeId, 'editor')
+          await requireEditor(q, actor, scopeId)
+          await roleForItem(q, scopeId, itemId, member(actor, 'editor'))
           const r = await q.query(
             `UPDATE access_invite SET revoked_at = coalesce(revoked_at, now())
              WHERE scope_id = $1 AND file_id = $2 AND id = $3 AND claimed_at IS NULL`,
@@ -193,9 +198,10 @@ export const inviteRoutes =
         if (i.email && i.email !== actor.verifiedEmail)
           throw new ApiError(403, 'wrong_recipient', 'This invitation is for a different email address than the one you signed in with.')
         try {
-          const file = await liveEntry(q, i.scope_id, i.file_id)
+          const file = await liveEntry(q, i.scope_id, i.file_id, null)
           const now = await shownId(q, file, i.version_id)
           if (now) await outsideVersion(q, i.scope_id, i.file_id, now)
+          if (!i.email) refuseSensitive(file)
         } catch (e) {
           if (e instanceof ApiError && e.code === 'being_checked') throw e
           throw new ApiError(404, 'not_found', 'What was shared is no longer available.')

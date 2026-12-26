@@ -80,8 +80,9 @@ A team workspace belongs to one AccessLobby organization. DonLoft keeps no organ
   team files close until it can. Personal workspaces stay open.
 - When AccessLobby says a person has left, their access ends, with the files shared with them, their
   unused invitations and their review links. The files stay with the organization, and public pages
-  stay published. DonLoft learns this the next time that person uses it; until then their review
-  links still open, so a manager who needs them closed at once removes the person on the Team page.
+  stay published. DonLoft learns this the next time that person uses it, or within about an hour once it
+  [asks by itself](#ask-who-closed-their-account-or-left). Until then their review links still open, so a
+  manager who needs them closed at once removes the person on the Team page.
 - Choosing another organization only pauses access. Choosing the first one again brings it back.
 - An organization never sees a member's personal workspace, and no role in a team opens one.
 - DonLoft reads no list of an organization's people: colleagues appear on the Team page after they
@@ -92,6 +93,33 @@ A team workspace belongs to one AccessLobby organization. DonLoft keeps no organ
 | `DONLOFT_TEAM_QUOTA_BYTES` | Storage for a new team workspace. Default 2 GB. |
 | `DONLOFT_ACCESSLOBBY_WEB` | AccessLobby's website, for the choose-organization link. Worked out from `DONLOFT_ACCESSLOBBY_API` when empty. |
 | `DONLOFT_DEV_TEAMS` | Test sign-in only: teams as JSON, for example `[{"id":"cetech","name":"CETECH","members":{"ama":"owner"}}]`. |
+
+## Ask who closed their account or left
+
+**Status: built, off, never tried on staging** (25 December 2026). With it on, DonLoft asks AccessLobby once
+an hour about the people it knows and their teams; [what each answer does](../closing-an-account.md#when-the-accesslobby-account-ends-first).
+AccessLobby staging has it since release `632c4e5`. Its production does not, and no date is set.
+
+1. **Make a key pair** on a trusted computer. The private key never goes to AccessLobby or into this repository.
+
+   ```sh
+   openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out standing-private.pem
+   openssl pkey -in standing-private.pem -pubout -out standing-public.pem
+   base64 -w0 standing-private.pem    # one line, for step 5
+   ```
+
+2. **Register a service** at https://staging.accesslobby.com/apps/manage/agents, signed in as the owner of the
+   DonLoft app. Kind: service, not AI agent. App: DonLoft, to read.
+3. An AccessLobby operator **approves** it.
+4. **Paste the public key** on the service's page and wait until the page says that sign-in is ready.
+5. In DonLoft's environment set `DONLOFT_STANDING_SERVICE_ID` (the service's ID) and `DONLOFT_STANDING_KEY`
+   (the line from step 1), and deploy.
+6. **Check:** `/metrics` shows `donloft_job_failures` for `check-standing` at 0. Otherwise the log says
+   `timed job failed` with AccessLobby's code, such as `machine_access_denied`: not approved, not ready,
+   another owner, or stopped.
+
+Before production: the owner approves the changed sentences in the terms and the privacy notice. To switch it
+off, empty both settings and deploy; nothing is deleted on AccessLobby's word after that.
 
 ## Register DonLoft on AccessLobby production
 

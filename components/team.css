@@ -169,3 +169,36 @@
   gap: 8px;
   margin-top: 14px;
 }
+
+.tm-choices {
+  list-style: none;
+  margin: 6px 0 12px;
+  padding: 0;
+}
+.tm-choices li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 16px;
+  padding: 8px 0;
+}
+.tm-choices li + li {
+  border-top: 1px solid var(--line);
+}
+.tm-choices li > span {
+  color: var(--ink);
+  font-weight: 560;
+  overflow-wrap: anywhere;
+}
+.tm-choices select {
+  min-height: 44px;
+  padding: 7px 11px;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.tm-add {
+  margin-top: 12px;
+}

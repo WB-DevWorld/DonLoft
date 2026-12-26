@@ -146,6 +146,8 @@ test('team history says who joined, changed and left', () => {
   assert.equal(line('member.left', 'you'), 'Removed Kojo from the workspace')
   assert.equal(line('member.left', 'Ama'), 'Ama removed Kojo from the workspace')
   assert.equal(line('member.changed', 'you', { access: 'editor' }), 'Gave Kojo editing access')
+  assert.equal(line('department.created', 'you'), 'Made Kojo a department')
+  assert.equal(line('department.opened', 'Ama'), 'Ama opened Kojo to the whole team')
 })
 
 test('a file read again after its virus check is no longer held by its older history', () => {

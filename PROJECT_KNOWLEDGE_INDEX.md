@@ -40,6 +40,8 @@ DonLoft keeps files for people, teams and other apps. It runs on staging; it has
 | Sign-in, organizations | [AccessLobby](docs/ops/accesslobby.md) |
 | How long files are kept, Trash, versions | [Keeping files](docs/32-keeping-files.md) |
 | Sharing with people, asking for access, leaving a team | [Sharing](docs/33-sharing.md) |
+| Identity, money and legal files | [Sensitive files](docs/sensitive-files.md) |
+| Folders that only some members of a team can open | [Departments](docs/departments.md) |
 | Virus scanning, file types | [File safety](docs/33-file-safety.md) |
 | Files that must be kept | [Evidence](docs/32-evidence.md) |
 | Copying a workspace out | [Moving out](docs/32-moving-out.md) |
@@ -79,6 +81,7 @@ DonLoft keeps files for people, teams and other apps. It runs on staging; it has
 | --- | --- |
 | [Lessons learned](docs/knowledge/LESSONS_LEARNED.md) ([pointer](LESSONS_LEARNED.md)) | What happened, why, and what to do |
 | [For another team](docs/knowledge/TRANSFER_GUIDE.md) | Patterns, what to avoid, what fits only us |
+| [From other teams](docs/knowledge/FROM_OTHER_TEAMS.md) | Where all teams share, and what DonLoft took over |
 | [History](docs/knowledge/PROJECT_HISTORY.md), [versions](VERSIONS.md), [changelog](CHANGELOG.md) | What was done and when |
 | [Retrospective](docs/knowledge/PROJECT_RETROSPECTIVE.md), [what we would do differently](docs/knowledge/WHAT_WE_WOULD_DO_DIFFERENTLY.md) | Looking back |
 | [Glossary](docs/knowledge/GLOSSARY.md) | Words |

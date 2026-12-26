@@ -138,6 +138,16 @@ export interface MediaProfile {
   appScopeId?: string
   description?: string
 }
+/** Separate storage for one shop or customer of your app. */
+export interface SpaceInfo {
+  id: string
+  /** Your own lasting ID for the shop or customer. */
+  key: string
+  name: string
+  createdAt: string
+  usedBytes: number
+  limitBytes: number
+}
 export class DonLoftError extends Error {
   readonly status: number
   /** A fixed word, safe to log and to compare with, such as "app_off". */
@@ -327,226 +337,302 @@ export function donloft(o: Options) {
         throw e
       },
     ))
-  const at = async (path: string) => `/scopes/${await scope()}${path}`
-  async function every<T>(path: string, values: Record<string, string | undefined> = {}) {
-    const all: T[] = []
-    let cursor: string | undefined
-    do {
-      const page = await json<{ items: T[]; nextCursor?: string }>(
-        'GET',
-        (await at(path)) + query({ ...values, cursor, limit: 200 }),
-      )
-      all.push(...page.items)
-      cursor = page.nextCursor
-    } while (cursor)
-    return all
-  }
+  /** Everything that works on one storage: the app's own, or one space. */
+  const storage = (scope: () => Promise<string>) => {
+    const at = async (path: string) => `/scopes/${await scope()}${path}`
+    async function every<T>(path: string, values: Record<string, string | undefined> = {}) {
+      const all: T[] = []
+      let cursor: string | undefined
+      do {
+        const page = await json<{ items: T[]; nextCursor?: string }>(
+          'GET',
+          (await at(path)) + query({ ...values, cursor, limit: 200 }),
+        )
+        all.push(...page.items)
+        cursor = page.nextCursor
+      } while (cursor)
+      return all
+    }
 
-  const events = async (from: { cursor?: string; from?: 'end'; limit?: number } = {}) =>
-    json<EventPage>('GET', (await at('/events')) + query(from))
+    const events = async (from: { cursor?: string; from?: 'end'; limit?: number } = {}) =>
+      json<EventPage>('GET', (await at('/events')) + query(from))
 
-  return {
-    call,
-    scope,
+    return {
+      call,
+      scope,
 
-    /**
-     * Store one file. Names are unique in a folder, so start the name with your own attachment ID.
-     * Give the same `once` when you repeat this after a lost answer, and nothing is stored twice.
-     * Keep fileId and versionId: that version never changes. A Blob is read part by part, so for a
-     * large file on disk use `await openAsBlob(path)` from node:fs.
-     * With keepHours the file is temporary: DonLoft deletes it for good that many hours later.
-     */
-    async put(
-      name: string,
-      data: Blob | Uint8Array | string,
-      {
-        folderId = null,
-        once = randomUUID(),
-        keepHours,
-      }: { folderId?: string | null; once?: string; keepHours?: number } = {},
-    ): Promise<StoredFile> {
-      const body = data instanceof Blob ? data : new Blob([data as BlobPart])
-      const whole = createHash('sha256')
-      for await (const chunk of body.stream() as unknown as AsyncIterable<Uint8Array>)
-        whole.update(chunk)
-      const digest = whole.digest('hex')
-      const u = await json<Upload>('POST', await at('/uploads'), {
-        json: { name, parentId: folderId, bytes: body.size, sha256: digest, keepHours },
-        headers: { 'idempotency-key': once },
-      })
-      const path = await at(`/uploads/${u.id}`)
-      // Repeated after it had finished: the first answer is replayed, so look at the upload now.
-      const now = await json<Upload>('GET', path)
-      const stored = (x: Upload) => ({
-        fileId: x.fileId,
-        versionId: x.versionId!,
-        bytes: body.size,
-        sha256: digest,
-      })
-      if (now.stage === 'ready') return stored(now)
-      const parts = []
-      for (let i = 1; i <= u.partCount; i++) {
-        const slice = body.slice((i - 1) * u.partSize, i * u.partSize)
-        const part = new Uint8Array(await slice.arrayBuffer())
-        const sha = sha256(part)
-        if (!now.parts.some((p) => p.index === i && p.sha256 === sha))
-          await call('PUT', `${path}/parts/${i}`, {
-            bytes: part,
-            headers: { 'x-part-sha256': sha },
-            repeat: true,
-          })
-        parts.push({ index: i, bytes: part.length, sha256: sha })
-      }
-      return stored(
-        await json<Upload>('POST', `${path}/complete`, {
-          json: { parts, sha256: digest },
-        }),
-      )
-    },
-    /** One exact version, as a Response to stream on. Check your own user's rights first. */
-    async get(fileId: string, versionId: string, { range }: { range?: string } = {}) {
-      return call('GET', await at(`/items/${fileId}/versions/${versionId}/content`), {
-        headers: range ? { range } : {},
-      })
-    },
-    item: async (fileId: string) => json<Item>('GET', await at(`/items/${fileId}`)),
-    /** Everything in the app's storage that is not in Trash. */
-    list: () => every<Item>('/items', { view: 'all' }),
-    async createFolder(name: string, parentId: string | null = null) {
-      return json<Item>('POST', await at('/folders'), {
-        json: { name, parentId },
-        headers: { 'idempotency-key': randomUUID() },
-      })
-    },
-    /** Keep a temporary file after all. */
-    async keep(fileId: string) {
-      const path = await at(`/items/${fileId}`)
-      const { revision } = await json<Item>('GET', path)
-      await call('PATCH', path, {
-        json: { expiresAt: null },
-        headers: { 'if-match': `"${revision}"`, 'idempotency-key': randomUUID() },
-      })
-    },
-    /** Move a file to Trash. DonLoft deletes it for good after its time there (30 days). */
-    async remove(fileId: string) {
-      const path = await at(`/items/${fileId}`)
-      const { revision } = await json<Item>('GET', path)
-      await call('POST', `${path}/trash`, {
-        headers: { 'if-match': `"${revision}"`, 'idempotency-key': randomUUID() },
-      })
-    },
-
-    /**
-     * Ask a person for a file: send them to the answer's url. First check in your own app that this
-     * person may add a file to the record, and keep the pick's ID with that person.
-     */
-    askForFile: async (ask: PickRequest = {}) =>
-      json<Pick>('POST', await at('/picks'), { json: ask }),
-    /** What became of it. The person's browser only says that it is time to look. */
-    pick: async (id: string) => json<Pick>('GET', await at(`/picks/${encodeURIComponent(id)}`)),
-    /** Files people gave to this app and that it can download now, oldest first. */
-    received: () => every<ReceivedFile>('/received'),
-    /** One received file, as a Response to stream on. The person sees that you downloaded it. */
-    receive: async (id: string) => call('GET', await at(`/received/${id}/content`)),
-
-    /**
-     * Note which of your records uses a file, so that people see it before they delete the file or
-     * stop your access. Give it again to change the label or address.
-     */
-    link: async (
-      record: AppRecord,
-      file: { fileId: string; versionId?: string } | { receivedId: string },
-    ) =>
-      json<Reference>('POST', await at('/references'), {
-        // Only these: put() answers with more.
-        json:
-          'fileId' in file
-            ? { record, fileId: file.fileId, versionId: file.versionId }
-            : { record, receivedId: file.receivedId },
-        repeat: true,
-      }),
-    async unlink(referenceId: string) {
-      await call('DELETE', await at(`/references/${referenceId}`))
-    },
-    /** The links of one record, one file, or everything. */
-    links: (of: { type?: string; record?: string; fileId?: string; receivedId?: string } = {}) =>
-      every<Reference>('/references', of),
-
-    /** Every size of one version, each with an address that works for five minutes. */
-    mediaLinks: async (fileId: string, versionId: string) =>
-      json<{ sizes: (MediaSize & { url: string })[]; expiresAt?: string }>(
-        'GET',
-        await at(`/items/${fileId}/versions/${versionId}/media-links`),
-      ),
-    /** The size recipes DonLoft and connected apps have declared. */
-    mediaProfiles: async () =>
-      (await json<{ items: MediaProfile[] }>('GET', '/media-profiles')).items,
-    /** Declare a size recipe of your own. The first app to use a name keeps it. */
-    declareProfile: (name: string, kind: MediaProfile['kind'], description?: string) =>
-      json<MediaProfile>('PUT', `/media-profiles/${encodeURIComponent(name)}`, {
-        json: { kind, ...(description ? { description } : {}) },
-        repeat: true,
-      }),
-    /** Add a size you made of one of your files, under a profile you declared. Replaces the same name. */
-    async addSize(
-      fileId: string,
-      versionId: string,
-      profile: string,
-      name: string,
-      data: Uint8Array,
-      size: {
-        mediaType: 'image/webp' | 'image/jpeg' | 'video/mp4' | 'audio/mp4'
-        width?: number
-        height?: number
-        durationMs?: number
-      },
-    ) {
-      const path = `/items/${fileId}/versions/${versionId}/renditions/${encodeURIComponent(profile)}/${encodeURIComponent(name)}`
-      return json<MediaSize>(
-        'PUT',
-        (await at(path)) +
-          query({ width: size.width, height: size.height, durationMs: size.durationMs }),
+      /**
+       * Store one file. Names are unique in a folder, so start the name with your own attachment ID.
+       * Give the same `once` when you repeat this after a lost answer, and nothing is stored twice.
+       * Keep fileId and versionId: that version never changes. A Blob is read part by part, so for a
+       * large file on disk use `await openAsBlob(path)` from node:fs.
+       * With keepHours the file is temporary: DonLoft deletes it for good that many hours later.
+       */
+      async put(
+        name: string,
+        data: Blob | Uint8Array | string,
         {
-          bytes: data,
-          headers: { 'content-type': size.mediaType },
-          repeat: true,
-        },
-      )
-    },
-    /** Your media key, to sign addresses yourself with mediaSigner from donloft-app-kit/media. */
-    async mediaKey() {
-      const k = await json<{ kid: string; key: string; base: string; maxSeconds: number }>(
-        'POST',
-        await at('/media-key'),
-        { repeat: true },
-      )
-      // While the edge is off the base is the API's own path, under the address the kit was given.
-      return { ...k, base: k.base.startsWith('/') ? url + k.base : k.base }
-    },
-    /** End a media key: every address it signed stops working. */
-    async endMediaKey(kid: string) {
-      await call('DELETE', await at(`/media-key/${encodeURIComponent(kid)}`), { repeat: true })
-    },
+          folderId = null,
+          once = randomUUID(),
+          keepHours,
+        }: { folderId?: string | null; once?: string; keepHours?: number } = {},
+      ): Promise<StoredFile> {
+        const body = data instanceof Blob ? data : new Blob([data as BlobPart])
+        const whole = createHash('sha256')
+        for await (const chunk of body.stream() as unknown as AsyncIterable<Uint8Array>)
+          whole.update(chunk)
+        const digest = whole.digest('hex')
+        const u = await json<Upload>('POST', await at('/uploads'), {
+          json: { name, parentId: folderId, bytes: body.size, sha256: digest, keepHours },
+          headers: { 'idempotency-key': once },
+        })
+        const path = await at(`/uploads/${u.id}`)
+        // Repeated after it had finished: the first answer is replayed, so look at the upload now.
+        const now = await json<Upload>('GET', path)
+        const stored = (x: Upload) => ({
+          fileId: x.fileId,
+          versionId: x.versionId!,
+          bytes: body.size,
+          sha256: digest,
+        })
+        if (now.stage === 'ready') return stored(now)
+        const parts = []
+        for (let i = 1; i <= u.partCount; i++) {
+          const slice = body.slice((i - 1) * u.partSize, i * u.partSize)
+          const part = new Uint8Array(await slice.arrayBuffer())
+          const sha = sha256(part)
+          if (!now.parts.some((p) => p.index === i && p.sha256 === sha))
+            await call('PUT', `${path}/parts/${i}`, {
+              bytes: part,
+              headers: { 'x-part-sha256': sha },
+              repeat: true,
+            })
+          parts.push({ index: i, bytes: part.length, sha256: sha })
+        }
+        return stored(
+          await json<Upload>('POST', `${path}/complete`, {
+            json: { parts, sha256: digest },
+          }),
+        )
+      },
+      /** One exact version, as a Response to stream on. Check your own user's rights first. */
+      async get(fileId: string, versionId: string, { range }: { range?: string } = {}) {
+        return call('GET', await at(`/items/${fileId}/versions/${versionId}/content`), {
+          headers: range ? { range } : {},
+        })
+      },
+      item: async (fileId: string) => json<Item>('GET', await at(`/items/${fileId}`)),
+      /** Everything in the app's storage that is not in Trash. */
+      list: () => every<Item>('/items', { view: 'all' }),
+      async createFolder(name: string, parentId: string | null = null) {
+        return json<Item>('POST', await at('/folders'), {
+          json: { name, parentId },
+          headers: { 'idempotency-key': randomUUID() },
+        })
+      },
+      /** Keep a temporary file after all. */
+      async keep(fileId: string) {
+        const path = await at(`/items/${fileId}`)
+        const { revision } = await json<Item>('GET', path)
+        await call('PATCH', path, {
+          json: { expiresAt: null },
+          headers: { 'if-match': `"${revision}"`, 'idempotency-key': randomUUID() },
+        })
+      },
+      /** Move a file to Trash. DonLoft deletes it for good after its time there (30 days). */
+      async remove(fileId: string) {
+        const path = await at(`/items/${fileId}`)
+        const { revision } = await json<Item>('GET', path)
+        await call('POST', `${path}/trash`, {
+          headers: { 'if-match': `"${revision}"`, 'idempotency-key': randomUUID() },
+        })
+      },
 
-    /** One page of events after a saved position; without one, from the oldest still kept. */
-    events,
-    /** Handle everything that happened since a saved position, a page at a time, in order. Gives the
-     * position reached; `save` gets it after every page. Fails with code events_gone when events were
-     * dropped since: list your files, then start from the end. */
-    async catchUp(
-      cursor: string | undefined,
-      handle: (event: DonLoftEvent) => unknown,
-      save?: (cursor: string) => unknown,
-    ): Promise<string> {
-      for (;;) {
-        const page = await events({ cursor })
-        for (const event of page.items) await handle(event)
-        if (page.cursor !== cursor) await save?.(page.cursor)
-        cursor = page.cursor
-        if (!page.more) return cursor
+      /**
+       * Ask a person for a file: send them to the answer's url. First check in your own app that this
+       * person may add a file to the record, and keep the pick's ID with that person.
+       */
+      askForFile: async (ask: PickRequest = {}) =>
+        json<Pick>('POST', await at('/picks'), { json: ask }),
+      /** What became of it. The person's browser only says that it is time to look. */
+      pick: async (id: string) => json<Pick>('GET', await at(`/picks/${encodeURIComponent(id)}`)),
+      /** Files people gave to this app and that it can download now, oldest first. */
+      received: () => every<ReceivedFile>('/received'),
+      /** One received file, as a Response to stream on. The person sees that you downloaded it. */
+      receive: async (id: string) => call('GET', await at(`/received/${id}/content`)),
+
+      /**
+       * Note which of your records uses a file, so that people see it before they delete the file or
+       * stop your access. Give it again to change the label or address.
+       */
+      link: async (
+        record: AppRecord,
+        file: { fileId: string; versionId?: string } | { receivedId: string },
+      ) =>
+        json<Reference>('POST', await at('/references'), {
+          // Only these: put() answers with more.
+          json:
+            'fileId' in file
+              ? { record, fileId: file.fileId, versionId: file.versionId }
+              : { record, receivedId: file.receivedId },
+          repeat: true,
+        }),
+      async unlink(referenceId: string) {
+        await call('DELETE', await at(`/references/${referenceId}`))
+      },
+      /** The links of one record, one file, or everything. */
+      links: (of: { type?: string; record?: string; fileId?: string; receivedId?: string } = {}) =>
+        every<Reference>('/references', of),
+
+      /** Every size of one version, each with an address that works for five minutes. */
+      mediaLinks: async (fileId: string, versionId: string) =>
+        json<{ sizes: (MediaSize & { url: string })[]; expiresAt?: string }>(
+          'GET',
+          await at(`/items/${fileId}/versions/${versionId}/media-links`),
+        ),
+      /** The size recipes DonLoft and connected apps have declared. */
+      mediaProfiles: async () =>
+        (await json<{ items: MediaProfile[] }>('GET', '/media-profiles')).items,
+      /** Declare a size recipe of your own. The first app to use a name keeps it. */
+      declareProfile: (name: string, kind: MediaProfile['kind'], description?: string) =>
+        json<MediaProfile>('PUT', `/media-profiles/${encodeURIComponent(name)}`, {
+          json: { kind, ...(description ? { description } : {}) },
+          repeat: true,
+        }),
+      /** Add a size you made of one of your files, under a profile you declared. Replaces the same name. */
+      async addSize(
+        fileId: string,
+        versionId: string,
+        profile: string,
+        name: string,
+        data: Uint8Array,
+        size: {
+          mediaType: 'image/webp' | 'image/jpeg' | 'video/mp4' | 'audio/mp4'
+          width?: number
+          height?: number
+          durationMs?: number
+        },
+      ) {
+        const path = `/items/${fileId}/versions/${versionId}/renditions/${encodeURIComponent(profile)}/${encodeURIComponent(name)}`
+        return json<MediaSize>(
+          'PUT',
+          (await at(path)) +
+            query({ width: size.width, height: size.height, durationMs: size.durationMs }),
+          {
+            bytes: data,
+            headers: { 'content-type': size.mediaType },
+            repeat: true,
+          },
+        )
+      },
+      /** Your media key, to sign addresses yourself with mediaSigner from donloft-app-kit/media. */
+      async mediaKey() {
+        const k = await json<{ kid: string; key: string; base: string; maxSeconds: number }>(
+          'POST',
+          await at('/media-key'),
+          { repeat: true },
+        )
+        // While the edge is off the base is the API's own path, under the address the kit was given.
+        return { ...k, base: k.base.startsWith('/') ? url + k.base : k.base }
+      },
+      /** End a media key: every address it signed stops working. */
+      async endMediaKey(kid: string) {
+        await call('DELETE', await at(`/media-key/${encodeURIComponent(kid)}`), { repeat: true })
+      },
+
+      /** One page of events after a saved position; without one, from the oldest still kept. */
+      events,
+      /** Handle everything that happened since a saved position, a page at a time, in order. Gives the
+       * position reached; `save` gets it after every page. Fails with code events_gone when events were
+       * dropped since: list your files, then start from the end. */
+      async catchUp(
+        cursor: string | undefined,
+        handle: (event: DonLoftEvent) => unknown,
+        save?: (cursor: string) => unknown,
+      ): Promise<string> {
+        for (;;) {
+          const page = await events({ cursor })
+          for (const event of page.items) await handle(event)
+          if (page.cursor !== cursor) await save?.(page.cursor)
+          cursor = page.cursor
+          if (!page.more) return cursor
+        }
+      },
+    }
+  }
+
+  const main = storage(scope)
+  const ids = new Map<string, Promise<string>>()
+  /** Make the space, or bring its name up to date. Asking again changes nothing else. */
+  const makeSpace = async (key: string, name: string) =>
+    json<SpaceInfo>('PUT', `/scopes/${await scope()}/spaces/${encodeURIComponent(key)}`, {
+      json: { name },
+      repeat: true,
+    })
+  /** All spaces of the app, with the storage each uses. */
+  const spaces = async () =>
+    (await json<{ items: SpaceInfo[] }>('GET', `/scopes/${await scope()}/spaces`)).items
+  return {
+    ...main,
+
+    /**
+     * The storage of one shop or customer, apart from the app's other files: an ID from one space
+     * is not found in another. It is made when first used. `key` is your own lasting ID for it;
+     * `name` is what people see in DonLoft. Take the key from your own server's settings, never from
+     * the visitor. Files people give your app, records and your media key stay in the main storage.
+     */
+    space(key: string, name: string = key): Space {
+      const id = () => {
+        const known = ids.get(key)
+        if (known) return known
+        const asked = makeSpace(key, name).then(
+          (s) => s.id,
+          async (e) => {
+            // With Read only access an app opens the spaces that are there.
+            const there = e.code === 'app_read_only' && (await spaces()).find((s) => s.key === key)
+            if (!there) throw e
+            return there.id
+          },
+        )
+        ids.set(key, asked)
+        asked.catch(() => ids.delete(key))
+        return asked
+      }
+      const s = storage(id)
+      return {
+        scope: s.scope,
+        put: s.put,
+        get: s.get,
+        item: s.item,
+        list: s.list,
+        createFolder: s.createFolder,
+        keep: s.keep,
+        remove: s.remove,
+        mediaLinks: s.mediaLinks,
+        events: s.events,
+        catchUp: s.catchUp,
       }
     },
+    makeSpace,
+    spaces,
   }
+}
+/** What works inside a space. */
+export type Space = {
+  [
+    K in
+      | 'scope'
+      | 'put'
+      | 'get'
+      | 'item'
+      | 'list'
+      | 'createFolder'
+      | 'keep'
+      | 'remove'
+      | 'mediaLinks'
+      | 'events'
+      | 'catchUp'
+  ]: DonLoft[K]
 }
 
 /**

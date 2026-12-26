@@ -23,7 +23,9 @@
 | Session | The cookie is stored only as a digest. AccessLobby's receipt and tokens are encrypted (AES-256-GCM) with a key made from the cookie, so the database alone cannot use them | `api/src/receipts.ts` |
 | Changes from a browser | `SameSite=Lax` and an `X-CSRF-Token` | `api/src/oidc.ts` |
 | Permission | `requireRole` for workspaces; a separate check for each way of sharing | `api/src/auth.ts` |
-| Apps | Short-lived tokens from AccessLobby, a closed list of routes, only the app's own storage | `api/src/apps.ts` |
+| Apps | Short-lived tokens from AccessLobby, a closed list of routes, only the app's own storage. An app can keep its shops or customers apart in spaces; its key opens all of them | `api/src/apps.ts`, `api/src/routes/spaces.ts` |
+| Identity, money and legal files | Marked by hand. No links or public pages, access for named people that ends within 30 days, and a note of each opening | [Sensitive files](../sensitive-files.md) |
+| Departments in a team | A folder that only its members and the managers can open. For others in the team every route answers as if it did not exist | [Departments](../departments.md) |
 | Link passwords | Salted scrypt; 10 tries in 10 minutes from one address, 200 an hour for one link | `api/src/linkpass.ts` |
 | Keys customers lend | Encrypted, kept 7 days at most, deleted when the copy ends | `api/src/sealed.ts`, `api/src/moving-out.ts` |
 | Webhooks | Signed; public addresses only | `api/src/webhooks.ts` |
@@ -45,12 +47,13 @@
 | AccessLobby identity, display name | To know whose files they are | Until the account closes ([how](../closing-an-account.md)) |
 | Verified email in a session | To open invitations sent to it | With the session, 8 hours at most by default |
 | Files, names, versions | The service | Until deleted for good, or the account closes; Trash 30 days |
+| When AccessLobby was last asked about a person, and whether their account there closed | To end their DonLoft account too. Only once DonLoft asks | Until the DonLoft account closes |
 | Address of someone who is closing their account | To tell them when it has closed | Until it closes or is kept, and only with email switched on |
 | Invitation and notice addresses | To send them | Sent messages 30 days. The address on an invitation goes when its sender, or the person who used it, closes their account |
 | Requests for access: verified email, message, answer | So whoever may share knows who asks | Until the asker or the workspace's owner closes their account |
 | Devices that opened a shared file | To show whether a withdrawal arrived. A random number | Until the owner closes their account |
 | Activity | To show what happened | Until the account closes. In a team: no end |
-| Audit records | To explain what was done. IDs, no names | No end |
+| Audit records, with who opened a file marked as sensitive and when | To explain what was done, and so its owner knows who saw it. IDs, no names | No end |
 | Events for apps | To deliver them | 30 days after they are handed out |
 | Report details and contact | To decide the report | 180 days after it closes |
 | Addresses in rate limits | To limit requests | About a minute, not in backups |
@@ -64,7 +67,7 @@ These are open. Their priority is in the [risk register](../knowledge/RISKS.md).
 
 | Gap | State |
 | --- | --- |
-| DonLoft is not told when somebody's AccessLobby account ends, so their files stay until somebody asks | VERIFIED: the contract has no such message ([what staff can do](../closing-an-account.md#accesslobby)) |
+| DonLoft does not yet ask AccessLobby whose account ended, so their files stay until somebody asks | VERIFIED: built and tested, off until its key is set ([how](../ops/accesslobby.md#ask-who-closed-their-account-or-left)) |
 | The draft privacy notice says logs last up to 90 days. The production kit has a weekly job for it, which somebody must switch on in Dokploy ([gate 8](../ops/production.md#gates-before-the-first-deploy)). Staging has no limit in days | VERIFIED in the kit; not yet on a server |
 | Files are not scanned for viruses until the scanner is switched on | VERIFIED: built and tested, off on staging ([how](../33-file-safety.md#switching-the-scanner-on)) |
 | Encryption of files at rest depends on the disk or bucket | UNKNOWN for staging's disk. The production kit asks for an encrypted bucket |

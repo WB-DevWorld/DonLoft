@@ -12,7 +12,7 @@ Checked on 24 December 2026 against `main` at [`01b7bc1`](https://github.com/WB-
 | Files on staging's disk have no backup | A lost disk loses them | A bucket, then the copy command ([storage](../ops/storage.md)) |
 | Storage never tried with the real provider | Differences in deletes, headers and signatures may appear | The storage check in the runbook, on a throwaway bucket |
 | Moving between storages and second copies were tried only with an S3 stand-in ([runbook](../ops/storage.md)) | A real provider may be slower, charge for reads or answer differently | A second bucket with real keys on staging, and a few files moved there and back |
-| A damaged stored file is reported, not repaired, even when a good second copy exists ([storage](../ops/storage.md#are-the-files-still-what-was-saved)) | Until a person acts, people get the damaged copy | After the first real finding: read the good copy instead, and offer the repair in Operations |
+| A damaged file is noticed only when its turn comes, within about 90 days, and helped only if another copy exists ([storage](../ops/storage.md#are-the-files-still-what-was-saved)) | Until then people get the damaged copy | Second copies by rule for files that matter most; later, checking a file as it is downloaded |
 | Copying a workspace to the owner's own storage was tried only with an S3 stand-in ([guide](../32-moving-out.md)) | A real service may answer differently | One copy to a throwaway bucket at each service we name |
 | `DONLOFT_SECRETS_KEY` is not set on staging | A copy under way pauses at each deploy, and the owner types the key again | Set it once in the staging settings |
 | Team workspaces never tried by a real AccessLobby person | Choosing an organization and opening its workspace may fail | Two people from one organization on staging |
@@ -28,13 +28,15 @@ Checked on 24 December 2026 against `main` at [`01b7bc1`](https://github.com/WB-
 | Issue | Effect | What would close it |
 | --- | --- | --- |
 | No real app uses app access or webhooks | The contracts are unproven | One team, one real call |
+| An app’s space for one shop cannot be removed, and webhooks do not cover spaces ([apps](../31-apps.md#keep-shops-or-customers-apart)) | A shop that leaves is emptied file by file; the app reads a space’s changes from the event list | Before the first shop leaves an app |
 | [`app/page.tsx`](../../app/page.tsx) still has about 1,700 lines (2,690 before). It holds sign-in, page choice and dialogs | Changes there need care | Move sign-in and starting up, then the pages for visitors, after launch |
 | Stored objects without a record are reported once a day, not removed ([storage](../ops/storage.md)) | Space may be used by leftovers | Read the first real report, then a decision on deletion |
 | Copies named "(1)" from resent file requests before [PR 60](https://github.com/WB-DevWorld/DonLoft/pull/60) may remain on staging | Confusing, counted against the limit | A person looks and deletes |
 | Nothing outside our own accounts watches the site | GitHub can start scheduled checks late | An outside check of `/health` |
 | Safari itself, real phones and screen readers untested. The main journeys run in Safari's engine (WebKit) in CI | Unknown | People and devices |
 | Safari's engine keeps an export in memory: 2 GB took 5 GB of memory on a computer, and 4.3 GB failed. Single files over 32 MB go straight to disk instead (`contentAddress` in `lib/api.ts`); for signed-in people that is not yet tried on staging | A large export may fail in Safari, above all on a phone | A signed-in person downloads one large file; exports advise a computer with another browser |
-| DonLoft is not told when somebody's AccessLobby account ends ([more](../closing-an-account.md#accesslobby)) | Their files stay until somebody asks | A message from AccessLobby when a person's account ends |
+| DonLoft does not yet ask AccessLobby whose account ended ([more](../closing-an-account.md#when-the-accesslobby-account-ends-first)) | Their files stay until somebody asks | A service and key in AccessLobby ([steps](../ops/accesslobby.md#ask-who-closed-their-account-or-left)). It is built |
+| Staff cannot turn off an app whose owner is gone | That owner's DonLoft account does not close | A command for staff |
 | The emails that an account is closing, and has closed, wait for an email service | Until then someone whose session was misused may notice only when they open DonLoft | [Email switched on](../ops/email.md) |
 | After a lost database, what was withdrawn in its last five minutes (longer if the last copy off the server is older) opens again ([restoring](../../deploy/staging/README.md#database-backups)) | Someone may get back in until the owner withdraws again | Continuous archiving of the database (WAL), once production exists |
 | Holds placed after a backup are gone when it is restored | A file kept as evidence could be deleted | Put them back in the restore, as with blocks |

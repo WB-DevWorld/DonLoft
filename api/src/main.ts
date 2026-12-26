@@ -13,7 +13,7 @@ import { sealerFor } from './sealed.ts'
 import { jobRunner, registerJobs, type Job } from './jobs.ts'
 import { prunePages } from './pages.ts'
 import { pruneRateLimits } from './ratelimit.ts'
-import { rereadFiles } from './reread.ts'
+import { removeDamaged, rereadFiles } from './reread.ts'
 import { emptyExpiredTrash, removeExpiredFiles, removeRetired } from './routes/lifecycle.ts'
 import { pruneReports } from './routes/moderation.ts'
 import { expireUploads } from './routes/uploads.ts'
@@ -24,6 +24,7 @@ import { checkStores } from './store-health.ts'
 import { followRules } from './store-moves.ts'
 import { checkScanner, processScanJobs, queueUnscanned, releaseWaiting } from './safety.ts'
 import { clamd } from './scanner.ts'
+import { checkStanding, serviceToken } from './standing.ts'
 import { pruneEvents, relayWebhooks } from './webhooks.ts'
 
 const config = loadConfig()
@@ -59,6 +60,7 @@ const onContentSaved = () => {
   makeSizes()
   checkFiles()
 }
+const standingToken = config.standing && serviceToken(config.oidc!, config.standing)
 const meter = new Meter(db)
 const app = buildApp({ db, config, store, meter, onContentSaved }, { logger: true })
 if (!scanner) app.log.warn('no virus scanner is set up; files are not scanned (DONLOFT_SCANNER)')
@@ -92,22 +94,38 @@ const jobs = [
   minutely('prune-exports', () => pruneExports(db)),
   // Accounts whose waiting time is over, and accounts a restored backup brought back.
   minutely('close-accounts', () => closeDueAccounts(db, store, config)),
+  // Off until DonLoft's service in AccessLobby has its key. Counts only, never who.
+  ...(standingToken
+    ? [
+        {
+          name: 'check-standing',
+          everyMs: 5 * 60_000,
+          run: async () => {
+            const r = await checkStanding(db, config, await standingToken())
+            if (r.closing || r.undone || r.left || r.links || r.appsOn) app.log.info(r, 'AccessLobby said who closed or left')
+          },
+        },
+      ]
+    : []),
   minutely('prune-reports', () => pruneReports(db)),
   // Compares storage with the records and only counts (src/inventory.ts).
   { name: 'storage-report', everyMs: 24 * 3600_000, run: async () => app.log.info({ stores: await recordInventory(db, store) }, 'storage report') },
-  // Reads a sample of the stored files again to notice damage. Reports only (src/reread.ts).
+  // Only what an operator asked for on the Operations page.
+  minutely('remove-damaged-copies', () => removeDamaged(db, store)),
+  // Reads a sample of the stored files again to notice damage, and serves another copy where there is one (src/reread.ts).
   {
     name: 'read-stored-files',
     everyMs: 24 * 3600_000,
     run: async () => {
       const stores = await rereadFiles(db, store)
-      if (stores.some((s) => s.damaged || s.unproven)) app.log.error({ stores }, 'stored files are not what was saved; nothing was deleted')
+      if (stores.some((s) => s.damaged || s.unproven || s.repaired)) app.log.error({ stores }, 'stored files are not what was saved; nothing was deleted')
       else app.log.info({ stores }, 'stored files read again')
     },
   },
 ]
 await registerJobs(db, jobs)
 if (!scanner) await db.query(`DELETE FROM scheduled_job WHERE name = 'virus-scanner'`)
+if (!standingToken) await db.query(`DELETE FROM scheduled_job WHERE name = 'check-standing'`)
 const runner = jobRunner(db, jobs, { onError: (err, job) => app.log.error({ err, job }, 'timed job failed') })
 const sweep = setInterval(() => void runner.tick().catch((e) => app.log.error(e)), 5_000)
 sweep.unref()

@@ -131,18 +131,29 @@ Previews do not: they can be made again.
   more than once in 30, because providers may charge for downloads. A day's share is 500 files and
   2 GB of new files, and the same of older ones, or a ninetieth of the storage where that is more. A
   run ends after two hours and the next one goes on from there.
-- A file is read twice before anything is said about it. When reading fails, DonLoft first checks that
+- A copy is read twice before anything is said about it. When reading fails, DonLoft first checks that
   the storage itself works.
 
-**Nothing is deleted or repaired.** A damaged copy may be the best one there is, so a person decides.
+**People get the good copy.** When the copy they get is damaged, gone or cut short, DonLoft reads the
+file's other copies: a second copy, or an old one left by a move. If one matches what was saved, it is
+served from then on. Only the record of which copy is read changes. Each time is written down in
+`storage_repair`. Without a good copy nothing changes, and it is tried again every week.
+
+**The damaged copy stays**, and nothing is written over it, also not by the storage rules: the file
+stays on the other storage and has no second copy until an operator decides. To let it go, use
+**Delete the damaged copy** on the Operations page, under Health. DonLoft first reads the good copy
+once more from beginning to end, and deletes the damaged one only if that is fine (job
+`remove-damaged-copies`). The rules then make a new copy while moving is on.
+
 Findings are on the Operations page, in the log (`stored files are not what was saved`) and in
 `/metrics` (`donloft_storage_damaged`). `node dist/storage-cli.js report --list` names each one:
 
 | It says | Meaning and what to do |
 | --- | --- |
-| `contents` | Same size, other bytes. If it says `also kept on …`, that copy was not found damaged: compare it, then put it in place of the bad one under the same name. If it is the only copy, look for an earlier one at the provider or in a copy of the disk. |
+| `contents` | Same size, other bytes. With `not the copy people get`, the good one has taken over. If it is the only copy, look for an earlier one at the provider or in a copy of the disk. |
 | `unreadable` | It is there, but reading it fails while the rest of the storage works. On a disk this can be the first sign that the disk is failing. |
-| `unproven` | It differs from a SHA-256 that only the uploading device worked out, and DonLoft has never read it well. The device may have been wrong. Ask the owner to open the file. |
+| `missing`, `size` | It is gone, or longer or shorter than what was saved. The daily comparison counts these too. |
+| `unproven` | It differs from a SHA-256 that only the uploading device worked out, and DonLoft has never read any copy well. The device may have been wrong. Ask the owner to open the file. |
 
 A finding is looked at again every week and goes away once the copy reads well.
 

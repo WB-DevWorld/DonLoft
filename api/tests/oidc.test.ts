@@ -15,8 +15,8 @@ const b64 = (v: object) => Buffer.from(JSON.stringify(v)).toString('base64url')
 let issuer = ''
 let provider: Server
 // Pending codes: what the provider remembers between /authorize and /token.
-const codes = new Map<string, { challenge: string; nonce: string; sub: string; person: string; name: string; sid: string; email?: string; email_verified?: unknown }>()
-let nextUser: { sub: string; person: string; name: string; email?: string; email_verified?: unknown } = { sub: 'sub-1', person: 'person-1', name: 'Jane Doe' }
+const codes = new Map<string, { challenge: string; nonce: string; sub: string; person: string; name?: string; preferred_username?: string; sid: string; email?: string; email_verified?: unknown }>()
+let nextUser: { sub: string; person: string; name?: string; preferred_username?: string; email?: string; email_verified?: unknown } = { sub: 'sub-1', person: 'person-1', name: 'Jane Doe' }
 let nextSid = 'sid-1'
 /** What the fake AccessLobby API answers: person IDs by subject, and app entry. */
 let entry: { status: number; body: object } = { status: 200, body: {} }
@@ -116,7 +116,7 @@ before(async () => {
       if (!clientOk || !c || !verifierOk) return json(400, { error: 'invalid_grant' })
       subjects.set(c.sub, c.person)
       const t = now()
-      const id_token = jwt({ iss: issuer, aud: clientId, sub: c.sub, sid: c.sid, person_id: c.person, name: c.name, email: c.email, email_verified: c.email_verified, nonce: c.nonce, iat: t, exp: t + 300 })
+      const id_token = jwt({ iss: issuer, aud: clientId, sub: c.sub, sid: c.sid, person_id: c.person, name: c.name, preferred_username: c.preferred_username, email: c.email, email_verified: c.email_verified, nonce: c.nonce, iat: t, exp: t + 300 })
       const access_token = jwt({ iss: issuer, aud: ['accesslobby-api', 'account'], azp: accessAzp === 'donloft' ? clientId : accessAzp, sub: c.sub, sid: c.sid, iat: t, exp: t + 900 })
       const refresh_token = randomUUID()
       refreshTokens.set(refresh_token, { sub: c.sub, used: false })
@@ -305,6 +305,25 @@ test('AccessLobby sign-in uses the durable person from /v1/me and checks app ent
     const s = await t.db.query<{ sid: string; id_token: string }>('SELECT sid, id_token FROM browser_session')
     assert.equal(s.rows[0]!.sid, nextSid)
     assert.ok(s.rows[0]!.id_token)
+  } finally {
+    await t.close()
+  }
+})
+
+test('an email address or username never becomes the name other people see', async () => {
+  reset()
+  const t = await lobbyApp()
+  try {
+    const who = { sub: 'al-sub-name', person: 'al-person-name', preferred_username: 'ama@example.com', email: 'ama@example.com', email_verified: true }
+    const shown = async () => (await t.db.query<{ display_name: string | null }>('SELECT display_name FROM principal')).rows
+    nextUser = who
+    assert.equal((await signIn(t)).cb.statusCode, 302)
+    assert.deepEqual(await shown(), [{ display_name: null }])
+    nextUser = { ...who, name: 'Ama' }
+    await signIn(t)
+    nextUser = who
+    await signIn(t)
+    assert.deepEqual(await shown(), [{ display_name: 'Ama' }], 'a name once known stays')
   } finally {
     await t.close()
   }

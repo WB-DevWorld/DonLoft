@@ -4,9 +4,10 @@ import { z } from 'zod'
 import { carryAbout } from '../about.ts'
 import { noteActivity } from '../activity.ts'
 import { actorOf, parse, type Deps } from '../app.ts'
-import { requireRole, requireSharing, type Actor, type Role } from '../auth.ts'
+import { requireEditor, requireRole, requireSharing, type Actor } from '../auth.ts'
 import { EXPIRED, TRASH_PLAN, trashDays, trashDaysNow } from '../cleanup.ts'
 import type { Db, Queryable } from '../db.ts'
+import { closeToOthers, member, roleFor, type Member } from '../departments.ts'
 import { ENTRY_COLUMNS, ENTRY_FROM, liveEntry, lockTree, requireFolder, toEntry, type EntryRow } from '../entries.ts'
 import { endedSharing, endSharing, forgetEnded } from '../ended.ts'
 import { ApiError, badRequest, conflict, notFound } from '../errors.ts'
@@ -16,6 +17,7 @@ import { once, type Outcome } from '../idempotency.ts'
 import { cleanName } from '../names.ts'
 import { commit } from '../quota.ts'
 import { assertSafe, type Safety } from '../safety.ts'
+import { closeSensitive, labelOf } from '../sensitive.ts'
 import { cutAbove, newlyReached, rejoin } from '../shares.ts'
 import { accountsOf, storeOf, type BlobStore } from '../storage.ts'
 import { assertNameFree } from './items.ts'
@@ -48,7 +50,7 @@ async function reload(q: Queryable, scopeId: string, id: string) {
 }
 
 /** A trashed item whose ancestors are all still active, so it can be restored or purged. */
-async function trashedRoot(q: Queryable, scopeId: string, id: string): Promise<EntryRow> {
+async function trashedRoot(q: Queryable, scopeId: string, id: string, who: Member): Promise<EntryRow> {
   if (!/^[0-9a-f-]{36}$/i.test(id)) throw notFound()
   const r = await q.query<EntryRow & { dead: number }>(
     `WITH RECURSIVE up AS (
@@ -63,6 +65,7 @@ async function trashedRoot(q: Queryable, scopeId: string, id: string): Promise<E
   )
   const row = r.rows[0]
   if (!row || row.dead > 0) throw notFound()
+  row.role = await roleFor(q, scopeId, row.department_id, who)
   return row
 }
 
@@ -94,9 +97,16 @@ async function freeName(q: Queryable, scopeId: string, parentId: string | null, 
   return `${stem} (${randomUUID().slice(0, 8)})${ext}`
 }
 
+/** A department's own folder is changed by the managers. */
+function managesDepartment(item: EntryRow, who: Member | null) {
+  if (item.department_id === item.id && (!who || item.role !== 'owner'))
+    throw new ApiError(403, 'managers_only', 'Only a manager of this workspace can change a department’s folder.')
+}
+
 /**
  * Rename or move a live item, with its revision checked and the tree locked. `mayShare` refuses when
- * the move would show the item to people a folder above its new place is shared with.
+ * the move would show the item to people a folder above its new place is shared with. `who` is the
+ * member who asks, or null for someone it is shared with, whose folders are already checked.
  */
 export async function changeItem(
   q: Queryable,
@@ -105,11 +115,14 @@ export async function changeItem(
   item: EntryRow,
   change: { name?: string; parentId?: string | null; expiresAt?: null },
   mayShare: () => Promise<unknown>,
+  who: Member | null,
 ): Promise<EntryRow> {
+  managesDepartment(item, who)
   const name = change.name === undefined ? { display: item.display_name, normalized: item.normalized_name } : cleanName(change.name)
   let parentId = item.parent_id
   if (change.parentId !== undefined) {
-    parentId = await requireFolder(q, scopeId, change.parentId)
+    if (item.department_id === item.id && change.parentId) throw conflict('department_folder', 'A department stays at the top of the workspace.')
+    parentId = await requireFolder(q, scopeId, change.parentId, who)
     if (parentId) {
       // Refuse moving a folder into itself or anything below it.
       const cycle = await q.query(
@@ -138,7 +151,19 @@ export async function changeItem(
      WHERE scope_id = $1 AND id = $2`,
     [scopeId, item.id, name.display, name.normalized, parentId, change.expiresAt === null],
   )
+  if (parentId !== item.parent_id) {
+    const label = await labelOf(q, scopeId, item.id)
+    if (label && !item.sensitive) {
+      await closeSensitive(q, scopeId, item.id)
+      await noteActivity(q, scopeId, actor.principalId, 'item.labelled', item.id, { kind: label.kind })
+    }
+    // Out of a labelled folder: the label stays on it. Taking it off is a decision of its own.
+    if (!label && item.sensitive)
+      await q.query('UPDATE entry SET sensitivity = $3 WHERE scope_id = $1 AND id = $2', [scopeId, item.id, item.sensitive.kind])
+  }
   const e = await reload(q, scopeId, item.id)
+  // Into a department: colleagues who are not in it lose their own links and shares to it.
+  if (e.department_id && e.department_id !== item.department_id) await closeToOthers(q, scopeId, e.department_id)
   if (name.display !== item.display_name)
     await noteActivity(q, scopeId, actor.principalId, 'item.renamed', item.id, { from: item.display_name })
   if (parentId !== item.parent_id) await noteActivity(q, scopeId, actor.principalId, 'item.moved', item.id)
@@ -152,7 +177,6 @@ export const lifecycleRoutes =
     /** Shared shape of the revision-checked commands below. */
     const command = (
       op: string,
-      need: Role,
       run: (q: Queryable, actor: Actor, req: FastifyRequest<{ Params: ItemParams }>, expected: number) => Promise<Outcome>,
     ) =>
       async (req: FastifyRequest<{ Params: ItemParams }>, reply: import('fastify').FastifyReply) => {
@@ -160,7 +184,7 @@ export const lifecycleRoutes =
         const expected = ifMatch(req)
         const { scopeId, itemId } = req.params
         const out = await db.tx(async (q) => {
-          await requireRole(q, actor, scopeId, need)
+          await requireEditor(q, actor, scopeId)
           return once(q, actor, scopeId, op, req.headers['idempotency-key'], { itemId, expected, body: req.body ?? null }, async () => {
             await lockTree(q, scopeId)
             return run(q, actor, req, expected)
@@ -173,23 +197,24 @@ export const lifecycleRoutes =
 
     app.patch<{ Params: ItemParams }>(
       '/scopes/:scopeId/items/:itemId',
-      command('updateItem', 'editor', async (q, actor, req, expected) => {
+      command('updateItem', async (q, actor, req, expected) => {
         const change = parse(Change, req.body)
         if (change.tags) throw badRequest('tags_unsupported', 'Tags are not available yet.')
         const { scopeId, itemId } = req.params
-        const item = await liveEntry(q, scopeId, itemId)
+        const item = await liveEntry(q, scopeId, itemId, member(actor, 'editor'))
         checkRevision(item, expected)
-        const e = await changeItem(q, actor, scopeId, item, change, () => requireSharing(q, actor, scopeId))
+        const e = await changeItem(q, actor, scopeId, item, change, () => requireSharing(q, actor, scopeId), member(actor, 'editor'))
         return { status: 200, body: toEntry(e, 'editor') }
       }),
     )
 
     app.post<{ Params: ItemParams }>(
       '/scopes/:scopeId/items/:itemId/trash',
-      command('trashItem', 'editor', async (q, actor, req, expected) => {
+      command('trashItem', async (q, actor, req, expected) => {
         const { scopeId, itemId } = req.params
-        const item = await liveEntry(q, scopeId, itemId)
+        const item = await liveEntry(q, scopeId, itemId, member(actor, 'editor'))
         checkRevision(item, expected)
+        managesDepartment(item, member(actor, 'editor'))
         // Marking the root hides the whole subtree at once. All sharing ends: restoring brings the
         // files back to this workspace only.
         const below = await activeBelow(q, scopeId, item.id)
@@ -209,10 +234,11 @@ export const lifecycleRoutes =
 
     app.post<{ Params: ItemParams }>(
       '/scopes/:scopeId/items/:itemId/restore',
-      command('restoreItem', 'editor', async (q, actor, req, expected) => {
+      command('restoreItem', async (q, actor, req, expected) => {
         const { scopeId, itemId } = req.params
-        const item = await trashedRoot(q, scopeId, itemId)
+        const item = await trashedRoot(q, scopeId, itemId, member(actor, 'editor'))
         checkRevision(item, expected)
+        managesDepartment(item, member(actor, 'editor'))
         // An optional new name lets an item come back next to a newer one with its old name.
         const body = parse(RestoreBody, req.body ?? {})
         const name = body.name ? cleanName(body.name) : { display: item.display_name, normalized: item.normalized_name }
@@ -246,8 +272,8 @@ export const lifecycleRoutes =
       const actor = actorOf(req)
       const { scopeId, itemId } = req.params
       return db.tx(async (q) => {
-        await requireRole(q, actor, scopeId, 'editor', 'read')
-        await liveEntry(q, scopeId, itemId)
+        await requireEditor(q, actor, scopeId, 'read')
+        await liveEntry(q, scopeId, itemId, member(actor, 'editor'))
         return { items: await endedSharing(q, scopeId, itemId) }
       })
     })
@@ -255,8 +281,8 @@ export const lifecycleRoutes =
       const actor = actorOf(req)
       const { scopeId, itemId } = req.params
       await db.tx(async (q) => {
-        await requireRole(q, actor, scopeId, 'editor')
-        await liveEntry(q, scopeId, itemId)
+        await requireEditor(q, actor, scopeId)
+        await liveEntry(q, scopeId, itemId, member(actor, 'editor'))
         await forgetEnded(q, scopeId, itemId)
       })
       return reply.code(204).send()
@@ -270,7 +296,7 @@ export const lifecycleRoutes =
         await requireRole(q, actor, scopeId, 'owner')
         return once(q, actor, scopeId, 'purgeItem', req.headers['idempotency-key'], { itemId, expected }, async () => {
           await lockTree(q, scopeId)
-          const item = await trashedRoot(q, scopeId, itemId)
+          const item = await trashedRoot(q, scopeId, itemId, member(actor, 'owner'))
           checkRevision(item, expected)
           await assertNotHeld(q, scopeId, item.id)
           await noteActivity(q, scopeId, actor.principalId, 'item.purged', item.id)
@@ -292,9 +318,9 @@ export const lifecycleRoutes =
         const expected = ifMatch(req)
         const { scopeId, itemId, versionId } = req.params
         const out = await db.tx(async (q) => {
-          await requireRole(q, actor, scopeId, 'editor')
+          await requireEditor(q, actor, scopeId)
           return once(q, actor, scopeId, 'restoreVersion', req.headers['idempotency-key'], { itemId, versionId, expected }, async () => {
-            const file = await liveEntry(q, scopeId, itemId, true)
+            const file = await liveEntry(q, scopeId, itemId, member(actor, 'editor'), true)
             if (file.kind !== 'file' || !/^[0-9a-f-]{36}$/i.test(versionId)) throw notFound()
             checkRevision(file, expected)
             const old = await q.query<{ content_id: string; byte_length: number; safety: Safety }>(

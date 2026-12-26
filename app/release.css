@@ -117,6 +117,12 @@
   max-height: min(82dvh, 610px);
   overflow: auto;
 }
+/* With a mouse the menu may use the whole height, so its last action shows without scrolling. */
+@media (pointer: fine) {
+  .shell .popup {
+    max-height: calc(100dvh - 20px);
+  }
+}
 @media (max-width: 700px) {
   .shell .title-row {
     flex-wrap: wrap;

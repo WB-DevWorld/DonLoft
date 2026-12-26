@@ -38,7 +38,7 @@ A page can say in its first lines what holds for the whole page. Then only the e
 | A choice others will ask about | [Technical decisions](docs/knowledge/TECHNICAL_DECISIONS.md), or the [decisions log](docs/handoff/DECISIONS_LOG.md) for product choices |
 | You leave a fault or a gap | [Known issues](docs/knowledge/KNOWN_ISSUES_AND_TECHNICAL_DEBT.md); if people meet it, the [audit](docs/quality/EXPERIENCE-AUDIT.md) |
 | You see something that may go wrong | [Risks](docs/knowledge/RISKS.md) |
-| You learned something | [Lessons](docs/knowledge/LESSONS_LEARNED.md) |
+| You learned something | [Lessons](docs/knowledge/LESSONS_LEARNED.md). From another team: [From other teams](docs/knowledge/FROM_OTHER_TEAMS.md) |
 | You add, move or remove a document | The [index](PROJECT_KNOWLEDGE_INDEX.md) |
 
 [Launch status](docs/handoff/STATUS.md) has one keeper until the launch. Do not edit it in other work.
@@ -58,6 +58,12 @@ Add it at the end with the next number. Numbers and headings are never changed, 
 ```
 
 Write one when a fault surprised you, when an assumption was wrong, or when something worked so well that others should copy it. An ordinary change needs none.
+
+**When:** in the pull request that taught it, not at the end of the project. Things that are not technical count as well: a wrong assumption, a decision, a question asked too late, a way of working that helped.
+
+**Not while it is open:** a weakness that can still be used against DonLoft or a neighbour stays out until it is repaired. Tell the owner instead.
+
+**Tell the others:** if it could cost another team money, data or a day, write two sentences and a link on the [teams' noticeboard](https://github.com/WB-DevWorld/POII/issues/446) the same day. If it concerns one team only, use that team's repository.
 
 ## Writing a document
 
@@ -86,7 +92,7 @@ Links to other websites are not checked. No computer can see whether a sentence 
 | When | Who | What |
 | --- | --- | --- |
 | Each pull request | Its author | The table above |
-| Every three days | The lessons round (since 23 December 2026) | New lessons, known issues, a row in the [review log](docs/knowledge/README.md#review-log), what the index lacks |
+| Every three days | The lessons round (since 23 December 2026) | First what is new in the [other teams' lessons](docs/knowledge/FROM_OTHER_TEAMS.md). Then our new lessons, known issues, a row in the [review log](docs/knowledge/README.md#review-log), what the index lacks |
 | Before each release | Whoever releases | Read the index from top to bottom; run the commands in the development guide; look at [risks](docs/knowledge/RISKS.md) and [standards](docs/quality/STANDARDS.md) |
 | After an incident | Whoever handled it | The lesson and the incident page |
 

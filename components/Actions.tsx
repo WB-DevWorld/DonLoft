@@ -24,6 +24,7 @@ import {
   unpublishIntent,
 } from '../lib/intents'
 import { Records } from './AppsPage'
+import { markOf } from '../lib/sensitive'
 import './access-v2.css'
 import { useEffect, useRef, useState } from 'react'
 import {
@@ -49,7 +50,18 @@ import { Modal, Choice, FolderArt, TypeIcon } from './Visual'
 import { Item, latest, uid, bytes, stamp, versionNumber, Grant } from '../lib/types'
 import { ancestry, colors, descendants, label, ownerOf } from '../lib/model'
 export type Action =
-  'new' | 'rename' | 'move' | 'copy' | 'share' | 'publish' | 'peer' | 'purge' | 'details' | 'trash'
+  | 'new'
+  | 'rename'
+  | 'move'
+  | 'copy'
+  | 'share'
+  | 'publish'
+  | 'peer'
+  | 'purge'
+  | 'details'
+  | 'trash'
+  | 'sensitive'
+  | 'department'
 type Props = {
   mode: Action
   all: Item[]
@@ -127,6 +139,8 @@ export function Actions({
     purge: 'Delete forever?',
     details: 'Details',
     trash: 'Move to Trash?',
+    sensitive: 'Sensitive document',
+    department: 'Department',
   }[mode]
   const form = (children: React.ReactNode, button: string, disabled = false, danger = false) => (
     <form
@@ -214,7 +228,9 @@ export function Actions({
           chosen.map((x) => x.id),
         ).map((y) => y.id)
       : []
-  const dest = block.length ? all.filter((y) => y.folder && !y.trash && !block.includes(y.id)) : []
+  const dest = block.length
+    ? all.filter((y) => y.folder && !y.trash && y.edit !== false && !block.includes(y.id))
+    : []
   return (
     <Modal title={heading} close={close} wide={accessMode}>
       {accessMode ? (
@@ -513,6 +529,7 @@ export function Actions({
                 ['Modified', stamp(x.date)],
                 ['Size', v ? bytes(v.size) : descendants(all, [x.id]).length - 1 + ' items'],
                 ['Owner', x.space === 'personal' && !x.from ? 'You' : ownerOf(x)],
+                ...(x.sensitive ? [['Sensitive', markOf(x)]] : []),
                 ...(x.kept
                   ? [
                       [
@@ -828,8 +845,19 @@ function AccessInspector({
             </section>
           )}
 
-          {!x.folder && links}
-          {!x.folder && links === undefined && (
+          {!x.folder && !x.sensitive && links}
+          {!x.folder && x.sensitive && (
+            <section aria-label="Links">
+              <h3>
+                <Link2 /> Links and public page
+              </h3>
+              <p>
+                {markOf(x)}. Files like this can’t have a link that anyone can open, or a public
+                page.
+              </p>
+            </section>
+          )}
+          {!x.folder && !x.sensitive && links === undefined && (
             <section aria-label="Review link">
               <div className="dl-access-row">
                 <h3>
@@ -944,7 +972,7 @@ function AccessInspector({
           )}
         </>
       )}
-      <section aria-label="Public page" hidden={x.folder}>
+      <section aria-label="Public page" hidden={x.folder || !!x.sensitive}>
         <div className="dl-access-row">
           <h3>
             <Globe2 />

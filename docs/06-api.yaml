@@ -522,6 +522,90 @@ paths:
                         requests: {type: integer, minimum: 0, description: Open file requests.}
                         shares: {type: integer, minimum: 0, description: Live shares with people outside.}
         default: {$ref: '#/components/responses/Error'}
+  /v1/scopes/{scopeId}/departments:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
+    get:
+      operationId: listDepartments
+      tags: [Teams]
+      summary: Department folders of a team
+      description: Owner sees all of them, other members the ones they are in. A department is a folder at the top of the workspace that only its members and the managers can open (docs/departments.md). Nothing in it is listed, found or answered for anyone else; they get 404.
+      responses:
+        '200':
+          description: Departments by name
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: {$ref: '#/components/schemas/Department'}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: createDepartment
+      tags: [Teams]
+      summary: Make a department folder
+      description: Owner. Managers are in every department and are not listed as members.
+      parameters:
+      - $ref: '#/components/parameters/Key'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [name, members]
+              properties:
+                name: {type: string, minLength: 1, maxLength: 255}
+                members: {$ref: '#/components/schemas/DepartmentMembers'}
+      responses:
+        '201':
+          description: The department
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Department'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/scopes/{scopeId}/departments/{folderId}:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
+    - name: folderId
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    put:
+      operationId: saveDepartment
+      tags: [Teams]
+      summary: Turn a folder into a department, or change who is in it
+      description: Owner. The list replaces the one before. Colleagues who are not in it lose the folder at once, with shares they had, review links and invitations they made, and files they gave to apps. 409 not_at_top for a folder inside another.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [members]
+              properties:
+                members: {$ref: '#/components/schemas/DepartmentMembers'}
+      responses:
+        '200':
+          description: The department
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Department'}
+        default: {$ref: '#/components/responses/Error'}
+    delete:
+      operationId: removeDepartment
+      tags: [Teams]
+      summary: Open a department to the whole team
+      description: Owner. The folder and its files stay, as an ordinary folder.
+      responses:
+        '204': {description: It is an ordinary folder now}
+        default: {$ref: '#/components/responses/Error'}
   /v1/scopes/{scopeId}/usage:
     parameters:
     - $ref: '#/components/parameters/scopeId'
@@ -950,6 +1034,73 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Hold'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/scopes/{scopeId}/items/{itemId}/sensitivity:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
+    - $ref: '#/components/parameters/itemId'
+    put:
+      operationId: setSensitivity
+      tags: [Sharing]
+      summary: Mark a file or folder as an identity, money or legal document
+      description: >-
+        Editor to mark, owner to take the mark off with null. A mark on a folder covers everything in it. Marking ends
+        review links, public pages, gallery places and invitations for anyone, for good, and gives people and apps
+        that have access an end date (docs/sensitive-files.md). Afterwards those answer 403 sensitive_item.
+      security: *change
+      parameters:
+      - $ref: '#/components/parameters/Key'
+      - $ref: '#/components/parameters/Revision'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [kind]
+              properties:
+                kind:
+                  oneOf:
+                  - $ref: '#/components/schemas/Sensitivity'
+                  - type: 'null'
+      responses:
+        '200': {$ref: '#/components/responses/Entry'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/scopes/{scopeId}/items/{itemId}/opens:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
+    - $ref: '#/components/parameters/itemId'
+    get:
+      operationId: listOpens
+      tags: [Sharing]
+      summary: Who opened a sensitive file, or anything in a folder, newest first (at most 200)
+      description: >-
+        Owner. Only what was opened while marked as sensitive is noted, at most once an hour for the same person,
+        version and way of opening.
+      responses:
+        '200':
+          description: Who opened what
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [fileId, fileName, name, member, how, at]
+                      properties:
+                        fileId: {type: string, format: uuid}
+                        fileName: {type: string}
+                        name: {type: string, description: The person or app.}
+                        member: {type: boolean, description: Whether they belong to the workspace now.}
+                        how: {enum: [download, look], description: look is a preview or a smaller picture.}
+                        at: {type: string, format: date-time}
         default: {$ref: '#/components/responses/Error'}
   /v1/scopes/{scopeId}/items/{itemId}/ended-sharing:
     parameters:
@@ -1575,7 +1726,7 @@ paths:
                 principalId: {type: string, format: uuid}
                 versionId: {type: string, format: uuid}
                 role: {$ref: '#/components/schemas/ShareRole'}
-                expiresAt: {type: string, format: date-time, description: In the future. Without it the grant does not expire.}
+                expiresAt: {type: string, format: date-time, description: 'In the future. Without it the grant does not expire, except on something marked as sensitive: 7 days, or the end the person already had, and never more than 30.'}
       responses:
         '201':
           description: The grant
@@ -1613,7 +1764,8 @@ paths:
       description: >-
         Editor. With `email`, only someone whose AccessLobby sign-in has that address verified can use it. With
         `anyone`, the first person to sign in with the token gets the access. When the server sends email, a named
-        invitation is also emailed. versionId and role mean the same as in createGrant.
+        invitation is also emailed. versionId and role mean the same as in createGrant. For something marked as
+        sensitive, `anyone` answers 403 sensitive_item and an invitation lasts at most 7 days.
       security: *change
       parameters:
       - $ref: '#/components/parameters/Key'
@@ -2449,6 +2601,69 @@ paths:
       security: *change
       responses:
         '204': {description: Withdrawn}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/scopes/{scopeId}/spaces:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
+    get:
+      operationId: listSpaces
+      tags: [Apps]
+      summary: The separate storages inside an app
+      description: >-
+        For the app and for whoever connected it. scopeId is the app's main storage; anything else answers 404, or 403
+        main_storage_only when an app names a space.
+      security: [{session: []}, {testPerson: []}, {appToken: []}]
+      responses:
+        '200':
+          description: Spaces, by key
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [items]
+                properties:
+                  items: {type: array, items: {$ref: '#/components/schemas/Space'}}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/scopes/{scopeId}/spaces/{key}:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
+    - name: key
+      in: path
+      required: true
+      description: The app's own lasting ID for the shop or customer.
+      schema: {type: string, pattern: '^[a-z0-9][a-z0-9._-]{0,63}$'}
+    put:
+      operationId: makeSpace
+      tags: [Apps]
+      summary: Make a separate storage for one shop or customer, or rename it
+      description: >-
+        Only the app. Asking again gives the same space. Use its id as scopeId in the other operations: files, folders,
+        uploads, versions, downloads, sizes, events and usage work there. Files people gave the app, records, picks,
+        the media key and the app's own sizes stay in the main storage and answer 403 main_storage_only in a space.
+        At most 100 for each app (409 too_many_spaces).
+      security: [{appToken: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [name]
+              properties:
+                name: {type: string, minLength: 1, maxLength: 80, description: What people see.}
+      responses:
+        '200':
+          description: The space that was there
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Space'}
+        '201':
+          description: Made
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Space'}
         default: {$ref: '#/components/responses/Error'}
   /v1/scopes/{scopeId}/media-key:
     parameters:
@@ -3806,7 +4021,8 @@ paths:
       summary: Let an app download one version of a file until a date
       description: >-
         Editor. The app must be one of listHandoffApps and ready, or the answer is 409 app_not_ready. Handing the same
-        version to the same app again ends the earlier handoff. Moving the file to Trash ends it for good.
+        version to the same app again ends the earlier handoff. Moving the file to Trash ends it for good. A file marked
+        as sensitive is given for at most 7 days; expiresAt says until when.
       security: *change
       parameters:
       - $ref: '#/components/parameters/Key'
@@ -4444,6 +4660,38 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/StorageRules'}
         default: {$ref: '#/components/responses/Error'}
+  /v1/operator/storage/damage:
+    get:
+      operationId: listDamagedCopies
+      tags: [Operators]
+      summary: Stored copies that did not read back as what was saved
+      description: Operator. The first 100, oldest finding first. When another copy reads well, people already get that one.
+      responses:
+        '200':
+          description: Findings
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DamagedCopies'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/operator/storage/damage/{workspaceId}/{copyId}/delete:
+    parameters:
+    - {name: workspaceId, in: path, required: true, schema: {type: string, format: uuid}}
+    - {name: copyId, in: path, required: true, schema: {type: string, format: uuid}}
+    post:
+      operationId: deleteDamagedCopy
+      tags: [Operators]
+      summary: Ask for a damaged copy to be deleted
+      description: >-
+        Operator. The server first reads the copy people get from beginning to end, and deletes the damaged one
+        only if that is fine. Refused with `no_good_copy` while people still get the damaged copy or theirs is damaged too.
+        Safe to repeat.
+      responses:
+        '200':
+          description: Asked
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DamagedCopies'}
+        default: {$ref: '#/components/responses/Error'}
   /v1/operator/storage/moving:
     put:
       operationId: setStorageMoving
@@ -4940,6 +5188,17 @@ components:
         lastSeenAt: {type: string, format: date-time, description: 'The last time AccessLobby let it in, to about a minute.'}
         access: {enum: [read, write], description: What AccessLobby allowed then.}
         identityEndsAt: {type: string, format: date-time, description: When its registration in AccessLobby ends.}
+    Space:
+      type: object
+      additionalProperties: false
+      required: [id, key, name, createdAt, usedBytes, limitBytes]
+      properties:
+        id: {type: string, format: uuid, description: The ID of its storage scope.}
+        key: {type: string}
+        name: {type: string}
+        createdAt: {type: string, format: date-time}
+        usedBytes: {$ref: '#/components/schemas/Bytes'}
+        limitBytes: {$ref: '#/components/schemas/Bytes'}
     TrashDays:
       type: [integer, 'null']
       minimum: 1
@@ -5093,6 +5352,29 @@ components:
           type: array
           description: Files that could not be moved or copied. They are tried again, later each time.
           items: {type: object, additionalProperties: false, required: [reason, count], properties: {reason: {type: string}, count: {type: integer}}}
+    DamagedCopies:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [workspaceId, copyId, storage, key, bytes, found, foundAt, served, others, deleting]
+            properties:
+              workspaceId: {type: string, format: uuid}
+              copyId: {type: string, format: uuid}
+              storage: {type: string}
+              key: {type: string, description: The name in storage. It holds no names of people or files.}
+              bytes: {$ref: '#/components/schemas/Bytes'}
+              found: {enum: [contents, unreadable, unproven, missing, size]}
+              foundAt: {type: string, format: date-time}
+              served: {type: boolean, description: Whether people still get this copy.}
+              others: {type: array, items: {type: string}, description: 'Storages with a copy that was not found damaged, the served one first.'}
+              repairedAt: {type: string, format: date-time, description: When another copy took over.}
+              deleting: {type: boolean, description: An operator asked for it to be deleted.}
     CostBody:
       type: object
       additionalProperties: false
@@ -5447,6 +5729,9 @@ components:
           additionalProperties: false
           description: Present while the file may not be deleted for good. Without until, no end is known.
           properties: {until: {type: string, format: date-time}}
+        sensitive:
+          $ref: '#/components/schemas/Sensitive'
+        department: {type: boolean, enum: [true], description: Present on a department's own folder.}
         starred: {type: boolean, description: Your own star.}
         color: {type: string, description: Your own colour.}
         tags:
@@ -5560,6 +5845,45 @@ components:
         owner: {enum: [donloft, app]}
         appScopeId: {type: string, format: uuid, description: The workspace of the app that declared it.}
         description: {type: string, maxLength: 200}
+    DepartmentMembers:
+      type: array
+      maxItems: 1000
+      items:
+        type: object
+        additionalProperties: false
+        required: [id, access]
+        properties:
+          id: {type: string, format: uuid}
+          access: {type: string, enum: [viewer, editor], description: Counts in this department instead of their access to the workspace.}
+    Department:
+      type: object
+      additionalProperties: false
+      required: [folderId, name, access, members]
+      properties:
+        folderId: {type: string, format: uuid}
+        name: {type: string}
+        access: {type: string, enum: [owner, editor, viewer], description: Your own.}
+        members:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, name, access]
+            properties:
+              id: {type: string, format: uuid}
+              name: {type: string}
+              access: {type: string, enum: [viewer, editor]}
+    Sensitivity:
+      enum: [identity, money, legal]
+      description: What makes a file sensitive (docs/sensitive-files.md). All three have the same rules.
+    Sensitive:
+      type: object
+      additionalProperties: false
+      description: Present on a file or folder marked as sensitive, itself or by a folder above it.
+      required: [kind]
+      properties:
+        kind: {$ref: '#/components/schemas/Sensitivity'}
+        folder: {type: string, description: Name of the folder above it that carries the mark. Absent when the item does.}
     NewFolder:
       type: object
       additionalProperties: false

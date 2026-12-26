@@ -2,6 +2,23 @@
 
 The [historical decision register](../01-product.md) records inherited requirements.
 
+## Departments in a team · 25 December 2026
+
+- The owner's files ask for folders in a team that only some members can open. The rules below are our defaults, not the owner's.
+- Managers open every department, so that nothing is lost when its members leave.
+- The role in the department replaces the one in the workspace, in both directions. Taking the higher of the two would make "Can view" there mean nothing for most people.
+- Only at the top of the workspace, and not inside each other: anyone can then see from one list who opens what.
+- Hidden, not locked: a colleague outside is not told that the folder exists.
+- See [the guide](../departments.md).
+
+## Identity, money and legal files · 25 December 2026
+
+- The owner's files ask for private identity documents without public sharing, with shorter access, a record of each opening and no offline copies. The numbers are our defaults, not the owner's: 7 days for a new share, 30 at most, 7 for an invitation or an app.
+- People mark files by hand. Guessing from names or contents would be wrong too often, and would mean reading them.
+- One set of rules for all three kinds, so that nobody has to learn three.
+- Marking ends existing links for good. A restore or an unmarked file never reopens one.
+- See [the guide](../sensitive-files.md).
+
 ## AI features taken from Matlao · 23 December 2026
 
 - Source: Matlao's ContentDomains repository at `3e0553d`, read only. No Matlao code was copied; its rules were rebuilt for files.

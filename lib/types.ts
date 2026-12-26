@@ -48,6 +48,12 @@ export type Item = {
   deletes?: number
   /** The file must be kept until this time, or until further notice. It cannot be deleted for good. */
   kept?: number | 'open'
+  /** Marked as an identity, money or legal document, itself or by a folder above it. */
+  sensitive?: import('./sensitive').Sensitive
+  /** In a team: a folder that only some members can open. */
+  department?: boolean
+  /** In a team: whether this person may change it. A department can give more or less than the workspace. */
+  edit?: boolean
   grants?: Grant[]
   link?: string
   reviewRoom?: string
