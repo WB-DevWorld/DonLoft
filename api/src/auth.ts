@@ -3,9 +3,12 @@ import type { Config } from './config.ts'
 import type { Db, Queryable } from './db.ts'
 import { ApiError, notFound, unauthenticated } from './errors.ts'
 import { sessionActor } from './oidc.ts'
+import { rank, type Role } from './roles.ts'
 import { bearer, type AppSignIn } from './apps.ts'
 import type { ReceiptCheck } from './receipts.ts'
 import { TEAM_GRACE_SECONDS } from './teams.ts'
+
+export type { Role }
 
 export interface Actor {
   principalId: string
@@ -15,7 +18,6 @@ export interface Actor {
   /** A connected app (src/apps.ts) rather than a person. */
   app?: true
 }
-export type Role = 'owner' | 'editor' | 'viewer'
 
 /**
  * Resolve the signed-in person or app. OIDC mode uses the server-held browser session from AccessLobby
@@ -64,7 +66,6 @@ export async function provisionPerson(db: Db, personRef: string, name: string, q
   })
 }
 
-const rank: Record<Role, number> = { viewer: 1, editor: 2, owner: 3 }
 
 /**
  * Check the actor's role in a scope. Missing and forbidden scopes both answer 404. In a team, the
@@ -101,11 +102,26 @@ export const CONFIRMED = `(s.kind <> 'organization' OR EXISTS (SELECT 1 FROM tea
     AND m.checked_at > now() - make_interval(secs => ${TEAM_GRACE_SECONDS})))`
 
 /**
+ * For a change to items: someone who may edit the workspace, or at least one department in it
+ * (src/departments.ts). Loading the item then checks that they may edit that one.
+ */
+export async function requireEditor(q: Queryable, actor: Actor, scopeId: string, act: 'read' | 'change' = 'change'): Promise<Role> {
+  const role = await requireRole(q, actor, scopeId, 'viewer', act)
+  if (role !== 'viewer') return role
+  const d = await q.query(`SELECT 1 FROM department_member WHERE scope_id = $1 AND principal_id = $2 AND role = 'editor' LIMIT 1`, [
+    scopeId,
+    actor.principalId,
+  ])
+  if (!d.rowCount) throw notFound()
+  return role
+}
+
+/**
  * Letting anyone outside in: sharing, invitations, review links, public pages, file requests. Needs
- * an editor, and in a team also its rule on who may do this.
+ * an editor of the item (see requireEditor), and in a team also its rule on who may do this.
  */
 export async function requireSharing(q: Queryable, actor: Actor, scopeId: string): Promise<Role> {
-  const role = await requireRole(q, actor, scopeId, 'editor')
+  const role = await requireEditor(q, actor, scopeId)
   if (role === 'owner') return role
   const t = await q.query(`SELECT 1 FROM team_settings WHERE scope_id = $1 AND outside_sharing = 'managers'`, [scopeId])
   if (t.rowCount) throw new ApiError(403, 'sharing_restricted', 'Only this team’s managers can share files outside the team.')

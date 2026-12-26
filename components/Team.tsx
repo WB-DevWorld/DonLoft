@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from 'react'
 import {
   Building2,
   ExternalLink,
+  FolderPlus,
   RefreshCw,
   ShieldCheck,
   UserRound,
@@ -14,6 +15,7 @@ import {
 import {
   configuredApi,
   signInUrl,
+  type Department,
   type Held,
   type Responsible,
   type Team as TeamDetails,
@@ -23,6 +25,7 @@ import {
 } from '../lib/api'
 import type { RemoteSession, TeamSpace } from '../lib/remote'
 import type { Space } from '../lib/types'
+import DepartmentDialog from './DepartmentDialog'
 import { Modal } from './Visual'
 import './team.css'
 
@@ -55,6 +58,8 @@ type Props = {
   notify: (message: string) => void
   /** The person's team workspace, or nothing when it is closed to them. */
   changed: (team?: TeamSpace) => void
+  /** Folders came, went or opened. */
+  filesChanged: () => void
   /** Go to the team's files. */
   open: () => void
 }
@@ -65,7 +70,14 @@ export default function Team(props: Props) {
   return <Status {...props} session={props.session} />
 }
 
-function Status({ session, space, notify, changed, open }: Props & { session: RemoteSession }) {
+function Status({
+  session,
+  space,
+  notify,
+  changed,
+  filesChanged,
+  open,
+}: Props & { session: RemoteSession }) {
   const { api } = session
   const [status, setStatus] = useState<TeamStatus>()
   const [error, setError] = useState('')
@@ -259,6 +271,12 @@ function Status({ session, space, notify, changed, open }: Props & { session: Re
       </section>
       {problem}
       <Members session={session} scope={status.workspace!.scopeId} name={o.name} notify={notify} />
+      <Departments
+        session={session}
+        scope={status.workspace!.scopeId}
+        manager={access === 'owner'}
+        {...{ notify, filesChanged }}
+      />
       <Privacy name={o.name} />
       {status.chooseUrl && (
         <p className="tm-foot">
@@ -268,6 +286,105 @@ function Status({ session, space, notify, changed, open }: Props & { session: Re
         </p>
       )}
     </div>
+  )
+}
+
+/** Folders that only some members can open. Members who are in none see nothing here. */
+function Departments({
+  session,
+  scope,
+  manager,
+  notify,
+  filesChanged,
+}: {
+  session: RemoteSession
+  scope: string
+  manager: boolean
+  notify: (message: string) => void
+  filesChanged: () => void
+}) {
+  const { api } = session
+  const [list, setList] = useState<Department[]>()
+  const [error, setError] = useState('')
+  const [editing, edit] = useState<Department | 'new'>()
+  const load = useCallback(async () => {
+    try {
+      setList(await api.departments(scope))
+      setError('')
+    } catch (e) {
+      setError((e as Error).message)
+    }
+  }, [api, scope])
+  useEffect(() => {
+    void load()
+  }, [load])
+  if (!manager && !list?.length && !error) return null
+  return (
+    <section className="tm-card" aria-labelledby="tm-departments">
+      <h2 id="tm-departments">Departments</h2>
+      <p>Folders that only their own members and the managers can open.</p>
+      {error && (
+        <p role="alert" className="tm-error">
+          {error}{' '}
+          <button className="textbtn" onClick={load}>
+            Try again
+          </button>
+        </p>
+      )}
+      {!!list?.length && (
+        <ul>
+          {list.map((d) => (
+            <li key={d.folderId}>
+              <span className="tm-person">
+                <span className="tm-initial" aria-hidden="true">
+                  <Building2 size={16} />
+                </span>
+                <span>
+                  <b>{d.name}</b>
+                  <small>
+                    {d.members.length
+                      ? d.members.map((m) => m.name).join(', ')
+                      : 'Only the managers'}
+                  </small>
+                </span>
+              </span>
+              {manager ? (
+                <button
+                  className="btn"
+                  aria-label={'Change who can open ' + d.name}
+                  onClick={() => edit(d)}
+                >
+                  Change
+                </button>
+              ) : (
+                <span className="tm-access">{accessWords[d.access]}</span>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {manager && (
+        <div className="tm-actions tm-add">
+          <button className="btn" onClick={() => edit('new')}>
+            <FolderPlus size={17} /> New department
+          </button>
+        </div>
+      )}
+      {editing && (
+        <DepartmentDialog
+          session={session}
+          scope={scope}
+          folder={editing === 'new' ? undefined : { id: editing.folderId, name: editing.name }}
+          close={() => edit(undefined)}
+          done={(message) => {
+            edit(undefined)
+            notify(message)
+            void load()
+            filesChanged()
+          }}
+        />
+      )}
+    </section>
   )
 }
 

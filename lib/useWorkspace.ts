@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Item, Model, Space, Version, latest } from './types'
 import type { About } from './about'
 import { getBlob } from './blobs'
+import { mayChange as changeable, refusedIn } from './departments'
 import { label, nameTeam, unique, upload, clean } from './model'
 import { annotationScope, applyAnnotation, type AnnotationAccess } from './annotations'
 import type { Quota } from '../components/StoragePlan'
@@ -560,6 +561,8 @@ export function useWorkspace({ view, online, busy, notify, closed, remember }: P
         : 'owner'
   const mayEdit = role !== 'viewer'
   const mayManage = role === 'owner'
+  /** The same for one item, or for what is in a folder: in a department, the role there counts. */
+  const mayChange = (x?: Item) => !suspended && !closing && changeable(role, x)
   const viewOnly = suspended
     ? 'DonLoft suspended this workspace. You can open and download its files, and change nothing.'
     : closing
@@ -567,12 +570,9 @@ export function useWorkspace({ view, online, busy, notify, closed, remember }: P
       : 'You can view files in ' + label(space) + '. Ask a workspace manager for editing access.'
   /** Why the server would refuse these changes in a team's workspace, or nothing. */
   function notAllowed(ops: Op[]) {
-    const now = roleIn(remote.current)
-    // Stars, tags and colours are each person's own.
-    if (now === 'viewer' && ops.some((o) => o.kind !== 'marks')) return viewOnly
-    if (now !== 'owner' && ops.some((o) => o.kind === 'purge'))
-      return 'Only this workspace’s managers can delete files forever.'
-    return ''
+    // A suspended or closing workspace can only be read, whatever its folders allow.
+    if (suspended || closing) return ops.some((o) => o.kind !== 'marks') ? viewOnly : ''
+    return refusedIn(ops, state.current.items, roleIn(remote.current), viewOnly)
   }
   return {
     model,
@@ -610,6 +610,7 @@ export function useWorkspace({ view, online, busy, notify, closed, remember }: P
     sendFile,
     commit,
     mayEdit,
+    mayChange,
     mayManage,
     mayExport,
     suspended,

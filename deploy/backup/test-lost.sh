@@ -27,7 +27,7 @@ lose() {
 }
 # Everything that lets somebody in, by kind. A number is what is open.
 open_now() {
-  sql -F ' ' <<'SQL'
+  sql -F ' ' <<SQL
 select 'share', count(*) from access_grant where revoked_at is null;
 select 'folder-item', count(*) from share_reach;
 select 'invitation', count(*) from access_invite where revoked_at is null;
@@ -47,6 +47,11 @@ select 'session', count(*) from browser_session;
 select 'unblocked', count(*) from storage_scope s where state = 'active' and not exists (select 1 from takedown t where t.scope_id = s.id and t.target_kind = 'workspace' and t.lifted_at is null);
 select 'unblocked-file', 1 - count(*) from takedown where target_kind = 'file' and lifted_at is null;
 select 'safe', count(*) from content where safety <> 'blocked';
+select 'unmarked', count(*) from entry where sensitivity is null;
+select 'endless', count(*) from access_grant where revoked_at is null and expires_at is null;
+select 'in-department', count(*) from department_member;
+select 'editing-there', count(*) from department_member where role = 'editor';
+select 'open-to-team', count(*) from entry where scope_id = '$T' and department_id is null;
 SQL
 }
 line() { open_now | paste -sd, | sed 's/,/, /g'; }
@@ -56,14 +61,20 @@ for m in $(find /migrations -name '*.sql' | sort); do
   sql --single-transaction -f "$m" -c "insert into schema_migration (name) values ('$(basename "$m")')"
 done
 id() { printf '00000000-0000-4000-8000-0000000000%s' "$1"; }
-A=$(id 0a) B=$(id 0b) E=$(id 0e) P=$(id 0c) S=$(id 01) T=$(id 02) X=$(id 03) F=$(id 11) V=$(id 12) G=$(id 13) H=$(id 14) I=$(id 15) C=$(id 21) C2=$(id 22) W=$(id 31)
+A=$(id 0a) B=$(id 0b) E=$(id 0e) P=$(id 0c) S=$(id 01) T=$(id 02) X=$(id 03) F=$(id 11) V=$(id 12) G=$(id 13) H=$(id 14) I=$(id 15) C=$(id 21) C2=$(id 22) W=$(id 31) D=$(id 41) O=$(id 42) OI=$(id 43)
 sql <<SQL
 insert into principal (id, kind, person_ref) values ('$A', 'person', 'ama'), ('$B', 'person', 'kofi'), ('$E', 'person', 'esi');
 insert into principal (id, kind) values ('$P', 'workload');
 insert into storage_scope (id, kind, label, owner_ref) values ('$S', 'personal', 'Ama', 'ama'), ('$T', 'organization', 'Team', 'org'), ('$X', 'application', 'App', 'app');
-insert into scope_binding (scope_id, principal_id, role) values ('$S', '$A', 'owner'), ('$T', '$A', 'owner'), ('$T', '$B', 'editor'), ('$X', '$A', 'owner');
+insert into scope_binding (scope_id, principal_id, role) values ('$S', '$A', 'owner'), ('$T', '$A', 'owner'), ('$T', '$B', 'editor'), ('$T', '$E', 'viewer'), ('$X', '$A', 'owner');
 insert into entry (scope_id, id, kind, display_name, normalized_name, created_by) values ('$S', '$F', 'file', 'a.pdf', 'a.pdf', '$A'), ('$S', '$G', 'folder', 'Shared', 'shared', '$A');
 insert into entry (scope_id, id, parent_id, kind, display_name, normalized_name, created_by) values ('$S', '$H', '$G', 'folder', 'Stays', 'stays', '$A'), ('$S', '$I', '$G', 'folder', 'Goes', 'goes', '$A');
+insert into entry (scope_id, id, kind, display_name, normalized_name, created_by) values ('$T', '$D', 'folder', 'Finance', 'finance', '$A'), ('$T', '$O', 'folder', 'Sales', 'sales', '$A');
+insert into entry (scope_id, id, parent_id, kind, display_name, normalized_name, created_by) values ('$T', '$OI', '$O', 'folder', 'Offers', 'offers', '$A');
+insert into department (scope_id, folder_id, created_by) values ('$T', '$D', '$A');
+insert into department_member (scope_id, folder_id, principal_id, role) values ('$T', '$D', '$B', 'viewer'), ('$T', '$D', '$E', 'editor');
+update entry set department_id = null where id = '$D';
+insert into access_grant (scope_id, file_id, principal_id, role, created_by) values ('$T', '$OI', '$E', 'editor', '$A');
 insert into content (scope_id, id, byte_length, sha256) values ('$S', '$C', 6, sha256('hello')), ('$S', '$C2', 7, sha256('virus'));
 insert into file_version (scope_id, id, file_id, sequence, content_id, created_by) values ('$S', '$V', '$F', 1, '$C', '$A');
 insert into access_grant (scope_id, file_id, version_id, principal_id, role, created_by) values ('$S', '$F', '$V', '$B', 'downloader', '$A');
@@ -110,13 +121,21 @@ insert into takedown (scope_id, target_kind, target_id, digests, reason, message
 and line \\ slash', '$A'), ('$T', 'workspace', '$T', '{}', 'other', 'x', '$A');
 update storage_scope set state = 'suspended' where id = '$T';
 update content set safety = 'blocked', safety_reason = 'malware' where id = '$C2';
+update entry set sensitivity = 'legal' where id = '$G';
+update access_grant set expires_at = now() + interval '30 days' where version_id is null;
+delete from department_member where principal_id = '$B';
+update department_member set role = 'viewer';
+insert into department (scope_id, folder_id, created_by) values ('$T', '$O', '$A');
+update entry set department_id = null where id = '$O';
+update access_grant set revoked_at = now() where scope_id = '$T';
 SQL
 }
-closed="share 1, folder-item 1, invitation 0, link 0, page 1, found 0, embedded 0, gallery 0, request 0, member 0, app 0, handoff 0, webhook 0, media-key 0, public-size 0, session 0, unblocked 2, unblocked-file 0, safe 1"
+closed="share 1, folder-item 1, invitation 0, link 0, page 1, found 0, embedded 0, gallery 0, request 0, member 1, app 0, handoff 0, webhook 0, media-key 0, public-size 0, session 0, unblocked 2, unblocked-file 0, safe 1, unmarked 6, endless 0, in-department 1, editing-there 0, open-to-team 0"
 
-# Blocks by staff and the virus check stay even with --keep-access, so they are lifted first.
+# Blocks by staff, the virus check, marks and new departments stay even with --keep-access, so they are lifted first.
 again() {
-  sql -c "delete from takedown" -c "update content set safety = 'clean'" -c "delete from media_withdrawal"
+  sql -c "delete from takedown" -c "update content set safety = 'clean'" -c "update entry set sensitivity = null" -c "delete from media_withdrawal" \
+    -c "delete from department where folder_id = '$O'" -c "update entry set department_id = null where id = '$O'"
   passes "back to the start" backup.sh restore "$first" --keep-access
   is "with everything open" "$(line | sed 's/session ./session/')" "$(echo "$all" | sed 's/session ./session/')"
 }
@@ -126,8 +145,21 @@ withdraw
 passes "a restore over the live database" backup.sh restore "$first"
 is "nothing that was withdrawn is open, and the rest is" "$(line)" "$(echo "$closed" | sed 's/session 0/session 1/')"
 says "blocked again.*: 1 item, 1 unsafe-file, 1 workspace"
+says "marked as sensitive again.*: 1"
+says "made a department again.*: 1"
 is "what the owner is told is intact" "$(sql -c "select message = E'Say \"why\",\ttab\nand line \\\\ slash' from takedown where target_kind = 'file'")" t
 is "and no address of the blocked workspace's media works" "$(sql -c "select count(*) from media_withdrawal where key = 'w:$T'")" 1
+
+# A new department stays one also when everything else is opened, also when it was inside a folder before
+passes "a restore that opens everything" backup.sh restore "$first" --keep-access
+is "leaves the new department closed, and ends the share of a colleague outside it" \
+  "$(sql -F ' ' -c "select (select count(*) from entry where scope_id = '$T' and department_id is null), (select count(*) from access_grant where scope_id = '$T' and revoked_at is null)")" "0 0"
+again
+sql -c "update entry set parent_id = null where id = '$OI'" -c "insert into department (scope_id, folder_id, created_by) values ('$T', '$OI', '$A')" \
+  -c "insert into department_member (scope_id, folder_id, principal_id, role) values ('$T', '$OI', '$E', 'editor')" -c "update entry set department_id = null where id = '$OI'"
+passes "a restore from before a folder moved to the top as a department" backup.sh restore "$first"
+is "has it at the top, with its member" "$(sql -F ' ' -c "select parent_id is null, department_id = id, (select role from department_member m where m.folder_id = e.id) from entry e where id = '$OI'")" "t t editor"
+sql -c "delete from department where folder_id = '$OI'" -c "update entry set department_id = null where id = '$OI'"
 
 # The database is gone
 sql -c "delete from browser_session"
@@ -152,17 +184,17 @@ passes "one share withdrawn" backup.sh record
 sql -c "truncate access_grant cascade"
 passes "the damage is recorded too" backup.sh record
 passes "a restore after shares were lost" backup.sh restore "$first"
-is "the withdrawn share stays closed, the other is back" "$(sql -c "select version_id is null from access_grant where revoked_at is null")" t
+is "the withdrawn share stays closed, the others are back" "$(sql -c "select bool_and(version_id is null) from access_grant where revoked_at is null")" t
 again
 
 # Nothing says what was withdrawn
 rm "$BACKUP_DIR"/access-*
 lose
-refuses "a restore without any record stops" "It would open: .*2 share" backup.sh restore "$first"
+refuses "a restore without any record stops" "It would open: .*3 share" backup.sh restore "$first"
 says "--close-access closes all sharing"
 is "and changed nothing" "$(sql -c "select to_regclass('entry') is null")" t
 passes "unless everything is to be closed" backup.sh restore "$first" --close-access
-is "then only owners get in" "$(line)" "share 0, folder-item 0, invitation 0, link 0, page 0, found 0, embedded 0, gallery 0, request 0, member 0, app 0, handoff 0, webhook 0, media-key 0, public-size 0, session 0, unblocked 3, unblocked-file 1, safe 2"
+is "then only owners get in" "$(line)" "share 0, folder-item 0, invitation 0, link 0, page 0, found 0, embedded 0, gallery 0, request 0, member 0, app 0, handoff 0, webhook 0, media-key 0, public-size 0, session 0, unblocked 3, unblocked-file 1, safe 2, unmarked 7, endless 0, in-department 0, editing-there 0, open-to-team 2"
 is "with their files and DonLoft's own media key" "$(sql -F ' ' -c "select (select count(*) from scope_binding where role = 'owner' and status = 'active'), (select count(*) from principal where status = 'active'), (select count(*) from media_key where revoked_at is null)")" "3 4 1"
 again
 

@@ -6,6 +6,7 @@ import { AppWindow, Search } from 'lucide-react'
 import type { Handoff, HandoffApp, UsedFor } from '../lib/api'
 import { handoffAppWords, handoffWords, when } from '../lib/apps'
 import { ancestry, category } from '../lib/model'
+import { HANDOFF_DAYS } from '../lib/sensitive'
 import type { RemoteSession } from '../lib/remote'
 import { bytes, latest, type Item } from '../lib/types'
 import { Choice, Modal, TypeIcon } from './Visual'
@@ -397,7 +398,9 @@ export function HandOver({
                 label="The app can download the file for"
                 value={term}
                 onChange={setTerm}
-                options={Object.keys(TERMS)}
+                options={Object.keys(TERMS).filter(
+                  (t) => !item.sensitive || TERMS[t as keyof typeof TERMS] <= HANDOFF_DAYS,
+                )}
               />
             </div>
             <p>

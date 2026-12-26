@@ -13,7 +13,8 @@
 #                           withdrawn, the restore stops and asks for one of the two:
 #                           --keep-access opens everything that FILE has open; --close-access closes
 #                           whatever is not known to be still allowed, and leaves owners their files.
-#                           Accounts people closed and what staff blocked stay closed in every case
+#                           Accounts people closed and what staff blocked stay closed in every case, and
+#                           identity, money and legal files stay marked, and department folders closed
 #   backup.sh record        write down now who may open what (the loop does it every five minutes)
 #   backup.sh before-update RELEASE
 #                           save the database before RELEASE replaces the running one, once for each
@@ -168,6 +169,7 @@ page-on-other-sites~public_page~token~embed || ' ' || sites::text~embed <> 'off'
 gallery~collection~token~concat(jsonb_array_elements(coalesce(published -> 'pins', '[]') || '[{}]') ->> 'itemId', '/', jsonb_array_elements(coalesce(published -> 'pins', '[]') || '[{}]') ->> 'versionId')~token is not null~deleted~update public.collection c set draft = coalesce(draft, published), published = jsonb_set(published, '{pins}', coalesce((select jsonb_agg(p order by n) from jsonb_array_elements(published -> 'pins') with ordinality x (p, n) where not exists (select 1 from pg_temp.closing k where k.kind = 'gallery' and k.row = c.token and k.detail = (p ->> 'itemId') || '/' || (p ->> 'versionId'))), '[]')) where token in (CLOSING); update public.collection set published = null, token = null, published_at = null where published -> 'pins' = '[]'
 file-request~file_request~token~''~token is not null and expires_at > now()~deleted~update public.file_request set token = null where token in (CLOSING)
 member~scope_binding~scope_id || '/' || principal_id~unnest((array['viewer', 'editor', 'owner'])[:array_position(array['viewer', 'editor', 'owner'], role)])~status = 'active'~kept~update public.scope_binding m set role = b.role, status = b.status from pg_temp.member_before b where m.scope_id || '/' || m.principal_id = b.row and b.row in (CLOSING)
+department-member~department_member~scope_id || '/' || folder_id || '/' || principal_id~unnest((array['viewer', 'editor'])[:array_position(array['viewer', 'editor'], role)])~true~deleted~delete from public.department_member where scope_id || '/' || folder_id || '/' || principal_id in (CLOSING and detail = 'viewer'); update public.department_member set role = 'viewer' where scope_id || '/' || folder_id || '/' || principal_id in (CLOSING)
 team-rule~team_settings~scope_id~unnest(array['outside ' || nullif(outside_sharing, 'managers'), 'new viewer' || left(nullif(new_members, 'approve'), 0), 'new editor' || left(nullif(nullif(new_members, 'approve'), 'viewer'), 0)])~true~kept~update public.team_settings set new_members = 'approve', outside_sharing = 'managers' where scope_id::text in (CLOSING)
 account~principal~id~''~status = 'active'~kept~update public.principal set status = 'disabled' where id::text in (CLOSING)
 session~browser_session~encode(token_digest, 'hex')~''~expires_at > now()~deleted~delete from public.browser_session where encode(token_digest, 'hex') in (CLOSING)
@@ -210,6 +212,10 @@ access() {
     # What staff blocked and what failed the virus check: closed for everyone, whatever else is open.
     copy_if takedown lifted_at "select 'blocked', id, row_to_json(t)::text, false, 'now' from public.takedown t where lifted_at is null"
     copy_if content safety "select 'unsafe', scope_id || '/' || id, coalesce(safety_reason, ''), false, 'now' from public.content where safety = 'blocked'"
+    # Identity, money and legal files (docs/sensitive-files.md).
+    copy_if entry sensitivity "select 'sensitive', scope_id || '/' || id, sensitivity, false, 'now' from public.entry where sensitivity is not null and state <> 'purged'"
+    # Folders that only some members of a team may open (docs/departments.md).
+    copy_if department folder_id "select 'department', scope_id || '/' || folder_id, created_by::text, false, 'now' from public.department"
     # Accounts in their waiting time.
     copy_if account_closing closed_at "select 'account-closing', principal_id, json_build_array(requested_at, closes_at)::text, false, 'now' from public.account_closing where closed_at is null"
     put 'commit;'
@@ -371,6 +377,88 @@ select coalesce(string_agg(n || ' ' || kind, ', ' order by kind), '') from (sele
 SQL
 }
 
+# mark_sensitive REPORT: SQL that follows close_withdrawn in the same session. What was marked as an identity,
+# money or legal document since is marked again, and people keep it for 30 days at most (MAX_SHARE_DAYS in
+# api/src/sensitive.ts). A mark taken off since comes back: that shows less, never more.
+mark_sensitive() {
+  cat <<SQL
+create temp table marked_again (scope_id uuid, id uuid);
+select exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'entry' and column_name = 'sensitivity') as there \\gset
+\\if :there
+with again as (
+  update public.entry e set sensitivity = b.detail from pg_temp.access_before b
+  where b.kind = 'sensitive' and b.row = e.scope_id || '/' || e.id and e.sensitivity is null returning e.scope_id, e.id)
+insert into pg_temp.marked_again select scope_id, id from again;
+create temp table covered as with recursive down as (
+  select scope_id, id from public.entry where sensitivity is not null
+  union
+  select e.scope_id, e.id from down d join public.entry e on e.scope_id = d.scope_id and e.parent_id = d.id) select * from down;
+update public.access_grant g set expires_at = now() + interval '30 days' from pg_temp.covered c
+  where c.scope_id = g.scope_id and c.id = g.file_id and g.revoked_at is null and (g.expires_at is null or g.expires_at > now() + interval '30 days');
+update public.access_invite i set revoked_at = now() from pg_temp.covered c
+  where c.scope_id = i.scope_id and c.id = i.file_id and i.revoked_at is null and i.claimed_at is null and i.email is null;
+\\endif
+\\o $1
+select count(*) from pg_temp.marked_again;
+\\o
+SQL
+}
+
+# close_departments REPORT: SQL that follows close_withdrawn in the same session. A folder that became a
+# department since is one again, with the members it has now, and colleagues outside it lose what the backup
+# still lets them open it with (closeToOthers in api/src/departments.ts). A folder that was inside another one
+# at the time moves to the top, where departments are; REPORT gets how many came back, and how many could not
+# because the name is taken there. What was only moved into a department since is where the backup has it.
+close_departments() {
+  cat <<SQL
+create temp table departments_again (scope_id uuid, id uuid, done boolean not null default true);
+select to_regclass('public.department') is not null as there \\gset
+\\if :there
+insert into pg_temp.departments_again
+  select e.scope_id, e.id from pg_temp.access_before b join public.entry e on b.kind = 'department' and b.row = e.scope_id || '/' || e.id
+  where e.kind = 'folder' and e.state <> 'purged' and not exists (select 1 from public.department d where d.scope_id = e.scope_id and d.folder_id = e.id);
+do \$\$ declare d record; begin
+  for d in select * from pg_temp.departments_again loop
+    begin
+      update public.entry set parent_id = null where scope_id = d.scope_id and id = d.id and parent_id is not null;
+      insert into public.department (scope_id, folder_id, created_by)
+        select d.scope_id, d.id, p.id from public.principal p join pg_temp.access_before b on b.kind = 'department' and b.row = d.scope_id || '/' || d.id
+        order by p.id::text = b.detail desc, p.created_at, p.id limit 1;
+      update public.entry set department_id = null where scope_id = d.scope_id and id = d.id;
+    exception when unique_violation then
+      update pg_temp.departments_again set done = false where scope_id = d.scope_id and id = d.id;
+    end;
+  end loop;
+end \$\$;
+insert into public.department_member (scope_id, folder_id, principal_id, role)
+  select a.scope_id, a.id, p.id, case when bool_or(b.detail = 'editor') then 'editor' else 'viewer' end
+  from pg_temp.departments_again a join pg_temp.access_before b on b.kind = 'department-member' and b.open and b.row like a.scope_id || '/' || a.id || '/%'
+  join public.principal p on p.id::text = split_part(b.row, '/', 3) where a.done group by a.scope_id, a.id, p.id;
+create temp table outside_department as
+  select a.scope_id, e.id, b.principal_id from pg_temp.departments_again a join public.entry e on e.scope_id = a.scope_id and e.department_id = a.id
+  join public.scope_binding b on b.scope_id = a.scope_id and b.role <> 'owner'
+  where not exists (select 1 from public.department_member m where m.scope_id = a.scope_id and m.folder_id = a.id and m.principal_id = b.principal_id);
+update public.access_grant g set revoked_at = now() from pg_temp.outside_department o
+  where g.scope_id = o.scope_id and g.file_id = o.id and g.principal_id = o.principal_id and g.revoked_at is null;
+update public.access_invite i set revoked_at = now() from pg_temp.outside_department o
+  where i.scope_id = o.scope_id and i.file_id = o.id and i.created_by = o.principal_id and i.revoked_at is null and i.claimed_at is null;
+update public.file_link l set revoked_at = now() from pg_temp.outside_department o
+  where l.scope_id = o.scope_id and l.file_id = o.id and l.created_by = o.principal_id and l.kind = 'review' and l.revoked_at is null;
+update public.file_handoff h set ended_at = now() from pg_temp.outside_department o
+  where h.scope_id = o.scope_id and h.file_id = o.id and h.created_by = o.principal_id and h.ended_at is null;
+\\endif
+\\o $1
+select count(*) filter (where done), count(*) filter (where not done) from pg_temp.departments_again;
+\\o
+SQL
+}
+# say_departments REPORT WORDS
+say_departments() {
+  again=$(cut -d '|' -f 1 "$1") left=$(cut -d '|' -f 2 "$1")
+  [ "$again" = 0 ] || log "$2: $again"
+  [ "$left" = 0 ] || log "WARNING open to the whole team, because its name is taken at the top of the workspace, although it is a department now: $left. Make it one again on the Team page"
+}
+
 # close_accounts REPORT KEEP BACK: SQL that follows close_withdrawn in the same session. Accounts that
 # people closed are shut at once; the API deletes what came back of them within a minute of its start
 # (closeDueAccounts in api/src/account.ts). Requests to close, and changes of mind, follow the live
@@ -451,11 +539,15 @@ SQL
   access "$WORK/live"
   close_withdrawn "$WORK/live" "$WORK/report" f f >"$WORK/close.sql"
   close_blocked "$WORK/blocked" >>"$WORK/close.sql"
+  mark_sensitive "$WORK/marked" >>"$WORK/close.sql"
+  close_departments "$WORK/departments" >>"$WORK/close.sql"
   close_accounts "$WORK/accounts" f f >>"$WORK/close.sql"
   throwaway psql -X -q -At -v ON_ERROR_STOP=1 --single-transaction -f "$WORK/close.sql" || die "$file: access withdrawn since could not be closed"
   closed=$(sed -n 1p "$WORK/report")
   blocked=$(cat "$WORK/blocked")
   [ -z "$blocked" ] || log "restoring $file would block again: $blocked"
+  [ "$(cat "$WORK/marked")" = 0 ] || log "restoring $file would mark as sensitive again: $(cat "$WORK/marked")"
+  say_departments "$WORK/departments" "restoring $file would make departments again"
   [ -z "$closed" ] || log "restoring $file would close again what was withdrawn since: $closed"
   unsure=$(sed -n 2p "$WORK/report")
   [ -z "$unsure" ] || log "WARNING restoring $file would open what the live database has no record of: $unsure"
@@ -526,6 +618,8 @@ restore() {
   close_withdrawn "$tmp/before" "$tmp/report" "$keep" "$back" >>"$tmp/restore.sql"
   [ "$keep" != f ] || ask_first >>"$tmp/restore.sql"
   close_blocked "$tmp/blocked" >>"$tmp/restore.sql"
+  mark_sensitive "$tmp/marked" >>"$tmp/restore.sql"
+  close_departments "$tmp/departments" >>"$tmp/restore.sql"
   close_accounts "$tmp/accounts" "$keep" "$back" >>"$tmp/restore.sql"
   psql -X -q -At -o /dev/null -v ON_ERROR_STOP=1 --single-transaction -f "$tmp/restore.sql" 2>"$tmp/errors" || {
     cat "$tmp/errors" >&2
@@ -540,6 +634,9 @@ restore() {
   [ -z "$closed" ] || log "closed again, because it was withdrawn since this backup: $closed"
   blocked=$(cat "$tmp/blocked")
   [ -z "$blocked" ] || log "blocked again, because staff or the virus check blocked it since this backup: $blocked"
+  marked=$(cat "$tmp/marked")
+  [ "$marked" = 0 ] || log "marked as sensitive again, because they were since this backup: $marked"
+  say_departments "$tmp/departments" "made a department again, because it became one since this backup"
   accounts=$(cat "$tmp/accounts" 2>/dev/null || echo 0)
   [ "$accounts" = 0 ] || log "accounts that people closed, which stay closed: $accounts. Start the api to delete what came back of them"
   open=$(sed -n 2p "$tmp/report")

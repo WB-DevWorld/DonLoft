@@ -50,6 +50,9 @@ import Costs from '../components/Costs'
 import AppsPage, { HandOver } from '../components/AppsPage'
 import PickPage from '../components/PickPage'
 import RemotePeople from '../components/RemotePeople'
+import SensitiveDialog from '../components/SensitiveDialog'
+import { departmentOf } from '../lib/departments'
+import DepartmentDialog from '../components/DepartmentDialog'
 import ReviewLinks from '../components/ReviewLinks'
 import PageSettings from '../components/PageSettings'
 import { ReportDialog } from '../components/Report'
@@ -202,7 +205,7 @@ export default function Home() {
     { quota, team, setTeam, attach, knowTeam, reload, openSpace } = workspace,
     { settled, saving, save, patch, notes, describeVersion, toggleOffline, sendFile, commit } =
       workspace,
-    { mayEdit, mayManage, mayExport, viewOnly, suspended, closesAt } = workspace
+    { mayEdit, mayChange, mayManage, mayExport, viewOnly, suspended, closesAt } = workspace
   const items = model.items.filter((x) => x.space === space),
     events = model.events.filter((e) => e.space === space)
   const [start, setStart] = useState('Home')
@@ -710,7 +713,9 @@ export default function Home() {
   }
   const ask = (a: Action, ids = selected) => {
     pop(undefined)
-    if (!mayEdit && a !== 'details') {
+    const chosen = items.filter((x) => ids.includes(x.id))
+    const may = chosen.length ? chosen.every(mayChange) : mayChange(folder)
+    if (!may && a !== 'details') {
       notify(viewOnly)
       return
     }
@@ -1148,7 +1153,8 @@ export default function Home() {
   const shared = page === 'Shared' && !searching && !sharedRoot,
     trash = page === 'Trash' && !searching
   const home = page === 'Home' && !searching
-  const manage = mayEdit && (page === 'Private' || home) && !searching
+  const department = page === 'Private' && !searching ? departmentOf(items, here)?.name : undefined
+  const manage = mayChange(home ? undefined : folder) && (page === 'Private' || home) && !searching
   const specialty =
     !searching &&
     [
@@ -1212,7 +1218,7 @@ export default function Home() {
   )
   const picker = (kind: 'folder' | 'files', replace?: string) => {
     pop(undefined)
-    if (!mayEdit) {
+    if (!mayChange(replace ? file(replace) : folder)) {
       notify(viewOnly)
       return
     }
@@ -1462,6 +1468,8 @@ export default function Home() {
             <PageNote
               {...{ page, connected, space }}
               inFolder={!!here}
+              department={department}
+              departments={items.some((x) => x.department)}
               offlineReady={shell}
               trashDays={quota?.trashDays}
             />
@@ -1515,6 +1523,7 @@ export default function Home() {
                 changed={(next) => {
                   if (remote.current) knowTeam(remote.current, next)
                 }}
+                filesChanged={() => space === 'cetech' && void reload().catch(() => {})}
                 open={() => switchTo('cetech')}
               />
             ) : page === 'Developers' && connected ? (
@@ -1551,7 +1560,7 @@ export default function Home() {
             ) : page === 'Apps' && connected ? (
               <AppsPage
                 session={remote.current}
-                mayEdit={mayEdit}
+                mayEdit={mayEdit || items.some(mayChange)}
                 preferred={mode ? undefined : slug}
                 {...{ items, go, open, notify }}
                 choose={(x, app) => {
@@ -1623,7 +1632,8 @@ export default function Home() {
                   restore={() => restore(selected)}
                   download={() => dl(picked)}
                   own={!publicView && picked.every((x) => !x.from)}
-                  {...{ trash, mayEdit, mayManage, ask }}
+                  mayEdit={picked.every(mayChange)}
+                  {...{ trash, mayManage, ask }}
                 />
               )}
               {results.length > 0 ? (
@@ -1644,6 +1654,7 @@ export default function Home() {
                   {...{ page, tab, searching, manage, clear }}
                   inFolder={!!here}
                   team={connected && space === 'cetech'}
+                  department={department}
                   upload={() => picker('files')}
                   openPrivate={() => go('private')}
                 />
@@ -1682,6 +1693,7 @@ export default function Home() {
           more={() => cur && askMore(cur)}
           update={() => cur && updateShared(cur)}
           {...{ space, switchTo, connected, who, busy, notify, go, show }}
+          mayEdit={mayChange(cur)}
           {...{ mayManage, publicView, ask, picker }}
         />
       )}
@@ -1779,57 +1791,91 @@ export default function Home() {
           }}
         />
       )}
-      {mode && !(connected && mode === 'peer') && (mode === 'new' || acting.length > 0) && (
-        <Actions
-          people={
-            connected &&
-            mode === 'share' &&
-            remote.current &&
-            entries.current.get(acting[0]?.id) ? (
-              <RemotePeople
-                session={remote.current}
-                entry={entries.current.get(acting[0].id)!}
-                item={acting[0]}
-                notify={notify}
-                changed={() => void reload().catch(() => {})}
-              />
-            ) : undefined
-          }
-          page={
-            connected && remote.current && acting[0]?.publicId ? (
-              <PageSettings
-                key={acting[0].publicId}
-                session={remote.current}
-                token={acting[0].publicId}
-                name={acting[0].publishedName || acting[0].name}
-                picture={category(acting[0]) === 'Images'}
-                notify={notify}
-              />
-            ) : undefined
-          }
-          links={
-            connected && remote.current && entries.current.get(acting[0]?.id) ? (
-              <ReviewLinks
-                session={remote.current}
-                entry={entries.current.get(acting[0].id)!}
-                item={acting[0]}
-                notify={notify}
-                changed={() => void reload().catch(() => {})}
-              />
-            ) : undefined
-          }
-          collections={collections}
-          mode={mode}
-          preferredApp={preferredApp}
-          all={items}
-          chosen={acting}
+      {connected &&
+        mode === 'sensitive' &&
+        remote.current &&
+        entries.current.get(acting[0]?.id) && (
+          <SensitiveDialog
+            session={remote.current}
+            entry={entries.current.get(acting[0].id)!}
+            item={acting[0]}
+            mayManage={mayManage}
+            close={closeAction}
+            done={(message) => {
+              closeAction()
+              notify(message)
+              void reload().catch(() => {})
+            }}
+          />
+        )}
+      {connected && mode === 'department' && remote.current && acting[0] && (
+        <DepartmentDialog
+          session={remote.current}
+          folder={acting[0]}
           close={closeAction}
-          apply={apply}
-          patch={(p, msg, intents) => patch(acting[0], p, msg, intents)}
-          saving={saving}
-          settled={() => settled.current}
+          done={(message) => {
+            closeAction()
+            notify(message)
+            void reload().catch(() => {})
+          }}
         />
       )}
+      {mode &&
+        mode !== 'sensitive' &&
+        mode !== 'department' &&
+        !(connected && mode === 'peer') &&
+        (mode === 'new' || acting.length > 0) && (
+          <Actions
+            people={
+              connected &&
+              mode === 'share' &&
+              remote.current &&
+              entries.current.get(acting[0]?.id) ? (
+                <RemotePeople
+                  department={departmentOf(items, acting[0].id)?.name}
+                  session={remote.current}
+                  entry={entries.current.get(acting[0].id)!}
+                  item={acting[0]}
+                  notify={notify}
+                  changed={() => void reload().catch(() => {})}
+                />
+              ) : undefined
+            }
+            page={
+              connected && remote.current && acting[0]?.publicId ? (
+                <PageSettings
+                  key={acting[0].publicId}
+                  session={remote.current}
+                  token={acting[0].publicId}
+                  name={acting[0].publishedName || acting[0].name}
+                  picture={category(acting[0]) === 'Images'}
+                  notify={notify}
+                />
+              ) : undefined
+            }
+            links={
+              connected && remote.current && entries.current.get(acting[0]?.id) ? (
+                <ReviewLinks
+                  session={remote.current}
+                  entry={entries.current.get(acting[0].id)!}
+                  item={acting[0]}
+                  notify={notify}
+                  changed={() => void reload().catch(() => {})}
+                />
+              ) : undefined
+            }
+            collections={collections}
+            mode={mode}
+            preferredApp={preferredApp}
+            all={items}
+            chosen={acting}
+            close={closeAction}
+            apply={apply}
+            patch={(p, msg, intents) => patch(acting[0], p, msg, intents)}
+            saving={saving}
+            settled={() => settled.current}
+          />
+        )}
       {active && !active.trash && (!publicView || publication(active)) && (
         <Preview
           key={active.id}

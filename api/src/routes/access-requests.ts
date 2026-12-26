@@ -5,6 +5,7 @@ import { noteActivity } from '../activity.ts'
 import { actorOf, parse, type Deps } from '../app.ts'
 import { requireSharing, type Actor } from '../auth.ts'
 import type { Queryable } from '../db.ts'
+import { inDepartment, member, roleForItem } from '../departments.ts'
 import { liveEntry, lockTree } from '../entries.ts'
 import { ApiError, notFound } from '../errors.ts'
 import { once } from '../idempotency.ts'
@@ -86,12 +87,15 @@ export const accessRequestRoutes =
         await lockTree(q, t.scope_id)
         const s = await q.query(
           `SELECT 1 FROM storage_scope s WHERE s.id = $1 AND s.state = 'active' AND s.kind IN ('personal', 'organization')
-             AND NOT EXISTS (SELECT 1 FROM scope_binding b WHERE b.scope_id = s.id AND b.principal_id = $2 AND b.status = 'active')`,
-          [t.scope_id, actor.principalId],
+             -- A colleague asks only for what is in a department they are not in.
+             AND NOT EXISTS (SELECT 1 FROM entry e WHERE e.scope_id = s.id AND e.id = $3
+               AND EXISTS (SELECT 1 FROM scope_binding b WHERE b.scope_id = s.id AND b.principal_id = $2 AND b.status = 'active')
+               AND ${inDepartment('e.scope_id', 'e.department_id', '$2')})`,
+          [t.scope_id, actor.principalId, t.item_id],
         )
         if (!s.rowCount) return
         try {
-          await liveEntry(q, t.scope_id, t.item_id)
+          await liveEntry(q, t.scope_id, t.item_id, null)
         } catch (e) {
           if (e instanceof ApiError && e.status === 404) return
           throw e
@@ -121,7 +125,7 @@ export const accessRequestRoutes =
         const t = await targetOf(q, actor, { itemId: id.data, role: 'viewer' })
         const g = t && (await reaching(q, actor, t))[0]
         if (!g) throw notFound()
-        const e = await liveEntry(q, t.scope_id, t.item_id)
+        const e = await liveEntry(q, t.scope_id, t.item_id, null)
         // Where to open it: a folder itself, or the folder a file is in. Absent: the share itself.
         const inside = e.id === g.file_id ? null : e.kind === 'folder' ? e.id : e.parent_id
         return { accessId: g.id, kind: e.kind, ...(inside && inside !== g.file_id ? { folderId: inside } : {}) }
@@ -151,8 +155,8 @@ export const accessRequestRoutes =
                 AND g.version_id IS NULL AND ${LIVE_GRANT} LIMIT 1) AS has
            FROM access_request r JOIN entry e ON e.scope_id = r.scope_id AND e.id = r.item_id AND e.state = 'active'
            JOIN principal p ON p.id = r.principal_id AND p.status = 'active'
-           WHERE r.scope_id = $1 AND r.state = 'pending' ORDER BY r.created_at, r.id`,
-          [scopeId],
+           WHERE r.scope_id = $1 AND r.state = 'pending' AND ${inDepartment('e.scope_id', 'e.department_id', '$2')} ORDER BY r.created_at, r.id`,
+          [scopeId, actor.principalId],
         )
         return {
           items: r.rows.map((x) => ({
@@ -204,7 +208,7 @@ export const accessRequestRoutes =
         return once(q, actor, scopeId, 'approveAccess', req.headers['idempotency-key'], { requestId, role }, async () => {
           await lockTree(q, scopeId)
           const r = await waiting(q, req.params)
-          const item = await liveEntry(q, scopeId, r.item_id)
+          const item = await liveEntry(q, scopeId, r.item_id, member(actor, 'editor'))
           await mayBeShared(q, item, null)
           const person = await q.query(`SELECT 1 FROM principal WHERE id = $1 AND status = 'active'`, [r.principal_id])
           if (!person.rowCount) throw notFound()
@@ -222,7 +226,8 @@ export const accessRequestRoutes =
       await db.tx(async (q) => {
         await requireSharing(q, actor, req.params.scopeId)
         await lockTree(q, req.params.scopeId)
-        await waiting(q, req.params)
+        const r = await waiting(q, req.params)
+        await roleForItem(q, req.params.scopeId, r.item_id, member(actor, 'editor'))
         await decide(q, actor, req.params, 'declined', req.id)
       })
       return reply.code(204).send()

@@ -4,10 +4,12 @@ What changed for people, newest first. DonLoft has **no public release**: everyt
 
 ## Not released
 
-### 25 December 2026
+### 26 December 2026
 
 **Added**
 - When a stored file is found damaged and another copy is good, people get the good one. The damaged copy stays until an operator deletes it on the Operations page
+- Mark a file or folder as an identity, money or legal document: no links or public pages, access for named people that ends within 30 days, and a list of who opened it
+- Departments: folders in a team that only the members you choose can open
 
 ### 24 December 2026
 

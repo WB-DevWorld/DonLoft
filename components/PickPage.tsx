@@ -71,7 +71,9 @@ export default function PickPage({
     }
   }, [api, id])
 
-  const mine = items.filter((x) => !x.trash && !x.folder && !x.from && latest(x))
+  const mine = items.filter(
+    (x) => !x.trash && !x.folder && !x.from && (x.edit ?? mayEdit) && latest(x),
+  )
   const fitting = ask ? mine.filter((x) => fitsPick(ask.accept, latest(x)?.mime ?? '')) : []
   // A file uploaded here is the one they came to give.
   const fresh = before && fitting.find((x) => !before.has(x.id))
@@ -211,7 +213,7 @@ export default function PickPage({
           ))}
         </div>
       )}
-      {!mayEdit ? (
+      {!mayEdit && !mine.length ? (
         <p className="hint">
           You can open this team’s files, but only editors can give them to apps.
         </p>
@@ -227,21 +229,25 @@ export default function PickPage({
                 placeholder="Search your files"
               />
             </label>
-            <label className="btn" htmlFor={input}>
-              <Upload size={17} /> Upload
-            </label>
-            <input
-              id={input}
-              className="pick-upload"
-              type="file"
-              disabled={!!busy}
-              accept={ask.accept.join(',') || undefined}
-              onChange={(e) => {
-                const f = e.target.files?.[0]
-                e.target.value = ''
-                if (f) void add(f)
-              }}
-            />
+            {mayEdit && (
+              <>
+                <label className="btn" htmlFor={input}>
+                  <Upload size={17} /> Upload
+                </label>
+                <input
+                  id={input}
+                  className="pick-upload"
+                  type="file"
+                  disabled={!!busy}
+                  accept={ask.accept.join(',') || undefined}
+                  onChange={(e) => {
+                    const f = e.target.files?.[0]
+                    e.target.value = ''
+                    if (f) void add(f)
+                  }}
+                />
+              </>
+            )}
           </div>
           <ul className="pick-files" aria-label="Your files">
             {found.map((x) => (
@@ -286,7 +292,7 @@ export default function PickPage({
           </p>
         )}
         <p role="status">{busy}</p>
-        {file && mayEdit && (
+        {file && (
           <>
             <div className="pick-term">
               {app} can download it for
@@ -308,7 +314,7 @@ export default function PickPage({
             {ask.returnUrl && <ArrowLeft size={17} />}
             {ask.returnUrl ? `Back to ${app}` : 'Cancel'}
           </button>
-          {mayEdit && (
+          {(mayEdit || mine.length > 0) && (
             <button className="btn primary" disabled={!file || !!busy} onClick={give}>
               Give to {app}
             </button>

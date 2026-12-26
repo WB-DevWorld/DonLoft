@@ -2,8 +2,9 @@ import type { FastifyPluginAsync, FastifyRequest } from 'fastify'
 import { z } from 'zod'
 import { noteActivity } from '../activity.ts'
 import { actorOf, parse, type Deps } from '../app.ts'
-import { requireRole } from '../auth.ts'
+import { requireEditor, requireRole, type Actor } from '../auth.ts'
 import type { Queryable } from '../db.ts'
+import { inDepartment, member, roleFor } from '../departments.ts'
 import { ApiError, badRequest, conflict, notFound } from '../errors.ts'
 import { FIRST_REVIEW, resolveLink } from './links.ts'
 import { liveVersion } from './versions.ts'
@@ -97,10 +98,10 @@ export const commentRoutes =
     const uuid = (id: string) => {
       if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) throw notFound()
     }
-    async function ownThread(q: Queryable, scopeId: string, threadId: string) {
+    async function ownThread(q: Queryable, actor: Actor, scopeId: string, threadId: string) {
       uuid(threadId)
-      const r = await q.query<{ id: string; resolved: boolean; link_id: string | null; live: boolean }>(
-        `SELECT t.id, t.resolved, t.link_id,
+      const r = await q.query<{ id: string; resolved: boolean; link_id: string | null; live: boolean; department_id: string | null }>(
+        `SELECT t.id, t.resolved, t.link_id, e.department_id,
            (t.link_id IS NULL OR EXISTS (SELECT 1 FROM file_link l WHERE l.scope_id = t.scope_id AND l.id = t.link_id
               AND l.revoked_at IS NULL AND l.expires_at > now())) AS live
          FROM comment_thread t JOIN entry e ON e.scope_id = t.scope_id AND e.id = t.file_id AND e.state = 'active'
@@ -108,6 +109,7 @@ export const commentRoutes =
         [scopeId, threadId],
       )
       if (!r.rows[0]) throw notFound()
+      await roleFor(q, scopeId, r.rows[0].department_id, member(actor, 'editor'))
       return r.rows[0]
     }
 
@@ -116,7 +118,7 @@ export const commentRoutes =
       const actor = actorOf(req)
       return db.tx(async (q) => {
         await requireRole(q, actor, req.params.scopeId, 'viewer')
-        return { items: await threadsWhere(q, req.params.scopeId, 'TRUE', []) }
+        return { items: await threadsWhere(q, req.params.scopeId, inDepartment('e.scope_id', 'e.department_id', '$2'), [actor.principalId]) }
       })
     })
 
@@ -125,8 +127,8 @@ export const commentRoutes =
       const body = parse(OwnerThread, req.body)
       const { scopeId } = req.params
       const out = await db.tx(async (q) => {
-        await requireRole(q, actor, scopeId, 'editor')
-        await liveVersion(q, scopeId, body.itemId, body.versionId, true)
+        await requireEditor(q, actor, scopeId)
+        await liveVersion(q, scopeId, body.itemId, body.versionId, member(actor, 'editor'), true)
         let linkId: string | null = null
         if (body.shared) {
           const l = await q.query<{ id: string }>(
@@ -155,8 +157,8 @@ export const commentRoutes =
       const body = parse(Reply, req.body)
       const { scopeId, threadId } = req.params
       await db.tx(async (q) => {
-        await requireRole(q, actor, scopeId, 'editor')
-        const t = await ownThread(q, scopeId, threadId)
+        await requireEditor(q, actor, scopeId)
+        const t = await ownThread(q, actor, scopeId, threadId)
         if (t.resolved) throw conflict('resolved', 'Reopen this thread before you reply.')
         if (!t.live) throw conflict('review_ended', 'This review has ended.')
         await addMessage(q, scopeId, threadId, body.id, 'owner', body.text, actor.principalId)
@@ -169,8 +171,8 @@ export const commentRoutes =
       const body = parse(Status, req.body)
       const { scopeId, threadId } = req.params
       return db.tx(async (q) => {
-        await requireRole(q, actor, scopeId, 'editor')
-        await ownThread(q, scopeId, threadId)
+        await requireEditor(q, actor, scopeId)
+        await ownThread(q, actor, scopeId, threadId)
         await q.query(`UPDATE comment_thread SET resolved = $3 WHERE scope_id = $1 AND id = $2`, [scopeId, threadId, body.resolved])
         return { id: threadId, resolved: body.resolved }
       })

@@ -4,8 +4,9 @@ import type { FastifyPluginAsync, FastifyRequest } from 'fastify'
 import { z } from 'zod'
 import { noteActivity } from '../activity.ts'
 import { actorOf, parse, type Deps } from '../app.ts'
-import { requireRole, type Actor } from '../auth.ts'
+import { requireEditor, type Actor } from '../auth.ts'
 import type { Db, Queryable } from '../db.ts'
+import { member } from '../departments.ts'
 import { liveEntry, lockTree, requireFolder, type EntryRow } from '../entries.ts'
 import { ApiError, badRequest, conflict, notFound } from '../errors.ts'
 import { emit, type EventType } from '../events.ts'
@@ -285,11 +286,11 @@ type OpenPlace = (q: Queryable, actor: Actor, id: string) => Promise<Place>
 
 /** A workspace, for its editors. */
 const inWorkspace: OpenPlace = async (q, actor, scopeId) => {
-  await requireRole(q, actor, scopeId, 'editor')
+  await requireEditor(q, actor, scopeId)
   return {
     scopeId,
-    folder: (q, id) => requireFolder(q, scopeId, id),
-    file: (q, id, lock) => liveEntry(q, scopeId, id, lock),
+    folder: (q, id) => requireFolder(q, scopeId, id, member(actor, 'editor')),
+    file: (q, id, lock) => liveEntry(q, scopeId, id, member(actor, 'editor'), lock),
   }
 }
 /** What was shared with the person for editing. The files belong to the workspace that shared it. */
@@ -631,7 +632,8 @@ const uploadsTo =
         if (u.is_new_file) {
           const n = cleanName(u.display_name)
           try {
-            if (u.parent_id) await to.folder(q, u.parent_id)
+            // Not for what was shared: there the folder is always named.
+            await to.folder(q, u.parent_id)
             await assertNameFree(q, scopeId, u.parent_id, n.normalized)
           } catch {
             return reject('name_or_folder_changed')

@@ -3,14 +3,16 @@ import { z } from 'zod'
 import { ABOUT, AboutBody, saveAbout, withAbout, type About } from '../about.ts'
 import { noteActivity } from '../activity.ts'
 import { actorOf, parse, type Deps } from '../app.ts'
-import { requireRole } from '../auth.ts'
+import { requireEditor, requireRole } from '../auth.ts'
 import type { Queryable } from '../db.ts'
+import { member, type Member } from '../departments.ts'
 import { decodeCursor, encodeCursor, liveEntry, lockTree } from '../entries.ts'
 import { ApiError, notFound } from '../errors.ts'
 import type { TransferKind } from '../meter.ts'
 import { attachment } from '../media.ts'
 import { PHOTO_PROFILE } from '../renditions.ts'
 import { assertSafe, withSafety, type Safety } from '../safety.ts'
+import { noteOpened } from '../sensitive.ts'
 import { allStores, readObject, type BlobStore, type ByteRange } from '../storage.ts'
 import type { FastifyReply, FastifyRequest } from 'fastify'
 
@@ -80,9 +82,11 @@ export async function liveVersion(
   scopeId: string,
   itemId: string,
   versionId: string,
+  /** As for liveEntry. */
+  who: Member | null,
   unchecked = false,
 ) {
-  const file = await liveEntry(q, scopeId, itemId)
+  const file = await liveEntry(q, scopeId, itemId, who)
   if (file.kind !== 'file' || !/^[0-9a-f-]{36}$/i.test(versionId)) throw notFound()
   const r = await q.query<VersionRow & { account_id: string; locator: string }>(
     `${VERSION_SELECT.replace('SELECT', 'SELECT p.account_id, p.locator,')}
@@ -105,7 +109,7 @@ export const versionRoutes =
         const p = parse(ListQuery, req.query)
         return db.tx(async (q) => {
           await requireRole(q, actor, req.params.scopeId, 'viewer')
-          const file = await liveEntry(q, req.params.scopeId, req.params.itemId)
+          const file = await liveEntry(q, req.params.scopeId, req.params.itemId, member(actor, 'viewer'))
           if (file.kind !== 'file') throw notFound()
           const after = decodeCursor(p.cursor)
           const r = await q.query<VersionRow>(
@@ -131,9 +135,15 @@ export const versionRoutes =
         const actor = actorOf(req)
         const { file, version } = await db.tx(async (q) => {
           await requireRole(q, actor, req.params.scopeId, 'viewer')
-          return liveVersion(q, req.params.scopeId, req.params.itemId, req.params.versionId)
+          const found = await liveVersion(q, req.params.scopeId, req.params.itemId, req.params.versionId, member(actor, 'viewer'))
+          await noteOpened(q, actor, found.file, found.version.id, 'download', req.id)
+          return found
         })
-        return sendVersion(req, reply, store, version, file.display_name, { scopeId: req.params.scopeId, kind: 'files' })
+        return sendVersion(req, reply, store, version, file.display_name, {
+          scopeId: req.params.scopeId,
+          kind: 'files',
+          sensitive: !!file.sensitive,
+        })
       },
     )
 
@@ -146,13 +156,13 @@ export const versionRoutes =
         const body = parse(AboutBody, req.body)
         const { scopeId, itemId, versionId } = req.params
         return db.tx(async (q) => {
-          await requireRole(q, actor, scopeId, 'editor')
+          await requireEditor(q, actor, scopeId)
           // The lock keeps the file from being purged in between.
           await lockTree(q, scopeId)
-          const { file, version } = await liveVersion(q, scopeId, itemId, versionId, true)
+          const { file, version } = await liveVersion(q, scopeId, itemId, versionId, member(actor, 'editor'), true)
           await saveAbout(q, scopeId, version.id, actor.principalId, body)
           await noteActivity(q, scopeId, actor.principalId, 'version.described', file.id)
-          return toRevision((await liveVersion(q, scopeId, itemId, versionId, true)).version)
+          return toRevision((await liveVersion(q, scopeId, itemId, versionId, member(actor, 'editor'), true)).version)
         })
       },
     )
@@ -165,7 +175,8 @@ export const versionRoutes =
       const profile = req.params.profile ?? PHOTO_PROFILE
       const r = await db.tx(async (q) => {
         await requireRole(q, actor, req.params.scopeId, 'viewer')
-        const { version } = await liveVersion(q, req.params.scopeId, req.params.itemId, req.params.versionId)
+        const { file, version } = await liveVersion(q, req.params.scopeId, req.params.itemId, req.params.versionId, member(actor, 'viewer'))
+        await noteOpened(q, actor, file, version.id, 'look', req.id)
         if (!/^[a-z0-9]{1,16}$/.test(req.params.variant) || !/^[a-z0-9-]{1,32}$/.test(profile)) throw notFound()
         const found = await q.query<{
           media_type: string
@@ -268,15 +279,18 @@ export async function sendVersion(
   store: BlobStore,
   version: { byte_length: number; sha256: Uint8Array; media_type: string; account_id: string; locator: string },
   name: string,
-  /** Whose usage this is, and of which kind (src/meter.ts). */
-  usage: { scopeId: string; kind: TransferKind },
+  /**
+   * Whose usage this is, and of which kind (src/meter.ts). A labelled file never gets a storage address,
+   * which works for whoever holds it.
+   */
+  { sensitive, ...usage }: { scopeId: string; kind: TransferKind; sensitive?: boolean },
   /** To look at, for someone who may not download: never a storage address, and no name to save it under. */
   look = false,
 ) {
   const size = version.byte_length
   const sha = Buffer.from(version.sha256)
   const direct = allStores(store).find((s) => s.account === version.account_id)?.direct
-  if (!look && (req.query as { address?: string }).address === '1' && direct && size > 0) {
+  if (!look && !sensitive && (req.query as { address?: string }).address === '1' && direct && size > 0) {
     const a = await direct.signRead(version.locator, {
       disposition: attachment(name),
       mediaType: version.media_type,
