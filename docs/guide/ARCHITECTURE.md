@@ -173,7 +173,7 @@ A change writes a row in `outbox` in its own transaction. A relay turns it into 
 | Place | How it is deployed | Details |
 | --- | --- | --- |
 | Staging | Each merge to `main`, by Dokploy, on a server shared with other products | [Deploy](../ops/deploy.md), `deploy/dokploy` |
-| Production | By hand after seven gates. **Never done** | [Production kit](../ops/production.md) |
+| Production | By hand after nine gates. **Never done** | [Production kit](../ops/production.md) |
 | Demo on Cloudflare Workers | From `main` | `wrangler.jsonc`, [deploy](../ops/deploy.md) |
 
 The API can run as [several copies](../ops/copies.md). Staging runs one.

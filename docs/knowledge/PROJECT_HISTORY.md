@@ -18,7 +18,7 @@
 | 24 December, 00:06 to 01:13 | Safer sharing, usage and costs, team workspaces and the last page checks merged |
 | 24 December, 01:59 to 10:46 | Abuse reports, evidence, link limits, moving out, clean-up rules, app kit, load test, experience standard, and this knowledge base |
 
-**Production has never been deployed** (fact, 24 December). None of the [seven gates](../ops/production.md) is closed.
+**Production has never been deployed** (fact, 24 December). None of the [nine gates](../ops/production.md) is closed.
 
 ## 1. The prototype, 0.1.0 to 0.3.3
 

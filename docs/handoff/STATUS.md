@@ -2,7 +2,7 @@
 
 **Live copy: [on the working branch](https://github.com/WB-DevWorld/DonLoft/blob/claude/project-thread-95hy5z/docs/handoff/STATUS.md)**, updated every 15 minutes while work is under way. `main` gets a copy with each merge.
 
-**Updated: 26 December 2026, 20:32 UTC** · main `4c8fdae`
+**Updated: 26 December 2026, 21:22 UTC** · main `4c8fdae`
 
 **Opening day: not set. DonLoft opens when the Matlao and CETECH shops open** (the owner's answer on 26 December, 18:37 UTC; it was Monday 28 December). By their teams' records those shops moved away from Monday and have no new date.
 
@@ -17,7 +17,7 @@ The file workspace (private files, versions, sharing, links, galleries, file req
 | Environment | Running | Evidence |
 | --- | --- | --- |
 | Staging (`staging.donloft.com`, password gate, AccessLobby sign-in) | `4c8fdae` (`main`), deployed by Dokploy on each merge | The [outside check](https://github.com/WB-DevWorld/DonLoft/actions/runs/51996473253) passed all ten points on 26 December, 19:34 UTC: the API and the site run `4c8fdae`, sign-in is on, and the backups restore. Not read on the server itself |
-| Production | Nothing deployed | [Production kit](../ops/production.md) is prepared; none of its seven gates is closed |
+| Production | Nothing deployed | [Production kit](../ops/production.md) is prepared; none of its nine gates is closed |
 
 ## Completed
 
@@ -93,7 +93,7 @@ The owner began connecting and checking AccessLobby sign-in on staging at 12:01 
 
 1. Signing in to the staging server works again since 26 December, 12:54 UTC (ERPNext's note).
 2. Read the other teams' records and answer what they ask of DonLoft.
-3. Once the owner has given the web address, server and keys: send the AccessLobby production request, set up storage and off-server backups, then deploy production by its [seven gates](../ops/production.md).
+3. Once the owner has given the web address, server and keys: send the AccessLobby production request, set up storage and off-server backups, then deploy production by its [nine gates](../ops/production.md).
 4. After the signed-in walk through staging, fix what it shows.
 5. Let staging fetch images built in GitHub instead of building them, and practise one step back by 9 January.
 
@@ -134,7 +134,7 @@ Older and technical decisions: [technical decisions](../knowledge/TECHNICAL_DECI
 
 ## Other teams
 
-Main branches read on 26 December, 20:32 UTC, with the Medusa, ERPNext and Tool Tracker live status files searched for DonLoft.
+Main branches read on 26 December, 21:22 UTC, with the Medusa, ERPNext and Tool Tracker live status files searched for DonLoft.
 
 | Team | Read at | What it means for DonLoft |
 | --- | --- | --- |
@@ -160,6 +160,7 @@ Main branches read on 26 December, 20:32 UTC, with the Medusa, ERPNext and Tool 
 
 ## Update log
 
+- 26 December, 21:22 UTC: the owner asked whether robots could overload DonLoft. We read the code: the site is ready-made files, and the API limits one address and one person, but not many addresses at once. The [production guide](../ops/production.md#robots) now has the Cloudflare steps to do before opening.
 - 26 December, 20:32 UTC: all full checks on main passed for the joined build, and the app kit 0.3.0 is released. 12 GB is free on staging after our build, so the next one (141) waits for the nightly clean-up. Nothing asked of DonLoft.
 - 26 December, 19:35 UTC: the six joined pieces (140) are on staging, and the outside check passed all ten points there. DonLoft's new code works with AccessLobby's staging version (25 of 25). 14 GB was free there at 19:18, before our build; asked for a new reading.
 - 26 December, 18:46 UTC: the owner decided that DonLoft opens when the two shops open. Six waiting pieces are joined in 140; web and API tests pass on the joined code, the full checks run at GitHub.
@@ -169,7 +170,6 @@ Main branches read on 26 December, 20:32 UTC, with the Medusa, ERPNext and Tool 
 - 26 December, 15:33 UTC: DonLoft's code works with AccessLobby's newest staging release (25 of 25). 21 GB free on staging at 15:28 (ERPNext's reading).
 - 26 December, 14:33 UTC: the outside check of staging passed again at 14:33. A guard against the command that crashed Docker is on the staging server (AccessLobby). Nothing asked of DonLoft.
 - 26 December, 13:32 UTC: signing in to the shared staging server works again since 12:54, by ERPNext's note, and 23 GB is free there. Other teams take turns on it; DonLoft asks for none.
-- 26 December, 12:33 UTC: the outside check of staging passed again at 12:33. Nothing asked of DonLoft.
 
 ## How this file is updated
 
