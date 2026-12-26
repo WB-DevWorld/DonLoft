@@ -185,7 +185,9 @@ Nothing here is needed for the opening. "Built" means that the code exists, not 
 | The same pictures in several countries | Built: one file for every shop | – | Not needed |
 | Several companies, one product | Built: one product record and one set of files | Private papers have no company. Every PIM Manager and Reviewer can read them | One file, several companies. Separate storage for each company's own papers is in [pull request 139](https://github.com/WB-DevWorld/DonLoft/pull/139), not merged |
 
-**RECOMMENDED:** the gaps in the PIM are best closed in the PIM, since it holds the units, the approval and the people. A second system would add a step for staff and could fail on its own. DonLoft helps where the PIM has no answer: files from people outside (PF10), and masters too large or too many for the ERPNext server. How an app keeps originals here is in [Connected apps](31-apps.md#originals-of-product-files).
+**The team answered on 26 December** ([CETECH-ERPNext issue 201](https://github.com/WB-DevWorld/CETECH-ERPNext/issues/201#issuecomment-8083866865)): the gaps are real, and it is building all four in the PIM: the selling unit of a picture, refining with AI, one picture again, and the company of a private paper. Refining starts switched off. The AI may change background, light and crop, never the goods; a person accepts each result; the file keeps the mark "made with AI". Not merged when this was written. The team needs nothing more from DonLoft now. After the opening, PF10 comes first.
+
+**Why in the PIM:** a second system would not do better, since it holds the units, the approval and the people. A second system would add a step for staff and could fail on its own. DonLoft helps where the PIM has no answer: files from people outside (PF10), and masters too large or too many for the ERPNext server. How an app keeps originals here is in [Connected apps](31-apps.md#originals-of-product-files).
 
 ## The ideal, for the next 10 to 20 years
 
