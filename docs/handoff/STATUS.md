@@ -31,6 +31,7 @@ On 24 December, 08:33 UTC, the owner asked for everything in ten design document
 
 | Work | State |
 | --- | --- |
+| Every checking job on GitHub ends by itself when it hangs | On this branch, with the backup repair below |
 | A backup that does not load no longer writes the refused row to a log | On this branch. The backup tests passed on a test machine, and fail with the old script. The full checks and the merge follow on 28 December, not before 12:00 UTC, when the staging server has at least 13 GB free |
 | iPhone photos and HEVC video, off by default | [132](https://github.com/WB-DevWorld/DonLoft/pull/132): waits for the owner's answer on the licence |
 

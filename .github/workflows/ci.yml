@@ -21,6 +21,7 @@ concurrency:
 jobs:
   verify:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     env:
       NEXT_TELEMETRY_DISABLED: "1"
     steps:
@@ -120,6 +121,7 @@ jobs:
     # Slow job: on PRs it runs only with the "full-ci" label; always on main, weekly and by hand.
     if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-ci')
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     env:
       NEXT_TELEMETRY_DISABLED: "1"
     steps:
@@ -231,6 +233,7 @@ jobs:
     # Slow job: on PRs it runs only with the "full-ci" label; always on main, weekly and by hand.
     if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-ci')
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     env:
       # High ports: since 21 Dec 2026 Docker often cannot open 443 on GitHub's runners.
       BASE: https://localhost:18443
@@ -369,6 +372,7 @@ jobs:
     needs: [verify, api, backups, scanner, e2e, webkit, staging-kit, release-rehearsal]
     if: failure() && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       issues: write
     steps:
