@@ -1,4 +1,4 @@
-# Release 4c8fdae032acd8fa0f646f056f175084ba3227ea. Written by deploy/release/release.mjs: do not edit.
+# Release d0550e57943363110dfa9ebd7d5a2bb322034636. Written by deploy/release/release.mjs: do not edit.
 # DonLoft staging as a Dokploy "Docker Compose" service.
 #
 # Dokploy settings:
@@ -33,7 +33,7 @@ services:
       retries: 20
 
   api:
-    image: ghcr.io/wb-devworld/donloft@sha256:83dec7aa6fe1737ff998c7a0b04d96399afc63aad1b19af225177b1893e89d1c
+    image: ghcr.io/wb-devworld/donloft@sha256:aeb769cf0e15118ef7de91d6488ae841aa3244348b7d7dfa6bd80760a7f9db2c
     restart: unless-stopped
     logging: *logging
     depends_on:
@@ -116,7 +116,7 @@ services:
     profiles: [scanner]
 
   web:
-    image: ghcr.io/wb-devworld/donloft@sha256:071ae968ee4951d75a8270ada3229cdd240e1f17e8c738d781593170be9c7888
+    image: ghcr.io/wb-devworld/donloft@sha256:986f2135fbffacdf41b83cb89f4808596fdbd41563ea999056b9ec11c26afc90
     restart: unless-stopped
     logging: *logging
     depends_on:
@@ -140,7 +140,7 @@ services:
   # Saves the database before this release touches it. If that fails, the API does not start.
   before-update:
     image: ghcr.io/wb-devworld/donloft@sha256:9dce3940e21de61486e599c30502c4d0400e89b03377cf9d22f9cb05c753e7b7
-    command: [before-update, '4c8fdae032acd8fa0f646f056f175084ba3227ea']
+    command: [before-update, 'd0550e57943363110dfa9ebd7d5a2bb322034636']
     logging: *logging
     depends_on:
       db:
