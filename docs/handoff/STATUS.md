@@ -4,7 +4,7 @@
 
 **Updated: 27 December 2026, 16:33 UTC** · main `d0550e5`
 
-**Opening day: not set. DonLoft opens when the Matlao and CETECH shops open** (the owner's answer on 26 December, 18:37 UTC; it was Monday 28 December). By their teams' records those shops moved away from Monday and have no new date.
+**Opening day: not set. DonLoft opens when the Matlao and CETECH shops open** (the owner's answer on 26 December, 18:37 UTC; it was Monday 28 December). By the storefront team's note of 27 December, 17:30 UTC, the new CETECH shop opens in January 2028, with no day named. Matlao has no new date. The owner is asked whether DonLoft still waits for the shops; until the answer, the decision of 26 December stands.
 
 **Not ready for real users.** Staging works and is healthy. A production launch waits for the owner's items below. Items marked *not checked* have no evidence yet.
 

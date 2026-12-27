@@ -463,3 +463,11 @@ The five that would help another team most: [1](#1-build-one-real-journey-before
 - **Cause (INFERRED):** "after the launch" was written down as a date. The reason, a steady staging server in the days before, was easy to forget.
 - **Outcome:** the hourly look at the other teams' pages noticed it about two hours later. The owner got one question with a recommendation and chose to open with the shops. The six changes were joined, checked and merged within the hour.
 - **Do this:** beside each "wait until", write why and for whom. When the date changes, go through that list the same hour. If your date hangs on another team, read their page and ask them to tell you.
+
+### 57. A failed restore prints the row it stopped at
+
+- **From:** a warning by the AccessLobby team on [the teams' lessons page](https://github.com/WB-DevWorld/POII/issues/446), 27 December.
+- **What happened:** they stopped the loading of a backup on purpose, and real rows of people's data ended in a log. We tried ours with one invented row that the database refuses, and it was the same: `pg_restore` printed the whole row, and our script passed it on to the container's log.
+- **Cause (VERIFIED):** PostgreSQL adds the refused row to its error message. Our tests checked that a failed restore stops and changes nothing, but not what it says.
+- **Outcome:** the script now shows only the table, the line and the error's code. During a restore, the live server doesn't write the refused row to its own log either. The backup test holds an invented row like this and fails with the old script.
+- **Do this:** make each import and restore fail once with invented rows, then search every log for one of them. Let codes and names of tables through, never the message itself.

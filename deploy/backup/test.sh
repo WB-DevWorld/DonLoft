@@ -315,6 +315,29 @@ for _ in 1 2 3; do sleep 1; backup.sh once >/dev/null; done
 is "only the newest backups are kept" "$(find "$BACKUP_DIR" -name 'donloft-*' | wc -l)" 9
 [ -f "$back" ] || fail "rotation removed the copy made before the restore"
 
+# A row that the database refuses is people's data: it must not reach a log
+kept=$BACKUP_DIR
+export BACKUP_DIR=/tmp/refused
+sql <<SQL
+create function fits(text) returns boolean language sql immutable as 'select true';
+create table picky (words text check (fits(words)));
+insert into picky values ('private-words-0123456789');
+create or replace function fits(text) returns boolean language sql immutable as 'select false';
+SQL
+backup.sh once >/dev/null 2>&1
+no_row() { ! grep -q "private-words" /tmp/out /tmp/live/log || fail "$1 shows the row"; echo "ok   $1 shows no row"; }
+refuses "a backup with a row that does not load" "does not restore" backup.sh verify "$(newest)"
+says 'picky'
+no_row "the check"
+refuses "restoring it" "nothing was changed" backup.sh restore "$(newest)" --keep-access
+says 'error 23514 at line'
+says 'COPY picky, line 1'
+no_row "the restore"
+is "and the database is as it was" "$(sql -c 'select count(*) from picky')" 1
+sql -c "drop table picky; drop function fits(text)"
+rm -rf "$BACKUP_DIR"
+export BACKUP_DIR=$kept
+
 # Before an update: one copy for each release, kept apart from the nightly ones
 old=1111111111111111111111111111111111111111 new=2222222222222222222222222222222222222222
 saved() { find "$BACKUP_DIR" -name 'before-update-*.dump' | wc -l; }
