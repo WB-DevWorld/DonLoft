@@ -2,7 +2,7 @@
 
 **Live copy: [on the working branch](https://github.com/WB-DevWorld/DonLoft/blob/claude/project-thread-95hy5z/docs/handoff/STATUS.md)**, updated every 15 minutes while work is under way. `main` gets a copy with each merge.
 
-**Updated: 27 December 2026, 20:34 UTC** · main `d0550e5`
+**Updated: 27 December 2026, 21:32 UTC** · main `d0550e5`
 
 **Opening day: not set. DonLoft opens when the Matlao and CETECH shops open** (the owner's answer on 26 December, 18:37 UTC; it was Monday 28 December). By the storefront team's note of 27 December, 17:30 UTC, the new CETECH shop opens in January 2028, with no day named. Matlao has no new date. The owner is asked whether DonLoft still waits for the shops; until the answer, the decision of 26 December stands.
 
@@ -138,14 +138,14 @@ Older and technical decisions: [technical decisions](../knowledge/TECHNICAL_DECI
 
 ## Other teams
 
-Main branches read on 27 December, 20:34 UTC, with the Medusa, ERPNext and Tool Tracker live status files searched for DonLoft.
+Main branches read on 27 December, 21:32 UTC, with the Medusa, ERPNext and Tool Tracker live status files searched for DonLoft.
 
 | Team | Read at | What it means for DonLoft |
 | --- | --- | --- |
 | AccessLobby | `c35e2fb` | Guests and suppliers of an organization now have an end date; DonLoft asks AccessLobby who belongs to a team, so an ended guest loses the team. Also offers 12-hour session receipts and one chosen organization per app (memberships v0.3). A move of its production to three servers is prepared, not installed. Its production still runs the 14 December release and refuses v0.3. |
 | Matlao (ContentDomains) | `d4d79da` | Now has code to take plan payments through Medusa. Uses its own media storage. No DonLoft dependency for the launch. |
 | [CETECH_Medusa](https://github.com/WB-DevWorld/CETECH_Medusa/blob/claude/project-thread-vemhgr/docs/handover/LAUNCH-STATUS.md) | `80c54d5` | Its record says the owner moved the opening of the Matlao and CETECH shops to Monday 28 December (17:21 UTC, 24 December); On 26 December its record changed: neither shop opens on Monday, and the new date is not set. DonLoft opens with them (the owner, 26 December). The shop launches on three new production servers, which are set up and passed their crash tests; the shop itself is not open yet. Asks nothing of DonLoft. |
-| [ERPNext](https://github.com/WB-DevWorld/CETECH-ERPNext/blob/claude/launch-status/docs/status/LAUNCH_STATUS.md), commerce bridge, PIM | `556e075`, `7f8f431`, `a2659c3` | Shop launch. Product pictures now go to their own shared picture store on Cloudflare R2, not to DonLoft. No dependency found. |
+| [ERPNext](https://github.com/WB-DevWorld/CETECH-ERPNext/blob/claude/launch-status/docs/status/LAUNCH_STATUS.md), commerce bridge, PIM | `4bb6878`, `23e9abe`, `56c01e9` | Shop launch. Product pictures now go to their own shared picture store on Cloudflare R2, not to DonLoft. No dependency found. |
 | [Tool Tracker](https://github.com/WB-DevWorld/Tool-Tracker/blob/claude/project-thread-7tqevz/docs/handoff/LAUNCH-STATUS.md) | `f73d803` | By its own record, the owner signed in to its staging with AccessLobby at 13:04 UTC on 24 December, and it worked. Its file attachments through DonLoft are merged, off until connected, and not part of its launch. Next for DonLoft: its registration as a service, then the connection on our Developers page. |
 | POII, Monitoring-Stack | `0c41042`, `24a29f6` | No dependency found. Monitoring does not watch DonLoft. |
 
@@ -164,6 +164,7 @@ Main branches read on 27 December, 20:34 UTC, with the Medusa, ERPNext and Tool 
 
 ## Update log
 
+- 27 December, 21:32 UTC: nothing asked of DonLoft by the other teams. 16 GB are free on the staging server at 21:20. DonLoft keeps off it until 28 December, 12:00 UTC.
 - 27 December, 20:34 UTC: the outside check of staging passed again at 20:33 (ten of ten), and all messages of the other teams since 18:33 are read. 18 GB are free on the staging server since 18:56, and all teams keep it quiet until 28 December, 12:00 UTC. A correction by AccessLobby on what a failed restore may print was tried by them on four cases; DonLoft's repair already uses the setting they now advise.
 - 27 December, 19:32 UTC: the other teams' code asks nothing of DonLoft. Their messages could not be read this hour, because the GitHub account had used up its hourly requests; the next round reads them. DonLoft merges and switches nothing on staging before 28 December, 12:00 UTC.
 - 27 December, 18:33 UTC: the outside check of staging passed again at 18:33 (ten of ten). No newer reading of the server's free space than 12 GB. Nothing asked of DonLoft.
@@ -173,7 +174,6 @@ Main branches read on 27 December, 20:34 UTC, with the Medusa, ERPNext and Tool 
 - 27 December, 14:33 UTC: the outside check of staging passed again at 14:33 (ten of ten). Nothing asked of DonLoft. The switch to finished images still waits for Jane's yes.
 - 27 December, 13:32 UTC: nothing asked of DonLoft by the other teams. The switch to finished images still waits for Jane's yes.
 - 27 December, 12:33 UTC: the outside check of staging passed again at 12:33 (ten of ten). Nothing asked of DonLoft. The switch to finished images still waits for Jane's yes.
-- 27 December, 11:32 UTC: nothing asked of DonLoft by the other teams, and the staging server is free. The switch to finished images still waits for Jane's yes.
 
 ## How this file is updated
 
