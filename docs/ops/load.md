@@ -34,6 +34,12 @@ The API used up to 370 MB of memory.
 - The API's single processor is the first limit for opening pages, then the 10 database connections. A second copy ([copies.md](copies.md)) is the way past it.
 - A real server shares its processors with other things, and every person is a network away. Treat these as an upper bound, not a promise. Cloudflare, the storage provider and AccessLobby were not part of the test.
 
+## Many addresses at once
+
+Added on 26 December 2026: public pages (`/p/`) asked for as fast as possible, every time from a new address, as a flood of robots does. No
+limit per address stops that. One copy answered 719 a second with 100 at once, 95 in 100 within 0.16 s, and none failed. That day's computer was slower
+than the one above: public page details reached 789 a second instead of 1,339. What to do about a flood: [production](production.md#robots).
+
 ## What it found, fixed the same day
 
 - **Several files added to one workspace at the same moment could fail.** Each addition held a reference to the workspace while asking for its lock, so PostgreSQL ended all but one of them. The lock no longer conflicts with those references (`lockTree` in `api/src/entries.ts`).

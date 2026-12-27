@@ -15,6 +15,7 @@ What changed for people, newest first. DonLoft has **no public release**: everyt
 
 **Changed**
 - Somebody who signs in without a name is shown without one; their email address is never used as the name others see
+- A new person has 45 minutes, not 10, to confirm their email address and come back signed in
 
 ### 24 December 2026
 

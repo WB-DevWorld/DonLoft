@@ -8,7 +8,7 @@ Checked on 24 December 2026 against `main` at [`01b7bc1`](https://github.com/WB-
 
 | Issue | Effect | What would close it |
 | --- | --- | --- |
-| Production has never been deployed | Nothing is proven there | The [seven gates](../ops/production.md) |
+| Production has never been deployed | Nothing is proven there | The [nine gates](../ops/production.md) |
 | Files on staging's disk have no backup | A lost disk loses them | A bucket, then the copy command ([storage](../ops/storage.md)) |
 | Storage never tried with the real provider | Differences in deletes, headers and signatures may appear | The storage check in the runbook, on a throwaway bucket |
 | Moving between storages and second copies were tried only with an S3 stand-in ([runbook](../ops/storage.md)) | A real provider may be slower, charge for reads or answer differently | A second bucket with real keys on staging, and a few files moved there and back |
@@ -21,6 +21,7 @@ Checked on 24 December 2026 against `main` at [`01b7bc1`](https://github.com/WB-
 | New sign-in behaviour ([PR 76](https://github.com/WB-DevWorld/DonLoft/pull/76)) not tried by a signed-in person | Unknown | A two-minute check on staging |
 | The virus scanner is off on staging ([file safety](../33-file-safety.md)) | Files are not scanned for viruses | Check the server has 2 GB of free memory, then set `COMPOSE_PROFILES=scanner` |
 | The secret that signs media addresses is stored readable in the database unless `DONLOFT_MEDIA_SIGNING_SECRET` is set | Whoever gets a database backup can sign addresses of picture sizes | Set it in the settings before real users ([settings](../guide/CONFIGURATION.md#api-storage-and-file-safety)) |
+| Many robots at once, from many addresses, all reach the API: its limits count one address or one person | Pages could become slow for everybody | The [Cloudflare rules](../ops/production.md#robots), before opening |
 | Terms and privacy are drafts | Production refuses to build with them | The company's details and approval |
 
 ## Soon

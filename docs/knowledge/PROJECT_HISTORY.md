@@ -18,7 +18,7 @@
 | 24 December, 00:06 to 01:13 | Safer sharing, usage and costs, team workspaces and the last page checks merged |
 | 24 December, 01:59 to 10:46 | Abuse reports, evidence, link limits, moving out, clean-up rules, app kit, load test, experience standard, and this knowledge base |
 
-**Production has never been deployed** (fact, 24 December). None of the [seven gates](../ops/production.md) is closed.
+**Production has never been deployed** (fact, 24 December). None of the [nine gates](../ops/production.md) is closed.
 
 ## 1. The prototype, 0.1.0 to 0.3.3
 
@@ -208,6 +208,14 @@
 - **What and why:** the owner asked the teams to find problems together, disagree openly and write down what they agree on.
 - **Outcome:** one plan for the server; [who keeps which product file](../34-product-files.md); a set of proposed decision records. The owner has not approved the last two.
 - **Learned:** lessons [44](LESSONS_LEARNED.md#44-ask-who-is-already-building-it), [45](LESSONS_LEARNED.md#45-silence-is-not-a-yes-and-eight-yeses-can-be-one) and [49](LESSONS_LEARNED.md#49-writing-a-lesson-down-is-not-sharing-it).
+
+## 23. Sensitive files, departments and a second joined build
+
+- **PRs:** [PR 131](https://github.com/WB-DevWorld/DonLoft/pull/131) the good copy of a damaged file, [PR 133](https://github.com/WB-DevWorld/DonLoft/pull/133) rules for identity, money and legal files, and departments, [PR 134](https://github.com/WB-DevWorld/DonLoft/pull/134) asking AccessLobby who left, [PR 135](https://github.com/WB-DevWorld/DonLoft/pull/135) files of the product cycle, [PR 138](https://github.com/WB-DevWorld/DonLoft/pull/138) lessons, [PR 139](https://github.com/WB-DevWorld/DonLoft/pull/139) shops of one app kept apart. All went in together as [PR 140](https://github.com/WB-DevWorld/DonLoft/pull/140) on 26 December.
+- **What and why:** the last rules from the owner's files about who may open what, and a gap found while reading the storefront's code. They had waited for the opening, which then lost its date.
+- **Challenges:** two of them had changed how a leaver's links are closed, so one function had to serve both. The first full run found the file menu too high and one browser test that never got its made-up answers.
+- **Learned:** lessons [50](LESSONS_LEARNED.md#50-walk-the-whole-journey-with-a-clock) to [56](LESSONS_LEARNED.md#56-when-a-date-moves-look-at-everything-that-waited-for-it).
+- **Unfinished:** no signed-in person has tried them on staging. Asking AccessLobby who left is off until DonLoft has its key. The numbers of days in the rules are our defaults, open to change by the owner.
 
 ## Designed, not built
 

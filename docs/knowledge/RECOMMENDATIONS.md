@@ -26,6 +26,8 @@
 | Restore backups on a schedule | [9](LESSONS_LEARNED.md#9-a-backup-exists-once-it-has-been-restored) |
 | Let the health answer say which version runs | [11](LESSONS_LEARNED.md#11-a-green-check-must-prove-that-the-new-version-is-running) |
 | Test the API document against the server | [12](LESSONS_LEARNED.md#12-make-the-document-and-the-server-check-each-other) |
+| Put the time limits of one journey side by side, across all systems it passes | [50](LESSONS_LEARNED.md#50-walk-the-whole-journey-with-a-clock) |
+| Decide what each answer of another system does, silence included, before it may delete anything | [53](LESSONS_LEARNED.md#53-silence-must-never-delete) |
 | Decide public or private first, and what may never be written down | [24](LESSONS_LEARNED.md#24-a-public-repository-is-a-publication) |
 
 ## Parts others can reuse

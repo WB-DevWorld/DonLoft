@@ -407,3 +407,59 @@ The five that would help another team most: [1](#1-build-one-real-journey-before
 - **Cause (INFERRED):** each team was asked to write for others. Nobody's routine contained reading.
 - **Outcome:** one noticeboard for all teams, started by POII. DonLoft's round now reads the others first and records what it took over in [From other teams](FROM_OTHER_TEAMS.md).
 - **Do this:** put reading before writing in the routine. When you take something over, tell the team it came from. That is the only way they learn that it helped.
+
+### 50. Walk the whole journey with a clock
+
+- **From:** reading AccessLobby's [lesson 86](https://github.com/WB-DevWorld/AccessLobby/blob/main/docs/handoff/LESSONS_LEARNED.md), 26 December.
+- **What happened:** a new person who presses Join leaves to open a confirmation email. Its link works for 30 minutes. DonLoft forgot the started sign-in after 10, so whoever took longer came back to "This sign-in took too long".
+- **Cause (VERIFIED):** each number looked fine alone, and they live in two systems. AccessLobby's guide for apps asks for 30 minutes; our code was not compared with it again.
+- **Outcome:** a started sign-in now lives for 45 minutes: the 30 of the link, and time for the form before it. A test comes back after 40 and after 46 minutes. It has not been tried with the real AccessLobby.
+- **Do this:** write down the time limits a person passes on one journey, also those of other systems, and put them side by side. [Lesson 39](#39-two-time-limits-that-depend-on-each-other-belong-in-one-test) is the same mistake inside one system.
+
+### 51. A field can change its meaning without changing its name
+
+- **From:** AccessLobby's news about usernames, 26 December ([PR 140](https://github.com/WB-DevWorld/DonLoft/pull/140)).
+- **What happened:** when somebody signed in without a name, DonLoft showed their username to others. AccessLobby then decided that the username becomes the email address. The same line of code would have shown people's addresses.
+- **Cause (VERIFIED):** a chain of substitutes, "name, or else username, or else email". Each was harmless on the day it was written, except the last.
+- **Outcome:** without a name there is none. A test signs somebody in with an address as username. AccessLobby had told us before its production changed.
+- **Do this:** never let an identifier stand in for a name that others see. Look for every "or else" in your sign-in code. When you change what a field means, tell each app that reads it, as AccessLobby did.
+
+### 52. Ask who the customers of your customer are
+
+- **From:** reading the storefront's code for files, 25 December ([PR 139](https://github.com/WB-DevWorld/DonLoft/pull/139), [the storefront's issue 236](https://github.com/WB-DevWorld/Complicated-Storefront/issues/236)).
+- **What happened:** DonLoft kept connected apps apart. One app that serves several shops had one storage for all of them. In a rehearsal with two shops, code working for one opened the return photo of the other when given its ID.
+- **Cause (VERIFIED):** the wall stood around the party we had a contract with, not around the people whose files they are.
+- **Outcome:** an app can keep each shop in a space of its own, and another shop's ID answers "not found". No real shop had stored a file yet. The app still has to check who is asking.
+- **Do this:** for each connected customer, ask whose data they hold for others. Rehearse with two of them, and try the ID of one inside the other.
+
+### 53. Silence must never delete
+
+- **From:** closing accounts when AccessLobby says that a person left ([PR 134](https://github.com/WB-DevWorld/DonLoft/pull/134), off until it is set up).
+- **What happened:** another system's word can now start a deletion here. Its answer can also be missing, late, unknown or wrong.
+- **Cause (INFERRED):** a yes-or-no question has more than two answers as soon as it crosses a network.
+- **Outcome:** only the clear word "closed" starts the 30 days, and files go only if AccessLobby says it again in the last two hours. Errors, no answer, "unknown" and "suspended" delete nothing. A restored backup asks again and starts the days anew. Membership answers were tested only against a stand-in.
+- **Do this:** list every answer the other side can give, with "nothing" as one of them, and write down what each does. For what cannot be undone, wait, then ask a second time.
+
+### 54. A shared limit fills up one small addition at a time
+
+- **From:** the joined build of 26 December ([PR 140](https://github.com/WB-DevWorld/DonLoft/pull/140)).
+- **What happened:** two new actions made the file menu 621 pixels high where 590 fitted. "Move to Trash" was cut off until somebody scrolled. POII met the same on the same evening: two approved changes together passed their page weight limit by 0.1 KB ([their lesson 67](https://github.com/WB-DevWorld/POII/issues/446)).
+- **Cause (VERIFIED):** the pull request that added the actions had run some browser journeys, not the one that measures the menu, and said so. INFERRED: nobody owns the space that is left.
+- **Outcome:** the full run on the joined code stopped it before the merge. With a mouse, the menu may now use the height of the window.
+- **Do this:** test limits that everybody shares, such as menu height, page weight and disk space, on the joined code. Let the check print how much is left, not only that it passed.
+
+### 55. The small test database agrees with you more than the real one
+
+- **From:** two failed checks, 25 December ([PR 133](https://github.com/WB-DevWorld/DonLoft/pull/133), [PR 139](https://github.com/WB-DevWorld/DonLoft/pull/139)).
+- **What happened:** tests that passed on our own machines failed on the PostgreSQL that GitHub's checks use. In one, a function looked for its tables in a fixed place, while the tests keep each run in a place of its own. In the other, "A shop" and "An app" sort one way in one database and the other way round in the next.
+- **Cause (VERIFIED):** the code and the test each took one set-up for the only one.
+- **Outcome:** the function keeps the place it was made in, which a restore needs too. The test uses names that sort the same everywhere. A failed test also left a small server open, probably the reason why its job hung for almost four hours; tests now close what they opened when they fail as well, and the job ends after 20 minutes.
+- **Do this:** run the tests on the database you use in production, set up in the same way, before you call them green. Don't let a test depend on how letters are sorted. Make one test fail on purpose and see whether the run ends.
+
+### 56. When a date moves, look at everything that waited for it
+
+- **From:** the opening day, 23 to 26 December ([launch status](../handoff/STATUS.md)).
+- **What happened:** the opening was planned for the 26th, then the 28th, together with two shops. On the 26th those shops' own pages said that they had moved, with no new date. Six finished changes of ours were waiting until "after the 28th".
+- **Cause (INFERRED):** "after the launch" was written down as a date. The reason, a steady staging server in the days before, was easy to forget.
+- **Outcome:** the hourly look at the other teams' pages noticed it about two hours later. The owner got one question with a recommendation and chose to open with the shops. The six changes were joined, checked and merged within the hour.
+- **Do this:** beside each "wait until", write why and for whom. When the date changes, go through that list the same hour. If your date hangs on another team, read their page and ask them to tell you.
