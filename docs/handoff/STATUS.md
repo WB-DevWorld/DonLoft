@@ -2,7 +2,7 @@
 
 **Live copy: [on the working branch](https://github.com/WB-DevWorld/DonLoft/blob/claude/project-thread-95hy5z/docs/handoff/STATUS.md)**, updated every 15 minutes while work is under way. `main` gets a copy with each merge.
 
-**Updated: 27 December 2026, 01:32 UTC** · main `d0550e5`
+**Updated: 27 December 2026, 02:33 UTC** · main `d0550e5`
 
 **Opening day: not set. DonLoft opens when the Matlao and CETECH shops open** (the owner's answer on 26 December, 18:37 UTC; it was Monday 28 December). By their teams' records those shops moved away from Monday and have no new date.
 
@@ -116,7 +116,7 @@ Older and technical decisions: [technical decisions](../knowledge/TECHNICAL_DECI
 
 - Payments are not built: plans have limits, no prices.
 - Uploaded files on staging's disk are not backed up; only the database is.
-- **Space on the shared staging server:** 23 GB free on 27 December, 00:23 UTC (AccessLobby's reading), after the nightly clean-up and before DonLoft's build. All teams keep to one plan in [AccessLobby issue 367](https://github.com/WB-DevWorld/AccessLobby/issues/367). The nightly clean-up removes every unused image, so going back on staging means building the older version again.
+- **Space on the shared staging server:** 16 GB free on 27 December, 02:23 UTC (Tool Tracker's reading). All teams keep to one plan in [AccessLobby issue 367](https://github.com/WB-DevWorld/AccessLobby/issues/367). The nightly clean-up removes every unused image, so going back on staging means building the older version again.
 - **Networks on the shared staging server:** Docker has no free address range left for a new network (AccessLobby read it on 26 December). DonLoft's network exists and stays when it is updated. If it is ever removed, it needs a fixed range to start again.
 - *Not checked:* the new sign-in behaviour by a signed-in person on staging, real phones, Safari itself, a multi-gigabyte export, storage on real Backblaze B2, a real app, a real email, a team workspace with a real organization.
 
@@ -134,14 +134,14 @@ Older and technical decisions: [technical decisions](../knowledge/TECHNICAL_DECI
 
 ## Other teams
 
-Main branches read on 27 December, 01:32 UTC, with the Medusa, ERPNext and Tool Tracker live status files searched for DonLoft.
+Main branches read on 27 December, 02:33 UTC, with the Medusa, ERPNext and Tool Tracker live status files searched for DonLoft.
 
 | Team | Read at | What it means for DonLoft |
 | --- | --- | --- |
 | AccessLobby | `a06a43b` | Guests and suppliers of an organization now have an end date; DonLoft asks AccessLobby who belongs to a team, so an ended guest loses the team. Also offers 12-hour session receipts and one chosen organization per app (memberships v0.3). A move of its production to three servers is prepared, not installed. Its production still runs the 14 December release and refuses v0.3. |
 | Matlao (ContentDomains) | `d4d79da` | Now has code to take plan payments through Medusa. Uses its own media storage. No DonLoft dependency for the launch. |
 | [CETECH_Medusa](https://github.com/WB-DevWorld/CETECH_Medusa/blob/claude/project-thread-vemhgr/docs/handover/LAUNCH-STATUS.md) | `80c54d5` | Its record says the owner moved the opening of the Matlao and CETECH shops to Monday 28 December (17:21 UTC, 24 December); On 26 December its record changed: neither shop opens on Monday, and the new date is not set. DonLoft opens with them (the owner, 26 December). The shop launches on three new production servers, which are set up and passed their crash tests; the shop itself is not open yet. Asks nothing of DonLoft. |
-| [ERPNext](https://github.com/WB-DevWorld/CETECH-ERPNext/blob/claude/launch-status/docs/status/LAUNCH_STATUS.md), commerce bridge, PIM | `49c0df6`, `247325c`, `48c6ba1` | Shop launch. Product pictures now go to their own shared picture store on Cloudflare R2, not to DonLoft. No dependency found. |
+| [ERPNext](https://github.com/WB-DevWorld/CETECH-ERPNext/blob/claude/launch-status/docs/status/LAUNCH_STATUS.md), commerce bridge, PIM | `6c69969`, `1124aa0`, `170242b` | Shop launch. Product pictures now go to their own shared picture store on Cloudflare R2, not to DonLoft. No dependency found. |
 | [Tool Tracker](https://github.com/WB-DevWorld/Tool-Tracker/blob/claude/project-thread-7tqevz/docs/handoff/LAUNCH-STATUS.md) | `f5ba6ac` | By its own record, the owner signed in to its staging with AccessLobby at 13:04 UTC on 24 December, and it worked. Its file attachments through DonLoft are merged, off until connected, and not part of its launch. Next for DonLoft: its registration as a service, then the connection on our Developers page. |
 | POII, Monitoring-Stack | `0c41042`, `24a29f6` | No dependency found. Monitoring does not watch DonLoft. |
 
@@ -160,6 +160,7 @@ Main branches read on 27 December, 01:32 UTC, with the Medusa, ERPNext and Tool 
 
 ## Update log
 
+- 27 December, 02:33 UTC: the outside check of staging passed again at 02:33. 16 GB is free there after three teams' builds. Nothing asked of DonLoft.
 - 27 December, 01:32 UTC: looked at the other teams' repositories; nothing asked of DonLoft.
 - 27 December, 01:15 UTC: the longer sign-in time (142) is on staging, and the outside check passed all ten points there. 23 GB was free after the nightly clean-up. Nothing asked of DonLoft.
 - 26 December, 23:34 UTC: the longer sign-in time (141), the robot steps and a load test with many addresses are joined in one build, whose checks start now. It goes to staging after the nightly clean-up, from 01:00 UTC. Nothing asked of DonLoft.
@@ -169,7 +170,6 @@ Main branches read on 27 December, 01:32 UTC, with the Medusa, ERPNext and Tool 
 - 26 December, 21:34 UTC: the outside check of staging passed again, and DonLoft's code works with AccessLobby's newest staging release (25 of 25). Our next small build has the first place after the nightly clean-up. Nothing asked of DonLoft.
 - 26 December, 21:22 UTC: the owner asked whether robots could overload DonLoft. We read the code: the site is ready-made files, and the API limits one address and one person, but not many addresses at once. The [production guide](../ops/production.md#robots) now has the Cloudflare steps to do before opening.
 - 26 December, 20:32 UTC: all full checks on main passed for the joined build, and the app kit 0.3.0 is released. 12 GB is free on staging after our build, so the next one (141) waits for the nightly clean-up. Nothing asked of DonLoft.
-- 26 December, 19:35 UTC: the six joined pieces (140) are on staging, and the outside check passed all ten points there. DonLoft's new code works with AccessLobby's staging version (25 of 25). 14 GB was free there at 19:18, before our build; asked for a new reading.
 
 ## How this file is updated
 
