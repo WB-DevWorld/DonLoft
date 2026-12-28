@@ -8,6 +8,8 @@ What changed for people, newest first. DonLoft has **no public release**: everyt
 
 **Changed**
 - DonLoft stays up while its database restarts. For those seconds it asks you to try again, and then goes on by itself
+- A broken page link or unusable text is refused with a reason, instead of "something went wrong"
+- Limits on too many requests count visitors who go past Cloudflare by their real address
 
 ### 26 December 2026
 

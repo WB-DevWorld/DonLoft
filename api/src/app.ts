@@ -7,7 +7,8 @@ import { authenticate, type Actor } from './auth.ts'
 import type { Config } from './config.ts'
 import { DatabaseUnavailable, type Db } from './db.ts'
 import { heldError } from './holds.ts'
-import { clientIp, enforce, RateLimiter } from './ratelimit.ts'
+import { arrival } from './cloudflare.ts'
+import { CLOUDFLARE_HEADER, clientIp, enforce, RateLimiter } from './ratelimit.ts'
 import { ApiError, badRequest, notFound } from './errors.ts'
 import { Meter, meterTransfers } from './meter.ts'
 import { createMetrics, logOptions, metricsRoute, observeRequests } from './observe.ts'
@@ -127,9 +128,14 @@ export function buildApp(deps: Deps, opts: AppOptions = {}): FastifyInstance {
   const perIp = new RateLimiter(deps.db, 'ip', deps.config.rateLimitPerIp, 60_000)
   const perPerson = new RateLimiter(deps.db, 'person', deps.config.rateLimitPerPerson, 60_000)
   const signIns = new RateLimiter(deps.db, 'sign-in', deps.config.signInLimitPerIp, 60_000)
+  let saidUnknown = false
   app.addHook('onRequest', async (req) => {
     if (req.url === '/health' || (deps.config.metrics && req.url === '/metrics')) return
     const ip = clientIp(req, deps.config.clientIpHeader)
+    if (!saidUnknown && deps.config.clientIpHeader === CLOUDFLARE_HEADER && arrival(req.ip, req.headers).through === 'unknown') {
+      saidUnknown = true
+      req.log.warn('the address limits cannot tell whether requests come through Cloudflare (docs/ops/production.md)')
+    }
     await enforce(perIp, ip)
     if (req.url.startsWith('/auth/login')) await enforce(signIns, ip)
   })
