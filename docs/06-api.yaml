@@ -838,6 +838,33 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/Entries'}
         default: {$ref: '#/components/responses/Error'}
+  /v1/scopes/{scopeId}/search:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
+    get:
+      operationId: searchFiles
+      tags: [Files]
+      summary: Search names and the words inside files
+      description: >-
+        Viewer. Best first, with no further pages. Leaves out Trash, department folders you are not in,
+        and files that wait for or failed the safety check. A file with a label is found by its name only.
+      security: [{session: []}, {testPerson: []}]
+      parameters:
+      - name: query
+        in: query
+        required: true
+        description: Words to look for. The last may be unfinished. Quotes keep words together, a minus leaves a word out.
+        schema: {type: string, minLength: 2, maxLength: 256}
+      - name: limit
+        in: query
+        schema: {type: integer, minimum: 1, maximum: 50, default: 20}
+      responses:
+        '200':
+          description: What was found
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Found'}
+        default: {$ref: '#/components/responses/Error'}
   /v1/scopes/{scopeId}/folders:
     parameters:
     - $ref: '#/components/parameters/scopeId'
@@ -5785,6 +5812,26 @@ components:
           type: array
           items: {$ref: '#/components/schemas/Entry'}
         nextCursor: {$ref: '#/components/schemas/NextCursor'}
+    Found:
+      type: object
+      additionalProperties: false
+      required: [items, complete]
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [match, item]
+            properties:
+              match:
+                type: string
+                enum: [name, text]
+                description: Whether its name or the words inside were found.
+              item: {$ref: '#/components/schemas/Entry'}
+        complete:
+          type: boolean
+          description: False while the words of some files are still being read, so more may be found soon.
     Media:
       type: object
       additionalProperties: false

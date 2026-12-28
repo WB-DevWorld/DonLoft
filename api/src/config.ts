@@ -15,6 +15,10 @@ export interface Config {
   scanner: { host: string; port: number } | null
   /** Larger files are not sent to the scanner. Its own limits must be at least this. */
   scanMaxBytes: number
+  /** The socket of the closed service that opens documents, or empty while there is none (docs/document-previews.md). */
+  documents: string
+  /** Whether files are found by the words inside them (docs/text-search.md). */
+  textSearch: boolean
   /** Days an item stays in trash before it is emptied automatically; 0 keeps trash until emptied by hand. */
   trashRetentionDays: number
   /** Days between asking to close an account and its end. Until then the person can change their mind. */
@@ -174,6 +178,10 @@ function emailConfig(env: NodeJS.ProcessEnv): EmailConfig | null {
   return { host, port, tls, user: env.DONLOFT_SMTP_USER ?? '', password: env.DONLOFT_SMTP_PASSWORD ?? '', from }
 }
 
+/** Whether COMPOSE_PROFILES, the deploy's switch for optional containers, starts this one. */
+const started = (env: NodeJS.ProcessEnv, profile: string) =>
+  (env.COMPOSE_PROFILES ?? '').split(',').some((p) => p.trim() === profile || p.trim() === '*')
+
 /** host:port, or only a host when it listens on clamd's usual port. */
 function scannerAt(v = ''): Config['scanner'] {
   if (!v.trim()) return null
@@ -207,8 +215,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     maxUploadBytes: int(env.DONLOFT_MAX_UPLOAD_BYTES, 5 * 1024 ** 3),
     partSize: int(env.DONLOFT_PART_SIZE, 8 * 1024 ** 2),
     uploadTtlSeconds: int(env.DONLOFT_UPLOAD_TTL_SECONDS, 24 * 3600),
-    scanner: scannerAt(env.DONLOFT_SCANNER),
+    scanner: scannerAt(env.DONLOFT_SCANNER || (started(env, 'scanner') ? 'scanner:3310' : '')),
     scanMaxBytes: int(env.DONLOFT_SCAN_MAX_BYTES, 512 * 1024 ** 2),
+    documents: env.DONLOFT_DOCUMENTS || (started(env, 'documents') ? '/run/documents/socket' : ''),
+    textSearch: env.DONLOFT_TEXT_SEARCH !== 'off',
     trashRetentionDays: int(env.DONLOFT_TRASH_RETENTION_DAYS, 30),
     accountClosingDays: atLeastOne('DONLOFT_ACCOUNT_CLOSING_DAYS', int(env.DONLOFT_ACCOUNT_CLOSING_DAYS, ACCOUNT_CLOSING_DAYS)),
     rateLimitPerPerson: int(env.DONLOFT_RATE_LIMIT_PER_PERSON, 600),
