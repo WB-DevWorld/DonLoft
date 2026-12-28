@@ -13,6 +13,13 @@ import { browserType, isFault, ownAnswers } from './browser.mjs'
 import { cspWithApi } from '../../scripts/csp.mjs'
 import { journeyStorage } from './storage-edge.mjs'
 
+// A part goes through the server, or straight to storage when E2E_S3_ENDPOINT is set.
+const THIRD_PART = /\/parts\/3$|[?&]partNumber=3(&|$)/
+const partOf = (q) => {
+  const url = new URL(q.url())
+  return url.searchParams.get('partNumber') ?? url.pathname.split('/').at(-1)
+}
+
 const API = 'http://127.0.0.1:8797'
 const WEB_PORT = 8796
 const WEB = `http://127.0.0.1:${WEB_PORT}`
@@ -369,16 +376,16 @@ try {
   const picker = 'input[aria-label="Upload files"]'
   await road.waitForSelector(picker, { state: 'attached' })
   writeFileSync(join(work, 'trip.mov'), randomBytes(20 * 1024 * 1024))
-  await road.route('**/uploads/*/parts/3', (route) => route.abort())
+  await road.route(THIRD_PART, (route) => route.abort())
   await road.setInputFiles(picker, join(work, 'trip.mov'))
   await road.waitForSelector('text=Waiting for the connection')
   await road.click('button[aria-label="Pause trip.mov"]')
   await road.waitForSelector('.trf-status:has-text("Paused at 80%")')
-  await road.unroute('**/uploads/*/parts/3')
+  await road.unroute(THIRD_PART)
   await road.reload()
   await road.waitForSelector('text=Choose the original file to continue')
   const rest = []
-  const sees = (q) => q.method() === 'PUT' && rest.push(q.url().split('/').at(-1))
+  const sees = (q) => q.method() === 'PUT' && rest.push(partOf(q))
   road.on('request', sees)
   await road.setInputFiles('input[aria-label="Choose original file"]', [])
   const [choosing] = await Promise.all([
@@ -645,16 +652,16 @@ try {
   await page.click('button:has-text("Send more files")')
   writeFileSync(join(work, 'film.mov'), randomBytes(20 * 1024 * 1024))
   await page.setInputFiles('input[aria-label="Select request files"]', join(work, 'film.mov'))
-  await page.route('**/uploads/*/parts/3', (route) => route.abort())
+  await page.route(THIRD_PART, (route) => route.abort())
   await page.click('button:has-text("Send file")')
   await page.waitForSelector('text=Waiting for the connection')
   await page.click('button:has-text("Stop")')
   await page.waitForSelector('[role="alert"]:has-text("Press Send to carry on")')
-  await page.unroute('**/uploads/*/parts/3')
+  await page.unroute(THIRD_PART)
   await page.reload()
   await page.setInputFiles('input[aria-label="Select request files"]', join(work, 'film.mov'))
   const sentParts = []
-  const count = (q) => q.method() === 'PUT' && sentParts.push(q.url().split('/').at(-1))
+  const count = (q) => q.method() === 'PUT' && sentParts.push(partOf(q))
   page.on('request', count)
   await page.click('button:has-text("Send file")')
   await page.waitForSelector('text=Files received')
