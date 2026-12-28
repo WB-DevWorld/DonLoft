@@ -14,28 +14,18 @@ import {
 } from 'lucide-react'
 import { noAnswer, type LeftOut, type SentLink } from '../lib/api'
 import type { RemoteSession } from '../lib/remote'
+import { waysFor, type Way } from '../lib/send'
 import { bytes, type Item } from '../lib/types'
 import { dateTime } from './Actions'
 import { Choice, Modal, TypeIcon } from './Visual'
 import './access-v2.css'
 import './send.css'
 
-export type Way = 'send' | 'invite' | 'publish'
 const WAYS = {
   send: { icon: Link2, name: 'Send a link' },
   invite: { icon: UserRound, name: 'Invite a person' },
   publish: { icon: Globe2, name: 'Publish' },
 }
-/** Which ways there are for what was chosen. A sensitive document only goes to people by name. */
-export const waysFor = (chosen: Item[]): Way[] =>
-  chosen.length !== 1
-    ? ['send']
-    : chosen[0]!.sensitive
-      ? ['invite']
-      : chosen[0]!.folder
-        ? ['send', 'invite']
-        : ['send', 'invite', 'publish']
-
 export function SendWays({
   ways,
   now,

@@ -464,11 +464,12 @@ export function useWorkspace({ view, online, busy, notify, closed, remember }: P
     const s = remote.current
     if (!s) throw Error('Sign in again to upload.')
     let name: string
+    let saved: { fileId: string }
     if (target.replaceId) {
       const e = entries.current.get(target.replaceId)
       if (!e) throw Error('Original file unavailable.')
       name = e.name
-      await s.api.upload(s.scope, file, { replace: e }, onProgress, signal, carry)
+      saved = await s.api.upload(s.scope, file, { replace: e }, onProgress, signal, carry)
       history.current.delete(e.id)
     } else {
       const parts = target.path.split('/').map(clean),
@@ -501,10 +502,12 @@ export function useWorkspace({ view, online, busy, notify, closed, remember }: P
         parent = e.id
       }
       name = unique(state.current.items, s.space, parent, leaf)
-      await s.api.upload(s.scope, file, { name, parentId: parent }, onProgress, signal, carry)
+      const to = { name, parentId: parent }
+      saved = await s.api.upload(s.scope, file, to, onProgress, signal, carry)
     }
     await reload()
     notify((target.replaceId ? 'Updated ' : 'Uploaded ') + name)
+    return saved.fileId
   }
   /** What arrived of a cancelled upload is removed now, not when it expires. */
   function forgetUpload(id: string) {

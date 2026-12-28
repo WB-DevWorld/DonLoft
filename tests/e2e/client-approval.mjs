@@ -82,7 +82,7 @@ try {
     await page.goto(WEB + '/#signin')
     await page.fill('input', name)
     await page.click('button:has-text("Continue")')
-    await page.waitForSelector(`text=Welcome back, ${name}`)
+    await page.waitForSelector(`text=/Welcome( back)?, ${name}/`)
     return page
   }
   // An address set while the page is still starting is put back by the router in WebKit.
@@ -134,7 +134,7 @@ try {
   await go(ama, 'private')
   await add(ama, [['logo.txt', 'First idea']])
   await file(ama, 'logo.txt').waitFor()
-  await menu(ama, 'logo.txt', '/^Share$/')
+  await menu(ama, 'logo.txt', '/^Manage access$/')
   const links = ama.locator('dialog[open] section[aria-label="Review links"]')
   await links.getByLabel('Review version').selectOption('Follow edits')
   await links.getByText('Ask for approval').click()

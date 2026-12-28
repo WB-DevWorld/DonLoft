@@ -16,6 +16,8 @@ A sensitive document only offers "Invite a person". Review links, for comments o
 
 Somebody new meets this first: with no files, Home says "Send your first file", and once the chosen files are uploaded the Send panel opens by itself. With up to five files and nothing shared yet, Home still offers it.
 
+Files sent to DonLoft from an Android phone's share menu can go straight on: **Save and send a link** saves them in Private and opens the Send panel with them once all are uploaded.
+
 Pressing "Create link" again after a lost answer finds the same link. A file in a live delivery counts as shared: its entry says in how many (`deliveries`), Manage access lists them, and Make private takes the file out of all of them.
 
 ## What is fixed when it is sent

@@ -53,7 +53,7 @@ import RemotePeople from '../components/RemotePeople'
 import SensitiveDialog from '../components/SensitiveDialog'
 import { departmentOf } from '../lib/departments'
 import DepartmentDialog from '../components/DepartmentDialog'
-import SendPanel, { SendWays, SentLinks, waysFor } from '../components/Send'
+import { waysFor } from '../lib/send'
 import ReviewLinks from '../components/ReviewLinks'
 import PageSettings from '../components/PageSettings'
 import { ReportDialog } from '../components/Report'
@@ -145,6 +145,11 @@ const Developers = dynamic(() => import('../components/Developers'), { ssr: fals
 const Webhooks = dynamic(() => import('../components/Webhooks'), { ssr: false })
 const Delivery = dynamic(() => import('../components/Delivery'), { ssr: false })
 // Only the people who run DonLoft open these pages, so nobody else downloads them.
+const SendPanel = dynamic(() => import('../components/Send'), { ssr: false })
+const SendWays = dynamic(() => import('../components/Send').then((m) => m.SendWays), { ssr: false })
+const SentLinks = dynamic(() => import('../components/Send').then((m) => m.SentLinks), {
+  ssr: false,
+})
 const SharedIn = dynamic(() => import('../components/SharedIn'), { ssr: false })
 const Requests = dynamic(() => import('../components/Requests').then((m) => m.Requests), {
   ssr: false,
@@ -786,6 +791,13 @@ export default function Home() {
     choose(ids)
     action(a)
   }
+  // Files that were uploaded to be sent: once they are here and no other dialog is open, go on to the link.
+  const [uploaded, sendNext] = useState<string[]>()
+  useEffect(() => {
+    if (!uploaded || mode || !uploaded.every((id) => items.some((x) => x.id === id))) return
+    sendNext(undefined)
+    ask('send', uploaded)
+  })
   const finish = () => {
     prefer('')
     action(undefined)
@@ -2215,6 +2227,14 @@ export default function Home() {
             transfers.current?.add(files, { space, parent: null })
             go('private')
           }}
+          send={
+            connected
+              ? (files) => {
+                  transfers.current?.add(files, { space, parent: null }, sendNext)
+                  go('private')
+                }
+              : undefined
+          }
           close={() => setSharedIn(false)}
         />
       )}

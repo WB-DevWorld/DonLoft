@@ -342,13 +342,15 @@ try {
   // Files from the phone's share menu: the service worker keeps them, and the person says where to.
   // Only Android's Chromium browsers offer this, and in WebKit this page has no service worker.
   if (browserType.name() === 'chromium') {
-    await page.evaluate(async () => {
-      await navigator.serviceWorker.ready
-      const form = new FormData()
-      form.append('files', new File(['from the gallery'], 'gallery.jpg', { type: 'image/jpeg' }))
-      form.append('files', new File(['a clip'], 'clip.mp4', { type: 'video/mp4' }))
-      await fetch('/share', { method: 'POST', body: form })
-    })
+    const fromPhone = () =>
+      page.evaluate(async () => {
+        await navigator.serviceWorker.ready
+        const form = new FormData()
+        form.append('files', new File(['from the gallery'], 'gallery.jpg', { type: 'image/jpeg' }))
+        form.append('files', new File(['a clip'], 'clip.mp4', { type: 'video/mp4' }))
+        await fetch('/share', { method: 'POST', body: form })
+      })
+    await fromPhone()
     const share = async (button) => {
       await page.goto(WEB + '/?shared=1')
       await page.waitForSelector('dialog[open]:has-text("These 2 files")')
@@ -360,11 +362,20 @@ try {
       (await server()).filter((x) => ['gallery.jpg', 'clip.mp4'].includes(x.name))
     await until(async () => (await arrived()).length === 2, 'the shared files')
     assert.equal(await page.evaluate(() => caches.has('donloft-shared')), false)
-    for (const x of await arrived())
-      await fetch(`${API}/v1/scopes/${scope}/items/${x.id}/trash`, {
-        method: 'POST',
-        headers: { ...H, 'If-Match': `"${x.revision}"`, 'Idempotency-Key': randomUUID() },
-      })
+    const discard = async () => {
+      for (const x of await arrived())
+        await fetch(`${API}/v1/scopes/${scope}/items/${x.id}/trash`, {
+          method: 'POST',
+          headers: { ...H, 'If-Match': `"${x.revision}"`, 'Idempotency-Key': randomUUID() },
+        })
+    }
+    await discard()
+    // The same again, and straight on to a link to both.
+    await fromPhone()
+    await share('Save and send a link')
+    await page.waitForSelector('dialog[open]:has-text("2 items")')
+    await page.click('dialog[open] button[aria-label="Close"]')
+    await discard()
     await page.reload()
   }
 
