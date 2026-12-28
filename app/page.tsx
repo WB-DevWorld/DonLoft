@@ -131,6 +131,7 @@ const pageTitles: Record<string, string> = {
   drop: 'Send files',
   gallery: 'Collection',
   delivery: 'Files for you',
+  client: 'Your page',
   integrations: 'Connected apps',
   limits: 'Workspaces and plans',
   pick: 'Choose a file',
@@ -143,6 +144,8 @@ const empty: Model = { items: [], events: [] }
 const Developers = dynamic(() => import('../components/Developers'), { ssr: false })
 const Webhooks = dynamic(() => import('../components/Webhooks'), { ssr: false })
 const Delivery = dynamic(() => import('../components/Delivery'), { ssr: false })
+const ClientPage = dynamic(() => import('../components/ClientPage'), { ssr: false })
+const ClientPages = dynamic(() => import('../components/ClientPages'), { ssr: false })
 const Receipt = dynamic(() => import('../components/Receipt'), { ssr: false })
 // Only the people who run DonLoft open these pages, so nobody else downloads them.
 const SharedIn = dynamic(() => import('../components/SharedIn'), { ssr: false })
@@ -1062,6 +1065,8 @@ export default function Home() {
   }
   if (connected && section === 'delivery' && slug)
     return <Delivery key={slug} token={slug} signed={signed} go={go} />
+  if (connected && section === 'client' && slug)
+    return <ClientPage key={slug} token={slug} signed={signed} go={go} />
   if (connected && section === 'receipt' && slug && signed && remote.current)
     return <Receipt key={resolved} at={resolved} session={remote.current} go={go} />
   if (connected && (section === 'drop' || section === 'gallery') && slug) {
@@ -1617,11 +1622,21 @@ export default function Home() {
                 upload={() => picker('files')}
               />
             ) : page === 'Requests' ? (
-              <Requests
-                key={space}
-                {...requestProps}
-                email={remote.current?.sendsEmail ? remote.current.email : undefined}
-              />
+              <>
+                <Requests
+                  key={space}
+                  {...requestProps}
+                  email={remote.current?.sendsEmail ? remote.current.email : undefined}
+                />
+                {connected && remote.current && mayEdit && (
+                  <ClientPages
+                    key={'clients-' + space}
+                    session={remote.current}
+                    requests={(model.requests ?? []).filter((r) => r.space === space)}
+                    {...{ items, notify }}
+                  />
+                )}
+              </>
             ) : page === 'Collections' ? (
               <Collections
                 key={space}

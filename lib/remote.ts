@@ -402,6 +402,31 @@ export async function loadGallery(
 }
 
 /** Several files behind one link, as whoever opens it sees them (docs/35-deliveries.md). */
+/** What a client sees on their own page (docs/client-pages.md). */
+export type ForClient = {
+  name: string
+  sender: string
+  message?: string
+  logo: boolean
+  expiresAt: string
+  deliveries: {
+    token: string
+    title: string
+    sentAt: string
+    expiresAt: string
+    files: number
+    answers: boolean
+    lastAnswer?: VisitorAnswer['answer']
+  }[]
+  requests: { token: string; title: string; expiresAt: string }[]
+}
+export async function loadClientPage(token: string): Promise<ForClient> {
+  const r = await visit(`client/${encodeURIComponent(token)}`)
+  if (!r.ok) throw await linkProblem(r)
+  return r.json()
+}
+export const clientLogo = (token: string) =>
+  anonBlob(`/v1/links/client/${encodeURIComponent(token)}/logo`)
 export type Delivered = {
   title: string
   message?: string
@@ -1131,6 +1156,7 @@ const staffNoun: Record<string, string> = {
   collection: 'DonLoft blocked collection ',
   request: 'DonLoft blocked file request ',
   delivery: 'DonLoft blocked the link to ',
+  client: 'DonLoft blocked the client page for ',
 }
 /** One line of the workspace history, in the words the Activity page shows. */
 export function activityOf(a: ServerActivity, space: Space = 'personal'): Activity {
@@ -1182,13 +1208,17 @@ export function activityOf(a: ServerActivity, space: Space = 'personal'): Activi
     'delivery.ended': verb('ended the link to ' + quoted),
     'delivery.approved': 'A client approved ' + quoted,
     'delivery.changes': 'A client asked for changes to ' + quoted,
+    'client.opened': verb('made a client page for ' + quoted),
+    'client.ended': verb('withdrew the client page for ' + quoted),
     'handoff.created': verb('gave ' + name + ' to ' + (a.detail.app ?? 'an app')),
     'handoff.ended': verb('stopped ' + (a.detail.app ?? 'an app') + ' from downloading ' + name),
     'export.started': verb('started copying this workspace to another storage'),
     'export.finished': verb('finished copying this workspace to another storage'),
     'staff.blocked':
       (staffNoun[String(a.detail.kind)] ?? 'DonLoft blocked ' + name) +
-      (['collection', 'request', 'delivery'].includes(String(a.detail.kind)) ? quoted : '') +
+      (['collection', 'request', 'delivery', 'client'].includes(String(a.detail.kind))
+        ? quoted
+        : '') +
       '. ' +
       (a.detail.message ?? ''),
     'staff.unblocked':

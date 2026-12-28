@@ -121,6 +121,10 @@ test('when the time is over the files, the names and the access are gone, and te
   await s.db.query(`INSERT INTO public_page (token, scope_id, title) VALUES ($1, $2, 'My-page-title')`, [token, f.scope])
   assert.equal((await send('tola', 'POST', `${f.item}/invites`, { email: 'nana@example.com', versionId: f.version })).statusCode, 201)
   await send('tola', 'POST', `/scopes/${f.scope}/folders`, { name: 'Secret-plans', parentId: null })
+  const sent = (await send('tola', 'POST', `/scopes/${f.scope}/deliveries`, { items: [{ itemId: f.id }], days: 7 })).json().id as string
+  const page = await send('tola', 'POST', `/scopes/${f.scope}/client-pages`, { name: 'Client-name', sender: 'Sender-name', days: 90, items: [{ kind: 'delivery', id: sent }] })
+  assert.equal(page.statusCode, 201, page.body)
+  const client = 'client/' + (page.json().token as string)
   await send('tola', 'POST', `/scopes/${f.scope}/uploads`, { name: 'half-sent', parentId: null, bytes: 5 })
   await s.db.query(`UPDATE principal SET display_name = 'Tola Unique' WHERE id = $1`, [await idOf('tola')])
   await s.db.query(`INSERT INTO identity_link (principal_id, issuer, subject) VALUES ($1, 'i', 'tola-subject')`, [await idOf('tola')])
@@ -128,10 +132,12 @@ test('when the time is over the files, the names and the access are gone, and te
   const digest = createHash('sha256').update('private-diary').digest('hex')
   const bytesBefore = (s.store as MemoryStore).keys().length
   const tracesIn = (all: string[]) =>
-    all.filter((l) => /private-diary|My-page-title|Tola Unique|dev:tola|tola-subject|nana@|Secret-plans|half-sent/.test(l) || l.includes(digest))
+    all.filter((l) => /private-diary|My-page-title|Tola Unique|dev:tola|tola-subject|nana@|Secret-plans|Client-name|Sender-name|half-sent/.test(l) || l.includes(digest))
   assert.ok(tracesIn(await everything()).length > 8, 'there is something to delete')
 
+  assert.equal((await visit(client)).statusCode, 200)
   const c = await close('tola')
+  assert.equal((await visit(client)).statusCode, 404, 'the client page closes at once')
   assert.deepEqual(c.teams, [{ name: 'Harbour' }])
   assert.equal((await read('tola', teamFile)).statusCode, 200, 'the team stays open until the day')
   await timePasses(id)

@@ -22,7 +22,7 @@ export function isRecipient(route: string) {
   const [kind, token] = route.split('/')
   return (
     ((kind === 'gallery' || kind === 'drop') && Boolean(token)) ||
-    (kind === 'delivery' && Boolean(token)) ||
+    ((kind === 'delivery' || kind === 'client') && Boolean(token)) ||
     kind === 'review' ||
     (kind === 'public' && Boolean(token))
   )

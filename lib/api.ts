@@ -88,6 +88,41 @@ export interface DeliveryReceipt extends ReceiptFields {
     files: { itemId: string; versionId: string; sha256: string; name: string }[]
   })[]
 }
+/** A link with several files, as its workspace sees it in a list. */
+export interface SentDelivery {
+  id: string
+  title: string
+  expiresAt: string
+}
+/** One private page for one client (docs/client-pages.md). */
+export interface ClientPageInfo {
+  id: string
+  token: string
+  name: string
+  sender: string
+  message?: string
+  createdAt: string
+  expiresAt: string
+  hasPassword: boolean
+  logo?: { itemId: string; versionId: string }
+  items: {
+    kind: 'delivery' | 'request'
+    id: string
+    title: string
+    expiresAt: string
+    /** The client sees only what is live. */
+    live: boolean
+  }[]
+  takenDown?: Blocked
+}
+interface ClientPageBody {
+  name: string
+  sender: string
+  message?: string
+  days: 30 | 90 | 365
+  password?: string
+  logo?: { itemId: string; versionId: string }
+}
 export interface ClientAnswer extends VisitorAnswer {
   id: string
   linkId: string
@@ -713,12 +748,12 @@ export type ReportBody = {
   versionId?: string
   allowOpen?: boolean
 }
-export type TargetKind = 'file' | 'collection' | 'request' | 'delivery'
+export type TargetKind = 'file' | 'collection' | 'request' | 'delivery' | 'client'
 export type Report = {
   id: string
   workspaceId: string
   kind: TargetKind
-  via: 'public' | 'review' | 'gallery' | 'request' | 'shared' | 'delivery'
+  via: 'public' | 'review' | 'gallery' | 'request' | 'shared' | 'delivery' | 'client'
   reason: ReportReason
   state: 'open' | 'closed'
   outcome?: 'taken_down' | 'no_action'
@@ -788,7 +823,7 @@ export type AuditRecord = {
 export type Lookup = {
   workspace: SupportWorkspace
   file?: SupportFile
-  place?: { kind: 'collection' | 'request' | 'delivery'; id: string }
+  place?: { kind: 'collection' | 'request' | 'delivery' | 'client'; id: string }
   uploads: {
     id: string
     fileId: string
@@ -878,7 +913,7 @@ export const unanswered = () =>
 /** How long a list or a change to sharing may take. File contents and long jobs have no limit. */
 export const ANSWER_MS = 45_000
 const SHARING =
-  /\/(access|invites|grants|review-links?|publication|handoffs|collections|requests|marks)(\/|$)/
+  /\/(access|invites|grants|review-links?|publication|handoffs|collections|requests|marks|deliveries|client-pages)(\/|$)/
 
 /** The API address baked in at build time; empty means the Server page shows setup help. */
 export const configuredApi = (process.env.NEXT_PUBLIC_API_URL ?? '').replace(/\/+$/, '')
@@ -1448,6 +1483,31 @@ export function apiClient({ base, person, csrf, onEnded, fetch: f = fetch }: Api
       (await json<{ items: LinkReceipt[] }>('GET', `/scopes/${s}/items/${id}/receipts`)).items,
     deliveryReceipt: (s: string, id: string) =>
       json<DeliveryReceipt>('GET', `/scopes/${s}/deliveries/${id}/receipt`),
+    /** The newest 100 live links with several files. */
+    deliveries: async (s: string) =>
+      (await json<{ items: SentDelivery[] }>('GET', `/scopes/${s}/deliveries?limit=100`)).items,
+    clientPages: async (s: string) =>
+      (await json<{ items: ClientPageInfo[] }>('GET', `/scopes/${s}/client-pages`)).items,
+    /** The same key for a second try, so that a lost answer never makes two pages. */
+    createClientPage: (s: string, body: ClientPageBody, key: string) =>
+      json<ClientPageInfo>('POST', `/scopes/${s}/client-pages`, {
+        body,
+        headers: { 'Idempotency-Key': key },
+      }),
+    /** Null removes the password or the logo; what is left out stays. */
+    changeClientPage: (
+      s: string,
+      id: string,
+      body: Partial<Omit<ClientPageBody, 'password' | 'logo'>> & {
+        password?: string | null
+        logo?: ClientPageBody['logo'] | null
+      },
+    ) => json<ClientPageInfo>('PATCH', `/scopes/${s}/client-pages/${id}`, { body }),
+    addToClientPage: (s: string, id: string, body: { kind: 'delivery' | 'request'; id: string }) =>
+      json<ClientPageInfo>('POST', `/scopes/${s}/client-pages/${id}/items`, { body }),
+    takeOffClientPage: (s: string, id: string, linkedId: string) =>
+      call('DELETE', `/scopes/${s}/client-pages/${id}/items/${linkedId}`),
+    endClientPage: (s: string, id: string) => call('DELETE', `/scopes/${s}/client-pages/${id}`),
     /** Null removes the password or the limit; what is left out stays. */
     changeReviewLink: (
       s: string,

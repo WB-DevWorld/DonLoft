@@ -28,7 +28,7 @@ The sender can ask for approval (`answers`): whoever opens the link then [approv
 | Who sent it loses a department | Loses the files of that department |
 | A database backup is restored | Everything ended since stays ended (`deploy/backup/backup.sh`) |
 
-Earlier versions that a live delivery uses are kept by the [clean-up](32-keeping-files.md).
+Earlier versions that a live delivery uses are kept by the [clean-up](32-keeping-files.md). A live delivery can also stand on a [client page](client-pages.md), which leads to the same link and opens nothing by itself.
 
 ## What the receiver sees
 

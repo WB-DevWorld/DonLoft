@@ -613,7 +613,16 @@ export function dateTime(t: number) {
   })
 }
 
-export function LocalLink({ token, published = false }: { token: string; published?: boolean }) {
+export function LocalLink({
+  token,
+  published = false,
+  at = 'review',
+}: {
+  token: string
+  published?: boolean
+  /** The page that opens it. */
+  at?: 'review' | 'client'
+}) {
   const [state, setState] = useState<'idle' | 'copied' | 'manual'>('idle')
   useEffect(() => {
     if (state !== 'copied') return
@@ -623,7 +632,7 @@ export function LocalLink({ token, published = false }: { token: string; publish
   const url =
     connected && published
       ? publicAddress(token)
-      : location.origin + location.pathname + (published ? '#public/' : '#review/') + token
+      : location.origin + location.pathname + (published ? '#public/' : '#' + at + '/') + token
   return (
     <>
       <div className="dl-link-controls">

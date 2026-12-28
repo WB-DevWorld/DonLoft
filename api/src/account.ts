@@ -292,6 +292,8 @@ async function erase(q: Queryable, scopeId: string): Promise<boolean> {
     [scopeId],
   )
   await q.query(`UPDATE delivery_item SET removed_at = coalesce(removed_at, now()), name = 'Deleted', folder = '' WHERE scope_id = $1`, [scopeId])
+  await q.query('DELETE FROM client_page_item WHERE scope_id = $1', [scopeId])
+  await q.query('DELETE FROM client_page WHERE scope_id = $1', [scopeId])
   await endHandoffs(q, 'h.scope_id = $1', [scopeId])
   await q.query('UPDATE file_handoff SET note = NULL WHERE scope_id = $1 AND note IS NOT NULL', [scopeId])
   await q.query('DELETE FROM file_pick WHERE app_scope_id = $1', [scopeId])

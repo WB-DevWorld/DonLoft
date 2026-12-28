@@ -35,6 +35,8 @@ select 'link', count(*) from file_link where kind = 'review' and revoked_at is n
 select 'page', count(*) from file_link where kind = 'public' and revoked_at is null;
 select 'delivery', count(*) from delivery where revoked_at is null;
 select 'delivered-file', count(*) from delivery_item where removed_at is null;
+select 'client-page', count(*) from client_page where revoked_at is null;
+select 'on-client-page', count(*) from client_page_item;
 select 'found', count(*) from public_page where searchable;
 select 'embedded', count(*) from public_page where embed <> 'off';
 select 'gallery', count(*) from collection where token is not null;
@@ -87,6 +89,10 @@ insert into file_link (scope_id, file_id, kind, token, mode, name, created_by, e
 insert into file_link (scope_id, file_id, kind, token, mode, version_id, name, created_by) values ('$S', '$F', 'public', 'public-token-0123456', 'pinned', '$V', 'x', '$A');
 insert into delivery (scope_id, id, token, title, created_by, expires_at) select '$S', ('00000000-0000-4000-8000-00000000005' || n)::uuid, 'delivery-token-000' || n, 'x', '$A', now() + interval '1 day' from generate_series(1, 4) n;
 insert into delivery_item (scope_id, delivery_id, position, file_id, version_id, name) select '$S', id, 0, '$F', '$V', 'a.pdf' from delivery;
+-- Used up, but it still takes answers: withdrawing it has to hold as well.
+insert into file_link (scope_id, file_id, kind, token, mode, name, created_by, expires_at, max_downloads, downloads, answers) values ('$S', '$F', 'review', 'review-token-asked-01', 'latest', 'x', '$A', now() + interval '1 day', 1, 1, true);
+insert into client_page (scope_id, id, token, name, sender, created_by, expires_at) select '$S', ('00000000-0000-4000-8000-00000000006' || n)::uuid, 'client-page-token-' || n, 'x', 'x', '$A', now() + interval '1 day' from generate_series(1, 4) n;
+insert into client_page_item (scope_id, page_id, delivery_id) select '$S', p.id, d.id from client_page p, delivery d where d.token = 'delivery-token-0004';
 insert into public_page (token, scope_id, searchable, embed) values ('public-token-0123456', '$S', true, 'anywhere');
 insert into access_invite (scope_id, file_id, version_id, label, role, token_digest, created_by, expires_at) values ('$S', '$F', '$V', 'x', 'viewer', sha256('i'), '$A', now() + interval '1 day');
 insert into collection (scope_id, id, published, token, created_by) values ('$S', '$C', '{}', 'gallery-token-012345', '$A');
@@ -108,12 +114,15 @@ withdraw() {
 update access_grant set revoked_at = now() where version_id is not null;
 update entry set parent_id = null where id = '$I';
 update access_invite set revoked_at = now();
-update file_link set revoked_at = now() where token in ('review-token-ended-1');
+update file_link set revoked_at = now() where token in ('review-token-ended-1', 'review-token-asked-01');
 update file_link set password_hash = 'scrypt\$x\$y', pass_key = 'new' where token = 'review-token-locked-1';
 update file_link set downloads = 1 where token = 'review-token-used-01';
 update delivery set revoked_at = now() where token = 'delivery-token-0001';
 update delivery set password_hash = 'scrypt\$x\$y', pass_key = 'new' where token = 'delivery-token-0002';
 update delivery_item set removed_at = now() where delivery_id = (select id from delivery where token = 'delivery-token-0003');
+update client_page set revoked_at = now() where token = 'client-page-token-1';
+update client_page set password_hash = 'scrypt\$x\$y', pass_key = 'new' where token = 'client-page-token-2';
+delete from client_page_item where page_id = (select id from client_page where token = 'client-page-token-3');
 update public_page set searchable = false, embed = 'off';
 update collection set published = null, token = null;
 update file_request set token = null;
@@ -137,7 +146,7 @@ update entry set department_id = null where id = '$O';
 update access_grant set revoked_at = now() where scope_id = '$T';
 SQL
 }
-closed="share 1, folder-item 1, invitation 0, link 0, page 1, delivery 2, delivered-file 3, found 0, embedded 0, gallery 0, request 0, member 1, app 0, handoff 0, webhook 0, media-key 0, public-size 0, session 0, unblocked 2, unblocked-file 0, safe 1, unmarked 6, endless 0, in-department 1, editing-there 0, open-to-team 0"
+closed="share 1, folder-item 1, invitation 0, link 0, page 1, delivery 2, delivered-file 3, client-page 2, on-client-page 3, found 0, embedded 0, gallery 0, request 0, member 1, app 0, handoff 0, webhook 0, media-key 0, public-size 0, session 0, unblocked 2, unblocked-file 0, safe 1, unmarked 6, endless 0, in-department 1, editing-there 0, open-to-team 0"
 
 # Blocks by staff, the virus check, marks and new departments stay even with --keep-access, so they are lifted first.
 again() {
@@ -201,7 +210,7 @@ refuses "a restore without any record stops" "It would open: .*3 share" backup.s
 says "--close-access closes all sharing"
 is "and changed nothing" "$(sql -c "select to_regclass('entry') is null")" t
 passes "unless everything is to be closed" backup.sh restore "$first" --close-access
-is "then only owners get in" "$(line)" "share 0, folder-item 0, invitation 0, link 0, page 0, delivery 0, delivered-file 0, found 0, embedded 0, gallery 0, request 0, member 0, app 0, handoff 0, webhook 0, media-key 0, public-size 0, session 0, unblocked 3, unblocked-file 1, safe 2, unmarked 7, endless 0, in-department 0, editing-there 0, open-to-team 2"
+is "then only owners get in" "$(line)" "share 0, folder-item 0, invitation 0, link 0, page 0, delivery 0, delivered-file 0, client-page 0, on-client-page 0, found 0, embedded 0, gallery 0, request 0, member 0, app 0, handoff 0, webhook 0, media-key 0, public-size 0, session 0, unblocked 3, unblocked-file 1, safe 2, unmarked 7, endless 0, in-department 0, editing-there 0, open-to-team 2"
 is "with their files and DonLoft's own media key" "$(sql -F ' ' -c "select (select count(*) from scope_binding where role = 'owner' and status = 'active'), (select count(*) from principal where status = 'active'), (select count(*) from media_key where revoked_at is null)")" "3 4 1"
 again
 

@@ -47,6 +47,8 @@ export const inUse = (v: string) => `(
   OR EXISTS (SELECT 1 FROM comment_thread t WHERE t.scope_id = ${v}.scope_id AND t.file_id = ${v}.file_id AND t.version_id = ${v}.id)
   OR EXISTS (SELECT 1 FROM delivery_answer_item da WHERE da.scope_id = ${v}.scope_id AND da.file_id = ${v}.file_id AND da.version_id = ${v}.id)
   OR EXISTS (SELECT 1 FROM link_answer la WHERE la.scope_id = ${v}.scope_id AND la.file_id = ${v}.file_id AND la.version_id = ${v}.id)
+  OR EXISTS (SELECT 1 FROM client_page cp WHERE cp.scope_id = ${v}.scope_id AND cp.logo_file_id = ${v}.file_id AND cp.logo_version_id = ${v}.id
+    AND cp.revoked_at IS NULL AND cp.expires_at > now())
   -- A copy to the owner's own storage still has to read it.
   OR EXISTS (SELECT 1 FROM export_item i JOIN export_job j ON j.scope_id = i.scope_id AND j.id = i.job_id
     WHERE i.scope_id = ${v}.scope_id AND i.ref = ${v}.id AND i.state = 'pending' AND j.state IN ('running', 'paused'))

@@ -47,6 +47,8 @@ tags:
   description: Opened with a secret token, without signing in.
 - name: Deliveries
   description: Several files or a folder in one link (35-deliveries.md).
+- name: Client pages
+  description: Everything for one client on one private page (client-pages.md).
 - name: Collections and requests
 - name: Comments
 - name: Export
@@ -3320,6 +3322,116 @@ paths:
         '206': {$ref: '#/components/responses/FilePart'}
         '416': {$ref: '#/components/responses/BadRange'}
         default: {$ref: '#/components/responses/Error'}
+  /v1/scopes/{scopeId}/client-pages:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
+    get:
+      operationId: listClientPages
+      tags: [Client pages]
+      summary: The live client pages of this workspace, newest first
+      description: Editor.
+      responses:
+        '200':
+          description: Client pages
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [items]
+                properties:
+                  items: {type: array, items: {$ref: '#/components/schemas/ClientPage'}}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: createClientPage
+      tags: [Client pages]
+      summary: Open a private page for one client
+      description: >-
+        Editor who may share outside. The page leads to deliveries and file requests, and each keeps its own link,
+        password, limit and end. Nothing from a department can go on it (409 department_item). A workspace can have 500
+        live pages with 100 things each.
+      security: *change
+      parameters:
+      - $ref: '#/components/parameters/Key'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/NewClientPage'}
+      responses:
+        '201':
+          description: The page
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ClientPage'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/scopes/{scopeId}/client-pages/{pageId}:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
+    - {name: pageId, in: path, required: true, schema: {type: string, format: uuid}}
+    patch:
+      operationId: changeClientPage
+      tags: [Client pages]
+      summary: Change a client page
+      description: Editor who may share outside. What is left out stays. A new password asks everyone again.
+      security: *change
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ClientPageChange'}
+      responses:
+        '200':
+          description: The page
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ClientPage'}
+        default: {$ref: '#/components/responses/Error'}
+    delete:
+      operationId: endClientPage
+      tags: [Client pages]
+      summary: End a client page for good
+      description: Editor. The links it led to stay open until they are ended themselves.
+      security: *change
+      responses:
+        '204': {description: Ended}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/scopes/{scopeId}/client-pages/{pageId}/items:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
+    - {name: pageId, in: path, required: true, schema: {type: string, format: uuid}}
+    post:
+      operationId: addToClientPage
+      tags: [Client pages]
+      summary: Put a live delivery or file request on a client page
+      description: Editor who may share outside, and who may edit the files or the request's folder.
+      security: *change
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ClientPageThing'}
+      responses:
+        '200':
+          description: The page
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ClientPage'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/scopes/{scopeId}/client-pages/{pageId}/items/{linkedId}:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
+    - {name: pageId, in: path, required: true, schema: {type: string, format: uuid}}
+    - {name: linkedId, in: path, required: true, description: The delivery or request., schema: {type: string, format: uuid}}
+    delete:
+      operationId: takeOffClientPage
+      tags: [Client pages]
+      summary: Take a delivery or file request off a client page
+      description: Editor. Its own link stays open.
+      security: *change
+      responses:
+        '204': {description: Taken off}
+        default: {$ref: '#/components/responses/Error'}
   /v1/scopes/{scopeId}/deliveries:
     parameters:
     - $ref: '#/components/parameters/scopeId'
@@ -3521,6 +3633,112 @@ paths:
                               versionId: {type: string, format: uuid}
                               sha256: {$ref: '#/components/schemas/Sha256'}
                               name: {type: string}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/links/client/{token}:
+    parameters:
+    - $ref: '#/components/parameters/token'
+    get:
+      operationId: openClientPage
+      tags: [Links]
+      summary: What a client can open now
+      description: >-
+        Only what is live is listed. Each delivery opens with openDelivery and each request with the drop routes, by their
+        own token, and asks for its own password if it has one. Answers 403 password_required before the password was given.
+      security: []
+      responses:
+        '200':
+          description: The page as the client sees it
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [name, sender, logo, expiresAt, deliveries, requests]
+                properties:
+                  name: {type: string, description: The client.}
+                  sender: {type: string, description: Who the page is from. DonLoft does not check it.}
+                  message: {type: string}
+                  logo: {type: boolean, description: Whether readClientPageLogo has a picture.}
+                  expiresAt: {type: string, format: date-time}
+                  deliveries:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [token, title, sentAt, expiresAt, files, answers]
+                      properties:
+                        token: {type: string}
+                        title: {type: string}
+                        sentAt: {type: string, format: date-time}
+                        expiresAt: {type: string, format: date-time}
+                        files: {type: integer, minimum: 1}
+                        answers: {type: boolean, description: It asks for approval.}
+                        lastAnswer: {$ref: '#/components/schemas/AnswerKind'}
+                  requests:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [token, title, expiresAt]
+                      properties:
+                        token: {type: string}
+                        title: {type: string}
+                        expiresAt: {type: string, format: date-time}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/links/client/{token}/logo:
+    parameters:
+    - $ref: '#/components/parameters/token'
+    get:
+      operationId: readClientPageLogo
+      tags: [Links]
+      summary: The logo on a client page
+      description: A small picture of it, or the picture itself when it is small and none was made.
+      security: []
+      responses:
+        '200': {description: The picture, content: {image/*: {schema: {type: string, format: binary}}}}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/links/client/{token}/unlock:
+    parameters:
+    - $ref: '#/components/parameters/token'
+    post:
+      operationId: unlockClientPage
+      tags: [Links]
+      summary: Give a client page's password
+      description: As for unlockLink.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [password]
+              properties:
+                password: {type: string, minLength: 1, maxLength: 128}
+      responses:
+        '204': {description: The page can be opened now}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/links/client/{token}/report:
+    parameters:
+    - $ref: '#/components/parameters/token'
+    post:
+      operationId: reportClientPage
+      tags: [Links]
+      summary: Report a client page
+      description: At most 20 an hour from one address. What it leads to is reported on its own page.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ReportBody'}
+      responses:
+        '201':
+          description: Received. Staff decide; nothing changes by itself.
+          content:
+            application/json:
+              schema: {type: object, additionalProperties: false, required: [received], properties: {received: {const: true}}}
         default: {$ref: '#/components/responses/Error'}
   /v1/links/delivery/{token}:
     parameters:
@@ -6092,6 +6310,66 @@ components:
         reason: {$ref: '#/components/schemas/ReportReason'}
         message: {type: string, description: What staff tell the owner.}
         at: {type: string, format: date-time}
+    ClientPageThing:
+      type: object
+      additionalProperties: false
+      required: [kind, id]
+      properties:
+        kind: {enum: [delivery, request]}
+        id: {type: string, format: uuid}
+    NewClientPage:
+      type: object
+      additionalProperties: false
+      required: [name, sender, days]
+      properties:
+        name: {type: string, minLength: 1, maxLength: 80, description: The client.}
+        sender: {type: string, minLength: 1, maxLength: 80, description: 'Who the page is from, as the client reads it.'}
+        message: {type: string, maxLength: 1000}
+        days: {enum: [30, 90, 365]}
+        password: {type: string, minLength: 6, maxLength: 128}
+        logo: {type: object, additionalProperties: false, required: [itemId, versionId], properties: {itemId: {type: string, format: uuid}, versionId: {type: string, format: uuid}}}
+        items: {type: array, maxItems: 100, items: {$ref: '#/components/schemas/ClientPageThing'}}
+    ClientPageChange:
+      type: object
+      additionalProperties: false
+      properties:
+        name: {type: string, minLength: 1, maxLength: 80}
+        sender: {type: string, minLength: 1, maxLength: 80}
+        message: {type: string, maxLength: 1000, description: Empty removes it.}
+        days: {enum: [30, 90, 365], description: Ends this many days from now.}
+        password: {type: [string, 'null'], minLength: 6, maxLength: 128}
+        logo:
+          oneOf:
+          - {type: object, additionalProperties: false, required: [itemId, versionId], properties: {itemId: {type: string, format: uuid}, versionId: {type: string, format: uuid}}}
+          - {type: 'null'}
+    ClientPage:
+      type: object
+      additionalProperties: false
+      required: [id, token, name, sender, by, createdAt, expiresAt, hasPassword, items]
+      properties:
+        id: {type: string, format: uuid}
+        token: {type: string}
+        name: {type: string}
+        sender: {type: string}
+        message: {type: string}
+        by: {type: object, additionalProperties: false, required: [id, name], properties: {id: {type: string, format: uuid}, name: {type: string}}}
+        createdAt: {type: string, format: date-time}
+        expiresAt: {type: string, format: date-time}
+        hasPassword: {type: boolean}
+        logo: {type: object, additionalProperties: false, required: [itemId, versionId], properties: {itemId: {type: string, format: uuid}, versionId: {type: string, format: uuid}}}
+        items:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [kind, id, title, expiresAt, live]
+            properties:
+              kind: {enum: [delivery, request]}
+              id: {type: string, format: uuid}
+              title: {type: string}
+              expiresAt: {type: string, format: date-time}
+              live: {type: boolean, description: The client sees only what is live.}
+        takenDown: {$ref: '#/components/schemas/Blocked'}
     Report:
       type: object
       additionalProperties: false
@@ -6099,8 +6377,8 @@ components:
       properties:
         id: {type: string, format: uuid}
         workspaceId: {type: string, format: uuid}
-        kind: {enum: [file, collection, request, delivery]}
-        via: {enum: [public, review, gallery, request, shared, delivery], description: Where the reporter saw it.}
+        kind: {enum: [file, collection, request, delivery, client]}
+        via: {enum: [public, review, gallery, request, shared, delivery, client], description: Where the reporter saw it.}
         reason: {$ref: '#/components/schemas/ReportReason'}
         state: {enum: [open, closed]}
         outcome: {enum: [taken_down, no_action]}
@@ -6114,8 +6392,8 @@ components:
       properties:
         id: {type: string, format: uuid}
         workspaceId: {type: string, format: uuid}
-        kind: {enum: [file, collection, request, delivery]}
-        via: {enum: [public, review, gallery, request, shared, delivery], description: Where the reporter saw it.}
+        kind: {enum: [file, collection, request, delivery, client]}
+        via: {enum: [public, review, gallery, request, shared, delivery, client], description: Where the reporter saw it.}
         reason: {$ref: '#/components/schemas/ReportReason'}
         state: {enum: [open, closed]}
         outcome: {enum: [taken_down, no_action]}
@@ -6136,7 +6414,7 @@ components:
       additionalProperties: false
       required: [kind, workspaceId, targetId, reason, message]
       properties:
-        kind: {enum: [file, collection, request, delivery, workspace]}
+        kind: {enum: [file, collection, request, delivery, client, workspace]}
         workspaceId: {type: string, format: uuid}
         targetId: {type: string, format: uuid, description: The workspace's own ID for a workspace.}
         reason: {$ref: '#/components/schemas/ReportReason'}
@@ -6149,7 +6427,7 @@ components:
       required: [id, kind, workspaceId, targetId, reason, message, createdAt, by]
       properties:
         id: {type: string, format: uuid}
-        kind: {enum: [file, collection, request, delivery, workspace]}
+        kind: {enum: [file, collection, request, delivery, client, workspace]}
         workspaceId: {type: string, format: uuid}
         targetId: {type: string, format: uuid}
         reason: {$ref: '#/components/schemas/ReportReason'}
@@ -6219,7 +6497,7 @@ components:
           additionalProperties: false
           description: The collection or file request the link belongs to.
           required: [kind, id]
-          properties: {kind: {enum: [collection, request, delivery]}, id: {type: string, format: uuid}}
+          properties: {kind: {enum: [collection, request, delivery, client]}, id: {type: string, format: uuid}}
         uploads: {type: array, items: {$ref: '#/components/schemas/SupportUpload'}, description: 'The upload asked for, all uploads of the file, or the unfinished ones of the workspace. At most 50.'}
         takedowns: {type: array, items: {$ref: '#/components/schemas/Takedown'}}
         records: {type: array, items: {$ref: '#/components/schemas/AuditRecord'}, description: The latest 20 about it.}

@@ -21,12 +21,16 @@ export async function dropFromDeliveries(q: Queryable, scopeId: string, fileIds:
     fileIds,
   ])
   if (r.rowCount) await endEmpty(q, scopeId)
+  // A picture that leaves is no longer the logo of a client page either.
+  await q.query('UPDATE client_page SET logo_file_id = NULL, logo_version_id = NULL WHERE scope_id = $1 AND logo_file_id = ANY($2::uuid[])', [scopeId, fileIds])
 }
 
 /** People lost their place: end what they sent, or only take out the files of one department. */
 export async function endDeliveriesOf(q: Queryable, scopeId: string, people: string[], departmentId: string | null) {
   if (!departmentId) {
     await q.query('UPDATE delivery SET revoked_at = now() WHERE scope_id = $1 AND created_by = ANY($2::uuid[]) AND revoked_at IS NULL', [scopeId, people])
+    // They still know the address of the client pages they made, which would go on showing new things.
+    await q.query('UPDATE client_page SET revoked_at = now() WHERE scope_id = $1 AND created_by = ANY($2::uuid[]) AND revoked_at IS NULL', [scopeId, people])
     return
   }
   const r = await q.query(
