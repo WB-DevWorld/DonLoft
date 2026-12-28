@@ -8,9 +8,11 @@ What changed for people, newest first. DonLoft has **no public release**: everyt
 
 **Added**
 - On Android, with DonLoft installed on the home screen, photos and files can be sent to it from the phone's share menu. DonLoft asks before it saves them
+- With **Use less data**, a file over 2 MB shows its size and a small picture before it opens, and on Android uploads over 10 MB wait for Wi-Fi. One press goes ahead anyway
 
 **Changed**
 - A file request takes large files, up to the size the owner's plan allows instead of 25 MB, and more kinds: phone photos, video, Word, Excel, PowerPoint, design files and ZIP. The page shows how far each file is, waits when the connection is lost, and carries on where it stopped, even after it was closed
+- Your own uploads wait when the connection is lost and carry on where they stopped. After the page was closed, choose the same file again and only the rest is sent. The 200 MB limit in Transfers is gone: your plan's limit counts
 - Files with programs or macros inside are refused in file requests ([what is checked](docs/33-file-safety.md))
 
 ### 26 December 2026

@@ -44,7 +44,9 @@ import { label } from '../lib/model'
 import { audience, appUses } from '../lib/usage'
 import { connected, isLook } from '../lib/remote'
 import { ApiProblem } from '../lib/api'
-import { getBlob, downloadVersion, saveAs } from '../lib/blobs'
+import { getBlob, downloadVersion, hasOffline, saveAs } from '../lib/blobs'
+import { ASK_FIRST_BYTES, useLessData } from '../lib/dataUse'
+import { pictureWidth } from '../lib/pictures'
 import { spoken, type About } from '../lib/about'
 import './preview.css'
 import { AboutEditor, AboutNote } from './About'
@@ -356,6 +358,43 @@ function LocalPDF({ blob, name }: { blob: Blob; name: string }) {
     </div>
   )
 }
+/** "Use less data": the size, and a small picture when there is one, before a large file is fetched. */
+function AskFirst({ version, name, open }: { version: Version; name: string; open: () => void }) {
+  const [small, setSmall] = useState('')
+  const kind = kindOf(version, name)
+  const Icon = glyph(kind)
+  useEffect(() => {
+    if (kind !== 'image' && kind !== 'video' && kind !== 'pdf') return
+    let url = ''
+    let gone = false
+    getBlob(version.src, pictureWidth(0, 1, true)).then(
+      (b) => {
+        if (gone || !b.type.startsWith('image/')) return
+        url = URL.createObjectURL(b)
+        setSmall(url)
+      },
+      () => {},
+    )
+    return () => {
+      gone = true
+      if (url) URL.revokeObjectURL(url)
+    }
+  }, [version.src, kind])
+  return (
+    <div className="pv-fallback">
+      {small ? (
+        <img className="pv-small" src={small} alt={spoken(name, version.about)} />
+      ) : (
+        <Icon size={52} strokeWidth={1.35} />
+      )}
+      <h2>{name}</h2>
+      <p>You chose to use less data, so this file waits for you.</p>
+      <button className="pv-primary" onClick={open}>
+        Open {bytes(version.size)}
+      </button>
+    </div>
+  )
+}
 function Viewer({
   version,
   name,
@@ -374,7 +413,17 @@ function Viewer({
   const look = isLook(version.src)
   const kind = kindOf(version, name)
   const Icon = glyph(kind)
+  const less = useLessData()
+  const [asked, setAsked] = useState('')
+  const waits =
+    less &&
+    connected &&
+    !look &&
+    asked !== version.src &&
+    version.size > ASK_FIRST_BYTES &&
+    !hasOffline(version.src)
   useEffect(() => {
+    if (waits) return
     let url = '',
       active = true,
       later: ReturnType<typeof setTimeout> | undefined
@@ -414,7 +463,7 @@ function Viewer({
       clearTimeout(later)
       if (url) URL.revokeObjectURL(url)
     }
-  }, [attempt, version.src, kind, report])
+  }, [attempt, version.src, kind, report, waits])
 
   const fail = () => setFailure('format')
   if (failure === 'checking')
@@ -452,6 +501,7 @@ function Viewer({
         </button>
       </div>
     )
+  if (waits) return <AskFirst version={version} name={name} open={() => setAsked(version.src)} />
   if (!resource)
     return (
       <div className="pv-loading" role="status">

@@ -209,8 +209,18 @@ export default function Home() {
     } = workspace,
     { who, setWho, syncing, setSyncing, stranded, strand } = workspace,
     { quota, team, setTeam, attach, knowTeam, reload, openSpace } = workspace,
-    { settled, saving, save, patch, notes, describeVersion, toggleOffline, sendFile, commit } =
-      workspace,
+    {
+      settled,
+      saving,
+      save,
+      patch,
+      notes,
+      describeVersion,
+      toggleOffline,
+      sendFile,
+      forgetUpload,
+      commit,
+    } = workspace,
     { mayEdit, mayChange, mayManage, mayExport, viewOnly, suspended, closesAt } = workspace
   const items = model.items.filter((x) => x.space === space),
     events = model.events.filter((e) => e.space === space)
@@ -2116,6 +2126,8 @@ export default function Home() {
         parent={here}
         commit={commit}
         send={connected ? sendFile : undefined}
+        forget={forgetUpload}
+        largest={quota?.maxUpload}
         notify={notify}
         onBusy={loading}
       />

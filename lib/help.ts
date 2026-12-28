@@ -47,7 +47,7 @@ export const demoFaqs = [
   ],
   [
     'What happens if an upload stops?',
-    'In Transfers, resume a paused upload. After a reload, choose the original file again to restart a transfer. If storage is full, export your files and free space before retrying.',
+    'In Transfers, resume a paused upload. It also waits by itself when the connection is lost. After a reload, choose the original file again and only the rest is sent. If storage is full, export your files and free space before retrying.',
   ],
   [
     'How do I report something harmful?',

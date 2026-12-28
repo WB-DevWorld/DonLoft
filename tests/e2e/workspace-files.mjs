@@ -1,3 +1,4 @@
+/* global navigator, localStorage, FormData, File, EventTarget */
 // End-to-end: the main workspace in connected mode against the built API, in a real browser.
 // Prerequisites: `npm run build` with NEXT_PUBLIC_API_URL=http://127.0.0.1:8797, `npm run build`
 // in api/, and Playwright with Chromium. CI runs this in the e2e job.
@@ -354,6 +355,58 @@ try {
       headers: { ...H, 'If-Match': `"${x.revision}"`, 'Idempotency-Key': randomUUID() },
     })
   await page.reload()
+
+  // The owner's own upload: paused, the page closed, the file chosen again, and only the rest sent.
+  // With less data on a mobile network a large one waits, and "Upload now" goes ahead.
+  const network = await browser.newContext()
+  await network.addInitScript(() => {
+    const c = Object.assign(new EventTarget(), { type: 'wifi', saveData: false })
+    Object.defineProperty(navigator, 'connection', { value: c })
+    localStorage.setItem('donloft.server.person', 'traveller')
+  })
+  const road = await network.newPage()
+  await road.goto(WEB + '/#private')
+  const picker = 'input[aria-label="Upload files"]'
+  await road.waitForSelector(picker, { state: 'attached' })
+  writeFileSync(join(work, 'trip.mov'), randomBytes(20 * 1024 * 1024))
+  await road.route('**/uploads/*/parts/3', (route) => route.abort())
+  await road.setInputFiles(picker, join(work, 'trip.mov'))
+  await road.waitForSelector('text=Waiting for the connection')
+  await road.click('button[aria-label="Pause trip.mov"]')
+  await road.waitForSelector('.trf-status:has-text("Paused at 80%")')
+  await road.unroute('**/uploads/*/parts/3')
+  await road.reload()
+  await road.waitForSelector('text=Choose the original file to continue')
+  const rest = []
+  const sees = (q) => q.method() === 'PUT' && rest.push(q.url().split('/').at(-1))
+  road.on('request', sees)
+  await road.setInputFiles('input[aria-label="Choose original file"]', [])
+  const [choosing] = await Promise.all([
+    road.waitForEvent('filechooser'),
+    road.click('button[aria-label="Choose original file trip.mov"]'),
+  ])
+  await choosing.setFiles(join(work, 'trip.mov'))
+  await road.waitForSelector('text=Saved to DonLoft')
+  assert.deepEqual(rest, ['3'])
+  await road.evaluate(() => {
+    localStorage.setItem('dl33-data', 'less')
+    navigator.connection.type = 'cellular'
+  })
+  writeFileSync(join(work, 'road.mov'), randomBytes(11 * 1024 * 1024))
+  await road.setInputFiles(picker, join(work, 'road.mov'))
+  await road.waitForSelector('text=Waiting for Wi-Fi')
+  assert.deepEqual(rest, ['3'])
+  await road.click('button[aria-label="Upload now road.mov"]')
+  await road.waitForSelector('.trf-row:has-text("road.mov") >> text=Saved to DonLoft')
+  // A large file says its size before it is fetched.
+  const fetched = []
+  road.on('request', (q) => q.url().includes('/content') && fetched.push(q.url()))
+  await road.locator('main >> text=road.mov').first().click()
+  await road.waitForSelector('dialog[open] button:has-text("Open 11 MB")')
+  assert.deepEqual(fetched, [])
+  await road.click('dialog[open] button:has-text("Open 11 MB")')
+  await until(async () => fetched.length > 0, 'the file itself')
+  await network.close()
 
   // A file request: an upload-only link into a new folder.
   await page.evaluate("location.hash = 'requests'")

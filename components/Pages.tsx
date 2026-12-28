@@ -114,8 +114,8 @@ export function SettingsContent({
           <span>
             Use less data
             <small className="hint" id="less-data">
-              Lists use the smallest pictures and skip large photos that have none. Files you open
-              or download stay the same.
+              Lists use the smallest pictures, large files show their size before they open, and on
+              Android uploads over 10 MB wait for Wi-Fi. You can always go ahead.
             </small>
           </span>
           <button

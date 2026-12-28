@@ -1724,6 +1724,8 @@ export function apiClient({ base, person, csrf, onEnded, fetch: f = fetch }: Api
 
     /** Add a file, or with `replace` a new version, to a workspace. */
     upload: (s: string, ...rest: Rest<typeof uploadTo>) => uploadTo(`/scopes/${s}`, ...rest),
+    /** Remove what arrived of an upload that will not be finished. */
+    cancelUpload: (s: string, id: string) => call('DELETE', `/scopes/${s}/uploads/${id}`),
     /** The same, in a folder or file shared with me for editing. It belongs to that workspace. */
     /** Send a file to a file request. Works without an account. */
     uploadToRequest: (token: string, ...rest: Rest<typeof uploadTo>) =>
