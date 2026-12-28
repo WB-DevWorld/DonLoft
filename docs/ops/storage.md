@@ -41,8 +41,8 @@ requests on and removes the provider's name from answers. It holds no keys. With
    deploy. In the `api` container run `node dist/storage-cli.js check https://staging.donloft.com`.
    Files now go to the bucket, through the API.
 2. Let the site's pages reach the bucket: `node dist/storage-cli.js cors https://staging.donloft.com`.
-   The key needs permission to change bucket settings; otherwise add the same rule in the provider's
-   console (methods GET and PUT, all request headers).
+   The key needs permission to change bucket settings, which Backblaze never gives a key limited to one bucket.
+   There `storage-setup.mjs` sets the rule; or add it in the provider's console (methods GET and PUT, all request headers).
 3. Fill `STORAGE_ENDPOINT`, `BUCKET` and `routes` in `deploy/storage-edge/wrangler.jsonc` and run
    `npx wrangler deploy` there with a Cloudflare token for donloft.com.
 4. Set `DONLOFT_S3_PUBLIC_ENDPOINT` to that address in Dokploy, deploy, and run `check` again. It
@@ -156,6 +156,24 @@ Findings are on the Operations page, in the log (`stored files are not what was 
 | `unproven` | It differs from a SHA-256 that only the uploading device worked out, and DonLoft has never read any copy well. The device may have been wrong. Ask the owner to open the file. |
 
 A finding is looked at again every week and goes away once the copy reads well.
+
+## Files deleted by mistake
+
+With `DONLOFT_S3_KEEP_DELETED=1`, deleting for good only hides the object at the provider, and the bucket's own
+rule ends it 30 days later. DonLoft's key then needs no right to delete for good, so neither a mistake
+in DonLoft nor somebody who took over the server can destroy files at once. The privacy notice says so.
+In `DONLOFT_EXTRA_STORES` the same setting is `"keepDeleted":true`.
+
+- **The bucket must keep versions and end hidden ones after 30 days**, and the key must not have
+  `deleteFiles`. [`storage-setup.mjs`](production-storage.md) makes both that way. `storage-cli.js check` fails when
+  a deleted object cannot be brought back or when the key can delete for good.
+- **To bring files back**, in the `api` container: `node dist/storage-cli.js bring-back`, then `report`. It
+  brings back only what DonLoft's records still name; what people deleted themselves stays deleted.
+  After an attack, first change the keys, and restore the database if records are gone too.
+- The provider charges for those 30 days. They count as earlier copies in the report.
+
+It is not a second copy: if the provider or the account is lost, so are the files. A
+[second copy](#several-storages-at-once) with another provider covers that.
 
 ## Moving the files already on disk
 

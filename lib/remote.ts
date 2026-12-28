@@ -27,6 +27,8 @@ import {
   type ServerThread,
   type SharedEntry,
   type SharedItem,
+  sha256,
+  type VisitorAnswer,
 } from './api'
 import {
   assertStay,
@@ -399,11 +401,88 @@ export async function loadGallery(
   }
 }
 
+/** Several files behind one link, as whoever opens it sees them (docs/35-deliveries.md). */
+export type Delivered = {
+  title: string
+  message?: string
+  expires: number
+  limited: boolean
+  zipBytes: number
+  files: { folder: string; item: Item }[]
+}
+export async function loadDelivery(token: string): Promise<Delivered> {
+  const r = await visit(`delivery/${encodeURIComponent(token)}`)
+  if (!r.ok) throw await linkProblem(r)
+  const d = (await r.json()) as {
+    title: string
+    message?: string
+    expiresAt: string
+    limited?: boolean
+    zipBytes: number
+    files: {
+      versionId: string
+      name: string
+      folder: string
+      bytes: number
+      mediaType: string
+      createdAt: string
+      about?: About
+    }[]
+  }
+  return {
+    title: d.title,
+    message: d.message,
+    expires: Date.parse(d.expiresAt),
+    limited: !!d.limited,
+    zipBytes: d.zipBytes,
+    files: d.files.map((f) => {
+      const src = `delivery:${token}/files/${f.versionId}`
+      sizes.set(src, f.bytes)
+      // A link that counts downloads gives no small pictures.
+      if (d.limited) plain.add(src)
+      const date = Date.parse(f.createdAt)
+      const version = { id: f.versionId, src, mime: f.mediaType, size: f.bytes, date, by: '' }
+      return {
+        folder: f.folder,
+        item: {
+          id: 'd-' + f.versionId,
+          space: 'personal',
+          parent: null,
+          name: f.name,
+          date,
+          versions: [{ ...version, about: f.about }],
+        },
+      }
+    }),
+  }
+}
+/** Download every file of a delivery as one ZIP, straight to disk. A refusal comes back as an error. */
+export async function deliveryZip(token: string) {
+  const url = `${configuredApi}/v1/links/delivery/${encodeURIComponent(token)}/zip`
+  const r = await fetch(url, { method: 'HEAD', credentials: 'include' }).catch(() => {
+    throw unanswered()
+  })
+  // An answer to HEAD has no words, so ask the link itself what is wrong.
+  if (!r.ok) {
+    await loadDelivery(token)
+    throw new ApiProblem(r.status, 'error', 'The download did not start. Try again later.')
+  }
+  const a = document.createElement('a')
+  a.href = url
+  a.download = ''
+  a.click()
+}
+
 /** A file request as its sender sees it: a title, an expiry and one folder to fill. */
 export async function loadDrop(token: string): Promise<Model | null> {
   const r = await visit(`drop/${encodeURIComponent(token)}`)
   if (!r.ok) return null
-  const d = (await r.json()) as { title: string; expiresAt: string }
+  const d = (await r.json()) as {
+    title: string
+    expiresAt: string
+    accept: string[]
+    limitBytes: number
+  }
   return {
     items: [
       {
@@ -426,6 +505,7 @@ export async function loadDrop(token: string): Promise<Model | null> {
         folderId: 'drop',
         expires: Date.parse(d.expiresAt),
         received: 0,
+        takes: { types: d.accept, bytes: d.limitBytes, files: 50 },
       },
     ],
   }
@@ -448,28 +528,79 @@ export async function reportLink(path: string, body: ReportBody) {
       : (p.message ?? 'The report could not be sent. Try again.'),
   )
 }
-/** One key per chosen file, so pressing Send again never delivers a file twice. */
-const dropKeys = new WeakMap<File, string>()
-/** Send files to a file request, one at a time. */
-export async function sendToDrop(token: string, files: File[], signal: AbortSignal) {
-  for (const f of files) {
-    const key = dropKeys.get(f) ?? crypto.randomUUID()
-    dropKeys.set(f, key)
-    const r = await fetch(`${configuredApi}/v1/links/drop/${encodeURIComponent(token)}/files`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/octet-stream',
-        'X-File-Name': encodeURIComponent(f.name),
-        'Idempotency-Key': key,
-      },
-      body: f,
-      signal,
-    })
-    if (!r.ok) {
-      const p = (await r.json().catch(() => ({}))) as { message?: string }
-      throw new ApiProblem(r.status, 'drop_failed', p.message ?? 'Could not send ' + f.name + '.')
-    }
+/** Files on their way to a request, so choosing the same file again carries on where it stopped. */
+const SENDING_KEY = 'donloft.sending'
+/** The server keeps an unfinished file for a day. */
+const SENDING_MS = 24 * 3600_000
+type Sending = Record<string, { key: string; id?: string; at: number }>
+function sending(): Sending {
+  try {
+    const all = JSON.parse(localStorage.getItem(SENDING_KEY) || '{}') as Sending
+    return Object.fromEntries(
+      Object.entries(all).filter(([, x]) => x && Date.now() - x.at < SENDING_MS),
+    )
+  } catch {
+    return {}
   }
+}
+function remember(name: string, upload: { key: string; id?: string } | null) {
+  const all = sending()
+  if (upload) all[name] = { ...upload, at: all[name]?.at ?? Date.now() }
+  else delete all[name]
+  try {
+    if (Object.keys(all).length) localStorage.setItem(SENDING_KEY, JSON.stringify(all))
+    else localStorage.removeItem(SENDING_KEY)
+  } catch {
+    // Private windows may refuse. The file then starts again after a reload.
+  }
+}
+/** A digest, because others may use this browser and need not see what somebody sent. */
+const sendingName = (token: string, f: File) =>
+  sha256(new TextEncoder().encode(JSON.stringify([token, f.name, f.size, f.lastModified])))
+
+export type SendNews = { sent: number } | { waiting: boolean }
+/** Send one file to a file request. It outlasts a lost connection, and a page that was closed. */
+export async function sendToDrop(
+  token: string,
+  file: File,
+  news: (n: SendNews) => void,
+  signal: AbortSignal,
+) {
+  const name = await sendingName(token, file)
+  const before = sending()[name]
+  await apiClient({ base: configuredApi })
+    .uploadToRequest(
+      token,
+      file,
+      { name: file.name, parentId: null },
+      (sent) => news({ sent }),
+      signal,
+      {
+        key: before?.key,
+        id: before?.id,
+        save: (u) => remember(name, u),
+        waiting: (waiting) => news({ waiting }),
+      },
+    )
+    .catch((e) => {
+      if (e instanceof ApiProblem && e.code === 'quota_exceeded')
+        throw new ApiProblem(
+          e.status,
+          e.code,
+          'The person who asked has no room left for this file. Tell them, then try again.',
+        )
+      throw e
+    })
+}
+/** The sender changed their mind: what arrived of this file is removed. */
+export async function forgetSending(token: string, file: File) {
+  const name = await sendingName(token, file)
+  const id = sending()[name]?.id
+  remember(name, null)
+  if (id)
+    await apiClient({ base: configuredApi })
+      .cancelToRequest(token, id)
+      .catch(() => {})
 }
 /** From this size the browser downloads a file by itself. */
 const BY_BROWSER_BYTES = 32 * 1024 ** 2
@@ -484,6 +615,8 @@ async function browserAddress(src: string): Promise<string | undefined> {
       if (linkChanged(e)) linkMoved?.(a!)
       throw e
     })
+  if (kind === 'delivery')
+    return contentAddress(configuredApi, `/links/delivery/${src.slice('delivery:'.length)}`)
   // Test sign-in is a header, which the browser cannot send by itself.
   if (current?.mode !== 'oidc') return
   if (kind === 'api')
@@ -522,6 +655,7 @@ async function readWhole(session: RemoteSession | null, src: string): Promise<Bl
     return linkContent(token!, versionId!)
   }
   if (src.startsWith('gallery:')) return anonBlob(`/v1/links/gallery/${src.slice(8)}`)
+  if (src.startsWith('delivery:')) return anonBlob(`/v1/links/delivery/${src.slice(9)}`)
   if (!session) throw Error('Sign in to open this file')
   if (src.startsWith('api:')) {
     const [fileId, versionId] = src.slice(4).split('/')
@@ -550,6 +684,8 @@ async function readPicture(
   }
   if (src.startsWith('gallery:'))
     return whenMade(() => anonPicture(`/v1/links/gallery/${src.slice(8)}`, width))
+  if (src.startsWith('delivery:'))
+    return whenMade(() => anonPicture(`/v1/links/delivery/${src.slice(9)}`, width))
   if (!session) throw Error('Sign in to open this file')
   if (src.startsWith('api:')) {
     const [fileId, versionId] = src.slice(4).split('/')
@@ -625,6 +761,9 @@ export type LinkInfo = {
   name: string
   comments: boolean
   limited?: boolean
+  spent?: boolean
+  answers?: true
+  answered?: VisitorAnswer
   /** A public page's own words. */
   title?: string
   description?: string
@@ -636,15 +775,36 @@ export type LinkInfo = {
 export const publicAddress = (token: string, embed = false) =>
   `${configuredApi || location.origin}/${embed ? 'embed' : 'p'}/${token}`
 
-/** Give a link's password. The server remembers it in a cookie for that link only. */
+/** Give a link's password. The server remembers it in a cookie for that link only. A link with
+ * several files is `delivery/` and its token. */
 export async function unlockLink(token: string, password: string) {
-  const r = await fetch(`${configuredApi}/v1/links/${encodeURIComponent(token)}/unlock`, {
+  const path = token.split('/').map(encodeURIComponent).join('/')
+  const r = await fetch(`${configuredApi}/v1/links/${path}/unlock`, {
     method: 'POST',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ password }),
   })
   if (!r.ok) throw await linkProblem(r)
+}
+/** What a visitor sends: approve the version shown, or ask for changes. */
+export type NewAnswer = { id: string; answer: VisitorAnswer['answer']; name: string; note?: string }
+export type SendAnswer = (a: NewAnswer) => Promise<unknown>
+/** Answer a review link about the version it was opened with. */
+export async function answerLink(token: string, versionId: string, answer: NewAnswer) {
+  const r = await fetch(`${configuredApi}/v1/links/${encodeURIComponent(token)}/answers`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ...answer, versionId }),
+    signal: AbortSignal.timeout(ANSWER_MS),
+  }).catch(() => {
+    throw unanswered()
+  })
+  if (r.ok) return (await r.json()) as VisitorAnswer
+  const e = await linkProblem(r)
+  if (linkChanged(e)) linkMoved?.(token)
+  throw e
 }
 /** A review link or public page as a recipient sees it: one version, no owner details. */
 export async function loadLink(token: string): Promise<Item> {
@@ -675,6 +835,8 @@ export async function loadLink(token: string): Promise<Item> {
     ...(l.title ? { pageTitle: l.title } : {}),
     ...(l.description ? { pageDescription: l.description } : {}),
     ...(l.limited ? { limited: true } : {}),
+    ...(l.spent ? { spent: true } : {}),
+    ...(l.answers ? { asks: l.answered ? { answered: l.answered } : {} } : {}),
     // A fixed-version review link with comments: the reviewer's panel works on this item.
     ...(l.kind === 'review' && l.mode === 'pinned' && l.comments && l.expiresAt
       ? {
@@ -951,6 +1113,7 @@ const staffNoun: Record<string, string> = {
   workspace: 'DonLoft suspended this workspace',
   collection: 'DonLoft blocked collection ',
   request: 'DonLoft blocked file request ',
+  delivery: 'DonLoft blocked the link to ',
 }
 /** One line of the workspace history, in the words the Activity page shows. */
 export function activityOf(a: ServerActivity, space: Space = 'personal'): Activity {
@@ -988,6 +1151,8 @@ export function activityOf(a: ServerActivity, space: Space = 'personal'): Activi
     'invite.claimed': verb('accepted an invitation to ' + name),
     'review.created': verb('created a review link for ' + name),
     'review.ended': verb('ended the review link for ' + name),
+    'review.approved': 'A client approved version ' + a.detail.version + ' of ' + name,
+    'review.changes': 'A client asked for changes to version ' + a.detail.version + ' of ' + name,
     'page.published': verb('published ' + name),
     'page.withdrawn': verb('withdrew the public page of ' + name),
     'collection.published': verb('published collection ' + quoted),
@@ -996,13 +1161,15 @@ export function activityOf(a: ServerActivity, space: Space = 'personal'): Activi
     'request.closed': verb('closed file request ' + quoted),
     'request.received':
       'Received ' + name + (a.detail.title ? ' through “' + a.detail.title + '”' : ''),
+    'delivery.sent': verb('sent ' + quoted + ' as a link'),
+    'delivery.ended': verb('ended the link to ' + quoted),
     'handoff.created': verb('gave ' + name + ' to ' + (a.detail.app ?? 'an app')),
     'handoff.ended': verb('stopped ' + (a.detail.app ?? 'an app') + ' from downloading ' + name),
     'export.started': verb('started copying this workspace to another storage'),
     'export.finished': verb('finished copying this workspace to another storage'),
     'staff.blocked':
       (staffNoun[String(a.detail.kind)] ?? 'DonLoft blocked ' + name) +
-      (a.detail.kind === 'collection' || a.detail.kind === 'request' ? quoted : '') +
+      (['collection', 'request', 'delivery'].includes(String(a.detail.kind)) ? quoted : '') +
       '. ' +
       (a.detail.message ?? ''),
     'staff.unblocked':

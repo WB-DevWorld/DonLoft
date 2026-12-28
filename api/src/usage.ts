@@ -76,10 +76,10 @@ export async function usageIn(q: Queryable, m: Month, scopeId: string | null = n
 }
 
 /** When this server began to count transfers. Stored bytes are known from the first upload. */
-export async function transfersSince(q: Queryable) {
-  const r = await q.query<{ applied_at: Date | string }>(
-    `SELECT applied_at FROM schema_migration WHERE name = '0026_usage_plans_costs.sql'`,
-  )
+export const transfersSince = (q: Queryable) => countingSince(q, '0026_usage_plans_costs.sql')
+/** When the migration that made room for a count ran here. */
+export async function countingSince(q: Queryable, migration: string) {
+  const r = await q.query<{ applied_at: Date | string }>('SELECT applied_at FROM schema_migration WHERE name = $1', [migration])
   return new Date(r.rows[0]!.applied_at)
 }
 

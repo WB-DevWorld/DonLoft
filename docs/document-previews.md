@@ -25,7 +25,7 @@ It needs **1.5 GB of memory** that is free at the busiest time (its limit; most 
 2. Deploy. Documents that are there already get their picture too, 50 a minute, newest first.
 3. Upload a Word file and look at the list.
 
-A release made of finished images does not hold this image yet: build it from `deploy/documents`, put it in the registry and name it in `DONLOFT_DOCUMENTS_IMAGE`. Switching off is the same in reverse; pictures that were made stay.
+A release holds this image too ([releases](ops/releases.md)), and a server fetches it only when the service is on. Switching off is the same in reverse; pictures that were made stay.
 
 ## When something goes wrong
 

@@ -39,6 +39,10 @@ A person who meets an error sees a request ID. Search the log for it, or use the
 
 Look at the containers in the hosting platform. `db` unhealthy: read its log and check the server's disk space. `api` restarting: its first log line usually names a wrong setting ([all settings](../guide/CONFIGURATION.md)). `web` up and `api` down gives 502. If other products are down too, it is the server, not DonLoft.
 
+### The database does not answer
+
+`/health` and everything else answer 503 `unavailable`, after up to about 15 seconds. The API keeps running and goes on by itself once `db` is back: don't restart it. The log says `a database connection broke`, then `The database cannot be reached`. Look at the `db` container and the disk. One statement may take two minutes; a longer one is stopped, and its request answers 500 with code `57014` in the log. Migrations have no limit.
+
 ### AccessLobby does not answer
 
 People get 503 `sign_in_unconfirmed` 90 seconds after the last good answer. Sessions are kept and work again when AccessLobby does. Do not switch to test sign-in: it lets anyone claim any name. Check AccessLobby's status and tell its team.

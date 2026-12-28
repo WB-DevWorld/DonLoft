@@ -99,6 +99,9 @@ async function isProgram(head: Buffer, size: number, read: Reader) {
   return ascii(mark, 0, 'PE\0\0')
 }
 
+/** Names inside an archive that Windows runs when they are opened, and the part of an Office file that holds macros. */
+const RUNS = /\.(exe|scr|com|pif|bat|cmd|msi|lnk|hta|vbs|vbe|jse|wsf|ps1|cpl)[. ]*$|(^|\/)vbaProject\.bin$/i
+
 /** What a zip says is inside it, from the list at its end. Null when that list cannot be read. */
 async function zipContents(size: number, read: Reader, stream: (range: ByteRange) => Promise<Readable>) {
   const from = Math.max(0, size - 65_557 - 20)
@@ -117,17 +120,18 @@ async function zipContents(size: number, read: Reader, stream: (range: ByteRange
     length = Number(big.readBigUInt64LE(40))
     start = Number(big.readBigUInt64LE(48))
   }
-  if (entries > BOMB_ENTRIES) return { entries, bytes: 0 }
+  if (entries > BOMB_ENTRIES) return { entries, bytes: 0, runs: false }
   // Something put in front of the zip shifts everything, so count back from the end instead.
-  if (start + length > size || length === 0) return length === 0 ? { entries, bytes: 0 } : null
+  if (start + length > size || length === 0) return length === 0 ? { entries, bytes: 0, runs: false } : null
   let bytes = 0
   let seen = 0
+  let runs = false
   let rest: Buffer = Buffer.alloc(0)
   for await (const chunk of await stream({ start, end: start + length - 1 })) {
     rest = rest.length ? Buffer.concat([rest, chunk as Buffer]) : (chunk as Buffer)
     let at = 0
     while (at + 46 <= rest.length) {
-      if (!ascii(rest, at, 'PK\x01\x02')) return seen ? { entries: seen, bytes } : null
+      if (!ascii(rest, at, 'PK\x01\x02')) return seen ? { entries: seen, bytes, runs } : null
       const name = rest.readUInt16LE(at + 28)
       const extra = rest.readUInt16LE(at + 30)
       const next = at + 46 + name + extra + rest.readUInt16LE(at + 32)
@@ -143,12 +147,13 @@ async function zipContents(size: number, read: Reader, stream: (range: ByteRange
           }
       }
       bytes += full
-      if (++seen > BOMB_ENTRIES) return { entries: seen, bytes }
+      runs ||= RUNS.test(rest.toString('latin1', at + 46, at + 46 + name))
+      if (++seen > BOMB_ENTRIES) return { entries: seen, bytes, runs }
       at = next
     }
     rest = rest.subarray(at)
   }
-  return { entries: seen, bytes }
+  return { entries: seen, bytes, runs }
 }
 
 async function isBomb(type: string | null, size: number, read: Reader, stream: (range: ByteRange) => Promise<Readable>) {
@@ -163,7 +168,7 @@ async function isBomb(type: string | null, size: number, read: Reader, stream: (
   return false
 }
 
-export type Refusal = 'disguised_program' | 'archive_bomb'
+export type Refusal = 'disguised_program' | 'archive_bomb' | 'program_inside' | 'cannot_check'
 export interface Looked {
   mediaType: string
   refused?: Refusal
@@ -185,7 +190,28 @@ export async function inspect(store: BlobStore, key: string, size: number, name:
   return { mediaType }
 }
 
+/**
+ * Look harder at a file from somebody without an account. The virus scanner may be switched off, so
+ * what runs by itself is refused here, also inside a ZIP or an Office file, and so is what hides it.
+ */
+export async function inspectSent(store: BlobStore, key: string, size: number, name: string): Promise<Looked> {
+  const looked = await inspect(store, key, size, name)
+  if (looked.refused || !size) return looked
+  const stream = (range: ByteRange) => store.read(key, range)
+  const read: Reader = async (range) => collect(await stream(range))
+  const head = await read({ start: 0, end: Math.min(size, HEAD_BYTES) - 1 })
+  if (await isProgram(head, size, read)) return { ...looked, refused: 'disguised_program' }
+  const found = sniff(head)
+  // An Office file from before 2007 under a newer name, or one with a password.
+  if (found === OLE) return { ...looked, refused: 'cannot_check' }
+  if (found !== 'application/zip') return looked
+  const inside = size >= 22 ? await zipContents(size, read, stream) : null
+  return !inside ? { ...looked, refused: 'cannot_check' } : inside.runs ? { ...looked, refused: 'program_inside' } : looked
+}
+
 export const REFUSED: Record<Refusal, string> = {
   disguised_program: 'This file is a program, but its name says it is something else. It was not saved.',
   archive_bomb: 'This archive opens into far more than its size, which can stop a computer. It was not saved.',
+  program_inside: 'This file holds a program or a macro, which a file request does not take. It was not saved.',
+  cannot_check: 'DonLoft could not check this file: it is damaged, has a password or is in an old Office format. It was not saved.',
 }

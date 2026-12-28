@@ -59,14 +59,14 @@ async function fakeClamd(limit = 1e9) {
 }
 
 /** A zip's list of contents alone, saying what each entry opens into. */
-function zipSaying(sizes: number[], zip64 = false) {
+function zipSaying(sizes: number[], zip64 = false, name = 'a') {
   const local = Buffer.from('PK\x03\x04' + '\0'.repeat(26), 'latin1')
   const entries = sizes.map((n) => {
-    const b = Buffer.alloc(46 + 1 + (zip64 ? 12 : 0))
+    const b = Buffer.alloc(46 + name.length + (zip64 ? 12 : 0))
     b.write('PK\x01\x02', 0, 'latin1')
     b.writeUInt32LE(zip64 ? 0xffffffff : n, 24)
-    b.writeUInt16LE(1, 28)
-    b.write('a', 46)
+    b.writeUInt16LE(name.length, 28)
+    b.write(name, 46)
     if (zip64) {
       b.writeUInt16LE(12, 30)
       b.writeUInt16LE(1, 47)
@@ -392,7 +392,14 @@ describe('files and the virus check', () => {
       t.app.inject({ method: 'POST', url: `/v1/links/drop/${token}/files`, headers: { 'x-file-name': name, 'content-type': 'application/octet-stream' }, payload })
     const before = t.store.keys().length
     assert.equal((await drop('cv.pdf', program())).json().code, 'disguised_program')
+    // Without an account the rules are stricter, because the scanner may be off.
+    assert.equal((await drop('art.psd', program())).json().code, 'disguised_program')
+    assert.equal((await drop('photos.zip', zipSaying([9], false, 'album/setup.EXE'))).json().code, 'program_inside')
+    assert.equal((await drop('report.docx', zipSaying([9], false, 'word/vbaProject.bin'))).json().code, 'program_inside')
+    assert.equal((await drop('report.docx', Buffer.from('d0cf11e0a1b11ae1', 'hex'))).json().code, 'cannot_check')
+    assert.equal((await drop('cut.zip', zipSaying([9], false, 'a.txt').subarray(0, 40))).json().code, 'cannot_check')
     assert.equal(t.store.keys().length, before)
+    assert.equal((await drop('site.zip', zipSaying([9], false, 'site/index.html'))).statusCode, 201)
     assert.equal((await drop('note.txt', Buffer.from('a VIRUS'))).statusCode, 201)
     const listed = async () => (await w.send('GET', `/items?parentId=${folder}`)).json().items[0]
     assert.equal((await listed()).safety, 'pending')

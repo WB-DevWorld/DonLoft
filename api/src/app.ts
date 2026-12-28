@@ -5,10 +5,11 @@ import type { ZodType } from 'zod'
 import { appSignIn } from './apps.ts'
 import { authenticate, type Actor } from './auth.ts'
 import type { Config } from './config.ts'
-import type { Db } from './db.ts'
+import { DatabaseUnavailable, type Db } from './db.ts'
 import { heldError } from './holds.ts'
-import { clientIp, enforce, RateLimiter } from './ratelimit.ts'
-import { ApiError, badRequest } from './errors.ts'
+import { arrival } from './cloudflare.ts'
+import { CLOUDFLARE_HEADER, clientIp, enforce, RateLimiter } from './ratelimit.ts'
+import { ApiError, badRequest, notFound } from './errors.ts'
 import { Meter, meterTransfers } from './meter.ts'
 import { createMetrics, logOptions, metricsRoute, observeRequests } from './observe.ts'
 import { oidcRoutes, readCookie, SESSION_COOKIE } from './oidc.ts'
@@ -33,6 +34,8 @@ import { sharedRoutes } from './routes/shared.ts'
 import { accessRequestRoutes } from './routes/access-requests.ts'
 import { pageRoutes, publicPageRoutes } from './routes/pages.ts'
 import { linkRoutes } from './routes/links.ts'
+import { answerRoutes } from './routes/answers.ts'
+import { deliveryRoutes } from './routes/deliveries.ts'
 import { collectionRoutes } from './routes/collections.ts'
 import { commentRoutes } from './routes/comments.ts'
 import { receiptChecker } from './receipts.ts'
@@ -127,11 +130,22 @@ export function buildApp(deps: Deps, opts: AppOptions = {}): FastifyInstance {
   const perIp = new RateLimiter(deps.db, 'ip', deps.config.rateLimitPerIp, 60_000)
   const perPerson = new RateLimiter(deps.db, 'person', deps.config.rateLimitPerPerson, 60_000)
   const signIns = new RateLimiter(deps.db, 'sign-in', deps.config.signInLimitPerIp, 60_000)
+  let saidUnknown = false
   app.addHook('onRequest', async (req) => {
     if (req.url === '/health' || (deps.config.metrics && req.url === '/metrics')) return
     const ip = clientIp(req, deps.config.clientIpHeader)
+    if (!saidUnknown && deps.config.clientIpHeader === CLOUDFLARE_HEADER && arrival(req.ip, req.headers).through === 'unknown') {
+      saidUnknown = true
+      req.log.warn('the address limits cannot tell whether requests come through Cloudflare (docs/ops/production.md)')
+    }
     await enforce(perIp, ip)
     if (req.url.startsWith('/auth/login')) await enforce(signIns, ip)
+  })
+
+  // Bodies are checked in parse(). No address of anything holds this character.
+  app.addHook('onRequest', async (req) => {
+    if (hasNul(req.params)) throw notFound()
+    if (hasNul(req.query)) throw unusableText()
   })
 
   app.addHook('onSend', async (req, reply) => {
@@ -161,6 +175,14 @@ export function buildApp(deps: Deps, opts: AppOptions = {}): FastifyInstance {
       const code = status === 413 ? 'too_large' : status === 415 ? 'unsupported_media_type' : 'invalid_request'
       req.errorCode = code
       return reply.code(status).send({ code, requestId: req.id, message: 'The request could not be read.' })
+    }
+    if (err instanceof DatabaseUnavailable) {
+      req.errorCode = 'unavailable'
+      req.log.error(err)
+      return reply
+        .code(503)
+        .header('Retry-After', '5')
+        .send({ code: 'unavailable', requestId: req.id, message: 'DonLoft cannot reach its records right now. Try again in a moment.' })
     }
     req.errorCode = 'internal'
     req.log.error(err)
@@ -213,8 +235,10 @@ export function buildApp(deps: Deps, opts: AppOptions = {}): FastifyInstance {
       await v1.register(sensitiveRoutes(deps))
       await v1.register(accessRequestRoutes(deps))
       await v1.register(linkRoutes(deps, meter))
+      await v1.register(answerRoutes(deps))
       await v1.register(pageRoutes(deps))
       await v1.register(collectionRoutes(deps, meter))
+      await v1.register(deliveryRoutes(deps))
       await v1.register(commentRoutes(deps))
       await v1.register(webhookRoutes(deps))
       await v1.register(operatorRoutes(deps, meter))
@@ -239,11 +263,33 @@ export function actorOf(req: FastifyRequest): Actor {
   return req.actor
 }
 
+/** Whether any text in what a caller sent, names of fields included, is like that. */
+function inText(v: unknown, like: (text: string) => boolean): boolean {
+  if (typeof v === 'string') return like(v)
+  return typeof v === 'object' && v !== null && !Buffer.isBuffer(v) && Object.entries(v).some(([k, x]) => like(k) || inText(x, like))
+}
+/** PostgreSQL cannot keep the character with the number 0. */
+const hasNul = (v: unknown) => inText(v, (t) => t.includes('\0'))
+/**
+ * Half of an emoji, left where a program cut a text by its length. Saved as text it becomes the
+ * replacement character by itself; inside JSON, PostgreSQL refuses it. So it always becomes that.
+ */
+const HALF = /\p{Surrogate}/u
+function mend(v: unknown): unknown {
+  if (typeof v === 'string') return v.replace(/\p{Surrogate}/gu, '\ufffd')
+  if (Array.isArray(v)) return v.map(mend)
+  if (typeof v !== 'object' || v === null || Object.getPrototypeOf(v) !== Object.prototype) return v
+  return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, mend(x)]))
+}
+const unusableText = () => badRequest('invalid_request', 'The text holds a character that cannot be saved.')
+
 export function parse<T>(schema: ZodType<T>, value: unknown): T {
   const r = schema.safeParse(value)
   if (!r.success) {
     const issue = r.error.issues[0]
     throw badRequest('invalid_request', issue ? `${issue.path.join('.') || 'body'}: ${issue.message}` : 'Invalid request.')
   }
-  return r.data
+  // After the check above, which keeps what is walked here small.
+  if (hasNul(r.data)) throw unusableText()
+  return inText(r.data, (t) => HALF.test(t)) ? (mend(r.data) as T) : r.data
 }

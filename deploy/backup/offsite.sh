@@ -1,6 +1,7 @@
 #!/bin/sh
 # Copies of the database backups on storage outside this server (S3-compatible, e.g. Backblaze B2).
 #
+#   offsite.sh ready        try the bucket and its key once, before the first backup; it leaves one tiny test file there
 #   offsite.sh push         copy every backup kept here that is not there yet
 #   offsite.sh record       copy the record of who may open what, when it changed (backup.sh, access-ID)
 #   offsite.sh check        fetch the newest copy and restore it into the throwaway server (backup.sh verify)
@@ -54,6 +55,29 @@ push_record() {
 }
 
 case "${1:-}" in
+  ready)
+    name="ready-$(date -u +%Y%m%dT%H%M%SZ)-$$.txt"
+    say() { if [ "$1" = 0 ]; then echo "ok   $2"; else echo "FAIL $2"; bad=1; fi; }
+    bad=
+    put() { echo "$1" | rc rcat "$REMOTE/$name"; }
+    put first && r=0 || r=1
+    say $r "this key may write to the bucket"
+    [ $r = 0 ] || exit 1
+    [ "$(rc cat "$REMOTE/$name")" = first ] && r=0 || r=1
+    say $r "a file reads back as it was written"
+    sleep 1 # versions are told apart by their time
+    put second
+    # Earlier versions are listed under their time: ready-...-v2026-12-28-101500-000.txt
+    old=$(rc lsf --s3-versions --include "${name%.txt}-v*" "$REMOTE" | head -n 1)
+    [ -n "$old" ] && r=0 || r=1
+    say $r "the bucket keeps a file that is written over"
+    if [ -n "$old" ]; then
+      rc deletefile --s3-versions "$REMOTE/$old" 2>/dev/null || true
+      [ "$(rc lsf --s3-versions --include "$old" "$REMOTE")" = "$old" ] && r=0 || r=1
+      say $r "this key cannot delete anything for good"
+    fi
+    [ -z "$bad" ] || exit 1
+    ;;
   record) push_record ;;
   push)
     # The checksum goes last, so a copy that has one is complete. --immutable refuses to replace a copy.
@@ -99,5 +123,5 @@ case "${1:-}" in
       done
     log "fetched $DIR/$name"
     ;;
-  *) echo "usage: offsite.sh push | check | list | fetch [NAME]" >&2; exit 2 ;;
+  *) echo "usage: offsite.sh ready | push | check | list | fetch [NAME]" >&2; exit 2 ;;
 esac

@@ -27,6 +27,8 @@
 | Identity, money and legal files | Marked by hand. No links or public pages, access for named people that ends within 30 days, and a note of each opening | [Sensitive files](../sensitive-files.md) |
 | Departments in a team | A folder that only its members and the managers can open. For others in the team every route answers as if it did not exist | [Departments](../departments.md) |
 | Link passwords | Salted scrypt; 10 tries in 10 minutes from one address, 200 an hour for one link | `api/src/linkpass.ts` |
+| Answers from clients | Taken only through a live link that asks for one, after its password; tied to the version's SHA-256; 30 an hour from one address, 200 for one link. **A typed name proves nothing about who answered** | `api/src/routes/answers.ts` |
+| Several files in one link | Always ends within 30 days, fixes each version, and leaves out sensitive, unchecked and blocked files. One function checks every opening | [Deliveries](../35-deliveries.md) |
 | Keys customers lend | Encrypted, kept 7 days at most, deleted when the copy ends | `api/src/sealed.ts`, `api/src/moving-out.ts` |
 | Webhooks | Signed; public addresses only | `api/src/webhooks.ts` |
 | What pages may load | A content security policy, the same text in both proxies, tested. Inline scripts are allowed, because the static export needs them | `scripts/csp.mjs` |
@@ -53,6 +55,7 @@
 | Address of someone who is closing their account | To tell them when it has closed | Until it closes or is kept, and only with email switched on |
 | Invitation and notice addresses | To send them | Sent messages 30 days. The address on an invitation goes when its sender, or the person who used it, closes their account |
 | Requests for access: verified email, message, answer | So whoever may share knows who asks | Until the asker or the workspace's owner closes their account |
+| Answers through a review link: typed name, message, time | So the sender knows what was approved. The name is not checked | Until the file is deleted for good |
 | Devices that opened a shared file | To show whether a withdrawal arrived. A random number | Until the owner closes their account |
 | Activity | To show what happened | Until the account closes. In a team: no end |
 | Audit records, with who opened a file marked as sensitive and when | To explain what was done, and so its owner knows who saw it. IDs, no names | No end |

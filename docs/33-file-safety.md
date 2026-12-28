@@ -13,6 +13,17 @@ the people who run DonLoft.
 | Program under another name | A Windows, Linux or Mac program called `invoice.pdf` is refused: 422 `disguised_program`. Under its own name (`setup.exe`) it is accepted, and scanned |
 | Archive bomb | A zip (Office files included) or gzip that says it opens into more than 1 GB **and** more than 200 times its own size, or a zip with more than a million entries, is refused: 422 `archive_bomb` |
 
+**Files sent to a file request** come from people without an account, and the scanner may be off, so more is refused (`requireAccepted` in `api/src/drops.ts`, `inspectSent` in `api/src/filetype.ts`):
+
+| Check | What happens |
+| --- | --- |
+| Type | Only photos, video, audio, documents and ZIP, by name: the list is `DROP_TYPES`. Programs, scripts, web pages, SVG, Office files with macros (`.docm`) and Office files from before 2007 (`.doc`) are refused: 415 `type_not_accepted` |
+| Program under any name | Refused, also when DonLoft does not know the name's type: 422 `disguised_program` |
+| Program or macro inside | A ZIP that lists a Windows program or script (`.exe`, `.lnk`, `.vbs` and similar), or an Office file that holds macros: 422 `program_inside` |
+| Cannot be looked into | A damaged ZIP, an Office file with a password, or an old one under a newer name: 422 `cannot_check` |
+
+An archive inside another archive is not opened, and JavaScript files inside a ZIP are allowed because websites hold them. Only the scanner covers those.
+
 A refused upload ends as `rejected`, its bytes are removed and its space is given back.
 
 **The virus scanner** (`api/src/safety.ts`, `api/src/scanner.ts`) is [ClamAV](https://docs.clamav.net/).

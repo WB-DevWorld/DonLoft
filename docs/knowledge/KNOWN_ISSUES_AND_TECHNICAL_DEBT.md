@@ -32,10 +32,11 @@ Checked on 24 December 2026 against `main` at [`01b7bc1`](https://github.com/WB-
 | No real app uses app access or webhooks | The contracts are unproven | One team, one real call |
 | An app’s space for one shop cannot be removed, and webhooks do not cover spaces ([apps](../31-apps.md#keep-shops-or-customers-apart)) | A shop that leaves is emptied file by file; the app reads a space’s changes from the event list | Before the first shop leaves an app |
 | [`app/page.tsx`](../../app/page.tsx) still has about 1,700 lines (2,690 before). It holds sign-in, page choice and dialogs | Changes there need care | Move sign-in and starting up, then the pages for visitors, after launch |
-| Releases from finished images do not hold the document service's image ([document previews](../document-previews.md#switching-it-on)) | It must be built and named by hand | A step in the release workflow |
 | One document service opens files of all customers one after the other | A file that took it over could see later files, but not send them out | A new container for each file, if customers ask for it |
 | Files shared from other workspaces, scans, and a name mixed with words inside are not found by their text ([text search](../text-search.md)) | A person may think that a file is not there | Real searches people make, then the most wanted one first |
 | Stored objects without a record are reported once a day, not removed ([storage](../ops/storage.md)) | Space may be used by leftovers | Read the first real report, then a decision on deletion |
+| Sending from the phone's share menu was tried only in a desktop browser. iPhones do not offer it to websites | Unknown on real phones | Two Android phones with DonLoft installed |
+| An unfinished file sent to a file request keeps its space reserved for up to a day | The owner's storage looks fuller than it is | Closing the request gives the space back within a minute. A shorter time, if people notice it |
 | Copies named "(1)" from resent file requests before [PR 60](https://github.com/WB-DevWorld/DonLoft/pull/60) may remain on staging | Confusing, counted against the limit | A person looks and deletes |
 | Nothing outside our own accounts watches the site | GitHub can start scheduled checks late | An outside check of `/health` |
 | Safari itself, real phones and screen readers untested. The main journeys run in Safari's engine (WebKit) in CI | Unknown | People and devices |

@@ -33,8 +33,17 @@ const config = loadConfig()
 const url = process.env.DATABASE_URL
 // PostgreSQL from DATABASE_URL or the standard PGHOST/PGUSER/PGPASSWORD variables. Without either,
 // the API keeps its data in an embedded PostgreSQL under .data/ (trials only).
-const db = url || process.env.PGHOST ? postgres(url) : await embedded(process.env.DONLOFT_DATA_DIR ?? './.data/pg')
-if (process.env.DONLOFT_MIGRATE_ON_START !== '0') await migrate(db)
+const external = !!(url || process.env.PGHOST)
+let onLost: (e: Error) => void = () => {}
+const db = external
+  ? postgres(url, 10, { statementMs: 120_000, onLost: (e) => onLost(e) })
+  : await embedded(process.env.DONLOFT_DATA_DIR ?? './.data/pg')
+if (process.env.DONLOFT_MIGRATE_ON_START !== '0') {
+  // A migration may take longer than a request.
+  const own = external ? postgres(url, 1) : db
+  await migrate(own)
+  if (own !== db) await own.close()
+}
 const store = storeFromEnv()
 // Work under way outside a request, so that stopping can let it finish before the database closes.
 const underWay = new Set<Promise<unknown>>()
@@ -70,6 +79,7 @@ const onContentSaved = () => {
 const standingToken = config.standing && serviceToken(config.oidc!, config.standing)
 const meter = new Meter(db)
 const app = buildApp({ db, config, store, meter, onContentSaved }, { logger: true })
+onLost = (err) => app.log.warn({ err }, 'a database connection broke; a new one is made when needed')
 if (!scanner) app.log.warn('no virus scanner is set up; files are not scanned (DONLOFT_SCANNER)')
 // Each of these runs in one copy of the API at a time, most about once a minute (src/jobs.ts).
 const minutely = (name: string, run: Job['run']): Job => ({ name, everyMs: 60_000, run })

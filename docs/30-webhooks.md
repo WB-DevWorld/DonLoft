@@ -32,6 +32,7 @@ webhook-signature: v1,K5oZ…=   one or more signatures, separated by spaces
 | `grant.created`, `grant.revoked` | the file or folder | `accessId`, and `versionId` when only one version was shared |
 | `review.created` (replaces any earlier review link) | the file | `mode`, `versionId` when pinned |
 | `review.ended` | the file | |
+| `review.answered` | the file | `versionId`, `linkId`, `answer` (`approved` or `changes`). The name and the note are not in it |
 | `page.published` | the file | `versionId` |
 | `page.withdrawn` | the file | |
 | `handoff.created` | the received file | `replaces` when it takes the place of an earlier one, `pickId` when the app asked for it |
@@ -43,7 +44,7 @@ webhook-signature: v1,K5oZ…=   one or more signatures, separated by spaces
 - A new file sends `version.created` with `newFile: true`, not `entry.created`.
 - When `safety` is `pending`, wait for `version.available` before you download it. Any other value can be opened at once.
 - Trashing, restoring or purging a folder is **one** event. `itemIds` lists everything it covers, up to 1,000; when `complete` is false, list the scope again.
-- Trashing also ends all sharing of everything it covers (people, invitations, review links, public pages, galleries and file requests), without separate events. Restoring does not bring any of it back. Treat `entry.trashed` as a withdrawal.
+- Trashing also ends all sharing of everything it covers (people, invitations, review links, public pages, galleries, deliveries and file requests), without separate events. Restoring does not bring any of it back. Treat `entry.trashed` as a withdrawal.
 - `handoff` events go to the app that was given a file, not to the person's own webhooks. `resourceId` is the ID to use with `/received`.
 - A link or access that reaches its own expiry date sends nothing. Gallery (collection) changes are not reported yet.
 - New types and fields can be added. Ignore what you do not know.

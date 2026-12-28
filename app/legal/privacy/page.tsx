@@ -1,5 +1,5 @@
 import type { Metadata } from 'next'
-import { BACKUP_DAYS, CLOSING_DAYS, LEGAL, type Section } from '../details'
+import { BACKUP_DAYS, KEPT_DELETED_DAYS, CLOSING_DAYS, LEGAL, type Section } from '../details'
 import { LegalPage } from '../LegalPage'
 
 export const metadata: Metadata = {
@@ -31,6 +31,8 @@ const sections: Section[] = [
         'Storage usage, so we can apply your storage limit.',
         'Security and service records: sign-in sessions, the IP address and browser of each request, errors and an audit trail of important actions, such as deleting a file or changing access.',
         'When you open a file that is marked as an identity, money or legal document: that you did, and when. The people who manage that workspace can see it.',
+        'When a review link was first opened, but not by whom. From this and the sharing records we count, for all of DonLoft together, how many people send files each week and how much of it is opened or answered. These totals name no file and no person.',
+        'When you approve a file or ask for changes through a link: the name and message you type, and when. The sender sees them, and anyone with the same link sees your name and answer.',
         'What you tell us when you contact support.',
         'Reports of harmful or unlawful content: what was reported and why, anything you add, and an email address if you give one. The owner is not told who reported it.',
       ],
@@ -64,7 +66,10 @@ const sections: Section[] = [
       'DonLoft uses one essential cookie to keep you signed in, plus a matching anti-forgery check. They are needed for the service to work, so they do not require consent. The sign-in cookie ends when you sign out or after a few hours without use.',
       'When you open a file through a link, DonLoft may keep one or two small cookies for that link only: that you gave its password (12 hours) and that your download was counted (1 hour). They do not say who you are.',
       'When a public page is opened, DonLoft adds one to that page’s count for the day, and the page’s owner can see the count. It does not record who opened it.',
-      'The DonLoft app also keeps a local copy of the app itself in your browser so it opens quickly and offline. The local preview stores sample files in your browser only; clearing your browser data removes them.',
+      'The DonLoft app also keeps a copy of the app itself in your browser so it opens quickly and offline.' +
+        (process.env.NEXT_PUBLIC_API_URL
+          ? ''
+          : ' The local preview stores sample files in your browser only; clearing your browser data removes them.'),
     ],
   },
   {
@@ -76,7 +81,7 @@ const sections: Section[] = [
         'AccessLobby, for sign-in and your account identity.',
         'Hetzner Online GmbH (Germany), which hosts our servers and database.',
         'Cloudflare, which delivers the website and protects it from attacks.',
-        '[STORAGE PROVIDER], which stores the files you upload (encrypted at rest).',
+        'Backblaze, which stores the files you upload (encrypted at rest).',
         '[EMAIL PROVIDER], which delivers the emails DonLoft sends: invitations, notices you ask for, and messages about closing your account.',
       ],
       'We may also disclose data when the law requires it, to protect people from harm, or as part of a merger or sale of the business, in which case this notice continues to protect your data.',
@@ -96,6 +101,7 @@ const sections: Section[] = [
       [
         'Files and their versions: until you delete them. The owner of a workspace can also set a limit on how long earlier versions stay.',
         'Items in Trash: deleted for good 30 days after you trash them, unless the Storage page shows another time, or sooner if you empty Trash.',
+        `Deleted files: for up to ${KEPT_DELETED_DAYS} more days our storage provider keeps them locked away, so that we can undo a serious mistake or an attack. Nobody can open them in DonLoft during that time.`,
         'Temporary files an app stores in its own space: until the time the app set.',
         `Database backups: 14 days on our server, and up to ${BACKUP_DAYS} days in a protected copy elsewhere. They hold records, such as names of files and who could open them, not the files. If we ever restore one, accounts that were closed stay closed.`,
         'Sign-in sessions: until you sign out or they expire.',

@@ -1,5 +1,6 @@
 import type { Actor } from './auth.ts'
 import type { Queryable } from './db.ts'
+import { endDeliveriesOf } from './delivery-ends.ts'
 import { notFound } from './errors.ts'
 import { emit, endHandoffs } from './events.ts'
 import { rank, type Role } from './roles.ts'
@@ -64,19 +65,20 @@ export async function rolesIn(q: Queryable, scopeId: string, actor: Actor, role:
 /** SQL: whether an item is in the department $3 of the workspace $1. Always, when $3 is null. */
 const here = (item: string) => `($3::uuid IS NULL OR ${item} IN (SELECT id FROM entry WHERE scope_id = $1 AND department_id = $3))`
 
-/** Close the review links these people made, in the workspace or only in one department. Answers how many. */
+/** Close the review links and deliveries these people made, in the workspace or only in one department. Answers how many. */
 export async function endReviewLinks(q: Queryable, scopeId: string, people: string[], departmentId: string | null = null) {
   const links = await q.query<{ file_id: string }>(
     `UPDATE file_link SET revoked_at = now() WHERE scope_id = $1 AND created_by = ANY($2::uuid[]) AND kind = 'review' AND revoked_at IS NULL AND ${here('file_id')} RETURNING file_id`,
     [scopeId, people, departmentId],
   )
   for (const l of links.rows) await emit(q, scopeId, 'review.ended', l.file_id)
+  await endDeliveriesOf(q, scopeId, people, departmentId)
   return links.rows.length
 }
 
 /**
  * End what could still let these people in after they lost their place: files shared with them,
- * invitations they made that nobody used, their review links, files they handed to apps, and emails about
+ * invitations they made that nobody used, their review links and deliveries, files they handed to apps, and emails about
  * their file requests. Everywhere in the workspace, or only in one department.
  */
 export async function endWaysIn(q: Queryable, scopeId: string, people: string[], departmentId: string | null = null) {

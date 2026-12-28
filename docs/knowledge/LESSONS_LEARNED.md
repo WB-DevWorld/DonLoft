@@ -464,7 +464,23 @@ The five that would help another team most: [1](#1-build-one-real-journey-before
 - **Outcome:** the hourly look at the other teams' pages noticed it about two hours later. The owner got one question with a recommendation and chose to open with the shops. The six changes were joined, checked and merged within the hour.
 - **Do this:** beside each "wait until", write why and for whom. When the date changes, go through that list the same hour. If your date hangs on another team, read their page and ask them to tell you.
 
-### 57. One switch for two things turns on the wrong one
+### 57. An unused database connection can end the whole program
+
+- **From:** making the API outlive a restart of its database, 28 December.
+- **What happened:** when PostgreSQL restarted, the API process ended, although no request was running. Every test had passed, because in no test did the database go away.
+- **Cause (VERIFIED):** node-postgres reports a broken connection as an `error` event, and Node ends a process when nobody listens to one. The pool needs a listener, and so does each connection while a transaction has borrowed it.
+- **Outcome:** both listen now, connecting and waiting have time limits, and only what changed nothing yet is tried again. We restarted a real PostgreSQL under the old and the new version: the old one ended, the new one answered again at once.
+- **Do this:** in a Node service with `pg`, add `pool.on('error', ...)` and a listener on every client you check out. Then stop your database for a few seconds in a test, and look whether your program is still there.
+
+### 58. A failed restore prints the row it stopped at
+
+- **From:** a warning by the AccessLobby team on [the teams' lessons page](https://github.com/WB-DevWorld/POII/issues/446), 27 December.
+- **What happened:** they stopped the loading of a backup on purpose, and real rows of people's data ended in a log. We tried ours with one invented row that the database refuses, and it was the same: `pg_restore` printed the whole row, and our script passed it on to the container's log.
+- **Cause (VERIFIED):** PostgreSQL adds the refused row to its error message. Our tests checked that a failed restore stops and changes nothing, but not what it says.
+- **Outcome:** the script now shows only the table, the line and the error's code. During a restore, the live server doesn't write the refused row to its own log either. The backup test holds an invented row like this and fails with the old script.
+- **Do this:** make each import and restore fail once with invented rows, then search every log for one of them. Let codes and names of tables through, never the message itself.
+
+### 59. One switch for two things turns on the wrong one
 
 - **From:** the document service, 28 December ([document previews](../document-previews.md)).
 - **What happened:** the deploy file said "if any optional container is chosen, tell the API that there is a virus scanner". That was right while the scanner was the only one. With a second optional container, choosing it alone would have made every new file wait for a scanner that did not exist.
@@ -472,7 +488,7 @@ The five that would help another team most: [1](#1-build-one-real-journey-before
 - **Outcome:** found while adding the second name, before any deploy. The API now looks for each name, and tests try none, each and both.
 - **Do this:** when you add a second value to a setting, look at everybody who reads it. Test each value alone.
 
-### 58. A kept connection hides who died
+### 60. A kept connection hides who died
 
 - **From:** the same work.
 - **What happened:** DonLoft treats "the service is not there" and "the service died on this file" differently: the first says nothing about the file, the second counts against it. A test that cut the connection got the first answer. A file that kills the service would have been tried for ever.

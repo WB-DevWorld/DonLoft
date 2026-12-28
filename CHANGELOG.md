@@ -9,6 +9,27 @@ What changed for people, newest first. DonLoft has **no public release**: everyt
 **Added**
 - Search finds files by the words inside them: text, Word, Excel, PowerPoint and PDF ([guide](docs/text-search.md))
 - Lists show the first page of PDFs and a picture of videos. With the new document service on, also of Word, Excel and PowerPoint files, which then open on their first page. The service is off until an operator switches it on ([guide](docs/document-previews.md))
+- With object storage, files deleted for good stay locked away at the storage provider for 30 days, so a serious mistake or an attack can be undone. Nobody can open them meanwhile. Off until DonLoft has its storage
+- One script makes the storage for production ([guide](docs/ops/production-storage.md))
+- Operators see in five weekly totals how many people send, and how much is opened and answered, without names of files or people
+- A review link can ask for approval: whoever opens it approves the exact version they see, or says what should change, without an account ([guide](docs/client-approval.md))
+- A page for links with several files: open or download each one, or all as one ZIP, on a phone too and without an account. The screen to send them follows; apps and scripts can already send up to 200 files, or a folder, in one link that opens without an account and downloads as one ZIP ([guide](docs/35-deliveries.md))
+- On Android, with DonLoft installed on the home screen, photos and files can be sent to it from the phone's share menu. DonLoft asks before it saves them
+- With **Use less data**, a file over 2 MB shows its size and a small picture before it opens, and on Android uploads over 10 MB wait for Wi-Fi. One press goes ahead anyway
+
+**Changed**
+- DonLoft stays up while its database restarts. For those seconds it asks you to try again, and then goes on by itself
+- A broken page link or unusable text is refused with a reason, instead of "something went wrong"
+- Limits on too many requests count visitors who go past Cloudflare by their real address
+- A file request takes large files, up to the size the owner's plan allows instead of 25 MB, and more kinds: phone photos, video, Word, Excel, PowerPoint, design files and ZIP. The page shows how far each file is, waits when the connection is lost, and carries on where it stopped, even after it was closed
+- Your own uploads wait when the connection is lost and carry on where they stopped. After the page was closed, choose the same file again and only the rest is sent. The 200 MB limit in Transfers is gone: your plan's limit counts
+- Files with programs or macros inside are refused in file requests ([what is checked](docs/33-file-safety.md))
+- A site connected to a DonLoft server no longer speaks of samples, simulations or a local workspace. Its guides, release notes and description say what it really does
+
+**Fixed**
+- A database restore that fails no longer writes people's data into the log
+- "Save a copy" in the example collection saves the file to your workspace
+- The "Use less data" setting is readable again
 
 ### 26 December 2026
 

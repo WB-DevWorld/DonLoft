@@ -40,6 +40,8 @@ DonLoft keeps files for people, teams and other apps. It runs on staging; it has
 | Sign-in, organizations | [AccessLobby](docs/ops/accesslobby.md) |
 | How long files are kept, Trash, versions | [Keeping files](docs/32-keeping-files.md) |
 | Sharing with people, asking for access, leaving a team | [Sharing](docs/33-sharing.md) |
+| Clients approving a file through a link | [Client approval](docs/client-approval.md) |
+| Several files or a folder in one link | [Deliveries](docs/35-deliveries.md) |
 | Identity, money and legal files | [Sensitive files](docs/sensitive-files.md) |
 | Folders that only some members of a team can open | [Departments](docs/departments.md) |
 | Virus scanning, file types | [File safety](docs/33-file-safety.md) |
@@ -61,7 +63,8 @@ DonLoft keeps files for people, teams and other apps. It runs on staging; it has
 | [Incidents and recovery](docs/ops/incidents.md) | What to do, what can be recovered |
 | [Deploy](docs/ops/deploy.md), [staging stack and backups](deploy/staging/README.md) | Staging |
 | [Releases](docs/ops/releases.md) | Images built in GitHub, the backup before each update, going back, the switch |
-| [Production](docs/ops/production.md) | Seven gates, deploy, lost server, rollback |
+| [Production](docs/ops/production.md) | Nine gates, deploy, lost server, rollback |
+| [Production storage](docs/ops/production-storage.md) | Both buckets and keys in one step, and how to check them |
 | [Monitoring](docs/ops/monitoring.md) | Log and metrics |
 | [Storage](docs/ops/storage.md) | Disk, buckets, moving files, the storage report |
 | [Email](docs/ops/email.md) | Switching it on |

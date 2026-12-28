@@ -46,7 +46,9 @@ type Props = {
   go: (route: string) => void
 }
 const captions = {
-  Developers: 'Follow an app request from approval to withdrawal. No files leave your browser.',
+  Developers: connected
+    ? 'Follow an app request from approval to withdrawal. The data is made up, and no app is told.'
+    : 'Follow an app request from approval to withdrawal. No files leave your browser.',
   Team: 'Try out roles and sharing rules with sample members. Your actual permissions stay unchanged.',
   Operations: 'Test delivery failures and rollback on a sample photo. No providers are connected.',
 }
@@ -117,7 +119,7 @@ export function ConsoleView(p: Props) {
         <div>
           <span className="lab-kicker">
             <FlaskConical size={16} />
-            {label(p.space)} · Local simulation
+            {label(p.space)} · {connected ? 'Practice' : 'Local simulation'}
           </span>
           <p>{captions[p.page]}</p>
         </div>
@@ -125,7 +127,7 @@ export function ConsoleView(p: Props) {
           className="btn"
           onClick={() => {
             setReset((n) => n + 1)
-            p.notify('Simulation reset')
+            p.notify(connected ? 'Practice reset' : 'Simulation reset')
           }}
         >
           <RotateCcw />
@@ -142,7 +144,9 @@ export function ConsoleView(p: Props) {
         )}
       </div>
       <footer>
-        <small>Simulations reset when you leave this view.</small>
+        <small>
+          {connected ? 'This practice resets' : 'Simulations reset'} when you leave this view.
+        </small>
         <div className="lab-actions">
           {(['Developers', 'Team', 'Operations'] as const)
             .filter((name) => name !== p.page)
@@ -303,7 +307,7 @@ function EventLab({ client, notify }: { client: Client; notify: Props['notify'] 
   return (
     <section className="lab-card">
       <div className="lab-between">
-        <h2>Handoff simulator</h2>
+        <h2>{connected ? 'Try the order of events' : 'Handoff simulator'}</h2>
         <span aria-live="polite">
           <Badge ok={state.status === 'Ready'}>
             {state.status} · r{state.revision}
@@ -361,13 +365,13 @@ function EventLab({ client, notify }: { client: Client; notify: Props['notify'] 
         <pre>{code}</pre>
       </div>
       <small>
-        Example grant for seven days with sample IDs. Event revisions track this use independently
+        Example grant for seven days with made-up IDs. Event revisions track this use independently
         of the file version.
       </small>
       <div className="lab-between">
         <h3>Event history</h3>
         <select
-          aria-label="Filter simulated events"
+          aria-label={connected ? 'Filter practice events' : 'Filter simulated events'}
           value={filter}
           onChange={(e) => setFilter(e.target.value)}
         >

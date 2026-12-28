@@ -24,7 +24,7 @@ import {
 } from '../lib/requests'
 import { Logo, Modal } from './Visual'
 import { ReportLink } from './Report'
-import { connected } from '../lib/remote'
+import { connected, type SendNews } from '../lib/remote'
 import './requests.css'
 
 type Props = {
@@ -35,8 +35,10 @@ type Props = {
   save: RequestCommit
   /** A change is on its way to the server: what it makes has no address yet. */
   saving?: boolean
-  /** Connected mode: send the files to the server instead of this browser. */
-  send?: (files: File[], signal: AbortSignal) => Promise<void>
+  /** Connected mode: send a file to the server instead of this browser. */
+  send?: (file: File, news: (n: SendNews) => void, signal: AbortSignal) => Promise<void>
+  /** Connected mode: remove what arrived of a file the sender took off the list. */
+  forget?: (file: File) => Promise<void>
   /** Connected mode, when the server sends email: the owner's verified address. */
   email?: string
 }
@@ -318,26 +320,38 @@ function Owner({ model, space, go, save, email, saving }: Props) {
 export function Drop(props: Props) {
   return <SubmitFiles key={props.token} {...props} />
 }
-function SubmitFiles({ model, token, go, save, send }: Props) {
+/** How far one chosen file is. `problem` is why the server did not take it. */
+type Progress = { sent?: number; done?: boolean; problem?: string }
+function SubmitFiles({ model, token, go, save, send, forget }: Props) {
   const now = useClock(model.requests?.filter((r) => r.token === token).map((r) => r.expires) ?? [])
   const r = activeRequest(model, token, now)
   const [files, list] = useState<File[]>([])
   const [busy, setBusy] = useState(false)
   const [done, sent] = useState(false)
   const [error, fail] = useState('')
+  const [progress, setProgress] = useState(new Map<File, Progress>())
+  const [waiting, setWaiting] = useState(false)
+  const note = (file: File, p: Progress) => setProgress((all) => new Map(all).set(file, p))
   const input = useRef<HTMLInputElement>(null)
   const flight = useRef<AbortController | null>(null)
   useEffect(() => () => flight.current?.abort(), [])
+  useEffect(() => {
+    if (!busy) return
+    const ask = (e: BeforeUnloadEvent) => e.preventDefault()
+    window.addEventListener('beforeunload', ask)
+    return () => window.removeEventListener('beforeunload', ask)
+  }, [busy])
   function choose(batch: File[]) {
     if (!batch.length || busy) return
     try {
-      validateSubmission([...files, ...batch])
+      validateSubmission([...files, ...batch], r?.takes)
       list([...files, ...batch])
       fail('')
     } catch (err) {
       fail(err instanceof Error ? err.message : 'Unable to add files.')
     }
   }
+  const unsent = files.filter((f) => !progress.get(f)?.done).length
   async function submit() {
     if (flight.current || !files.length || !r) return
     const controller = new AbortController()
@@ -345,15 +359,38 @@ function SubmitFiles({ model, token, go, save, send }: Props) {
     setBusy(true)
     fail('')
     try {
-      if (send) await send(files, controller.signal)
-      else await receiveFiles(model, token, files, save, controller.signal)
+      if (send) {
+        // One that is refused does not keep the others back.
+        let refused = 0
+        for (const file of files) {
+          if (progress.get(file)?.done) continue
+          note(file, { sent: 0 })
+          try {
+            await send(
+              file,
+              (n) => ('waiting' in n ? setWaiting(n.waiting) : note(file, { sent: n.sent })),
+              controller.signal,
+            )
+            note(file, { done: true })
+          } catch (err) {
+            if (controller.signal.aborted) throw err
+            refused++
+            note(file, { problem: err instanceof Error ? err.message : 'Not sent. Try again.' })
+          }
+        }
+        if (refused)
+          throw Error(refused === 1 ? 'One file was not sent.' : refused + ' files were not sent.')
+      } else await receiveFiles(model, token, files, save, controller.signal)
       sent(true)
       list([])
+      setProgress(new Map())
     } catch (err) {
-      fail(err instanceof Error ? err.message : 'Unable to send. Try again.')
+      if (controller.signal.aborted) fail('Stopped. Press Send to carry on from here.')
+      else fail(err instanceof Error ? err.message : 'Unable to send. Try again.')
     } finally {
       flight.current = null
       setBusy(false)
+      setWaiting(false)
     }
   }
   return (
@@ -407,7 +444,7 @@ function SubmitFiles({ model, token, go, save, send }: Props) {
               hidden
               type="file"
               multiple
-              accept={acceptFiles}
+              accept={r.takes ? r.takes.types.map((x) => '.' + x).join() : acceptFiles}
               onChange={(e) => {
                 choose(Array.from(e.target.files || []))
                 e.target.value = ''
@@ -428,35 +465,80 @@ function SubmitFiles({ model, token, go, save, send }: Props) {
               <span>or drop them here</span>
             </button>
             <small>
-              Up to 10 files · 25 MB total
-              <br />
-              JPG, PNG, WebP, MP4, MP3, PDF or TXT
+              {r.takes ? (
+                <>
+                  Up to {r.takes.files} files, {bytes(r.takes.bytes)} each
+                  <br />
+                  Photos, video, audio, documents and ZIP
+                </>
+              ) : (
+                <>
+                  Up to 10 files · 25 MB total
+                  <br />
+                  JPG, PNG, WebP, MP4, MP3, PDF or TXT
+                </>
+              )}
             </small>
-            {files.map((file, i) => (
-              <div className="dl-receive-file" key={i}>
-                <span>{file.name}</span>
-                <small>{bytes(file.size)}</small>
-                <button
-                  className="icon"
-                  aria-label={'Remove ' + file.name}
-                  disabled={busy}
-                  onClick={() => {
-                    list(files.filter((_, j) => i !== j))
-                    fail('')
-                  }}
-                >
-                  <X size={18} />
-                </button>
-              </div>
-            ))}
+            {files.map((file, i) => {
+              const p = progress.get(file)
+              const percent = Math.floor((100 * (p?.sent ?? 0)) / file.size)
+              return (
+                <div className="dl-receive-file" key={i}>
+                  <span>
+                    {file.name}
+                    {p?.problem && <small className="red">{p.problem}</small>}
+                  </span>
+                  <small>
+                    {p?.done ? 'Sent' : p?.sent !== undefined ? percent + '%' : bytes(file.size)}
+                  </small>
+                  {!p?.done && (
+                    <button
+                      className="icon"
+                      aria-label={'Remove ' + file.name}
+                      disabled={busy}
+                      onClick={() => {
+                        const left = files.filter((_, j) => i !== j)
+                        fail('')
+                        // Everything that is left has arrived already.
+                        if (left.length && left.every((f) => progress.get(f)?.done)) {
+                          sent(true)
+                          list([])
+                          setProgress(new Map())
+                        } else list(left)
+                        void forget?.(file)
+                      }}
+                    >
+                      <X size={18} />
+                    </button>
+                  )}
+                  {busy && p?.sent !== undefined && (
+                    <progress aria-label={'Sending ' + file.name} max={100} value={percent} />
+                  )}
+                </div>
+              )
+            })}
+            {waiting && (
+              <p role="status">Waiting for the connection. Sending carries on by itself.</p>
+            )}
             {error && (
               <p role="alert" className="red">
                 {error}
               </p>
             )}
-            <button className="btn primary" disabled={!files.length || busy} onClick={submit}>
-              {busy ? 'Saving…' : files.length === 1 ? 'Send file' : 'Send files'}
+            <button className="btn primary" disabled={!unsent || busy} onClick={submit}>
+              {busy ? (send ? 'Sending…' : 'Saving…') : unsent === 1 ? 'Send file' : 'Send files'}
             </button>
+            {busy && send && (
+              <button className="btn" onClick={() => flight.current?.abort()}>
+                Stop
+              </button>
+            )}
+            {!!files.length && send && (
+              <p>
+                If this page closes, open the link again within a day and choose the same file. It
+                carries on where it stopped.
+              </p>
+            )}
             <p>
               {connected
                 ? 'Upload only. You will not see other people’s files.'

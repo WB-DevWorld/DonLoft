@@ -62,8 +62,6 @@ import { RestoredDialog } from '../components/EndedSharing'
 import { InviteProblem, type InviteTrouble } from '../components/InviteProblem'
 import Preview from '../components/Preview'
 import { SettingsContent, ActivityPage } from '../components/Pages'
-import Developers from '../components/Developers'
-import Webhooks from '../components/Webhooks'
 import { Toast } from '../components/Toast'
 import FrontDoor, { Recipient } from '../components/FrontDoor'
 import { Overview, AppsHub } from '../components/Workspace'
@@ -74,6 +72,7 @@ import {
   publicPages,
   destination,
   isRecipient,
+  sampleFiles,
   saveSample,
 } from '../lib/journeys'
 import { Collections, Gallery } from '../components/Collections'
@@ -82,7 +81,6 @@ import { ConsoleView } from '../components/Console'
 import { CloseAccount, ClosingNotice } from '../components/CloseAccount'
 import { operatorViews } from '../lib/operator'
 import { Media, Inspector } from '../components/Media'
-import { Requests, Drop } from '../components/Requests'
 import type { FileRequest } from '../lib/requests'
 import { startPage, type SavedView } from '../lib/views'
 import { HomeTools, ViewLibrary } from '../components/Tools3'
@@ -99,6 +97,7 @@ import {
   forgetWorkspace,
   openSession,
   savedId,
+  forgetSending,
   sendToDrop,
   signInMode,
   DEV_PERSON_KEY,
@@ -118,6 +117,7 @@ import { textResults, useTextSearch } from '../lib/textSearch'
 import { TextFound } from '../components/TextFound'
 import { isPublicView, listItems, shown, type Listing } from '../lib/listing'
 import { DEMO_KEY, openModel, resetLocalData } from '../lib/store'
+import { clearSharedIn, sharedWaiting } from '../lib/sharedIn'
 import {
   ApiProblem,
   configuredApi,
@@ -132,6 +132,7 @@ const pageTitles: Record<string, string> = {
   billing: 'Plan & billing',
   drop: 'Send files',
   gallery: 'Collection',
+  delivery: 'Files for you',
   integrations: 'Connected apps',
   limits: 'Workspaces and plans',
   pick: 'Choose a file',
@@ -140,7 +141,16 @@ const pageTitles: Record<string, string> = {
   tour: 'How it works',
 }
 const empty: Model = { items: [], events: [] }
+// Pages few people open, and what a link with several files shows: downloaded when they are needed.
+const Developers = dynamic(() => import('../components/Developers'), { ssr: false })
+const Webhooks = dynamic(() => import('../components/Webhooks'), { ssr: false })
+const Delivery = dynamic(() => import('../components/Delivery'), { ssr: false })
 // Only the people who run DonLoft open these pages, so nobody else downloads them.
+const SharedIn = dynamic(() => import('../components/SharedIn'), { ssr: false })
+const Requests = dynamic(() => import('../components/Requests').then((m) => m.Requests), {
+  ssr: false,
+})
+const Drop = dynamic(() => import('../components/Requests').then((m) => m.Drop), { ssr: false })
 const Operator = dynamic(() => import('../components/Operator'), { ssr: false })
 
 export default function Home() {
@@ -184,7 +194,8 @@ export default function Home() {
     if (!stay) timer.current = setTimeout(() => message(''), Math.max(5000, 1500 + s.length * 65))
   }, [])
   const workspace = useWorkspace({
-    view,
+    // Sharing names versions by number, so it needs the history as much as the preview does.
+    view: view || (mode === 'share' && target.length === 1 ? target[0]! : ''),
     online,
     busy,
     notify,
@@ -205,8 +216,18 @@ export default function Home() {
     } = workspace,
     { who, setWho, syncing, setSyncing, stranded, strand } = workspace,
     { quota, team, setTeam, attach, knowTeam, reload, openSpace } = workspace,
-    { settled, saving, save, patch, notes, describeVersion, toggleOffline, sendFile, commit } =
-      workspace,
+    {
+      settled,
+      saving,
+      save,
+      patch,
+      notes,
+      describeVersion,
+      toggleOffline,
+      sendFile,
+      forgetUpload,
+      commit,
+    } = workspace,
     { mayEdit, mayChange, mayManage, mayExport, viewOnly, suspended, closesAt } = workspace
   const items = model.items.filter((x) => x.space === space),
     events = model.events.filter((e) => e.space === space)
@@ -227,7 +248,7 @@ export default function Home() {
         : nav.find(([n]) => n.toLowerCase() === section)?.[0] || 'Private'
   // shared/<access>[/<folder inside it>]
   const [, , inside] = resolved.split('/')
-  const { linked, linkNotes, outside, unlock } = useLinks(section, slug, notify)
+  const { linked, linkNotes, outside, unlock, answer } = useLinks(section, slug, notify)
   // An invitation link: once signed in, turn it into access and show it under Shared.
   const claiming = useRef('')
   const [inviteTrouble, setInviteTrouble] = useState<InviteTrouble>()
@@ -375,7 +396,32 @@ export default function Home() {
     changeSpace(v)
     go(page === 'Home' ? 'home' : 'private')
   }
+  /** Save an example from the website as a file of one's own. */
+  async function collectRemote(id: string) {
+    go('private')
+    if (!mayEdit) {
+      notify(viewOnly)
+      return
+    }
+    try {
+      const x = sampleFiles.find((x) => x.id === id)
+      if (!x) throw Error('This example is no longer available.')
+      const answer = await fetch(x.versions[0].src)
+      if (!answer.ok)
+        throw Error('Could not open the example. Check your connection and try again.')
+      const copy = new File([await answer.blob()], x.name, { type: x.versions[0].mime })
+      const target = { parent: null, path: x.name }
+      await sendFile(copy, target, () => {}, new AbortController().signal)
+      notify('Saved ' + x.name + ' to ' + label(space) + ' / Private')
+    } catch (e) {
+      notify((e as Error).message)
+    }
+  }
   function collect(id: string, dest: Space) {
+    if (connected) {
+      void collectRemote(id)
+      return
+    }
     try {
       const next = saveSample(state.current.items, id, dest)
       const x = next[next.length - 1]
@@ -447,6 +493,7 @@ export default function Home() {
       notify('Finish or cancel active transfers before signing out.')
       return
     }
+    void clearSharedIn()
     if (connected) {
       const s = remote.current
       remote.current = null
@@ -642,6 +689,21 @@ export default function Home() {
       window.removeEventListener('beforeinstallprompt', before)
     }
   }, [])
+  // Files from the phone's share menu also wait for a sign-in.
+  const [sharedIn, setSharedIn] = useState(false)
+  useEffect(() => {
+    if (!ready || syncing) return
+    void sharedWaiting().then(({ files, failed }) => {
+      if (failed)
+        notify(
+          'Those files could not be kept on this device. Free some space, or upload them here.',
+        )
+      else if (files && signed) setSharedIn(true)
+      else if (files && !isRecipient(route)) go('signin')
+    })
+    // Only when the page opens and when somebody signs in or out.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, syncing, signed])
   useEffect(() => {
     // Settings and Help open over a page, so their addresses lead there and open them.
     if (!ready || !signed || (section !== 'settings' && section !== 'help')) return
@@ -996,6 +1058,8 @@ export default function Home() {
     save: (next: Item[], requests: FileRequest[], msg: string, org: Space) =>
       model === state.current && save(next, msg, undefined, org, true, { requests }),
   }
+  if (connected && section === 'delivery' && slug)
+    return <Delivery key={slug} token={slug} signed={signed} go={go} />
   if (connected && (section === 'drop' || section === 'gallery') && slug) {
     if (!outside?.done || outside.key !== section + '/' + slug)
       return (
@@ -1020,7 +1084,8 @@ export default function Home() {
         key={slug}
         {...requestProps}
         model={outside.drop ?? empty}
-        send={(files, signal) => sendToDrop(slug, files, signal)}
+        send={(file, news, signal) => sendToDrop(slug, file, news, signal)}
+        forget={(file) => forgetSending(slug, file)}
       />
     )
   }
@@ -1043,6 +1108,7 @@ export default function Home() {
           item={linked.item}
           problem={linked.problem}
           unlock={unlock}
+          answer={answer}
           review={review}
           signed={signed}
           go={go}
@@ -2090,12 +2156,25 @@ export default function Home() {
           />
         </Modal>
       )}
+      {sharedIn && (
+        <SharedIn
+          place={label(space)}
+          mayAdd={mayChange(undefined) && !stranded}
+          save={(files) => {
+            transfers.current?.add(files, { space, parent: null })
+            go('private')
+          }}
+          close={() => setSharedIn(false)}
+        />
+      )}
       <Transfers
         ref={transfers}
         space={space}
         parent={here}
         commit={commit}
         send={connected ? sendFile : undefined}
+        forget={forgetUpload}
+        largest={quota?.maxUpload}
         notify={notify}
         onBusy={loading}
       />

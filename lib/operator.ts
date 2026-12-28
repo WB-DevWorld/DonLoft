@@ -24,6 +24,7 @@ export const operatorViews = [
   'support',
   'records',
   'limits',
+  'weeks',
   'placement',
   'costs',
   'profit',

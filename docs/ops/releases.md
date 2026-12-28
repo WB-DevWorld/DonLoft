@@ -1,4 +1,6 @@
-# Releases to staging
+# Releases
+
+Staging first; [production](#production) gets only what staging runs.
 
 **Status, 24 December 2026: built and rehearsed, not switched on.** Until the switch below, Dokploy builds staging on the server from every merge to `main`, as before.
 
@@ -42,8 +44,25 @@ Needs somebody who may change the Dokploy service, and a time agreed with the ot
 
 **To undo the switch:** put Branch back to `main` and deploy. The server then builds again.
 
+## Production
+
+**Status, 28 December 2026: built, never used.** Its compose file is rehearsed with finished images in CI (`deploy/production/rehearse.sh`).
+
+[`release-production.yml`](../../.github/workflows/release-production.yml) is started by hand only, in GitHub under Actions, "Release to production", from `main`:
+
+1. It reads which release staging was given last, and checks staging from outside. If that fails, it stops.
+2. Production gets **the same API, backup and document images**. Only the site is built again from the same commit, because its address and settings are built in.
+   That stops while Terms or Privacy are drafts.
+3. It writes the branch `deploy-production`, in the same way as `deploy-staging`. Nothing changes for people yet.
+4. The owner, or somebody the owner asked, presses **Deploy** in Dokploy. Autodeploy stays off for production.
+   The database is saved first; if that fails, the new version does not start. DonLoft does not answer for the seconds this takes, so choose a quiet hour.
+5. Start "Production smoke test" and read it.
+
+For the first release fill in production's address. Later ones take it from the variable `PRODUCTION_URL`.
+**Going back** is the same workflow with the action `back`, then Deploy. The data stays, as [above](#going-back).
+
 ## What is proven, and what is not
 
 **VERIFIED** by [`rehearse.sh`](../../deploy/release/rehearse.sh) in CI (job `release-rehearsal`), with real images and the command Dokploy runs: the change from a stack built in place keeps its data; the same release again changes nothing; an update replaces only what changed and runs its migration after the backup; an update whose backup fails never touches the database, and going back then works; a version that does not start can be put back; going back one and two releases keeps the data; the data can be put back too.
 
-**UNKNOWN** until the switch: Dokploy itself, the shared server, how much disk a real release adds there, and how long it takes. The API is away for the seconds the backup takes. That is fine for staging; production would need the backup before the containers are replaced.
+**UNKNOWN** until the switch: Dokploy itself, the shared server, how much disk a real release adds there, and how long it takes. The API is away for the seconds the backup takes. Production would be away as long.

@@ -140,7 +140,8 @@ export const isRemoteSrc = (src: string) =>
   src.startsWith('shared:') ||
   src.startsWith('link:') ||
   src.startsWith('export:') ||
-  src.startsWith('gallery:')
+  src.startsWith('gallery:') ||
+  src.startsWith('delivery:')
 /**
  * Read a version's bytes. With `width`, a small picture of a photo about that many pixels wide; a
  * large photo that has none is refused.

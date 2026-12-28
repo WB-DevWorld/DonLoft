@@ -1,4 +1,6 @@
+import { isIP } from 'node:net'
 import type { FastifyRequest } from 'fastify'
+import { arrival } from './cloudflare.ts'
 import type { Queryable } from './db.ts'
 import { ApiError } from './errors.ts'
 
@@ -60,13 +62,19 @@ export async function pruneRateLimits(q: Queryable) {
   return (await q.query(`DELETE FROM rate_limit WHERE reset_at <= now()`)).rowCount
 }
 
+export const CLOUDFLARE_HEADER = 'cf-connecting-ip'
+
 /**
- * The caller's address. With DONLOFT_CLIENT_IP_HEADER (for example cf-connecting-ip) the API
- * reads that header, which is only safe when every request reaches the API through the proxy
- * that sets it. Otherwise it uses the connection's address.
+ * The caller's address. With DONLOFT_CLIENT_IP_HEADER the API reads that header. Anyone who reaches
+ * the server past the proxy can write it, so Cloudflare's (cf-connecting-ip) counts only when the
+ * request came from one of Cloudflare's addresses; otherwise the address it did come from counts.
+ * Where that cannot be seen, the header counts and app.ts says so in the log. Any other header is
+ * taken as it is, which is safe only when every request passes the proxy that sets it.
  */
 export function clientIp(req: FastifyRequest, header: string): string {
   const v = header ? req.headers[header] : undefined
   const first = (Array.isArray(v) ? v[0] : v)?.split(',')[0]?.trim()
-  return first || req.ip
+  if (header !== CLOUDFLARE_HEADER) return first || req.ip
+  const { through, from } = arrival(req.ip, req.headers)
+  return through !== 'elsewhere' && first && isIP(first) ? first : from
 }
