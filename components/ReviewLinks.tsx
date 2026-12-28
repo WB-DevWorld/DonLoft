@@ -9,6 +9,7 @@ import { versionNumber, type Item } from '../lib/types'
 import { pinnedNumber } from '../lib/usage'
 import { LocalLink, dateTime, reviewChoices } from './Actions'
 import ReviewPermission from './ReviewPermission'
+import { AskForAnswer, ClientAnswers } from './LinkAnswer'
 import { Choice } from './Visual'
 
 type Props = {
@@ -89,6 +90,7 @@ export default function ReviewLinks({ session, entry, item, notify, changed }: P
   const [busy, setBusy] = useState(false)
   const [policy, setPolicy] = useState('Only this version')
   const [comments, allowComments] = useState(false)
+  const [asks, askForAnswer] = useState(false)
   const [expiry, setExpiry] = useState('7 days')
   const [limits, setLimits] = useState(none)
   const [editing, edit] = useState<{ id: string; limits: Limits; dropPassword: boolean }>()
@@ -152,6 +154,7 @@ export default function ReviewLinks({ session, entry, item, notify, changed }: P
           mode,
           days: parseInt(expiry),
           ...(mode === 'pinned' ? { comments } : {}),
+          ...(asks ? { answers: true } : {}),
           ...(limits.label.trim() ? { label: limits.label.trim() } : {}),
           ...(limits.password ? { password: limits.password } : {}),
           ...(limits.max ? { maxDownloads: Number(limits.max) } : {}),
@@ -161,8 +164,10 @@ export default function ReviewLinks({ session, entry, item, notify, changed }: P
     if (made) {
       setLimits(none)
       allowComments(false)
+      askForAnswer(false)
     }
   }
+  const answers = useCallback(() => api.answers(scope, entry.id), [api, scope, entry.id])
   async function save(e: React.FormEvent, was: ManagedLink) {
     e.preventDefault()
     if (!editing) return
@@ -218,6 +223,7 @@ export default function ReviewLinks({ session, entry, item, notify, changed }: P
             <p>
               {shows(l)}
               {l.comments && ' · Comments on'}
+              {l.answers && ' · Asks for approval'}
               {l.hasPassword && (
                 <>
                   {' · '}
@@ -297,6 +303,7 @@ export default function ReviewLinks({ session, entry, item, notify, changed }: P
           </article>
         )
       })}
+      <ClientAnswers load={answers} current={entry.versionId} refresh={links} />
       <form onSubmit={create} aria-label="New review link">
         <div className="dl-review-pick">
           <Choice
@@ -321,6 +328,7 @@ export default function ReviewLinks({ session, entry, item, notify, changed }: P
           </p>
         </div>
         {mode === 'pinned' && <ReviewPermission checked={comments} change={allowComments} />}
+        <AskForAnswer checked={asks} change={askForAnswer} />
         <details className="dl-link-limits">
           <summary>Note, password and download limit</summary>
           <LimitFields value={limits} change={setLimits} />

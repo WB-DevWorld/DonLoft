@@ -164,6 +164,8 @@ share~access_grant~id~''~revoked_at is null and (expires_at is null or expires_a
 shared-item~share_reach~grant_id || '/' || entry_id~''~true~deleted~insert into public.share_cut (scope_id, grant_id, entry_id) select scope_id, grant_id, entry_id from public.share_reach where grant_id || '/' || entry_id in (CLOSING) on conflict do nothing
 invitation~access_invite~id~''~revoked_at is null and claimed_at is null and expires_at > now()~kept~update public.access_invite set revoked_at = now() where id::text in (CLOSING)
 link~file_link~id~coalesce(version_id::text, 'latest') || coalesce(' ' || md5(to_jsonb(file_link) ->> 'password_hash'), '')~revoked_at is null and (expires_at is null or expires_at > now()) and coalesce((to_jsonb(file_link) ->> 'downloads')::int < (to_jsonb(file_link) ->> 'max_downloads')::int, true)~kept~update public.file_link set revoked_at = now() where id::text in (CLOSING)
+delivery~delivery~id~'open' || coalesce(' ' || md5(password_hash), '')~revoked_at is null and expires_at > now() and coalesce(downloads < max_downloads, true)~kept~update public.delivery set revoked_at = now() where id::text in (CLOSING)
+delivery-file~delivery_item~delivery_id || '/' || position~''~removed_at is null~kept~update public.delivery_item set removed_at = now() where delivery_id || '/' || position in (CLOSING)
 page-in-search~public_page~token~''~searchable~deleted~update public.public_page set searchable = false where token in (CLOSING)
 page-on-other-sites~public_page~token~embed || ' ' || sites::text~embed <> 'off'~deleted~update public.public_page set embed = 'off', sites = '{}' where token in (CLOSING)
 gallery~collection~token~concat(jsonb_array_elements(coalesce(published -> 'pins', '[]') || '[{}]') ->> 'itemId', '/', jsonb_array_elements(coalesce(published -> 'pins', '[]') || '[{}]') ->> 'versionId')~token is not null~deleted~update public.collection c set draft = coalesce(draft, published), published = jsonb_set(published, '{pins}', coalesce((select jsonb_agg(p order by n) from jsonb_array_elements(published -> 'pins') with ordinality x (p, n) where not exists (select 1 from pg_temp.closing k where k.kind = 'gallery' and k.row = c.token and k.detail = (p ->> 'itemId') || '/' || (p ->> 'versionId'))), '[]')) where token in (CLOSING); update public.collection set published = null, token = null, published_at = null where published -> 'pins' = '[]'
@@ -445,6 +447,14 @@ update public.access_invite i set revoked_at = now() from pg_temp.outside_depart
   where i.scope_id = o.scope_id and i.file_id = o.id and i.created_by = o.principal_id and i.revoked_at is null and i.claimed_at is null;
 update public.file_link l set revoked_at = now() from pg_temp.outside_department o
   where l.scope_id = o.scope_id and l.file_id = o.id and l.created_by = o.principal_id and l.kind = 'review' and l.revoked_at is null;
+do \$\$ begin
+  -- A copy from before deliveries has no such table.
+  if to_regclass('public.delivery') is not null then
+    update public.delivery_item i set removed_at = now() from pg_temp.outside_department o, public.delivery d
+      where i.scope_id = o.scope_id and i.file_id = o.id and i.removed_at is null
+        and d.scope_id = i.scope_id and d.id = i.delivery_id and d.created_by = o.principal_id;
+  end if;
+end \$\$;
 update public.file_handoff h set ended_at = now() from pg_temp.outside_department o
   where h.scope_id = o.scope_id and h.file_id = o.id and h.created_by = o.principal_id and h.ended_at is null;
 \\endif
@@ -502,6 +512,18 @@ stop_throwaway() {
   rm -rf "$WORK"
 }
 
+# What may be shown of a failed load. The database repeats the row it refused, which is people's data, and
+# this output ends in the container's log: only the table, the line, the error's
+# code and this script's own refusal go through.
+without_rows() {
+  sed -n -E \
+    -e 's/^psql:[^ ]*: ERROR:  P0001: (nothing here says what was withdrawn .*)/\1/p' \
+    -e 's/.*(COPY failed for table "[a-z0-9_]+").*/\1/p' \
+    -e 's/.*from (TOC entry [0-9]+); [0-9]+ [0-9]+ ([A-Z ]+ [a-z0-9_]+) .*/\1, \2/p' \
+    -e 's/^psql:[^ ]*:([0-9]+): ERROR:  ([0-9A-Z]{5}): .*/error \2 at line \1/p' \
+    -e 's/^CONTEXT:  (COPY [a-z0-9_]+, line [0-9]+).*/\1/p' "$1" >&2
+}
+
 # Run a command against the throwaway server; the live server's address is out of its reach.
 throwaway() { env -u PGPASSWORD -u PGPORT -u DATABASE_URL PGHOST="$WORK" PGUSER=postgres PGDATABASE=restored "$@"; }
 
@@ -523,7 +545,7 @@ verify() {
   throwaway createdb restored
   [ "$(throwaway psql -X -At -c 'show data_directory')" = "$WORK/data" ] || die "refusing to restore: not the throwaway server"
 
-  throwaway pg_restore --no-owner --exit-on-error -d restored "$file" || die "$file does not restore"
+  throwaway pg_restore --no-owner --exit-on-error -d restored "$file" 2>"$WORK/errors" || { without_rows "$WORK/errors"; die "$file does not restore"; }
   throwaway psql -X -q -At -F ' ' -v ON_ERROR_STOP=1 >"$WORK/tables" <<SQL
 $FINGERPRINT
 SQL
@@ -543,7 +565,10 @@ SQL
   mark_sensitive "$WORK/marked" >>"$WORK/close.sql"
   close_departments "$WORK/departments" >>"$WORK/close.sql"
   close_accounts "$WORK/accounts" f f >>"$WORK/close.sql"
-  throwaway psql -X -q -At -v ON_ERROR_STOP=1 --single-transaction -f "$WORK/close.sql" || die "$file: access withdrawn since could not be closed"
+  throwaway psql -X -q -At -v ON_ERROR_STOP=1 -v VERBOSITY=verbose --single-transaction -f "$WORK/close.sql" 2>"$WORK/errors" || {
+    without_rows "$WORK/errors"
+    die "$file: access withdrawn since could not be closed"
+  }
   closed=$(sed -n 1p "$WORK/report")
   blocked=$(cat "$WORK/blocked")
   [ -z "$blocked" ] || log "restoring $file would block again: $blocked"
@@ -613,6 +638,8 @@ restore() {
   # nobody ever sees withdrawn access open again.
   {
     echo "set lock_timeout = '30s';"
+    # The live server would write a refused row to its own log. Only a superuser may turn that off.
+    echo "select set_config('log_min_messages', 'fatal', true) from pg_roles where rolname = current_user and rolsuper;"
     echo "drop schema public cascade; create schema public authorization pg_database_owner; grant usage on schema public to public;"
   } >"$tmp/restore.sql"
   pg_restore --no-owner --exit-on-error --file=- "$file" >>"$tmp/restore.sql"
@@ -622,13 +649,12 @@ restore() {
   mark_sensitive "$tmp/marked" >>"$tmp/restore.sql"
   close_departments "$tmp/departments" >>"$tmp/restore.sql"
   close_accounts "$tmp/accounts" "$keep" "$back" >>"$tmp/restore.sql"
-  psql -X -q -At -o /dev/null -v ON_ERROR_STOP=1 --single-transaction -f "$tmp/restore.sql" 2>"$tmp/errors" || {
-    cat "$tmp/errors" >&2
+  psql -X -q -At -o /dev/null -v ON_ERROR_STOP=1 -v VERBOSITY=verbose --single-transaction -f "$tmp/restore.sql" 2>"$tmp/errors" || {
+    without_rows "$tmp/errors"
     ! grep -q 'nothing here says what was withdrawn' "$tmp/errors" ||
       log "NOT restored. Look for a newer record of access first (offsite.sh fetch). Without one, choose: --close-access closes all sharing, which people must then share again; --keep-access opens all of it, withdrawn or not"
     die "nothing was changed"
   }
-  cat "$tmp/errors" >&2
   log "restored $file into $DB"
   [ -z "$recorded" ] || log "used the record of access from $recorded. Whatever was withdrawn in the minutes after it is not known"
   closed=$(sed -n 1p "$tmp/report")

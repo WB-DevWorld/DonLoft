@@ -19,6 +19,7 @@ export const EVENT_TYPES = [
   'grant.revoked',
   'review.created',
   'review.ended',
+  'review.answered',
   'page.published',
   'page.withdrawn',
   'upload.aborted',

@@ -1213,7 +1213,13 @@ select {
 .details span {
   color: var(--muted);
 }
+/* What a setting does, under its name. */
+.setting-note {
+  display: block;
+  color: var(--muted);
+}
 .switch {
+  flex: none;
   width: 43px;
   height: 25px;
   border-radius: 14px;

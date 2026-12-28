@@ -8,6 +8,7 @@ import { TRASH_PLAN, trashDays } from '../cleanup.ts'
 import type { Queryable } from '../db.ts'
 import { inDepartment, member, rolesIn } from '../departments.ts'
 import {
+  AfterName,
   decodeCursor,
   encodeCursor,
   ENTRY_COLUMNS,
@@ -131,7 +132,7 @@ export const itemRoutes =
           where.push(`e.kind = $${params.length}`)
         }
         // Folders first, then by name; the cursor is the last row's sort key.
-        const after = decodeCursor(p.cursor)
+        const after = decodeCursor(p.cursor, AfterName)
         if (after) {
           params.push(after[0], after[1], after[2])
           const n = params.length

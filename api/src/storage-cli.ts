@@ -2,14 +2,16 @@
 //   node dist/storage-cli.js cors https://staging.donloft.com   let that site's pages reach the bucket
 //   node dist/storage-cli.js check https://staging.donloft.com  write, read and delete a test object
 //   node dist/storage-cli.js copy                               move files saved on disk to the bucket
+//   node dist/storage-cli.js bring-back                         make files current again that were deleted by mistake
 //   node dist/storage-cli.js report [--list]                    compare what is stored with DonLoft's records
 import { createHash, randomUUID } from 'node:crypto'
 import { PutBucketCorsCommand, S3Client } from '@aws-sdk/client-s3'
 import { copyToCurrent } from './copy-storage.ts'
 import { postgres } from './db.ts'
-import { takeInventory } from './inventory.ts'
+import { inventoryOf, takeInventory } from './inventory.ts'
 import { damagedCopies } from './reread.ts'
 import { storeFromEnv } from './s3.ts'
+import { allStores, storeOf } from './storage.ts'
 
 const [command, ...origins] = process.argv.slice(2)
 const store = storeFromEnv()
@@ -80,6 +82,12 @@ if (command === 'cors' && origins.length) {
     await store.remove(key)
   }
   expect((await store.size(key)) === null, 'the object is deleted')
+  if (process.env.DONLOFT_S3_KEEP_DELETED === '1') {
+    expect(await store.bringBack!(key), 'a deleted object can be brought back')
+    await store.remove(key)
+    const refused = await store.destroy!(key).then(() => false, (e: { name?: string }) => e.name === 'AccessDenied' || Promise.reject(e))
+    expect(refused, 'this key cannot delete anything for good')
+  }
 } else if (command === 'copy' && !origins.length) {
   const db = database()
   try {
@@ -91,6 +99,30 @@ if (command === 'cors' && origins.length) {
       console.log(`Not in the bucket yet: ${files} files, ${sizes} photo sizes, ${openUploads} unfinished uploads. Run this again.`)
       process.exitCode = 1
     } else console.log('Every file is in the bucket.')
+  } finally {
+    await db.close()
+  }
+} else if (command === 'bring-back' && !origins.length) {
+  const db = database()
+  try {
+    // One report names at most 1000 missing objects, so go on while that helps.
+    let back = 0
+    for (;;) {
+      const missing: [string, string][] = []
+      for (const s of allStores(store))
+        if (s.bringBack) await inventoryOf(db, s, (what, key) => what === 'missing' && missing.push([s.account, key]))
+      let now = 0
+      for (const [account, key] of missing)
+        if (await storeOf(store, account).bringBack!(key)) now++
+        else console.log(`No earlier copy: ${account} ${key}`)
+      back += now
+      if (now === missing.length && missing.length < 1000) break
+      if (!now) {
+        process.exitCode = 1
+        break
+      }
+    }
+    console.log(`Brought back: ${back}. Run "report" now: it compares every size.`)
   } finally {
     await db.close()
   }
@@ -117,6 +149,6 @@ if (command === 'cors' && origins.length) {
     await db.close()
   }
 } else {
-  console.error('Usage: storage-cli cors <site address>... | check <site address> | copy | report [--list]')
+  console.error('Usage: storage-cli cors <site address>... | check <site address> | copy | bring-back | report [--list]')
   process.exitCode = 2
 }

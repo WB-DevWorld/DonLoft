@@ -45,6 +45,8 @@ tags:
 - name: Sharing
 - name: Links
   description: Opened with a secret token, without signing in.
+- name: Deliveries
+  description: Several files or a folder in one link (35-deliveries.md).
 - name: Collections and requests
 - name: Comments
 - name: Export
@@ -2532,6 +2534,29 @@ paths:
       responses:
         '204': {description: Ended}
         default: {$ref: '#/components/responses/Error'}
+  /v1/scopes/{scopeId}/items/{itemId}/answers:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
+    - $ref: '#/components/parameters/itemId'
+    get:
+      operationId: listLinkAnswers
+      tags: [Links]
+      summary: What clients answered about the file, newest first
+      description: Editor. At most the last 500, those given through links that have ended included.
+      responses:
+        '200':
+          description: Answers
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: {$ref: '#/components/schemas/LinkAnswer'}
+        default: {$ref: '#/components/responses/Error'}
   /v1/scopes/{scopeId}/items/{itemId}/review-link:
     parameters:
     - $ref: '#/components/parameters/scopeId'
@@ -2957,7 +2982,7 @@ paths:
       summary: What a review link or public page shows
       description: >-
         Answers 403 password_required until the password was given (unlockLink), and 403 download_limit once the
-        link's downloads are used up.
+        link's downloads are used up, unless the link asks for an answer.
       security: []
       responses:
         '200':
@@ -2980,6 +3005,13 @@ paths:
                   limited:
                     type: boolean
                     description: The link has a download limit, so read the contents only when the visitor asks for them.
+                  spent:
+                    type: boolean
+                    description: The downloads are used up. Only on a link that asks for an answer, which can still be given.
+                  answers: {type: boolean, description: The link asks for an answer (answerLink).}
+                  answered:
+                    $ref: '#/components/schemas/VisitorAnswer'
+                    description: The last answer given through this link about this version.
                   title: {type: string, description: A public page's own title.}
                   description: {type: string}
                   alt: {type: string, description: What the picture shows.}
@@ -2994,6 +3026,40 @@ paths:
                       mediaType: {type: string}
                       createdAt: {type: string, format: date-time}
                       about: {$ref: '#/components/schemas/About'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/links/{token}/answers:
+    parameters:
+    - $ref: '#/components/parameters/token'
+    post:
+      operationId: answerLink
+      tags: [Links]
+      summary: Approve the version a review link shows, or ask for changes
+      description: >-
+        For links made with `answers`; others answer 404 answers_off. The answer is kept with the version's digest
+        and is never changed: another answer is added next to it. Sending the same id again returns the saved one.
+        409 version_changed when the link shows another version now. At most 30 an hour from one address and 200
+        for one link.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [id, versionId, answer, name]
+              properties:
+                id: {type: string, format: uuid, description: Made by the client.}
+                versionId: {type: string, format: uuid, description: The version the visitor was shown.}
+                answer: {$ref: '#/components/schemas/AnswerKind'}
+                name: {type: string, minLength: 1, maxLength: 80}
+                note: {type: string, maxLength: 2000, description: Required with changes.}
+      responses:
+        '201':
+          description: Saved
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/VisitorAnswer'}
         default: {$ref: '#/components/responses/Error'}
   /v1/links/{token}/unlock:
     parameters:
@@ -3213,6 +3279,260 @@ paths:
         '206': {$ref: '#/components/responses/FilePart'}
         '416': {$ref: '#/components/responses/BadRange'}
         default: {$ref: '#/components/responses/Error'}
+  /v1/scopes/{scopeId}/deliveries:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
+    get:
+      operationId: listDeliveries
+      tags: [Deliveries]
+      summary: What was sent from this workspace, newest first
+      description: Editor. A delivery with a file of a department you are not in is left out.
+      parameters:
+      - {name: state, in: query, description: all includes what has ended., schema: {enum: [live, all], default: live}}
+      - {name: after, in: query, description: nextAfter of the page before., schema: {type: string, format: uuid}}
+      - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 50}}
+      responses:
+        '200':
+          description: Deliveries, without their files
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/DeliveryFields'
+                      unevaluatedProperties: false
+                  nextAfter: {type: string, format: uuid}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: sendFiles
+      tags: [Deliveries]
+      summary: Send files or folders in one link that opens without an account
+      description: >-
+        Editor who may share outside. Fixes the exact version of each file: later changes never reach the link. A folder
+        means what is in it now. Something chosen by itself that cannot be sent refuses the whole; inside a folder it is
+        left out and named in leftOut. A link holds up to 200 files, and a workspace 1000 live links.
+      security: *change
+      parameters:
+      - $ref: '#/components/parameters/Key'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [items, days]
+              properties:
+                items:
+                  type: array
+                  minItems: 1
+                  maxItems: 200
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [itemId]
+                    properties:
+                      itemId: {type: string, format: uuid}
+                      versionId: {type: string, format: uuid, description: An earlier version of a file. The current one when left out.}
+                days: {enum: [1, 7, 30]}
+                title: {type: string, minLength: 1, maxLength: 80, description: The name of what is sent when left out.}
+                message: {type: string, maxLength: 1000, description: Shown to whoever opens the link.}
+                password: {type: string, minLength: 6, maxLength: 128}
+                maxDownloads: {type: integer, minimum: 1, maximum: 100000}
+      responses:
+        '201':
+          description: The delivery
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeliveryFields'
+                unevaluatedProperties: false
+                required: [files, leftOut]
+                properties:
+                  files: {$ref: '#/components/schemas/DeliveredFiles'}
+                  leftOut:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [name, reason]
+                      properties:
+                        name: {type: string}
+                        reason: {enum: [sensitive, being_checked, blocked]}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/scopes/{scopeId}/deliveries/{deliveryId}:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
+    - name: deliveryId
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    get:
+      operationId: readDelivery
+      tags: [Deliveries]
+      summary: One delivery with its files
+      description: Editor.
+      responses:
+        '200': {$ref: '#/components/responses/Delivery'}
+        default: {$ref: '#/components/responses/Error'}
+    patch:
+      operationId: changeDelivery
+      tags: [Deliveries]
+      summary: Change the title, message, password, download limit or end of a live delivery
+      description: >-
+        Editor of every file in it who may share outside. What is left out stays, and so do the files. Changing or
+        removing the password asks everyone again. Answers 409 link_ended when it has ended.
+      security: *change
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                title: {type: string, minLength: 1, maxLength: 80}
+                message: {type: string, maxLength: 1000, description: Empty removes it.}
+                password: {type: [string, 'null'], minLength: 6, maxLength: 128, description: Null removes it.}
+                maxDownloads: {type: [integer, 'null'], minimum: 1, maximum: 100000, description: Null removes it.}
+                days: {enum: [1, 7, 30], description: Ends this many days from now.}
+      responses:
+        '200': {$ref: '#/components/responses/Delivery'}
+        default: {$ref: '#/components/responses/Error'}
+    delete:
+      operationId: endDelivery
+      tags: [Deliveries]
+      summary: End a delivery's link for good
+      description: Editor of every file in it. The files stay. Ending it again changes nothing.
+      security: *change
+      responses:
+        '204': {description: Ended}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/links/delivery/{token}:
+    parameters:
+    - $ref: '#/components/parameters/token'
+    get:
+      operationId: openDelivery
+      tags: [Links]
+      summary: What was sent
+      description: >-
+        Files that can no longer be opened are left out; when none is left it answers 404. Answers 403
+        password_required before the password was given, and 403 download_limit once the downloads are used up.
+      security: []
+      responses:
+        '200':
+          description: The delivery as its receiver sees it
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [title, sentAt, expiresAt, zipBytes, files]
+                properties:
+                  title: {type: string}
+                  message: {type: string}
+                  sentAt: {type: string, format: date-time}
+                  expiresAt: {type: string, format: date-time}
+                  limited: {const: true, description: Downloads are counted against a limit and small pictures are not given.}
+                  zipBytes: {allOf: [{$ref: '#/components/schemas/Bytes'}], description: Size of the ZIP with everything.}
+                  files:
+                    type: array
+                    minItems: 1
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [versionId, name, folder, bytes, mediaType, createdAt]
+                      properties:
+                        versionId: {type: string, format: uuid}
+                        name: {type: string}
+                        folder: {type: string, description: "Where it was below the folder that was sent, such as Photos/Day 1. Empty for a file on its own."}
+                        bytes: {$ref: '#/components/schemas/Bytes'}
+                        mediaType: {type: string}
+                        createdAt: {type: string, format: date-time}
+                        about: {$ref: '#/components/schemas/About'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/links/delivery/{token}/unlock:
+    parameters:
+    - $ref: '#/components/parameters/token'
+    post:
+      operationId: unlockDelivery
+      tags: [Links]
+      summary: Give a delivery's password
+      description: As for unlockLink.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [password]
+              properties:
+                password: {type: string, minLength: 1, maxLength: 128}
+      responses:
+        '204': {description: The delivery can be opened now}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/links/delivery/{token}/files/{versionId}:
+    parameters:
+    - $ref: '#/components/parameters/token'
+    - $ref: '#/components/parameters/versionId'
+    get:
+      operationId: readDeliveredFile
+      tags: [Links]
+      summary: Download one file of a delivery
+      description: A visitor counts as one download for a day, however many of the files they take.
+      security: []
+      parameters:
+      - $ref: '#/components/parameters/Width'
+      - $ref: '#/components/parameters/Range'
+      - $ref: '#/components/parameters/Address'
+      responses:
+        '200': {$ref: '#/components/responses/File'}
+        '206': {$ref: '#/components/responses/FilePart'}
+        '416': {$ref: '#/components/responses/BadRange'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/links/delivery/{token}/zip:
+    parameters:
+    - $ref: '#/components/parameters/token'
+    get:
+      operationId: readDeliveryZip
+      tags: [Links]
+      summary: Download everything in a delivery as one ZIP
+      description: Written while it is sent, so it cannot be continued after a break. It breaks off when the link ends meanwhile.
+      security: []
+      responses:
+        '200':
+          description: The ZIP
+          content:
+            application/zip: {}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/links/delivery/{token}/report:
+    parameters:
+    - $ref: '#/components/parameters/token'
+    post:
+      operationId: reportDelivery
+      tags: [Links]
+      summary: Report a delivery, or one file in it
+      description: At most 20 an hour from one address. versionId names the file.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ReportBody'}
+      responses:
+        '201':
+          description: Received. Staff decide; nothing changes by itself.
+          content:
+            application/json:
+              schema: {type: object, additionalProperties: false, required: [received], properties: {received: {const: true}}}
+        default: {$ref: '#/components/responses/Error'}
   /v1/scopes/{scopeId}/requests:
     parameters:
     - $ref: '#/components/parameters/scopeId'
@@ -3331,16 +3651,190 @@ paths:
                     items: {type: string}
                   limitBytes: {$ref: '#/components/schemas/Bytes'}
         default: {$ref: '#/components/responses/Error'}
+  /v1/links/drop/{token}/uploads:
+    parameters:
+    - $ref: '#/components/parameters/token'
+    post:
+      operationId: startDropUpload
+      tags: [Links]
+      summary: Start sending a large file to a file request
+      description: >-
+        No account needed. New files only: name, bytes and a parentId of null. It takes the owner's space and
+        follows the owner's plan (limitBytes of readDrop). Then send the parts and finish with
+        sealDropUpload. Whoever has the upload's id can continue it, so keep it private. It expires at
+        expiresAt, or when the request closes. 415 type_not_accepted names a type the request does not take.
+        One address can start 60 a minute.
+      security: []
+      parameters:
+      - $ref: '#/components/parameters/Key'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/UploadIntent'}
+      responses:
+        '201':
+          description: The upload
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Upload'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/links/drop/{token}/uploads/{uploadId}:
+    parameters:
+    - $ref: '#/components/parameters/token'
+    - $ref: '#/components/parameters/uploadId'
+    get:
+      operationId: readDropUpload
+      tags: [Links]
+      summary: An upload's stage and the parts that arrived
+      description: For whoever has the upload's id.
+      security: []
+      responses:
+        '200':
+          description: The upload
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Upload'}
+        default: {$ref: '#/components/responses/Error'}
+    delete:
+      operationId: abortDropUpload
+      tags: [Links]
+      summary: Cancel an unfinished upload and give its space back
+      description: For whoever has the upload's id. A finished upload answers 409.
+      security: []
+      responses:
+        '204': {description: Cancelled}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/links/drop/{token}/uploads/{uploadId}/parts/{partNumber}:
+    parameters:
+    - $ref: '#/components/parameters/token'
+    - $ref: '#/components/parameters/uploadId'
+    - $ref: '#/components/parameters/partNumber'
+    put:
+      operationId: putDropPart
+      tags: [Links]
+      summary: Send one part through the server
+      description: >-
+        For whoever has the upload's id. The length must be exact and the bytes must match the
+        SHA-256. Sending the same part again is safe; other bytes under the same number answer 409.
+      security: []
+      parameters:
+      - name: X-Part-SHA256
+        in: header
+        required: true
+        schema: {$ref: '#/components/schemas/Sha256'}
+      requestBody:
+        required: true
+        content:
+          application/octet-stream: {}
+      responses:
+        '200':
+          description: The part is stored
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Part'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/links/drop/{token}/uploads/{uploadId}/parts/{partNumber}/address:
+    parameters:
+    - $ref: '#/components/parameters/token'
+    - $ref: '#/components/parameters/uploadId'
+    - $ref: '#/components/parameters/partNumber'
+    post:
+      operationId: addressDropPart
+      tags: [Links]
+      summary: Get a signed address to send one part straight to storage
+      description: >-
+        For whoever has the upload's id. Offered when the upload has direct set. It fixes the
+        part's SHA-256, and the storage refuses any other bytes. Answers 409 direct_unavailable when parts
+        must go through putDropPart.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [sha256]
+              properties:
+                sha256: {$ref: '#/components/schemas/Sha256'}
+      responses:
+        '200':
+          description: Send a PUT with exactly these headers and the bytes before expiresAt
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [url, headers, expiresAt]
+                properties:
+                  url: {type: string, format: uri}
+                  headers:
+                    type: object
+                    additionalProperties: {type: string}
+                  expiresAt: {type: string, format: date-time}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/links/drop/{token}/uploads/{uploadId}/complete:
+    parameters:
+    - $ref: '#/components/parameters/token'
+    - $ref: '#/components/parameters/uploadId'
+    post:
+      operationId: sealDropUpload
+      tags: [Links]
+      summary: Finish an upload
+      description: >-
+        For whoever has the upload's id. List every part in order. The server checks the file and
+        saves it before it answers. A name already in the folder gets a number. If the answer is lost, send it
+        again. 422 disguised_program, archive_bomb, program_inside or cannot_check says why it was refused.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [parts]
+              properties:
+                parts:
+                  type: array
+                  items: {$ref: '#/components/schemas/Part'}
+                sha256:
+                  $ref: '#/components/schemas/Sha256'
+                  description: Of the whole file.
+      responses:
+        '200':
+          description: It had already finished
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Upload'}
+        '202':
+          description: The version is saved, and stage is ready
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Upload'}
+        '409':
+          description: >-
+            Parts are missing (an error), or the upload ended another way (the upload, with its stage and
+            reasonCode; conflict means the file, folder or name changed meanwhile)
+          content:
+            application/json:
+              schema:
+                anyOf:
+                - $ref: '#/components/schemas/Upload'
+                - $ref: '#/components/schemas/Problem'
+        default: {$ref: '#/components/responses/Error'}
+
   /v1/links/drop/{token}/files:
     parameters:
     - $ref: '#/components/parameters/token'
     post:
       operationId: sendToDrop
       tags: [Links]
-      summary: Send one file to a file request
+      summary: Send one small file to a file request
       description: >-
-        At most 25 MB, and only the types the request accepts. It counts against the owner's storage. One
-        address can send 30 a minute.
+        At most 25 MB; send larger ones with startDropUpload. Only the types the request accepts. It counts
+        against the owner's storage. One address can send 30 a minute.
       security: []
       parameters:
       - name: X-File-Name
@@ -4486,6 +4980,19 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/OperatorUsage'}
         default: {$ref: '#/components/responses/Error'}
+  /v1/operator/weeks:
+    get:
+      operationId: readWeeklyTotals
+      tags: [Operators]
+      summary: How many people send, and how often it is opened and answered
+      description: Operator. The last 12 weeks, newest first, as totals only. A week begins on Monday, UTC.
+      responses:
+        '200':
+          description: Weekly totals
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/WeeklyTotals'}
+        default: {$ref: '#/components/responses/Error'}
   /v1/operator/plans:
     get:
       operationId: listPlans
@@ -4928,8 +5435,9 @@ components:
         What went wrong. 400 invalid input, 401 not signed in, 403 missing CSRF token or operators only, 404 missing or not yours,
         409 conflict, 410 expired, 412 changed since, 413 too large or no storage left, 415 wrong type,
         422 SHA-256 mismatch or a refused file
-        (disguised_program, archive_bomb), 428 If-Match missing, 429 too many requests (with Retry-After), 500 a fault in
-        DonLoft, 501 not available on this server, 503 storage unreachable.
+        (disguised_program, archive_bomb, and for a file request program_inside and cannot_check), 428 If-Match missing, 429 too many requests (with Retry-After), 500 a fault in
+        DonLoft, 501 not available on this server, 503 storage or database unreachable (try again; with
+        Retry-After when it is the database: unavailable).
       content:
         application/json:
           schema: {$ref: '#/components/schemas/Problem'}
@@ -4967,6 +5475,16 @@ components:
               expiresAt: {type: string, format: date-time}
               mediaType: {type: string}
         '*/*': {}
+    Delivery:
+      description: The delivery with its files
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/DeliveryFields'
+            unevaluatedProperties: false
+            required: [files]
+            properties:
+              files: {$ref: '#/components/schemas/DeliveredFiles'}
     FilePart:
       description: The range asked for
       headers:
@@ -5434,8 +5952,8 @@ components:
       properties:
         id: {type: string, format: uuid}
         workspaceId: {type: string, format: uuid}
-        kind: {enum: [file, collection, request]}
-        via: {enum: [public, review, gallery, request, shared], description: Where the reporter saw it.}
+        kind: {enum: [file, collection, request, delivery]}
+        via: {enum: [public, review, gallery, request, shared, delivery], description: Where the reporter saw it.}
         reason: {$ref: '#/components/schemas/ReportReason'}
         state: {enum: [open, closed]}
         outcome: {enum: [taken_down, no_action]}
@@ -5449,8 +5967,8 @@ components:
       properties:
         id: {type: string, format: uuid}
         workspaceId: {type: string, format: uuid}
-        kind: {enum: [file, collection, request]}
-        via: {enum: [public, review, gallery, request, shared], description: Where the reporter saw it.}
+        kind: {enum: [file, collection, request, delivery]}
+        via: {enum: [public, review, gallery, request, shared, delivery], description: Where the reporter saw it.}
         reason: {$ref: '#/components/schemas/ReportReason'}
         state: {enum: [open, closed]}
         outcome: {enum: [taken_down, no_action]}
@@ -5471,7 +5989,7 @@ components:
       additionalProperties: false
       required: [kind, workspaceId, targetId, reason, message]
       properties:
-        kind: {enum: [file, collection, request, workspace]}
+        kind: {enum: [file, collection, request, delivery, workspace]}
         workspaceId: {type: string, format: uuid}
         targetId: {type: string, format: uuid, description: The workspace's own ID for a workspace.}
         reason: {$ref: '#/components/schemas/ReportReason'}
@@ -5484,7 +6002,7 @@ components:
       required: [id, kind, workspaceId, targetId, reason, message, createdAt, by]
       properties:
         id: {type: string, format: uuid}
-        kind: {enum: [file, collection, request, workspace]}
+        kind: {enum: [file, collection, request, delivery, workspace]}
         workspaceId: {type: string, format: uuid}
         targetId: {type: string, format: uuid}
         reason: {$ref: '#/components/schemas/ReportReason'}
@@ -5554,7 +6072,7 @@ components:
           additionalProperties: false
           description: The collection or file request the link belongs to.
           required: [kind, id]
-          properties: {kind: {enum: [collection, request]}, id: {type: string, format: uuid}}
+          properties: {kind: {enum: [collection, request, delivery]}, id: {type: string, format: uuid}}
         uploads: {type: array, items: {$ref: '#/components/schemas/SupportUpload'}, description: 'The upload asked for, all uploads of the file, or the unfinished ones of the workspace. At most 50.'}
         takedowns: {type: array, items: {$ref: '#/components/schemas/Takedown'}}
         records: {type: array, items: {$ref: '#/components/schemas/AuditRecord'}, description: The latest 20 about it.}
@@ -5650,6 +6168,27 @@ components:
         jobs:
           type: array
           items: {type: object, additionalProperties: false, required: [name, failures], properties: {name: {type: string}, failures: {type: integer}, finishedSecondsAgo: {type: integer}, lastError: {type: string}}}
+    WeeklyTotals:
+      type: object
+      additionalProperties: false
+      required: [openedSince, weeks]
+      properties:
+        openedSince: {type: string, format: date-time, description: When DonLoft began to count opened review links.}
+        weeks:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [from, complete, firstSends, opened, answered, sentAgain, sentAgainFinal, payingStayed]
+            properties:
+              from: {type: string, format: date, description: The Monday it begins on.}
+              complete: {type: boolean}
+              firstSends: {type: integer, minimum: 0, description: People who shared or published something for the first time.}
+              opened: {type: [integer, 'null'], minimum: 0, description: 'Links, invitations and pages opened for the first time. Null: not counted yet.'}
+              answered: {type: integer, minimum: 0, description: Files that visitors commented on and file requests that received files.}
+              sentAgain: {type: integer, minimum: 0, description: 'Of firstSends, the people who sent again on a later day within 14 days.'}
+              sentAgainFinal: {type: boolean, description: Whether those 14 days are over for all of them.}
+              payingStayed: {type: 'null', description: Paying customers who stayed. Not known while DonLoft gets no payment records.}
     OperatorUsage:
       type: object
       additionalProperties: false
@@ -6306,6 +6845,44 @@ components:
       required: [reason]
       properties:
         reason: {type: string, minLength: 1, maxLength: 500}
+    DeliveryFields:
+      type: object
+      required: [id, state, title, by, createdAt, expiresAt, hasPassword, downloads, fileCount, bytes]
+      properties:
+        id: {type: string, format: uuid}
+        state: {enum: [live, expired, ended]}
+        token: {type: string, description: While it is live.}
+        title: {type: string}
+        message: {type: string}
+        by:
+          type: object
+          additionalProperties: false
+          required: [id, name]
+          properties: {id: {type: string, format: uuid}, name: {type: string}}
+        createdAt: {type: string, format: date-time}
+        expiresAt: {type: string, format: date-time}
+        endedAt: {type: string, format: date-time}
+        hasPassword: {type: boolean}
+        downloads: {type: integer, minimum: 0, description: 'Visitors who downloaded something, each once a day.'}
+        maxDownloads: {type: integer, minimum: 1}
+        lastDownloadAt: {type: string, format: date-time}
+        fileCount: {type: integer, minimum: 0, description: Files still in it.}
+        bytes: {$ref: '#/components/schemas/Bytes'}
+        takenDown: {$ref: '#/components/schemas/Blocked'}
+    DeliveredFiles:
+      type: array
+      items:
+        type: object
+        additionalProperties: false
+        required: [itemId, versionId, name, folder, bytes, mediaType]
+        properties:
+          itemId: {type: string, format: uuid}
+          versionId: {type: string, format: uuid}
+          name: {type: string}
+          folder: {type: string}
+          bytes: {$ref: '#/components/schemas/Bytes'}
+          mediaType: {type: string}
+          removedAt: {type: string, format: date-time, description: "Taken out since: moved to Trash, marked as sensitive, or closed to who sent it."}
     NewReviewLink:
       type: object
       additionalProperties: false
@@ -6321,21 +6898,51 @@ components:
           type: boolean
           default: false
           description: Let reviewers comment. Only for pinned.
+        answers:
+          type: boolean
+          default: false
+          description: Ask whoever opens it to approve the version they see or to ask for changes.
         label:
           type: string
           maxLength: 80
           description: Your own note, such as who the link is for. Visitors never see it.
         password: {type: string, minLength: 6, maxLength: 128}
         maxDownloads: {type: integer, minimum: 1, maximum: 100000}
+    AnswerKind: {enum: [approved, changes]}
+    VisitorAnswer:
+      type: object
+      additionalProperties: false
+      required: [answer, name, createdAt]
+      properties:
+        answer: {$ref: '#/components/schemas/AnswerKind'}
+        name: {type: string, description: As the visitor typed it. Not checked.}
+        createdAt: {type: string, format: date-time}
+    LinkAnswer:
+      type: object
+      additionalProperties: false
+      required: [id, linkId, versionId, versionNumber, sha256, fileName, answer, name, createdAt]
+      properties:
+        id: {type: string, format: uuid}
+        linkId: {type: string, format: uuid}
+        label: {type: string, description: The owner's note on the link.}
+        versionId: {type: string, format: uuid}
+        versionNumber: {type: integer, minimum: 1}
+        sha256: {type: string, pattern: '^[0-9a-f]{64}$', description: Digest of the version that was answered.}
+        fileName: {type: string, description: What the file was called on the page.}
+        answer: {$ref: '#/components/schemas/AnswerKind'}
+        name: {type: string, description: As the visitor typed it. Not checked.}
+        note: {type: string}
+        createdAt: {type: string, format: date-time}
     ReviewLinkFields:
       type: object
-      required: [id, token, mode, name, comments, expiresAt, hasPassword, downloads]
+      required: [id, token, mode, name, comments, answers, expiresAt, hasPassword, downloads]
       properties:
         id: {type: string, format: uuid}
         token: {type: string}
         mode: {$ref: '#/components/schemas/ReviewMode'}
         name: {type: string}
         comments: {type: boolean}
+        answers: {type: boolean, description: Asks visitors for an answer.}
         expiresAt: {type: string, format: date-time}
         versionId: {type: string, format: uuid, description: For pinned.}
         label: {type: string}
@@ -6515,6 +7122,7 @@ components:
       - grant.revoked
       - review.created
       - review.ended
+      - review.answered
       - page.published
       - page.withdrawn
       - upload.aborted

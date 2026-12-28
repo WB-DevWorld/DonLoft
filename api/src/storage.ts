@@ -36,6 +36,10 @@ export interface BlobStore {
   read(key: string, range?: ByteRange): Promise<Readable>
   size(key: string): Promise<number | null>
   remove(key: string): Promise<void>
+  /** Makes the last kept version of a deleted object the current one again. False: the provider has none. */
+  bringBack?(key: string): Promise<boolean>
+  /** Deletes for good, also where `remove` keeps deleted objects for a while. Only the storage check calls it. */
+  destroy?(key: string): Promise<void>
   /** Everything there is, in no particular order. An unfinished provider upload has 0 bytes: its size is not listed. */
   list(): AsyncIterable<Listed>
   /** Room on the disk it writes to. Absent where there is no fixed size, as in a bucket. */

@@ -4,6 +4,7 @@ import fs from 'node:fs'
 import { runInNewContext } from 'node:vm'
 import { createHash } from 'node:crypto'
 import { gzipSync } from 'node:zlib'
+import { demoWords } from './demoWords.mjs'
 
 const sw = fs.readFileSync('out/sw.js', 'utf8')
 const first = sw.split('\n')[0]
@@ -61,6 +62,15 @@ assert.deepEqual(
 for (const [file, size] of Object.entries(JSON.parse(fs.readFileSync('lib/sizes.json', 'utf8')))) {
   assert.equal(fs.statSync('out/media/' + file).size, size, file)
 }
+// Nor may any page of it speak of the browser preview, in its words or its description.
+if (process.env.NEXT_PUBLIC_API_URL)
+  for (const file of fs
+    .readdirSync('out', { recursive: true })
+    .filter((x) => x.endsWith('.html'))) {
+    const page = fs.readFileSync('out/' + file, 'utf8').replace(/<script[\s\S]*?<\/script>/g, '')
+    const found = page.match(demoWords)
+    assert.ok(!found, `Preview wording "${found?.[0]}" in ${file}`)
+  }
 // A build connected to a server must not make people download the demo's samples.
 if (process.env.NEXT_PUBLIC_API_URL)
   for (const file of ['journey.mp4', 'drift.mp3', 'campaign2.pdf'])
@@ -72,6 +82,9 @@ for (const icon of manifest.icons) {
   const png = fs.readFileSync('out' + icon.src)
   assert.equal(icon.sizes, png.readUInt32BE(16) + 'x' + png.readUInt32BE(20))
 }
+// The phone's share menu posts here, and only the service worker answers it.
+assert.equal(manifest.share_target.action, '/share')
+assert.ok(sw.includes("u.pathname === '/share'"))
 const names = assets.slice(1).map((path) => path.slice(1))
 const worker = fs.readFileSync('scripts/worker.js', 'utf8')
 const hash = createHash('sha256').update(worker).update(JSON.stringify(names))

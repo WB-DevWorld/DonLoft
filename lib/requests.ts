@@ -1,7 +1,9 @@
-import { type Item, type Model, type Space, type Version, uid } from './types'
+import { type Item, type Model, type Space, type Version, bytes, uid } from './types'
 import { clean, unique, upload } from './model'
 import { saveBlob, removeBlob } from './blobs'
 
+/** Name endings, the largest file, and how many at once. */
+export type Takes = { types: string[]; bytes: number; files: number }
 export type FileRequest = {
   id: string
   token?: string
@@ -13,6 +15,8 @@ export type FileRequest = {
   /** Connected mode: email the owner when files arrive. */
   notify?: boolean
   takenDown?: import('./api').Blocked
+  /** Connected mode, for its sender: what the server accepts. */
+  takes?: Takes
 }
 export const requestLimit = 25 * 1024 ** 2
 export const acceptFiles = '.jpg,.jpeg,.png,.webp,.mp4,.mp3,.txt,.pdf'
@@ -86,7 +90,27 @@ export function activeRequest(model: Model, token: string, now = Date.now()) {
   )
 }
 
-export function validateSubmission(files: File[]) {
+/** Check chosen files against what the server takes, so nobody waits for a refusal. */
+function validateSending(files: File[], takes: Takes) {
+  if (!files.length || files.length > takes.files)
+    throw Error('Send up to ' + takes.files + ' files at a time.')
+  for (const f of files) {
+    const name = clean(f.name)
+    if (!f.size) throw Error(name + ' is empty. Choose another file.')
+    if (f.size > takes.bytes)
+      throw Error(name + ' is too large. Each file can be up to ' + bytes(takes.bytes) + '.')
+    const ext = name.includes('.') ? name.split('.').at(-1)!.toLowerCase() : ''
+    if (['doc', 'xls', 'ppt'].includes(ext))
+      throw Error('Save ' + name + ' as .' + ext + 'x or PDF and send that.')
+    if (!takes.types.includes(ext))
+      throw Error(
+        name +
+          ' cannot be sent here. This request takes photos, video, audio, documents and ZIP files.',
+      )
+  }
+}
+export function validateSubmission(files: File[], takes?: Takes) {
+  if (takes) return validateSending(files, takes)
   if (!files.length || files.length > 10) throw Error('Choose between 1 and 10 files.')
   if (files.reduce((sum, f) => sum + f.size, 0) > requestLimit)
     throw Error('Choose up to 25 MB in total.')

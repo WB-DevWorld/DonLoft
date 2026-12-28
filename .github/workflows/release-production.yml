@@ -1,0 +1,89 @@
+name: Release to production
+
+# By hand only. Production gets exactly what staging runs and has passed: the same API and backup images,
+# and the same source of the site, built for production's address. Nothing is built on the server.
+# It moves the branch deploy-production. Nothing changes for people until somebody presses Deploy in
+# Dokploy, because Autodeploy stays off there. Set-up and going back: docs/ops/releases.md.
+#   PRODUCTION_URL   repository variable, set after the first deploy (docs/ops/production.md, gate 7)
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "release what staging runs now, or go back"
+        type: choice
+        options: [release, back]
+        default: release
+      commit:
+        description: "back: an earlier release (empty: the one before)"
+        type: string
+      site:
+        description: "first release only: production's address, https://…"
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-production
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/wb-devworld/donloft
+  STAGING_URL: https://staging.donloft.com
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write
+      packages: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SITE_URL: ${{ vars.PRODUCTION_URL || inputs.site }}
+      WANTED: ${{ inputs.commit }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - run: |
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+      - name: What staging runs, and that it passes
+        id: staging
+        if: inputs.action == 'release'
+        run: |
+          [[ "$SITE_URL" =~ ^https://[a-z0-9.-]+$ ]] || { echo "::error::Give production's address, like https://app.example.com"; exit 1; }
+          node deploy/release/release.mjs show | tee -a "$GITHUB_OUTPUT"
+          TRIES=2 scripts/staging-wait.sh "$STAGING_URL" "$(node deploy/release/release.mjs now)"
+      - name: Build and publish the site for production's address
+        id: site
+        if: inputs.action == 'release'
+        env:
+          CACHE: "1"
+          TARGET: production
+          COMMIT: ${{ steps.staging.outputs.commit }}
+        run: |
+          set -o pipefail
+          git checkout -q "$COMMIT"
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker buildx create --use --driver docker-container >/dev/null
+          deploy/release/images.sh | tee -a "$GITHUB_OUTPUT"
+          docker logout ghcr.io
+          docker manifest inspect "$(sed -n 's/^web=//p' "$GITHUB_OUTPUT" | tail -1)" >/dev/null
+      - name: Move the branch
+        env:
+          TARGET: production
+          ACTION: ${{ inputs.action }}
+          COMMIT: ${{ steps.staging.outputs.commit }}
+          API: ${{ steps.staging.outputs.api }}
+          WEB: ${{ steps.site.outputs.web }}
+          BACKUP: ${{ steps.staging.outputs.backup }}
+        run: |
+          if [ "$ACTION" = back ]; then now=$(node deploy/release/release.mjs back ${WANTED:+"$WANTED"}); else now=$(node deploy/release/release.mjs publish "$COMMIT" "$API" "$WEB" "$BACKUP"); fi
+          echo "deploy-production now holds $now. Press Deploy in Dokploy to start it, then run Production smoke test." | tee -a "$GITHUB_STEP_SUMMARY"

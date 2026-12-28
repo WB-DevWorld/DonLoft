@@ -404,13 +404,14 @@ export async function purgeEntries(q: Queryable, scopeId: string, subtree: strin
     [scopeId, subtree],
   )
   await q.query(`DELETE FROM ended_share WHERE scope_id = $1 AND file_id = ANY($2::uuid[])`, [scopeId, subtree])
-  // What was said about its versions, and the comments on them, go with the file.
+  // What was said about its versions, the comments on them and clients' answers go with the file.
   await q.query(
     `DELETE FROM version_about a USING file_version v
      WHERE v.scope_id = $1 AND v.file_id = ANY($2::uuid[]) AND a.scope_id = v.scope_id AND a.version_id = v.id`,
     [scopeId, subtree],
   )
   await q.query(`DELETE FROM comment_thread WHERE scope_id = $1 AND file_id = ANY($2::uuid[])`, [scopeId, subtree])
+  await q.query(`DELETE FROM link_answer WHERE scope_id = $1 AND file_id = ANY($2::uuid[])`, [scopeId, subtree])
   await q.query(
     `UPDATE entry SET state = 'purged', trashed_at = NULL, revision = revision + 1, modified_at = now()
      WHERE scope_id = $1 AND id = ANY($2::uuid[])`,

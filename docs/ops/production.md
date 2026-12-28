@@ -33,14 +33,15 @@ Each gate needs evidence, not a promise.
    Evidence: sign-in, Join, refusal without a grant, both sign-outs, back-channel logout pass on
    staging first. Team workspaces and connected apps also need a newer AccessLobby release than the
    14 December one its production runs; everything else works without it.
-3. **Object storage**: a private, encrypted bucket and a key limited to that bucket.
+3. **Object storage**: a private, encrypted bucket and a key limited to that bucket, made in one step together
+   with gate 4 ([production storage](production-storage.md)).
    Evidence: the S3 adapter tests pass against it, and an upload/download round trip on staging.
 4. **Backups off the server**: built (`deploy/backup/offsite.sh`), needs its bucket. Make a second
    private bucket with encryption on, a rule that removes files after 90 days (every version gone within 97 days, because [old copies of
    moved files](storage.md#several-storages-at-once) stay that long), and versioning or object
    lock. Its key may list, read and write files in that bucket, and must not delete. The
    backup service then copies every backup there and restores one copy a week into a scratch
-   database. Evidence: `/health/backups` says `"offsite":"ok"`, or `offsite.sh check` passes.
+   database. Evidence: `offsite.sh ready` passes in the `backup` container, and later `/health/backups` says `"offsite":"ok"`, or `offsite.sh check` passes.
 5. **Legal pages approved**: placeholders in `app/legal/details.ts` filled and `DRAFT = false`.
 6. **Domain and DNS**: production host in Cloudflare (proxied), certificate issued by Dokploy.
 7. **Monitoring**: built (`.github/workflows/production-smoke.yml`). After the first deploy, set the
@@ -64,7 +65,8 @@ Each gate needs evidence, not a promise.
 ## Deploy (after the gates)
 
 1. In Dokploy on the production server: new project `DonLoft`, Compose service `donloft`,
-   GitHub `WB-DevWorld/DonLoft`, branch `main`, Compose Path `./deploy/production/docker-compose.yml`.
+   GitHub `WB-DevWorld/DonLoft`, branch `deploy-production`, which [Release to production](releases.md#production)
+   makes and which holds finished, tested images, Compose Path `./deploy/production/docker-compose.yml`.
 2. Environment: copy `deploy/production/.env.example` and fill every value in Dokploy (never in Git).
 3. Domains: `SITE_HOST` → service `web`, port 80, HTTPS, Let's Encrypt.
 4. Deploy, then check: containers healthy, `https://SITE_HOST/health` is `ok`, sign-in works, a
@@ -104,8 +106,13 @@ the path, so it would also count `/p/` pages of the other sites. Custom rules ca
 Do these before opening. The names of settings and the limits of each plan are from Cloudflare's documentation on
 26 December 2026. None of it has been tried on DonLoft yet.
 
-1. **Let only Cloudflare reach the site.** Otherwise robots go around every rule below, and can also make up the
-   address the API counts by (`cf-connecting-ip`). Use a firewall that lets in only
+1. **Let only Cloudflare reach the site.** Otherwise robots go around every rule below. They cannot make up the
+   address the API counts by: `cf-connecting-ip` counts only on requests from Cloudflare's addresses, and others count by
+   where they came from. That needs the hosting platform's proxy to pass on who called it. If the API's log says
+   `the address limits cannot tell whether requests come through Cloudflare`, it does not, and the header is believed.
+   Cloudflare's list is kept in `api/src/cloudflare.ts`. The weekly CI run compares it with the published one
+   (`scripts/check-cloudflare.mjs`) and opens an issue when they differ: then correct the list and release. Until that release,
+   visitors who arrive through a new address share one limit; nobody is shut out for being unknown. Use a firewall that lets in only
    [Cloudflare's addresses](https://developers.cloudflare.com/fundamentals/concepts/cloudflare-ip-addresses/), or
    [another of its ways](https://developers.cloudflare.com/fundamentals/security/protect-your-origin-server/). On a
    shared server, agree it with the other teams first.
@@ -169,7 +176,7 @@ tests this order with an empty server.
 
 ## Rollback
 
-- App: redeploy the previous commit in Dokploy. Migrations so far add tables and columns and loosen one rule, so the previous API runs on
+- App: [Release to production](releases.md#production) with the action `back`, then Deploy. Migrations so far add tables and columns and loosen one rule, so the previous API runs on
   the newer schema. Migration 0023 also ends sharing on files already in Trash, and going back does not bring that sharing back.
 - Data: stop `api`, `backup.sh restore /backups/<file>`, read what the log says about access
   (see [Database backups](../../deploy/staging/README.md#database-backups)), start `api`. Files in object storage are

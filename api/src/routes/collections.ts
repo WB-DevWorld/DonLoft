@@ -8,10 +8,9 @@ import { requireEditor, requireRole, requireSharing, type Actor } from '../auth.
 import type { Queryable } from '../db.ts'
 import { inDepartment, itemInDepartment, member, roleForItem } from '../departments.ts'
 import { liveEntry, lockTree, requireFolder } from '../entries.ts'
-import { queueReceived } from '../email.ts'
+import { DROP_TYPES, dropName, dropped, openDrop, requireAccepted } from '../drops.ts'
 import { ApiError, badRequest, notFound } from '../errors.ts'
-import { emit } from '../events.ts'
-import { inspect, REFUSED } from '../filetype.ts'
+import { inspectSent, REFUSED } from '../filetype.ts'
 import { mediaTypeFor } from '../media.ts'
 import { once } from '../idempotency.ts'
 import type { Meter } from '../meter.ts'
@@ -21,7 +20,7 @@ import { RateLimiter, clientIp, enforce } from '../ratelimit.ts'
 import { publicTraffic } from '../traffic.ts'
 import { chooseStore } from '../store-rules.ts'
 import { saveContent } from '../safety.ts'
-import { checkUploadSize } from '../usage.ts'
+import { checkUploadSize, uploadLimit } from '../usage.ts'
 import { refuseSensitive } from '../sensitive.ts'
 import { blockedIn, outsideVersion, refuseIfTakenDown, refuseTarget, targetTakenDown, type Blocked } from '../takedown.ts'
 import { liveVersion, sendPicture, sendVersion, smallPicture, WIDTH } from './versions.ts'
@@ -50,17 +49,7 @@ const RequestBody = z
   })
   .strict()
 
-/** File types a request accepts, as in the frontend (lib/requests.ts). */
-export const DROP_TYPES: Record<string, string> = {
-  jpg: 'image/jpeg',
-  jpeg: 'image/jpeg',
-  png: 'image/png',
-  webp: 'image/webp',
-  mp4: 'video/mp4',
-  mp3: 'audio/mpeg',
-  txt: 'text/plain',
-  pdf: 'application/pdf',
-}
+/** The largest file sent in one piece. Larger ones go in parts (routes/uploads.ts). */
 export const DROP_LIMIT = 25 * 1024 * 1024
 
 const token = () => randomBytes(18).toString('base64url')
@@ -156,27 +145,6 @@ export async function gallery(q: Queryable, t: string) {
   }
   if (!files.length) throw new ApiError(404, 'link_unavailable', 'This collection is not published.')
   return { id: c.id, scopeId: c.scope_id, title: c.published.title, description: c.published.description, files }
-}
-
-// File requests, sender side: no sign-in, so each address gets few uploads a minute.
-export async function drop(q: Queryable, t: string, lock = false) {
-  if (!/^[A-Za-z0-9_-]{16,64}$/.test(t)) throw notFound()
-  const r = await q.query<RequestRow & { scope_id: string; created_by: string }>(
-    `SELECT r.scope_id, r.id, r.title, r.folder_id, r.token, r.expires_at, r.received, r.notify_email, r.created_by FROM file_request r
-     JOIN storage_scope s ON s.id = r.scope_id AND s.state = 'active'
-     WHERE r.token = $1 AND r.expires_at > now() ${lock ? 'FOR UPDATE OF r' : ''}`,
-    [t],
-  )
-  const d = r.rows[0]
-  if (!d || (await targetTakenDown(q, d.scope_id, 'request', d.id)))
-    throw new ApiError(404, 'request_closed', 'This file request is closed.')
-  try {
-    const f = await liveEntry(q, d.scope_id, d.folder_id, null)
-    if (f.kind !== 'folder') throw new Error()
-  } catch {
-    throw new ApiError(404, 'request_closed', 'This file request is closed.')
-  }
-  return d
 }
 
 export const collectionRoutes =
@@ -354,8 +322,8 @@ export const collectionRoutes =
     })
 
     app.get<{ Params: { token: string } }>('/links/drop/:token', async (req) => {
-      const d = await drop(db, req.params.token)
-      return { title: d.title, expiresAt: iso(d.expires_at), accept: Object.keys(DROP_TYPES), limitBytes: DROP_LIMIT }
+      const d = await openDrop(db, req.params.token)
+      return { title: d.title, expiresAt: iso(d.expires_at), accept: DROP_TYPES, limitBytes: await uploadLimit(db, config, d.scope_id) }
     })
 
     const drops = new RateLimiter(db, 'drop', 30, 60_000)
@@ -374,12 +342,11 @@ export const collectionRoutes =
         } catch {
           throw badRequest('invalid_name', 'Send the file name in X-File-Name.')
         }
-        const ext = name.split('.').pop()!.toLowerCase()
-        if (!DROP_TYPES[ext]) throw new ApiError(415, 'type_not_accepted', 'This request accepts photos, videos, audio, text and PDF files.')
+        requireAccepted(name)
         const body = req.body
         if (!Buffer.isBuffer(body) || !body.length) throw badRequest('empty', 'Choose a file that is not empty.')
         const contentId = randomUUID()
-        const first = await drop(db, req.params.token)
+        const first = await openDrop(db, req.params.token)
         const locator = `content/${first.scope_id}/${contentId}`
         const to = await chooseStore(db, store, {
           what: 'files',
@@ -390,28 +357,16 @@ export const collectionRoutes =
         await to.put(locator, body)
         let saved = false
         try {
-          const looked = await inspect(to, locator, body.length, name)
+          const looked = await inspectSent(to, locator, body.length, name)
           if (looked.refused) throw new ApiError(422, looked.refused, REFUSED[looked.refused])
           const out = await db.tx(async (q) => {
             // The tree first, as a move to Trash does, so the two never wait on each other.
             await lockTree(q, first.scope_id)
-            const d = await drop(q, req.params.token, true)
+            const d = await openDrop(q, req.params.token, true)
             if (d.scope_id !== first.scope_id) throw new ApiError(404, 'request_closed', 'This file request is closed.')
             const sha = createHash('sha256').update(body).digest()
             const save = async () => {
-              // Same name in the folder: add (1), (2)… as the frontend does.
-              const dot = name.lastIndexOf('.')
-              const base = dot > 0 ? name.slice(0, dot) : name,
-                extn = dot > 0 ? name.slice(dot) : ''
-              let final = name
-              for (let i = 1; ; i++) {
-                const taken = await q.query(
-                  `SELECT 1 FROM entry WHERE scope_id = $1 AND parent_id = $2 AND normalized_name = $3 AND state = 'active'`,
-                  [d.scope_id, d.folder_id, final.toLowerCase()],
-                )
-                if (!taken.rowCount) break
-                final = `${base.slice(0, 240 - extn.length)} (${i})${extn}`
-              }
+              const final = await dropName(q, d.scope_id, d.folder_id, name)
               const opId = randomUUID()
               await checkUploadSize(q, config, d.scope_id, body.length)
               await reserve(q, d.scope_id, body.length, opId)
@@ -426,7 +381,7 @@ export const collectionRoutes =
               const e = await q.query<{ id: string }>(
                 `INSERT INTO entry (scope_id, kind, parent_id, display_name, normalized_name, created_by)
                  VALUES ($1, 'file', $2, $3, $4, $5) RETURNING id`,
-                [d.scope_id, d.folder_id, final, final.toLowerCase(), d.created_by],
+                [d.scope_id, d.folder_id, final.display, final.normalized, d.created_by],
               )
               const fileId = e.rows[0]!.id
               const v = await q.query<{ id: string }>(
@@ -435,12 +390,9 @@ export const collectionRoutes =
               )
               await q.query(`UPDATE entry SET current_version_id = $3 WHERE scope_id = $1 AND id = $2`, [d.scope_id, fileId, v.rows[0]!.id])
               await commit(q, d.scope_id, fileId, contentId, body.length, body.length, opId)
-              await q.query(`UPDATE file_request SET received = received + 1 WHERE scope_id = $1 AND id = $2`, [d.scope_id, d.id])
-              await noteActivity(q, d.scope_id, null, 'request.received', fileId, { title: d.title })
-              await emit(q, d.scope_id, 'entry.created', fileId, { requestId: d.id, versionId: v.rows[0]!.id, safety })
-              if (d.notify_email) await queueReceived(q, config, d.scope_id, d.id, d.notify_email, d.title)
+              await dropped(q, config, d, { fileId, versionId: v.rows[0]!.id, safety })
               saved = true
-              return { status: 201, body: { name: final } }
+              return { status: 201, body: { name: final.display } }
             }
             // With an Idempotency-Key, sending the same file again after a lost answer returns the
             // first result. The sender has no account, so the receipt sits under the request's owner.

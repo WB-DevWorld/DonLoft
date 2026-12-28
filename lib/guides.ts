@@ -1,4 +1,6 @@
-// The guides on the website: slug, name, title, button, where it leads, picture, then 'heading|text'.
+import { serverGuides } from './serverGuides'
+// The guides of the browser preview. A DonLoft server has its own in lib/serverGuides.ts.
+// Each one: slug, name, title, button, where it leads, picture, then 'heading|text'.
 export const demoGuides = [
   [
     'developers',
@@ -93,40 +95,5 @@ export const demoGuides = [
     'v0.1.1 · December 2026|The original Private-first experience added consistent publication previews, offline media support and improvements to ZIP downloads.',
   ],
 ]
-// Connected DonLoft: sentences that are only true of the local preview, and what to say instead.
-export const serverWords: [string, string][] = [
-  [' Use disposable files in this local preview.', ''],
-  [
-    ' There is no live transfer in this preview.',
-    ' For a large workspace, choose Copy to your own storage on the same page. DonLoft then sends everything to a bucket you control and checks each file.',
-  ],
-  [
-    'Preview files remain in this browser profile after sign-out. Use only disposable files. Resetting the local demo in Settings removes the local workspace data for both sample workspaces.',
-    'Signing out removes the offline copies on that device. Your files stay in your account.',
-  ],
-  [
-    ' The preview makes a link for this browser profile only.',
-    ' The link stops working. Copies people already downloaded stay with them.',
-  ],
-  [
-    'Open the local link in the same browser profile. Check the title and the file limits.',
-    'Open the link as your contributor will see it. Check the title and the file limits. They do not need an account.',
-  ],
-  ['Open Coastal campaign.pdf in Personal for a visual example. ', ''],
-  [' Open Location notes.txt to see line changes.', ' Text files show line changes.'],
-  [
-    'Reviewers can use that link in this browser profile until it expires or is replaced.',
-    'Reviewers can use that link until it expires or is replaced.',
-  ],
-  [
-    'Publish pins the selected version to a local page. Review any existing links before you confirm. These links work only in this browser profile.',
-    'Publish puts the selected version on a public page. Review any existing links before you confirm.',
-  ],
-]
 /** The guides as they read for this kind of build. */
-export const guidesFor = (connected: boolean) =>
-  connected
-    ? demoGuides.map((row) =>
-        row.map((text) => serverWords.reduce((t, [from, to]) => t.replace(from, to), text)),
-      )
-    : demoGuides
+export const guidesFor = (connected: boolean) => (connected ? serverGuides : demoGuides)

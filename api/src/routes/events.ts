@@ -28,9 +28,7 @@ export const eventRoutes =
       const actor = actorOf(req)
       const p = parse(Query, req.query)
       const { scopeId } = req.params
-      const given = decodeCursor(p.cursor)
-      const place = given && Place.safeParse(given)
-      if (place && !place.success) throw badRequest('invalid_cursor', 'This position is not valid.')
+      const place = decodeCursor(p.cursor, Place, 'This position is not valid.')
       return db.tx(async (q) => {
         await requireRole(q, actor, scopeId, actor.app ? 'viewer' : 'owner')
         const prunedTo = async () =>
@@ -44,7 +42,7 @@ export const eventRoutes =
           return { items: [], cursor: encodeCursor(at ? [at.position, at.id] : [await prunedTo(), null]), more: false }
         }
         // Without a position, from the oldest event still kept.
-        const [position, eventId]: Place = place ? place.data : [await prunedTo(), null]
+        const [position, eventId]: Place = place ?? [await prunedTo(), null]
         const r = await q.query<Parameters<typeof toMessage>[0] & { id: string; position: number }>(
           `SELECT id, position, scope_id, event_type, resource_id, resource_revision, payload, created_at FROM outbox
            WHERE scope_id = $1 AND position > $2 ORDER BY position LIMIT $3`,

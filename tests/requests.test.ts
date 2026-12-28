@@ -96,3 +96,22 @@ test('failed or superseded request commit rolls back staged bytes', async () => 
     { name: 'AbortError' },
   )
 })
+
+test('a real request says before sending what it does not take', () => {
+  const takes = { types: ['docx', 'zip', 'heic'], bytes: 5 * 1024 ** 3, files: 2 }
+  const file = (name: string, size = 10) => ({ name, size, type: 'anything/else' }) as File
+  validateSubmission([file('IMG_1.HEIC', 40 * 1024 ** 2), file('all.zip', takes.bytes)], takes)
+  assert.throws(() => validateSubmission([file('a.zip', takes.bytes + 1)], takes), /up to 5 GB/)
+  assert.throws(() => validateSubmission([file('cv.doc')], takes), /Save cv.doc as .docx or PDF/)
+  for (const name of ['a.exe', 'zip'])
+    assert.throws(() => validateSubmission([file(name)], takes), /cannot be sent here/)
+  assert.throws(() => validateSubmission([file('a.zip', 0)], takes), /is empty/)
+  assert.throws(
+    () =>
+      validateSubmission(
+        [1, 2, 3].map((n) => file(n + '.zip')),
+        takes,
+      ),
+    /up to 2 files/,
+  )
+})

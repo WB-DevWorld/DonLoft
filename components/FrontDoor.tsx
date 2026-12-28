@@ -7,7 +7,7 @@ import {
   SWITCHING_KEY,
 } from '../lib/api'
 import { faqsFor } from '../lib/help'
-import { connected, signInMode } from '../lib/remote'
+import { connected, signInMode, type SendAnswer } from '../lib/remote'
 import type { AnnotationAccess } from '../lib/annotations'
 import { Scenic } from './Scenic'
 import { CloudOff, CodeXml, BookOpen, Inbox, Library, HardDriveDownload } from 'lucide-react'
@@ -43,10 +43,12 @@ import { Logo, Thumb, TypeIcon, Modal } from './Visual'
 import Preview from './Preview'
 import { Item, Space, bytes, latest } from '../lib/types'
 import { sampleFiles } from '../lib/journeys'
+import { label } from '../lib/model'
 import { sourceLine } from '../lib/about'
 import { downloadVersion } from '../lib/blobs'
 import { peers } from './Actions'
 import { ReportLink } from './Report'
+import { AnswerLink } from './LinkAnswer'
 import './front.css'
 
 export type DoorProps = {
@@ -366,6 +368,7 @@ export function Recipient({
   item,
   problem,
   unlock,
+  answer,
   review,
   go,
   signed,
@@ -375,6 +378,8 @@ export function Recipient({
   /** Why the link did not open. */
   problem?: ApiProblem
   unlock?: (password: string) => Promise<void>
+  /** Sends an answer, on a link that asks for one. */
+  answer?: SendAnswer
   /** The link's own code, to report what it shows. */
   token?: string
   annotations?: AnnotationAccess
@@ -432,6 +437,7 @@ export function Recipient({
             <button
               className="cover-screen"
               aria-label={'Preview ' + item.name}
+              disabled={item.spent}
               onClick={() => set(true)}
             >
               {item.limited ? <TypeIcon x={item} /> : <Thumb x={item} />}
@@ -450,7 +456,11 @@ export function Recipient({
               {bytes(v.size)} · {connected ? 'Shared from DonLoft' : 'Local link preview'}
             </p>
             {item.limited && (
-              <p>This link has a download limit. Viewing the file counts as a download.</p>
+              <p>
+                {item.spent
+                  ? 'All downloads of this link are used, so the file cannot be opened here again. You can still answer.'
+                  : 'This link has a download limit. Viewing the file counts as a download.'}
+              </p>
             )}
             {review && annotations && (
               <p>
@@ -458,27 +468,30 @@ export function Recipient({
                 {connected ? '.' : ' in this browser profile.'}
               </p>
             )}
-            <div className="front-ctas">
-              <button className="fbtn" onClick={() => set(true)}>
-                {review && annotations ? 'View and comment' : 'View file'}
-              </button>
-              <button
-                className="fbtn line"
-                onClick={() =>
-                  downloadVersion(v, item.name).catch(() =>
-                    warn(
-                      connected
-                        ? 'Could not download the file. Try again.'
-                        : 'Could not find the file on this device.',
-                    ),
-                  )
-                }
-              >
-                <Download />
-                Download
-              </button>
-            </div>
+            {!item.spent && (
+              <div className="front-ctas">
+                <button className="fbtn" onClick={() => set(true)}>
+                  {review && annotations ? 'View and comment' : 'View file'}
+                </button>
+                <button
+                  className="fbtn line"
+                  onClick={() =>
+                    downloadVersion(v, item.name).catch(() =>
+                      warn(
+                        connected
+                          ? 'Could not download the file. Try again.'
+                          : 'Could not find the file on this device.',
+                      ),
+                    )
+                  }
+                >
+                  <Download />
+                  Download
+                </button>
+              </div>
+            )}
             {error && <p role="alert">{error}</p>}
+            {item.asks && answer && <AnswerLink send={answer} answered={item.asks.answered} />}
             {connected && token && <ReportLink what="file" path={token} hidden={review} />}
             {read && (
               <Reader
@@ -770,8 +783,8 @@ export default function FrontDoor({
                 <span className="kicker">Public collection</span>
                 <h2>See the view from the other side.</h2>
                 <p>
-                  Browse a sample photographer’s collection, preview the shoot, or download a file.
-                  No sign-in needed.
+                  Browse an example photographer’s collection, preview the shoot, or download a
+                  file. No sign-in needed.
                 </p>
                 <button className="fbtn" onClick={() => jump('collection')}>
                   Explore the collection
@@ -911,11 +924,8 @@ export default function FrontDoor({
             <div className="gallery-grid">
               {sampleFiles.map((x) => (
                 <article key={x.id}>
-                  <button
-                    className="gallery-open"
-                    onClick={() => read(x)}
-                    aria-label={'Open ' + x.name}
-                  >
+                  <button className="gallery-open" onClick={() => read(x)}>
+                    <span className="srOnly">Open {x.name}</span>
                     <Thumb x={x} />
                   </button>
                   <div>
@@ -949,7 +959,7 @@ export default function FrontDoor({
                 <p>Save {saving.name} to Private. The original will stay in the collection.</p>
                 {signed ? (
                   <button className="btn primary" onClick={() => collect(saving.id, space)}>
-                    Save to {space === 'personal' ? 'Personal' : 'CETECH'}
+                    Save to {label(space)}
                   </button>
                 ) : (
                   <button className="btn primary" onClick={() => go('save/' + saving.id)}>
@@ -1094,7 +1104,7 @@ export default function FrontDoor({
             </div>
             <button
               className="story-pic"
-              aria-label="Open sample"
+              aria-label="Open example"
               onClick={() => read(sampleFiles[history || team ? 2 : creative ? 1 : 0])}
             >
               <Thumb x={sampleFiles[history || team ? 2 : creative ? 1 : 0]} />

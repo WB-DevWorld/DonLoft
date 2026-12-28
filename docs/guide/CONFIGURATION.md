@@ -64,7 +64,7 @@ How to register and test: [AccessLobby runbook](../ops/accesslobby.md).
 | `DONLOFT_RATE_LIMIT_PER_PERSON` | `600` | Requests a minute. `0`: no limit |
 | `DONLOFT_RATE_LIMIT_PER_IP` | `6000` | Requests a minute from one address |
 | `DONLOFT_SIGN_IN_LIMIT_PER_IP` | `120` | Sign-ins started a minute from one address |
-| `DONLOFT_CLIENT_IP_HEADER` | the connection | Header with the visitor's address, such as `cf-connecting-ip`. Set it only if every request passes that proxy; otherwise anyone can write it |
+| `DONLOFT_CLIENT_IP_HEADER` | the connection | Header with the visitor's address, such as `cf-connecting-ip`. `cf-connecting-ip` counts only when the request came from one of [Cloudflare's addresses](../../api/src/cloudflare.ts); set another header only if every request passes that proxy, otherwise anyone can write it |
 
 ## API: storage and file safety
 
@@ -76,6 +76,7 @@ How to register and test: [AccessLobby runbook](../ops/accesslobby.md).
 | `DONLOFT_S3_ENDPOINT`, `DONLOFT_S3_REGION` | , `auto` | The provider's address and region |
 | `DONLOFT_S3_ACCESS_KEY_ID` 🔑, `DONLOFT_S3_SECRET_ACCESS_KEY` 🔑 | | Required with a bucket |
 | `DONLOFT_S3_PREFIX` | none | Folder inside the bucket |
+| `DONLOFT_S3_KEEP_DELETED` | off | `1`: deleting only hides the object, and the bucket's rule ends it later. Needs a bucket that keeps versions ([deleted by mistake](../ops/storage.md#files-deleted-by-mistake)) |
 | `DONLOFT_S3_PATH_STYLE` | off | `1` for providers that need the bucket in the path |
 | `DONLOFT_S3_ACCOUNT` | `s3-primary` | The name kept in the database. Do not change it once files exist |
 | `DONLOFT_S3_PUBLIC_ENDPOINT` | | DonLoft's own storage address. Files then skip the API |

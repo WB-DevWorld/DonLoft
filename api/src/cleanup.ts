@@ -27,7 +27,8 @@ const pinned = (edition: string, v: string) =>
 
 /**
  * Whether something still points at version v, so it must stay. Every new way to share, publish or
- * refer to one version belongs here.
+ * refer to one version belongs here. Never name a table here as v is named outside (`a`): it would
+ * hide v, and the version would look unused.
  */
 export const inUse = (v: string) => `(
   EXISTS (SELECT 1 FROM access_grant g WHERE g.scope_id = ${v}.scope_id AND g.file_id = ${v}.file_id AND g.version_id = ${v}.id
@@ -36,11 +37,15 @@ export const inUse = (v: string) => `(
     AND i.revoked_at IS NULL AND i.claimed_at IS NULL AND i.expires_at > now())
   OR EXISTS (SELECT 1 FROM file_link l WHERE l.scope_id = ${v}.scope_id AND l.file_id = ${v}.file_id AND l.version_id = ${v}.id
     AND l.revoked_at IS NULL AND (l.expires_at IS NULL OR l.expires_at > now()))
+  OR EXISTS (SELECT 1 FROM delivery_item di JOIN delivery d ON d.scope_id = di.scope_id AND d.id = di.delivery_id
+    WHERE di.scope_id = ${v}.scope_id AND di.file_id = ${v}.file_id AND di.version_id = ${v}.id AND di.removed_at IS NULL
+      AND d.revoked_at IS NULL AND d.expires_at > now())
   OR EXISTS (SELECT 1 FROM file_handoff h WHERE h.scope_id = ${v}.scope_id AND h.file_id = ${v}.file_id AND h.version_id = ${v}.id
     AND h.ended_at IS NULL AND h.expires_at > now())
   -- An app's record uses exactly this version. EXPIRED covers records that use the file as a whole.
   OR EXISTS (SELECT 1 FROM file_reference r WHERE r.app_scope_id = ${v}.scope_id AND r.file_id = ${v}.file_id AND r.version_id = ${v}.id)
   OR EXISTS (SELECT 1 FROM comment_thread t WHERE t.scope_id = ${v}.scope_id AND t.file_id = ${v}.file_id AND t.version_id = ${v}.id)
+  OR EXISTS (SELECT 1 FROM link_answer la WHERE la.scope_id = ${v}.scope_id AND la.file_id = ${v}.file_id AND la.version_id = ${v}.id)
   -- A copy to the owner's own storage still has to read it.
   OR EXISTS (SELECT 1 FROM export_item i JOIN export_job j ON j.scope_id = i.scope_id AND j.id = i.job_id
     WHERE i.scope_id = ${v}.scope_id AND i.ref = ${v}.id AND i.state = 'pending' AND j.state IN ('running', 'paused'))

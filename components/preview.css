@@ -326,6 +326,11 @@ dialog.pv-root[open] {
   max-width: 35ch;
   margin: 0;
 }
+.pv-small {
+  max-width: 100%;
+  max-height: 45dvh;
+  border-radius: 10px;
+}
 .pv-fallback > svg {
   color: #9abffa;
 }
