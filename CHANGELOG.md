@@ -13,7 +13,7 @@ What changed for people, newest first. DonLoft has **no public release**: everyt
 - Files and folders shared with you are on Home
 - With object storage, files deleted for good stay locked away at the storage provider for 30 days, so a serious mistake or an attack can be undone. Nobody can open them meanwhile. Off until DonLoft has its storage
 - One script makes the storage for production ([guide](docs/ops/production-storage.md))
-- Operators see in five weekly totals how many people send, and how much is opened and answered, without names of files or people
+- Operators see in five weekly totals how many people send, and how much is opened and answered, without names of files or people. Links with several files and clients' answers count too
 - A review link can ask for approval: whoever opens it approves the exact version they see, or says what should change, without an account ([guide](docs/client-approval.md))
 - A private page for each client, under your own name and logo: the files you sent them and the files you ask for, at one address and without an account ([guide](docs/client-pages.md))
 - A receipt for everything sent through a link: when it was sent, opened, downloaded, answered and ended, and the exact files, to print or save as a PDF. It never says who opened it ([guide](docs/receipts.md))
