@@ -79,7 +79,8 @@ A **scope** is a workspace. An **entry** is a file or folder. A **version** poin
 | `share_cut` | 0054 | Something inside a shared folder that a share no longer reaches, because it was restored from Trash |
 | `share_reach` | 0054, 0069 | A view: everything inside folders that people can reach now, without what is marked as sensitive. The backup's closing step reads it |
 | `access_request` | 0055 | Someone asked for access, with their verified email and message, and who decided |
-| `file_link` | 0007, 0052, 0076 | Review links and public pages, with password, limit and count, and when a link was first opened. Never by whom |
+| `file_link` | 0007, 0052, 0076, 0080 | Review links and public pages, with password, limit and count, whether a review link asks for approval, and when a link was first opened. Never by whom |
+| `link_answer` | 0080 | What clients answered through a review link, about one version and its digest. Only ever added to |
 | `delivery` | 0077 | Several files in one link: title, message, password, limit, count and end date |
 | `delivery_item` | 0077 | Each file in it, with the exact version, name and folder it was sent with, and when it was taken out |
 | `public_page` | 0053 | What an owner chose for a public page: title, description, picture text, search engines, other websites |

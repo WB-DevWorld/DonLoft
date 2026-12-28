@@ -10,6 +10,7 @@ What changed for people, newest first. DonLoft has **no public release**: everyt
 - With object storage, files deleted for good stay locked away at the storage provider for 30 days, so a serious mistake or an attack can be undone. Nobody can open them meanwhile. Off until DonLoft has its storage
 - One script makes the storage for production ([guide](docs/ops/production-storage.md))
 - Operators see in five weekly totals how many people send, and how much is opened and answered, without names of files or people
+- A review link can ask for approval: whoever opens it approves the exact version they see, or says what should change, without an account ([guide](docs/client-approval.md))
 - A page for links with several files: open or download each one, or all as one ZIP, on a phone too and without an account. The screen to send them follows; apps and scripts can already send up to 200 files, or a folder, in one link that opens without an account and downloads as one ZIP ([guide](docs/35-deliveries.md))
 - On Android, with DonLoft installed on the home screen, photos and files can be sent to it from the phone's share menu. DonLoft asks before it saves them
 - With **Use less data**, a file over 2 MB shows its size and a small picture before it opens, and on Android uploads over 10 MB wait for Wi-Fi. One press goes ahead anyway

@@ -24,6 +24,8 @@ export type ActivityAction =
   | 'invite.claimed'
   | 'review.created'
   | 'review.ended'
+  | 'review.approved'
+  | 'review.changes'
   | 'page.published'
   | 'page.withdrawn'
   | 'collection.published'

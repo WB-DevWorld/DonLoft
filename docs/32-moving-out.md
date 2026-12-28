@@ -21,7 +21,7 @@ Each copy gets a new folder, `DonLoft <date> <id>/`, so nothing already in the b
 | `manifests/versions.json` | Every version: size, SHA-256, who added it, and whether it arrived |
 | `manifests/metadata.json` | Source, credit, licence, description and transcript of versions; the owner's own stars, colours and tags |
 | `manifests/permissions.json` | Members, people a file is shared with, open invitations |
-| `manifests/publications.json` | Review links, public pages, collections and file requests, without their secret addresses |
+| `manifests/publications.json` | Review links, public pages, collections and file requests, without their secret addresses, and clients' answers |
 | `manifests/external-references.json` | Files handed to connected apps |
 | `manifests/comments.json`, `audit-export.json` | Review comments, and the workspace's history |
 | `manifests/checksums.sha256` | `sha256sum -c manifests/checksums.sha256`, run in the folder, checks every file |

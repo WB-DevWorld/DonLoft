@@ -8,6 +8,8 @@ import {
   connected,
   loadLink,
   unlockLink,
+  answerLink,
+  type NewAnswer,
   onLinkMoved,
   loadReviewThreads,
   planNotes,
@@ -129,5 +131,15 @@ export function useLinks(
       },
     )
   }
-  return { linked, linkNotes, outside, unlock }
+  /** Send a visitor's answer about the version on screen. Shown once the server has saved it. */
+  async function answer(a: NewAnswer) {
+    const x = linked?.item
+    if (!x) return
+    const { token } = linked
+    const answered = await answerLink(token, x.versions[0].id, a)
+    setLinked((l) =>
+      l?.token === token && l.item ? { ...l, item: { ...l.item, asks: { answered } } } : l,
+    )
+  }
+  return { linked, linkNotes, outside, unlock, answer }
 }
