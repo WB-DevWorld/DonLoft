@@ -16,6 +16,7 @@ const OPENED_COOKIE = 'donloft_link_open'
 const COUNTED_COOKIE = 'donloft_link_counted'
 
 export interface Passable {
+  /** The part of its address after /v1/links/. */
   token: string
   pass_key: string
 }
@@ -60,5 +61,5 @@ export const gavePassword = (req: FastifyRequest, l: Passable) => holds(req, l, 
 export const rememberPassword = (reply: FastifyReply, l: Passable, secure: boolean) =>
   give(reply, l, OPENED_COOKIE, 'password', OPENED_HOURS * 3600, secure)
 export const wasCounted = (req: FastifyRequest, l: Passable, versionId: string) => holds(req, l, COUNTED_COOKIE, `counted:${versionId}`)
-export const rememberCounted = (reply: FastifyReply, l: Passable, versionId: string, secure: boolean) =>
-  give(reply, l, COUNTED_COOKIE, `counted:${versionId}`, COUNTED_SECONDS, secure)
+export const rememberCounted = (reply: FastifyReply, l: Passable, versionId: string, secure: boolean, seconds = COUNTED_SECONDS) =>
+  give(reply, l, COUNTED_COOKIE, `counted:${versionId}`, seconds, secure)
