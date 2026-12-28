@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
-import { render, target } from '../deploy/release/release.mjs'
+import { render, target, withoutBuild } from '../deploy/release/release.mjs'
 
 const compose = readFileSync('deploy/dokploy/docker-compose.yml', 'utf8')
 const commit = 'a'.repeat(40)
@@ -39,6 +39,15 @@ test('a release that is not exact, or a changed compose file, stops', () => {
     () => render(compose.replace('  db:\n', '  extra:\n    build: x\n  db:\n'), release),
     /still be built/,
   )
+})
+
+test('the document service is released without what it is built from', () => {
+  const text = readFileSync('deploy/documents.yml', 'utf8')
+  assert.match(text, /^\s+build:/m)
+  const out = withoutBuild(text)
+  assert.doesNotMatch(out, /^\s+build:/m)
+  assert.match(out, /network_mode: none/)
+  assert.throws(() => withoutBuild(text.replace('./documents\n', './other\n')), /still be built/)
 })
 
 test('going back finds the release before, also twice, and a named one', () => {

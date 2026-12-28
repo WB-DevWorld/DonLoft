@@ -10,7 +10,7 @@ import { decodeCursor, encodeCursor, liveEntry, lockTree } from '../entries.ts'
 import { ApiError, notFound } from '../errors.ts'
 import type { TransferKind } from '../meter.ts'
 import { attachment } from '../media.ts'
-import { PHOTO_PROFILE } from '../renditions.ts'
+import { PHOTO_PROFILE, PICTURE_PROFILES } from '../renditions.ts'
 import { assertSafe, withSafety, type Safety } from '../safety.ts'
 import { noteOpened } from '../sensitive.ts'
 import { allStores, readObject, type BlobStore, type ByteRange } from '../storage.ts'
@@ -221,7 +221,7 @@ export const versionRoutes =
     app.get<{ Params: SizeParams }>('/scopes/:scopeId/items/:itemId/versions/:versionId/renditions/:profile/:variant', readSize)
   }
 
-/** `?width=` on an address that gives a photo: a ready-made size about that wide, not the original. */
+/** `?width=` on a file's address: a ready-made picture of it about that wide, not the original. */
 export const WIDTH = z.coerce.number().int().min(1).max(4096).optional()
 
 /**
@@ -233,10 +233,10 @@ export async function smallPicture(q: Queryable, scopeId: string, versionId: str
     `SELECT r.media_type, r.byte_length, r.account_id, r.locator, j.state AS job
      FROM file_version v
      LEFT JOIN processing_job j ON j.scope_id = v.scope_id AND j.content_id = v.content_id
-     LEFT JOIN rendition r ON r.scope_id = v.scope_id AND r.content_id = v.content_id AND r.profile = $3
+     LEFT JOIN rendition r ON r.scope_id = v.scope_id AND r.content_id = v.content_id AND r.profile = ANY($3::text[])
      WHERE v.scope_id = $1 AND v.id = $2
      ORDER BY (r.width >= $4) DESC NULLS LAST, CASE WHEN r.width >= $4 THEN r.width ELSE -r.width END LIMIT 1`,
-    [scopeId, versionId, PHOTO_PROFILE, width],
+    [scopeId, versionId, PICTURE_PROFILES, width],
   )
   const size = r.rows[0]
   if (size?.job === 'pending' || size?.job === 'running') throw previewPending()

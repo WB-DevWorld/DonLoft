@@ -22,7 +22,8 @@ COPY --from=build /app/dist ./dist
 COPY package.json ./
 COPY migrations ./migrations
 # Default local storage folder, owned by the service user so a named volume inherits it.
-RUN mkdir -p /data/objects && chown node:node /data/objects
+# The other is where the document service puts its socket (deploy/documents.yml).
+RUN mkdir -p /data/objects /run/documents && chown node:node /data/objects /run/documents
 USER node
 EXPOSE 8787
 CMD ["node", "dist/main.js"]

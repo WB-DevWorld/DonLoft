@@ -16,6 +16,7 @@ import { fileURLToPath } from 'node:url'
 
 const COMPOSE = 'deploy/dokploy/docker-compose.yml'
 const SCANNER = 'deploy/scanner.yml'
+const DOCUMENTS = 'deploy/documents.yml'
 
 /** Replaces the one place where `from` stands, or stops: a silent miss would release a build. */
 function swap(text, from, to) {
@@ -85,6 +86,13 @@ volumes:
   return out
 }
 
+/** The document service from its image only: the branch does not hold what it is built from. */
+export function withoutBuild(text) {
+  const out = text.replace('    build: ./documents\n', '')
+  if (/^\s+build:/m.test(out)) throw new Error('something would still be built on the server')
+  return out
+}
+
 /**
  * Where "back" goes. `history` lists the commits released, newest first. Without a wish it is the
  * release before the first time the current one came, so going back twice goes back two releases.
@@ -128,6 +136,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     const files = {
       [COMPOSE]: render(show(COMPOSE), { commit, api, web, backup }),
       [SCANNER]: show(SCANNER),
+      [DOCUMENTS]: withoutBuild(show(DOCUMENTS)),
       'release.json': `${JSON.stringify({ commit, api, web, backup }, null, 2)}\n`,
     }
     const folder = mkdtempSync(join(tmpdir(), 'release-'))

@@ -53,6 +53,7 @@ export function sniff(b: Buffer): string | null {
   // An MPEG audio frame of layer II or III. Text in UTF-16 starts with FF FE, which is neither.
   if (b.length > 1 && b[0] === 0xff && (b[1]! & 0xe0) === 0xe0 && [1, 2].includes((b[1]! >> 1) & 3)) return 'audio/mpeg'
   if (ascii(b, 0, 'PK\x03\x04') || ascii(b, 0, 'PK\x05\x06') || ascii(b, 0, 'PK\x07\x08')) return 'application/zip'
+  if (ascii(b, 0, '{\\rtf')) return 'application/rtf'
   if (starts(b, 0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1)) return OLE
   if (starts(b, 0x1f, 0x8b)) return 'application/gzip'
   if (ascii(b, 0, 'Rar!\x1a\x07')) return 'application/vnd.rar'
@@ -78,7 +79,7 @@ export function realType(name: string, head: Buffer): string {
   // Sound and film come in more shapes than these signatures; text has none.
   if (!found) return loose.test(named) || text ? named : unknown
   if (loose.test(named) && loose.test(found)) return named
-  if (/officedocument|msword|ms-excel|ms-powerpoint/.test(named) && (found === 'application/zip' || found === OLE)) return named
+  if (/officedocument|opendocument|msword|ms-excel|ms-powerpoint/.test(named) && (found === 'application/zip' || found === OLE)) return named
   return found === OLE ? unknown : found
 }
 
