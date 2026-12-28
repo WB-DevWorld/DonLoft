@@ -33,6 +33,8 @@ export type ActivityAction =
   | 'request.created'
   | 'request.closed'
   | 'request.received'
+  | 'delivery.sent'
+  | 'delivery.ended'
   | 'comment.added'
   | 'team.created'
   | 'team.settings'

@@ -11,6 +11,7 @@ import { clientIp, enforce, RateLimiter } from '../ratelimit.ts'
 import { mediaTakedown } from '../media-addresses.ts'
 import { openGrant } from '../shares.ts'
 import { REASONS } from '../takedown.ts'
+import { resolveDelivery } from '../deliveries.ts'
 import { gallery, drop } from './collections.ts'
 import { resolveLink } from './links.ts'
 import { operatorsOnly } from './operator.ts'
@@ -28,7 +29,7 @@ const ReportBody = z
     reason: Reason,
     details: z.string().trim().max(2000).optional(),
     contact: z.string().trim().max(254).optional(),
-    /** One file of a gallery; without it the report is about the whole gallery. */
+    /** One file of a gallery or delivery; without it the report is about the whole. */
     versionId: z.uuid().optional(),
     /** Let staff open this private link to check. Public pages and galleries are open to them anyway. */
     allowOpen: z.boolean().default(false),
@@ -37,13 +38,13 @@ const ReportBody = z
 /** In a shared folder, `itemId` is the file the report is about. */
 const SharedReport = ReportBody.extend({ itemId: z.uuid().optional() })
 type Report = z.infer<typeof ReportBody>
-type Target = 'file' | 'collection' | 'request'
+type Target = 'file' | 'collection' | 'request' | 'delivery'
 interface Seen {
   scopeId: string
   kind: Target
   id: string
   versionId?: string
-  via: 'public' | 'review' | 'gallery' | 'request' | 'shared'
+  via: 'public' | 'review' | 'gallery' | 'request' | 'shared' | 'delivery'
   name: string
   token?: string
   reporter?: string
@@ -72,7 +73,7 @@ const Note = z.string().trim().max(1000)
 const CloseBody = z.object({ note: Note.default('') }).strict()
 const TakedownBody = z
   .object({
-    kind: z.enum(['file', 'collection', 'request', 'workspace']),
+    kind: z.enum(['file', 'collection', 'request', 'delivery', 'workspace']),
     workspaceId: z.uuid(),
     targetId: z.uuid(),
     reason: Reason,
@@ -173,6 +174,22 @@ export const reportRoutes =
       const body = parse(ReportBody, req.body)
       const d = await drop(db, req.params.token)
       await saveReport(db, { scopeId: d.scope_id, kind: 'request', id: d.id, via: 'request', name: d.title, token: req.params.token }, body)
+      return reply.code(201).send(received)
+    })
+    app.post<T>('/links/delivery/:token/report', async (req, reply) => {
+      await limited(req)
+      const body = parse(ReportBody, req.body)
+      const { delivery, files } = await resolveDelivery(db, req, req.params.token)
+      const file = body.versionId === undefined ? undefined : files.find((f) => f.version.id === body.versionId)
+      if (body.versionId !== undefined && !file) throw notFound()
+      const seen = { scopeId: delivery.scope_id, via: 'delivery' as const, token: delivery.token }
+      await saveReport(
+        db,
+        file
+          ? { ...seen, kind: 'file', id: file.version.file_id, versionId: file.version.id, name: file.item.name }
+          : { ...seen, kind: 'delivery', id: delivery.id, name: delivery.title },
+        body,
+      )
       return reply.code(201).send(received)
     })
     // A file someone shared with the signed-in person, itself or in a folder.
@@ -320,7 +337,9 @@ async function fileFor(q: Queryable, scopeId: string, id: string) {
        (SELECT count(DISTINCT g.principal_id)::int FROM access_grant g WHERE g.scope_id = e.scope_id AND g.file_id = e.id AND g.revoked_at IS NULL
           AND (g.expires_at IS NULL OR g.expires_at > now())) AS people,
        (SELECT count(*)::int FROM file_link l WHERE l.scope_id = e.scope_id AND l.file_id = e.id AND l.revoked_at IS NULL
-          AND (l.expires_at IS NULL OR l.expires_at > now())) AS links,
+          AND (l.expires_at IS NULL OR l.expires_at > now()))
+         + (SELECT count(*)::int FROM delivery_item i JOIN delivery d ON d.scope_id = i.scope_id AND d.id = i.delivery_id WHERE i.scope_id = e.scope_id
+          AND i.file_id = e.id AND i.removed_at IS NULL AND d.revoked_at IS NULL AND d.expires_at > now()) AS links,
        (SELECT count(*)::int FROM file_handoff h WHERE h.scope_id = e.scope_id AND h.file_id = e.id AND h.ended_at IS NULL AND h.expires_at > now()) AS apps
      FROM entry e LEFT JOIN file_version v ON v.scope_id = e.scope_id AND v.id = e.current_version_id
      LEFT JOIN content c ON c.scope_id = v.scope_id AND c.id = v.content_id WHERE e.scope_id = $1 AND e.id = $2`,
@@ -433,7 +452,7 @@ export const moderationRoutes =
         if (!r) throw notFound()
         await audit(q, req, 'report.open', r.scope_id, r.id)
         const file = r.target_kind === 'file' ? await fileFor(q, r.scope_id, r.target_id) : undefined
-        const page = { public: 'public', review: 'review', gallery: 'gallery', request: 'drop', shared: '' }[r.via]
+        const page = { public: 'public', review: 'review', gallery: 'gallery', request: 'drop', delivery: 'delivery', shared: '' }[r.via]
         return {
           ...toReport(r),
           name: r.name,
@@ -496,7 +515,7 @@ export const moderationRoutes =
           const t = await q.query<{ title: string | null }>(
             b.kind === 'collection'
               ? `SELECT coalesce(published, draft) ->> 'title' AS title FROM collection WHERE scope_id = $1 AND id = $2`
-              : 'SELECT title FROM file_request WHERE scope_id = $1 AND id = $2',
+              : `SELECT title FROM ${b.kind === 'request' ? 'file_request' : 'delivery'} WHERE scope_id = $1 AND id = $2`,
             [b.workspaceId, b.targetId],
           )
           if (!t.rows[0]) throw notFound()
@@ -573,7 +592,7 @@ export const moderationRoutes =
       return db.tx(async (q) => {
         const uuid = z.uuid().safeParse(key).success
         let scope: string | undefined, fileId: string | undefined, uploadId: string | undefined
-        let place: { kind: 'collection' | 'request'; id: string } | undefined
+        let place: { kind: 'collection' | 'request' | 'delivery'; id: string } | undefined
         let byRequest = false
         const one = async (sql: string) => (await q.query<{ scope_id: string; id: string }>(sql, [key])).rows[0]
         if (uuid) {
@@ -604,7 +623,9 @@ export const moderationRoutes =
           fileId = link?.id
           if (collection) place = { kind: 'collection', id: collection.id }
           if (request) place = { kind: 'request', id: request.id }
-          scope = (link ?? collection ?? request)?.scope_id
+          const delivery = link || collection || request ? undefined : await one('SELECT scope_id, id FROM delivery WHERE token = $1')
+          if (delivery) place = { kind: 'delivery', id: delivery.id }
+          scope = (link ?? collection ?? request ?? delivery)?.scope_id
         }
         if (!scope) throw notFound()
         await audit(q, req, 'support.lookup', scope, uploadId ?? fileId ?? place?.id ?? scope)

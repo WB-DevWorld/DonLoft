@@ -46,15 +46,15 @@ export async function refuseIfTakenDown(q: Queryable, scopeId: string, versionId
   if (await takenDown(q, scopeId, versionId)) throw refused()
 }
 
-/** Whether a collection or file request is blocked. */
-export async function targetTakenDown(q: Queryable, scopeId: string, kind: 'collection' | 'request', id: string) {
+/** Whether a collection, file request or delivery is blocked. */
+export async function targetTakenDown(q: Queryable, scopeId: string, kind: 'collection' | 'request' | 'delivery', id: string) {
   const r = await q.query(
     `SELECT 1 FROM takedown WHERE scope_id = $1 AND target_kind = $2 AND target_id = $3 AND lifted_at IS NULL`,
     [scopeId, kind, id],
   )
   return r.rowCount > 0
 }
-export async function refuseTarget(q: Queryable, scopeId: string, kind: 'collection' | 'request', id: string) {
+export async function refuseTarget(q: Queryable, scopeId: string, kind: 'collection' | 'request' | 'delivery', id: string) {
   if (await targetTakenDown(q, scopeId, kind, id)) throw refused()
 }
 
@@ -65,7 +65,7 @@ export interface Blocked {
 }
 
 /** What the owner is told about blocked things of one kind, by their ID. */
-export async function blockedIn(q: Queryable, scopeId: string, kind: 'file' | 'collection' | 'request' | 'workspace', ids: string[]) {
+export async function blockedIn(q: Queryable, scopeId: string, kind: 'file' | 'collection' | 'request' | 'delivery' | 'workspace', ids: string[]) {
   const out = new Map<string, Blocked>()
   if (!ids.length) return out
   const r = await q.query<{ target_id: string; reason: Blocked['reason']; message: string; created_at: Date | string }>(

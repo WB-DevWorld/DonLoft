@@ -63,6 +63,10 @@ const LISTS: Record<string, Record<string, string>> = {
     answers: `SELECT a.id AS key, json_build_object('fileId', a.file_id, 'versionId', a.version_id, 'sha256', encode(a.sha256, 'hex'),
         'fileName', a.file_name, 'answer', a.answer, 'name', a.name, 'note', a.note, 'at', a.created_at) AS row
       FROM link_answer a WHERE a.scope_id = $1 AND a.file_id IN ${FILES}`,
+    deliveries: `SELECT d.id AS key, json_build_object('title', d.title, 'message', d.message, 'createdAt', d.created_at, 'endsAt', d.expires_at,
+        'files', (SELECT json_agg(json_build_object('fileId', i.file_id, 'versionId', i.version_id, 'name', i.name, 'folder', i.folder) ORDER BY i.position)
+          FROM delivery_item i WHERE i.scope_id = d.scope_id AND i.delivery_id = d.id AND i.removed_at IS NULL)) AS row
+      FROM delivery d WHERE d.scope_id = $1 AND $2::uuid IS NOT NULL AND d.revoked_at IS NULL AND d.expires_at > now()`,
     collections: `SELECT c.id AS key, json_build_object('id', c.id, 'draft', c.draft, 'published', c.published, 'publishedAt', c.published_at) AS row
       FROM collection c WHERE c.scope_id = $1 AND $2::uuid IS NOT NULL`,
     fileRequests: `SELECT r.id AS key, json_build_object('title', r.title, 'folderId', r.folder_id, 'endsAt', r.expires_at, 'received', r.received) AS row
@@ -140,7 +144,7 @@ Records
   versions.json                  every version with its size, SHA-256 and result
   metadata.json                  descriptions, credits, transcripts, and your own stars and tags
   permissions.json               who had access. A description only: give access again in the new place
-  publications.json              review links, public pages, collections and file requests, without their addresses
+  publications.json              review links, public pages, deliveries, collections and file requests, without their addresses
   external-references.json       files handed to connected apps
   comments.json                  review comments
   audit-export.json              the workspace's history

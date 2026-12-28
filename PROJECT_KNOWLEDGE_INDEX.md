@@ -41,6 +41,7 @@ DonLoft keeps files for people, teams and other apps. It runs on staging; it has
 | How long files are kept, Trash, versions | [Keeping files](docs/32-keeping-files.md) |
 | Sharing with people, asking for access, leaving a team | [Sharing](docs/33-sharing.md) |
 | Clients approving a file through a link | [Client approval](docs/client-approval.md) |
+| Several files or a folder in one link | [Deliveries](docs/35-deliveries.md) |
 | Identity, money and legal files | [Sensitive files](docs/sensitive-files.md) |
 | Folders that only some members of a team can open | [Departments](docs/departments.md) |
 | Virus scanning, file types | [File safety](docs/33-file-safety.md) |

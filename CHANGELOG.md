@@ -8,6 +8,7 @@ What changed for people, newest first. DonLoft has **no public release**: everyt
 
 **Added**
 - A review link can ask for approval: whoever opens it approves the exact version they see, or says what should change, without an account ([guide](docs/client-approval.md))
+- For apps and coming screens: send up to 200 files, or a folder, in one link that opens without an account and downloads as one ZIP ([guide](docs/35-deliveries.md))
 
 ### 26 December 2026
 
