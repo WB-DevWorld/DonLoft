@@ -136,7 +136,7 @@ the request, because AccessLobby makes the person who asks the app's owner.
 | Sign-out return | `https://SITE_HOST/server/` |
 | Back-channel logout | `https://SITE_HOST/auth/backchannel-logout` |
 | DNS proof | TXT record at `_accesslobby-verify.SITE_HOST`, value shown on the request |
-| Visibility / admission | `hidden` and `grant_required` for the first tests; `discoverable` and `authenticated_open` to open it to everyone |
+| Visibility / admission | `discoverable` and `grant_required` from the start; `authenticated_open` later, to open it to everyone. Visibility, name and client ID can't change once the app is active |
 | Issuer | `https://accounts.accesslobby.com/realms/accesslobby-first-party` |
 | API | `https://api.accesslobby.com` |
 
@@ -146,9 +146,9 @@ the request, because AccessLobby makes the person who asks the app's owner.
 4. The production environment already has the issuer, API and client ID (`deploy/production/.env.example`).
 5. Test sign-in, Join, a refusal without a grant, both sign-outs and a back-channel logout, then open it.
 
-AccessLobby's production still runs its 14 December release, without the newer session receipts.
-DonLoft works with it: a session then ends when it expires (8 hours) or when AccessLobby sends a
-back-channel logout.
+AccessLobby's production offers the 12-hour session receipts since 27 December (their note on
+[issue 346](https://github.com/WB-DevWorld/AccessLobby/issues/346), 28 December). The entry rule can change
+after a review once its next release is installed; so opening DonLoft to everyone waits for that release.
 
-Team workspaces need the memberships contract v0.3, which is newer than that release. Until
+Team workspaces need the memberships contract v0.3, which comes with that next release. Until
 AccessLobby's production is updated, the Team page there cannot open team workspaces.
