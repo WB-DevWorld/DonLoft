@@ -4,6 +4,7 @@
 // in api/, and Playwright with Chromium. CI runs this in the e2e job.
 import { spawn } from 'node:child_process'
 import { createReadStream, existsSync, mkdtempSync, statSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { extname, join, resolve } from 'node:path'
@@ -113,6 +114,21 @@ try {
     assert.ok(wide <= 0, what + ' scrolls sideways on a small phone')
   }
 
+  const accessible = async (page, what) => {
+    await page.addScriptTag({ path: createRequire(import.meta.url).resolve('axe-core/axe.min.js') })
+    for (const colorScheme of ['dark', 'light']) {
+      await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' })
+      const problems = await page.evaluate(async () =>
+        (
+          await globalThis.axe.run(document, {
+            runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'],
+          })
+        ).violations.map((v) => v.id + ': ' + v.nodes.map((n) => n.target).join(', ')),
+      )
+      assert.deepEqual(problems, [], `${what}, ${colorScheme}`)
+    }
+  }
+
   // Ama sends a logo and asks for approval.
   const ama = await person('ama')
   await go(ama, 'private')
@@ -141,6 +157,7 @@ try {
   await box.getByText('is waiting for your answer').waitFor()
   await box.getByRole('button', { name: 'Ask for changes' }).click()
   await fits(kofi, 'answering')
+  await accessible(kofi, 'answering')
   await box.getByLabel('Your name').fill('Kofi Mensah')
   assert.ok(await box.getByRole('button', { name: 'Send request' }).isDisabled(), 'needs words')
   await box.getByLabel('What should change?').fill('A darker blue, please')
@@ -208,6 +225,7 @@ try {
   await links.getByText('Share v2 for viewing').waitFor()
   await said.getByText('The file has a newer version since.').waitFor()
   assert.equal(await said.locator('li').count(), 2)
+  await accessible(ama, 'answers from clients')
   await said.scrollIntoViewIfNeeded()
   await shot(ama, 'approval-answers')
   await ama.setViewportSize({ width: 320, height: 700 })
