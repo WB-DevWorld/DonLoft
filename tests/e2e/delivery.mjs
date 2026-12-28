@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os'
 import { extname, join, resolve } from 'node:path'
 import assert from 'node:assert/strict'
 import { unzipSync } from 'fflate'
-import { browserType, isFault } from './browser.mjs'
+import { browserType, isFault, savedName } from './browser.mjs'
 import { cspWithApi } from '../../scripts/csp.mjs'
 
 // Where to put screenshots, when asked for.
@@ -188,7 +188,7 @@ try {
   // One file, and all of them in one ZIP.
   const saved = async (page, press) => {
     const [file] = await Promise.all([page.waitForEvent('download'), press()])
-    return { name: file.suggestedFilename(), bytes: readFileSync(await file.path()) }
+    return { name: savedName(file), bytes: readFileSync(await file.path()) }
   }
   const one = await saved(kofi, () => kofi.click('button[aria-label="Download Report 04.txt"]'))
   assert.equal(one.name, 'Report 04.txt')
