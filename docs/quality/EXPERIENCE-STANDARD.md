@@ -79,6 +79,7 @@ One word for one thing, in the menu, the dialog title, the button and the messag
 - Saturated blue is for the action, the place and the focus. Red is for what cannot be undone.
 - The person's own files are the loudest thing on the screen.
 - Everything works with a keyboard. Closing a dialog returns the focus to what opened it.
+- The menu has five places. A new page becomes a tab of one of them or goes under More (`components/Sidebar.tsx`); a new file action goes under More. No page may be reachable by its address only.
 - The browser's Back button closes what is open, one thing at a time, and stays on the page (`lib/back.ts`; a new dialog gets this from `useModalDialog`).
 - An open page shows what others did when the person comes back to it or uses it, without loading it again. The bell lights only for what somebody else did.
 - An icon that means something has words for a screen reader.

@@ -1,6 +1,6 @@
 // The menus of the workspace: add, upload, switch workspace, account, sort order, and what can be
 // done with one file. Moved out of app/page.tsx unchanged.
-import type { ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   PanelRight,
   Columns2,
@@ -13,6 +13,7 @@ import {
   CloudUpload,
   Copy,
   Download,
+  Ellipsis,
   FilePlus2,
   Flag,
   FolderInput,
@@ -107,6 +108,27 @@ export function PageMenu(p: {
       {txt}
     </button>
   )
+  // My own file: what people do most, and the rest behind More.
+  const own = !!cur && !cur.trash && !cur.from && !publicView
+  const [all, showAll] = useState(false)
+  const rest = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (all) rest.current?.querySelector('button')?.focus()
+  }, [all])
+  const select =
+    cur && menuBtn(<CheckSquare />, p.isSelected ? 'Deselect' : 'Select', () => p.select())
+  const star =
+    cur && menuBtn(<Star />, cur.star ? 'Remove from Starred' : 'Add to Starred', () => p.star())
+  const offline =
+    cur &&
+    !cur.folder &&
+    !(connected && space === 'cetech') &&
+    ((cur.from === undefined && !cur.sensitive) || cur.offline) &&
+    menuBtn(
+      <CloudCheck />,
+      cur.offline ? 'Remove from Offline' : 'Make available offline',
+      p.offline,
+    )
   const menuWidth = 248
   const menuPos = {
     left: Math.max(
@@ -214,8 +236,7 @@ export function PageMenu(p: {
       {cur && (
         <>
           <small className="menu-name">{cur.name}</small>
-          {!home &&
-            menuBtn(<CheckSquare />, p.isSelected ? 'Deselect' : 'Select', () => p.select())}
+          {!home && !own && select}
           {cur.trash ? (
             <>
               {menuBtn(<RotateCcw />, 'Restore', () => p.restore())}
@@ -224,26 +245,18 @@ export function PageMenu(p: {
             </>
           ) : (
             <>
-              {!cur.folder &&
+              {!own &&
+                publicView &&
                 !cur.from &&
-                !publicView &&
-                menuBtn(<PanelRight />, 'Inspect file', () => p.inspect())}
+                menuBtn(<Globe2 />, 'Manage publication', () => p.ask('publish', [cur.id]))}
+              {own && connected && menuBtn(<Send />, 'Send', () => p.ask('send', [cur.id]))}
               {!(cur.share && (cur.folder || cur.share.role === 'viewer')) &&
                 menuBtn(<Download />, 'Download', () => p.download())}
               {!cur.folder &&
                 cur.share?.role === 'editor' &&
                 menuBtn(<Upload />, 'Upload a new version', () => p.update())}
-              {menuBtn(<Star />, cur.star ? 'Remove from Starred' : 'Add to Starred', () =>
-                p.star(),
-              )}
-              {!cur.folder &&
-                !(connected && space === 'cetech') &&
-                ((cur.from === undefined && !cur.sensitive) || cur.offline) &&
-                menuBtn(
-                  <CloudCheck />,
-                  cur.offline ? 'Remove from Offline' : 'Make available offline',
-                  p.offline,
-                )}
+              {!own && star}
+              {!own && offline}
               {cur.share &&
                 cur.share.role !== 'editor' &&
                 menuBtn(<Hand />, 'Ask for more access', () => p.more())}
@@ -252,41 +265,50 @@ export function PageMenu(p: {
                 !cur.folder &&
                 menuBtn(<Flag />, 'Report to DonLoft', () => p.report())}
               {cur.share && menuBtn(<X />, 'Remove from my list', () => p.leave())}
-              {!cur.from &&
-                publicView &&
-                menuBtn(<Globe2 />, 'Manage publication', () => p.ask('publish', [cur.id]))}
-              {!cur.from && !publicView && (
+              {own && (
                 <>
+                  {(!cur.folder || connected) &&
+                    menuBtn(<UsersRound />, connected || p.shared ? 'Manage access' : 'Share', () =>
+                      p.ask('share', [cur.id]),
+                    )}
+                  {ownChange && menuBtn(<PenLine />, 'Rename', () => p.ask('rename', [cur.id]))}
+                  {ownChange &&
+                    !cur.department &&
+                    menuBtn(<FolderInput />, 'Move', () => p.ask('move', [cur.id]))}
+                  {ownChange &&
+                    menuBtn(<Trash2 />, 'Move to Trash', () => p.ask('trash', [cur.id]), true)}
                   <hr />
-                  {connected && (
-                    <>
-                      {menuBtn(<Send />, 'Send', () => p.ask('send', [cur.id]))}
-                      {menuBtn(<UsersRound />, 'Manage access', () => p.ask('share', [cur.id]))}
-                    </>
+                  {!all && (
+                    <button
+                      className="menu-row"
+                      aria-expanded={false}
+                      onClick={() => showAll(true)}
+                    >
+                      <Ellipsis />
+                      More
+                    </button>
                   )}
+                </>
+              )}
+              {own && all && (
+                <div ref={rest} role="group" aria-label="More actions">
+                  {!home && select}
+                  {!cur.folder && menuBtn(<PanelRight />, 'Inspect file', () => p.inspect())}
+                  {star}
+                  {offline}
                   {!cur.folder && (
                     <>
-                      {!connected &&
-                        menuBtn(<UsersRound />, p.shared ? 'Manage access' : 'Share', () =>
-                          p.ask('share', [cur.id]),
-                        )}
                       {!cur.sensitive &&
                         (!connected || cur.publicId) &&
                         menuBtn(<Globe2 />, cur.publicId ? 'Manage publication' : 'Publish', () =>
                           p.ask('publish', [cur.id]),
                         )}
-                      {canCompare(cur) &&
-                        menuBtn(<Columns2 />, 'Compare versions', () => {
-                          p.view('compare')
-                        })}
                       {menuBtn(<LayoutGrid />, connected ? 'Give to an app' : 'Use in app', () =>
                         p.ask('peer', [cur.id]),
                       )}
-                      {!publicView &&
-                        menuBtn(<History />, 'Versions', () => {
-                          p.view('versions')
-                        })}
-                      <hr />
+                      {menuBtn(<History />, 'Versions', () => p.view('versions'))}
+                      {canCompare(cur) &&
+                        menuBtn(<Columns2 />, 'Compare versions', () => p.view('compare'))}
                     </>
                   )}
                   {connected &&
@@ -306,15 +328,9 @@ export function PageMenu(p: {
                       cur.department ? 'Who can open it' : 'Make a department',
                       () => p.ask('department', [cur.id]),
                     )}
-                  {ownChange && menuBtn(<PenLine />, 'Rename', () => p.ask('rename', [cur.id]))}
-                  {ownChange &&
-                    !cur.department &&
-                    menuBtn(<FolderInput />, 'Move', () => p.ask('move', [cur.id]))}
                   {menuBtn(<Copy />, 'Copy', () => p.ask('copy', [cur.id]))}
                   {menuBtn(<Info />, 'Details & tags', () => p.ask('details', [cur.id]))}
-                  {ownChange &&
-                    menuBtn(<Trash2 />, 'Move to Trash', () => p.ask('trash', [cur.id]), true)}
-                </>
+                </div>
               )}
             </>
           )}

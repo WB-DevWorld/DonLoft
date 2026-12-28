@@ -288,6 +288,7 @@ try {
         'Move to Trash',
       ]) {
         await page.click('button[aria-label="Actions for b.csv"]')
+        await page.click('.popup >> text="More"')
         await page.click(`.popup >> text="${item}"`)
         await page.waitForSelector('dialog[open]')
         await look(item)

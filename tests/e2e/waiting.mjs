@@ -1,4 +1,4 @@
-/* global history, location, window */
+/* global document, history, location, window */
 // End-to-end: an open page shows what other people did, Home lists what waits for this person, the
 // Back button closes only what is open, and an invited person is told so before signing in.
 // Prerequisites: `npm run build` with NEXT_PUBLIC_API_URL=http://127.0.0.1:8797, `npm run build`
@@ -300,6 +300,58 @@ try {
   await shot(guest, 'shared-on-home-phone')
   await guest.click('.received >> text=march.txt')
   await guest.waitForSelector('dialog[open]')
+
+  // Five places in the menu, and every page is still one or two presses away.
+  const reach = async (page, press) => {
+    await page.reload()
+    for (const [place, tabs] of [
+      ['Files', ['Private', 'Shared', 'Recent', 'Starred', 'Offline', 'Media', 'Trash']],
+      ['Sent', ['People and links', 'Public', 'Collections']],
+      ['Requests', []],
+      ['Team', []],
+    ]) {
+      await press(place)
+      for (const tab of tabs) {
+        await page.click(`.places button:has-text("${tab}")`)
+        await page.waitForSelector(`.places [aria-current]:has-text("${tab}")`)
+      }
+    }
+    for (const other of ['Activity', 'Apps', 'Storage', 'Plan & billing', 'Developers']) {
+      await press('More', other)
+      await page.waitForFunction(
+        (h) => decodeURIComponent(location.hash) === h,
+        '#' + (other === 'Plan & billing' ? 'billing' : other.toLowerCase()),
+      )
+    }
+    const wide = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    )
+    assert.ok(wide <= 0, 'no sideways scrolling')
+  }
+  const inMenu = (page, name) => page.locator('.sidebar nav').getByRole('button', { name })
+  await reach(ama, async (name, other) => {
+    const toggle = inMenu(ama, name)
+    if (!other || (await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click()
+    if (other) await inMenu(ama, other).click()
+  })
+  await shot(ama, 'menu')
+  await guest.reload()
+  await reach(guest, async (name, other) => {
+    await guest.click('button[aria-label="Navigation"]')
+    // On a phone everything shows at once, so no page is more than two presses away.
+    assert.equal(await inMenu(guest, 'More').getAttribute('aria-expanded'), 'true')
+    const toggle = inMenu(guest, name)
+    if (!other || (await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click()
+    if (other) await inMenu(guest, other).click()
+  })
+  await guest.click('.bottom-dock >> text=Sent')
+  await guest.waitForSelector('h1:has-text("Sent")')
+  await shot(guest, 'menu-phone')
+  await go(ama, 'private')
+  await ama.click('button.workspace')
+  await ama.click('.popup >> text="Personal"')
+  await ama.click('button[aria-label="Actions for Invoices"]')
+  await shot(ama, 'file-menu')
 
   assert.deepEqual(errors, [])
   console.log('waiting: ok')

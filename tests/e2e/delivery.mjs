@@ -151,7 +151,10 @@ try {
   await ama.waitForSelector('button[aria-label="Actions for Report 20.txt"]')
   const menu = async (name, action) => {
     await ama.click(`button[aria-label="Actions for ${name}"]`)
-    await ama.click(`.popup >> text="${action}"`)
+    // What people do less often is under More.
+    const row = ama.locator(`.popup >> text="${action}"`)
+    if (!(await row.count())) await ama.click('.popup >> text="More"')
+    await row.click()
   }
   await menu('Photo 1.jpg', 'Select')
   await ama.click('.selection >> text=Select all')

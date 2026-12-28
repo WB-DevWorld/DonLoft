@@ -187,6 +187,7 @@ try {
   const menuFor = async (choice) => {
     await go('private')
     await page.click('button[aria-label="Actions for receipt.txt"]')
+    await page.click('.popup >> text="More"')
     await page.click(`.popup >> text="${choice}"`)
   }
   await menuFor('Give to an app')
