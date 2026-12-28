@@ -7,7 +7,7 @@ What changed for people, newest first. DonLoft has **no public release**: everyt
 ### 28 December 2026
 
 **Added**
-- For apps and coming screens: send up to 200 files, or a folder, in one link that opens without an account and downloads as one ZIP ([guide](docs/35-deliveries.md))
+- A page for links with several files: open or download each one, or all as one ZIP, on a phone too and without an account. The screen to send them follows; apps and scripts can already send up to 200 files, or a folder, in one link that opens without an account and downloads as one ZIP ([guide](docs/35-deliveries.md))
 
 ### 26 December 2026
 

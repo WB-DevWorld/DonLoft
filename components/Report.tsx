@@ -9,10 +9,10 @@ import { reportLink } from '../lib/remote'
 import { Modal } from './Visual'
 import './report.css'
 
-type What = 'file' | 'collection' | 'file request'
+type What = 'file' | 'collection' | 'file request' | 'link'
 type Shown = {
   what: What
-  /** The files of a collection, to report only one of them. */
+  /** The files of a collection or link, to report only one of them. */
   files?: { versionId: string; name: string }[]
   /** The link is private, so staff can open it only if the reporter lets them. */
   hidden?: boolean
@@ -88,7 +88,7 @@ export function ReportDialog({
           <label>
             What is it about?
             <select value={versionId} onChange={(e) => pick(e.target.value)}>
-              <option value="">The whole collection</option>
+              <option value="">The whole {what}</option>
               {files.map((f) => (
                 <option key={f.versionId} value={f.versionId}>
                   {f.name}

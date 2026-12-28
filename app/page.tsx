@@ -62,8 +62,6 @@ import { RestoredDialog } from '../components/EndedSharing'
 import { InviteProblem, type InviteTrouble } from '../components/InviteProblem'
 import Preview from '../components/Preview'
 import { SettingsContent, ActivityPage } from '../components/Pages'
-import Developers from '../components/Developers'
-import Webhooks from '../components/Webhooks'
 import { Toast } from '../components/Toast'
 import FrontDoor, { Recipient } from '../components/FrontDoor'
 import { Overview, AppsHub } from '../components/Workspace'
@@ -130,6 +128,7 @@ const pageTitles: Record<string, string> = {
   billing: 'Plan & billing',
   drop: 'Send files',
   gallery: 'Collection',
+  delivery: 'Files for you',
   integrations: 'Connected apps',
   limits: 'Workspaces and plans',
   pick: 'Choose a file',
@@ -138,6 +137,10 @@ const pageTitles: Record<string, string> = {
   tour: 'How it works',
 }
 const empty: Model = { items: [], events: [] }
+// Pages few people open, and what a link with several files shows: downloaded when they are needed.
+const Developers = dynamic(() => import('../components/Developers'), { ssr: false })
+const Webhooks = dynamic(() => import('../components/Webhooks'), { ssr: false })
+const Delivery = dynamic(() => import('../components/Delivery'), { ssr: false })
 // Only the people who run DonLoft open these pages, so nobody else downloads them.
 const Operator = dynamic(() => import('../components/Operator'), { ssr: false })
 
@@ -991,6 +994,8 @@ export default function Home() {
     save: (next: Item[], requests: FileRequest[], msg: string, org: Space) =>
       model === state.current && save(next, msg, undefined, org, true, { requests }),
   }
+  if (connected && section === 'delivery' && slug)
+    return <Delivery key={slug} token={slug} signed={signed} go={go} />
   if (connected && (section === 'drop' || section === 'gallery') && slug) {
     if (!outside?.done || outside.key !== section + '/' + slug)
       return (

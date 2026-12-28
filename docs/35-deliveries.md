@@ -28,6 +28,10 @@ An end after 1, 7 or 30 days, and if they like a title, a message, a password an
 
 Earlier versions that a live delivery uses are kept by the [clean-up](32-keeping-files.md).
 
+## What the receiver sees
+
+`#delivery/{token}` (`components/Delivery.tsx`): the title, the message, the number of files, the size and the last day, one button for everything as a ZIP, and each file to open or download, under the folder it was in. A password is asked first. If the link ends while the page is open, the next press says so and the files leave the screen. A link with a download limit shows no small pictures, because looking would then not be counted. Below the files are "Send your own files like this" and a way to report the link. `tests/e2e/delivery.mjs` plays it with 20 files on a phone-sized screen; no real phone has been tried.
+
 ## For anyone building on it
 
 - Open a delivery only through `resolveDelivery()` or `resolveDeliveryFile()`. They check the password, the end date, the staff blocks and each file. A route that reads the tables itself skips all of that.
