@@ -32,8 +32,8 @@ Each gate needs evidence, not a promise.
 2. **AccessLobby production client** registered like staging (request, DNS proof, review,
    activation) with the production callback, sign-out and back-channel URLs.
    Evidence: sign-in, Join, refusal without a grant, both sign-outs, back-channel logout pass on
-   staging first. Team workspaces and connected apps also need a newer AccessLobby release than the
-   14 December one its production runs; everything else works without it.
+   staging first. AccessLobby's production has the release that team workspaces and connected apps
+   need since 28 December 2026, by their word.
 3. **Object storage**: a private, encrypted bucket and a key limited to that bucket, made in one step together
    with gate 4 ([production storage](production-storage.md)).
    Evidence: the S3 adapter tests pass against it, and an upload/download round trip on staging.
