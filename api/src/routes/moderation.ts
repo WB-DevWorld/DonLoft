@@ -12,7 +12,8 @@ import { mediaTakedown } from '../media-addresses.ts'
 import { openGrant } from '../shares.ts'
 import { REASONS } from '../takedown.ts'
 import { resolveDelivery } from '../deliveries.ts'
-import { gallery, drop } from './collections.ts'
+import { openDrop } from '../drops.ts'
+import { gallery } from './collections.ts'
 import { resolveLink } from './links.ts'
 import { operatorsOnly } from './operator.ts'
 import { shownVersion } from './shared.ts'
@@ -164,7 +165,7 @@ export const reportRoutes =
     app.post<T>('/links/drop/:token/report', async (req, reply) => {
       await limited(req)
       const body = parse(ReportBody, req.body)
-      const d = await drop(db, req.params.token)
+      const d = await openDrop(db, req.params.token)
       await saveReport(db, { scopeId: d.scope_id, kind: 'request', id: d.id, via: 'request', name: d.title, token: req.params.token }, body)
       return reply.code(201).send(received)
     })

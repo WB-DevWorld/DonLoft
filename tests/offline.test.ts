@@ -8,6 +8,7 @@ const cacheName = 'dl-shell-next'
 const assets = ['/', '/media/test.mp4', '/app.js', '/guides/media/']
 const script = readFileSync('scripts/worker.js', 'utf8')
 function env() {
+  let full = false
   let connected = true,
     activated = false,
     claimed = false
@@ -37,8 +38,12 @@ function env() {
       const store = stores.get(name) ?? new Map<string, Response>()
       stores.set(name, store)
       return {
-        put: async (key: string, r: Response) => store.set(key, r),
+        put: async (key: string, r: Response) => {
+          if (full && store.size) throw Error('No space')
+          store.set(key, r)
+        },
         match: async (key: string) => store.get(key)?.clone(),
+        delete: async (key: string) => store.delete(key),
       }
     },
   }
@@ -86,8 +91,23 @@ function env() {
     await run('activate')
     connected = false
   }
+  /** What the phone's share menu sends. */
+  const share = async (files: File[], referrer = '') => {
+    let answer: Promise<Response> | undefined
+    const body = new FormData()
+    for (const f of files) body.append('files', f)
+    handlers.fetch({
+      request: { method: 'POST', url: origin + '/share', referrer, formData: async () => body },
+      respondWith: (p: Promise<Response>) => (answer = p),
+    })
+    return (await answer)!.headers.get('location')
+  }
   return {
     offline,
+    share,
+    full: () => {
+      full = true
+    },
     run,
     request,
     stores,
@@ -159,4 +179,25 @@ test('the offline guide uses its own HTML and never caches recipient or query ro
   )
   assert.equal(w.request('/guides/media/?id=123', undefined, 'GET', 'navigate'), undefined)
   assert.equal(w.request('/drop/123', undefined, 'GET', 'navigate'), undefined)
+})
+
+test('files from the phone’s share menu wait on the device, all or none of them', async () => {
+  const w = env()
+  const files = [new File(['one'], 'Ama’s photo.jpg', { type: 'image/jpeg' }), new File(['2'], 'b')]
+  assert.equal(await w.share(files), origin + '/?shared=1')
+  const kept = [...w.stores.get('donloft-shared')!.values()]
+  assert.equal(kept.length, 2)
+  assert.equal(await kept[0].clone().text(), 'one')
+  assert.equal(decodeURIComponent(kept[0].headers.get('X-File-Name')!), 'Ama’s photo.jpg')
+  // A new version of the app leaves them alone.
+  await w.run('install')
+  await w.run('activate')
+  assert.ok(w.stores.has('donloft-shared'))
+
+  const other = env()
+  assert.equal(await other.share(files, 'https://evil.test/form'), origin + '/')
+  assert.equal(other.stores.has('donloft-shared'), false)
+  other.full()
+  assert.equal(await other.share(files), origin + '/?shared=failed')
+  assert.equal(other.stores.get('donloft-shared')!.size, 0)
 })

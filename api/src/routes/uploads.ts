@@ -10,9 +10,12 @@ import { member } from '../departments.ts'
 import { liveEntry, lockTree, requireFolder, type EntryRow } from '../entries.ts'
 import { ApiError, badRequest, conflict, notFound } from '../errors.ts'
 import { emit, type EventType } from '../events.ts'
-import { inspect, REFUSED, type Looked } from '../filetype.ts'
+import { dropName, dropped, openDrop, requireAccepted, type Drop } from '../drops.ts'
+import { inspect, inspectSent, REFUSED, type Looked } from '../filetype.ts'
 import { mediaTypeFor } from '../media.ts'
 import { once } from '../idempotency.ts'
+import { clientIp, enforce, RateLimiter } from '../ratelimit.ts'
+import type { Safety } from '../safety.ts'
 import { cleanName } from '../names.ts'
 import { commit, release, reserve } from '../quota.ts'
 import { saveContent } from '../safety.ts'
@@ -61,6 +64,8 @@ export interface UploadRow {
   provider_upload_id: string | null
   /** For a temporary file of an app: how long it stays once stored. */
   keep_hours: number | null
+  /** The file request it was sent to. Its sender has no account, so actor_id is the request's owner. */
+  request_id: string | null
 }
 interface PartRow {
   index: number
@@ -100,12 +105,15 @@ function toUpload(u: UploadRow, all: PartRow[], store: BlobStore) {
   }
 }
 
-/** Only the person who started an upload can see or continue it. */
-async function loadUpload(q: Queryable, actor: Actor, scopeId: string, uploadId: string, lock = false) {
+/**
+ * Only the person who started an upload can see or continue it. What is sent to a file request is
+ * reached through that request alone, by whoever was given the upload's ID, and never the other way.
+ */
+async function loadUpload(q: Queryable, { actor, scopeId, request }: Place, uploadId: string, lock = false) {
   if (!/^[0-9a-f-]{36}$/i.test(uploadId)) throw notFound()
   const r = await q.query<UploadRow>(
-    `SELECT * FROM upload WHERE scope_id = $1 AND id = $2 AND actor_id = $3${lock ? ' FOR UPDATE' : ''}`,
-    [scopeId, uploadId, actor.principalId],
+    `SELECT * FROM upload WHERE scope_id = $1 AND id = $2 AND actor_id = $3 AND request_id IS NOT DISTINCT FROM $4::uuid${lock ? ' FOR UPDATE' : ''}`,
+    [scopeId, uploadId, actor.principalId, request?.id ?? null],
   )
   if (!r.rows[0]) throw notFound()
   return r.rows[0]
@@ -175,11 +183,17 @@ async function sweepEnded(db: Db, store: BlobStore, now: Date) {
  */
 export const VERIFY_GRACE_MS = 60 * 60 * 1000
 
-/** Expire uploads past their deadline. Run on a timer; safe to run on several servers at once. */
+/**
+ * Expire uploads past their deadline, and what was on its way to a file request that has closed, so
+ * the owner gets the space back. Run on a timer; safe to run on several servers at once.
+ */
 export async function expireUploads(db: Db, store: BlobStore, now = new Date()) {
   const due = await db.query<UploadRow>(
     `SELECT * FROM upload
       WHERE (stage = ANY($1::text[]) AND expires_at <= $2) OR (stage = 'verifying' AND expires_at <= $3)
+         OR (stage = ANY($1::text[]) AND request_id IS NOT NULL AND NOT EXISTS (
+               SELECT 1 FROM file_request r WHERE r.scope_id = upload.scope_id AND r.id = upload.request_id
+                 AND r.token IS NOT NULL AND r.expires_at > $2))
       ORDER BY expires_at LIMIT 100`,
     [['created', 'uploading'], now, new Date(now.getTime() - VERIFY_GRACE_MS)],
   )
@@ -192,8 +206,9 @@ export async function expireUploads(db: Db, store: BlobStore, now = new Date()) 
  * Fix one part's SHA-256 before its bytes are sent. A part keeps the first digest it was claimed
  * with, so whatever arrives under its number can only be those bytes.
  */
-async function claimPart(q: Queryable, actor: Actor, scopeId: string, uploadId: string, index: number, digest: string) {
-  const u = await loadUpload(q, actor, scopeId, uploadId, true)
+async function claimPart(q: Queryable, to: Place, uploadId: string, index: number, digest: string) {
+  const { scopeId } = to
+  const u = await loadUpload(q, to, uploadId, true)
   if (!OPEN.includes(u.stage)) throw conflict('upload_closed', 'This upload no longer accepts parts.')
   if (new Date(u.expires_at) <= new Date()) throw new ApiError(410, 'upload_expired', 'This upload has expired. Start again.')
   const bytes = Number.isSafeInteger(index) ? partLength(u, index) : null
@@ -272,35 +287,65 @@ async function assembleInPlace(store: BlobStore, u: UploadRow, parts: PartRow[])
   return (await s.size(key)) ?? 0
 }
 
-/** Where an upload goes: a workspace the person may change, or a folder or file shared with them for editing. */
+/** Where an upload goes: a workspace the person may change, something shared with them for editing, or a file request. */
 interface Place {
   scopeId: string
+  /** Whose upload it is. For a file request, the person who asked. */
+  actor: Actor
   /** The checked folder to put a new file in. */
   folder(q: Queryable, parentId: string | null): Promise<string | null>
   /** The checked file to give a new version. */
   file(q: Queryable, fileId: string, lock?: boolean): Promise<EntryRow>
   /** Check again, holding the access, that it still allows this. Call with the tree locked. */
   still?(q: Queryable): Promise<unknown>
+  /** Set when somebody without an account sends this to a file request. */
+  request?: Drop
 }
-type OpenPlace = (q: Queryable, actor: Actor, id: string) => Promise<Place>
+type OpenPlace = (q: Queryable, req: FastifyRequest) => Promise<Place>
+const param = (req: FastifyRequest, name: string) => (req.params as Record<string, string>)[name]!
 
 /** A workspace, for its editors. */
-const inWorkspace: OpenPlace = async (q, actor, scopeId) => {
+const inWorkspace: OpenPlace = async (q, req) => {
+  const actor = actorOf(req)
+  const scopeId = param(req, 'scopeId')
   await requireEditor(q, actor, scopeId)
   return {
     scopeId,
+    actor,
     folder: (q, id) => requireFolder(q, scopeId, id, member(actor, 'editor')),
     file: (q, id, lock) => liveEntry(q, scopeId, id, member(actor, 'editor'), lock),
   }
 }
 /** What was shared with the person for editing. The files belong to the workspace that shared it. */
-const inShare: OpenPlace = async (q, actor, accessId) => {
+const inShare: OpenPlace = async (q, req) => {
+  const actor = actorOf(req)
+  const accessId = param(req, 'accessId')
   const g = await openGrant(q, actor, accessId, 'editor')
   return {
     scopeId: g.scope_id,
+    actor,
     folder: (q, id) => reachedFolder(q, g, id),
     file: (q, id, lock) => reached(q, g, id, lock),
     still: (q) => openGrant(q, actor, accessId, 'editor', true),
+  }
+}
+/** An open file request, for anyone with its link. New files only, and only into its folder. */
+const inRequest: OpenPlace = async (q, req) => {
+  const token = param(req, 'token')
+  const request = await openDrop(q, token)
+  return {
+    scopeId: request.scope_id,
+    actor: { principalId: request.created_by } as Actor,
+    request,
+    folder: async () => request.folder_id,
+    file: async () => {
+      throw notFound()
+    },
+    still: async (q) => {
+      const now = await openDrop(q, token, true)
+      // The owner may have pointed the request at another folder meanwhile.
+      if (now.folder_id !== request.folder_id) throw notFound()
+    },
   }
 }
 
@@ -312,28 +357,42 @@ export const uploadRoutes =
     )
     await app.register(uploadsTo(deps, inWorkspace), { prefix: '/scopes/:scopeId/uploads' })
     await app.register(uploadsTo(deps, inShare), { prefix: '/shared/:accessId/uploads' })
+    await app.register(
+      async (open) => {
+        // Senders have no account, so each address gets few new files a minute.
+        const starts = new RateLimiter(deps.db, 'drop-upload', 60, 60_000)
+        open.addHook('onRequest', async (req) => {
+          if (req.method === 'POST' && !param(req, 'uploadId')) await enforce(starts, clientIp(req, deps.config.clientIpHeader))
+        })
+        await open.register(uploadsTo(deps, inRequest))
+      },
+      { prefix: '/links/drop/:token/uploads' },
+    )
   }
 
 const uploadsTo =
-  ({ db, config, store, onContentSaved }: Deps, open: OpenPlace): FastifyPluginAsync =>
+  ({ db, config, store, onContentSaved }: Deps, place: OpenPlace): FastifyPluginAsync =>
   async (app) => {
-    type Params = { scopeId?: string; accessId?: string; uploadId: string; partNumber: string }
+    type Params = { scopeId?: string; accessId?: string; token?: string; uploadId: string; partNumber: string }
     type Req = FastifyRequest<{ Params: Params }>
-    const place = (q: Queryable, req: Req, actor: Actor) => open(q, actor, (req.params.scopeId ?? req.params.accessId)!)
     /** The caller's own upload, in a place they may still change. */
-    const mine = async (q: Queryable, req: Req, actor: Actor, lock = false) => {
-      const to = await place(q, req, actor)
-      return { to, u: await loadUpload(q, actor, to.scopeId, req.params.uploadId, lock) }
+    const mine = async (q: Queryable, req: Req, lock = false) => {
+      const to = await place(q, req)
+      return { to, u: await loadUpload(q, to, req.params.uploadId, lock) }
     }
     app.post<{ Params: Params }>('/', async (req, reply) => {
-      const actor = actorOf(req)
       const intent = parse(Intent, req.body)
       if (intent.bytes > config.maxUploadBytes)
         throw new ApiError(413, 'too_large', `Files can be up to ${config.maxUploadBytes} bytes.`)
       const out = await db.tx(async (q) => {
-        const to = await place(q, req, actor)
-        const { scopeId } = to
-        return once(q, actor, scopeId, 'startUpload', req.headers['idempotency-key'], intent, async () => {
+        const to = await place(q, req)
+        const { scopeId, actor } = to
+        if (to.request) {
+          if (!('name' in intent) || intent.parentId || intent.keepHours) throw badRequest('new_files_only', 'A file request takes new files only.')
+          if (!intent.bytes) throw badRequest('empty', 'Choose a file that is not empty.')
+          requireAccepted(cleanName(intent.name).display)
+        }
+        return once(q, actor, scopeId, to.request ? `drop:${to.request.id}` : 'startUpload', req.headers['idempotency-key'], intent, async () => {
           await checkUploadSize(q, config, scopeId, intent.bytes)
           let fileId: string
           let fields: { name: string | null; parent: string | null; expected: number | null }
@@ -344,7 +403,8 @@ const uploadsTo =
               throw badRequest('temporary_apps_only', 'Only a connected app’s own storage can hold temporary files.')
             await lockTree(q, scopeId)
             const parent = await to.folder(q, intent.parentId)
-            await assertNameFree(q, scopeId, parent, n.normalized)
+            // Two senders may use one name; the file gets a number when it is saved.
+            if (!to.request) await assertNameFree(q, scopeId, parent, n.normalized)
             fileId = randomUUID()
             name = n.display
             fields = { name, parent, expected: null }
@@ -358,8 +418,10 @@ const uploadsTo =
             fields = { name: null, parent: null, expected: intent.expectedRevision }
           }
           const open = await q.query<{ n: number }>(
-            `SELECT count(*)::int AS n FROM upload WHERE scope_id = $1 AND stage IN ('created', 'uploading', 'verifying', 'scanning')`,
-            [scopeId],
+            // Counted apart, so senders cannot keep the owner from uploading.
+            `SELECT count(*)::int AS n FROM upload WHERE scope_id = $1 AND request_id IS NOT DISTINCT FROM $2::uuid
+               AND stage IN ('created', 'uploading', 'verifying', 'scanning')`,
+            [scopeId, to.request?.id ?? null],
           )
           if (open.rows[0]!.n >= config.maxOpenUploads)
             throw new ApiError(429, 'too_many_uploads', 'Finish or cancel some uploads before starting more.', { 'Retry-After': '30' })
@@ -372,8 +434,8 @@ const uploadsTo =
           const r = await q.query<UploadRow>(
             `INSERT INTO upload (scope_id, id, actor_id, file_id, is_new_file, expected_revision, display_name, parent_id,
                declared_bytes, declared_sha256, part_size, part_count, reserved_bytes, stage, expires_at,
-               account_id, object_key, keep_hours)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $9, 'created', now() + make_interval(secs => $13), $14, $15, $16)
+               account_id, object_key, keep_hours, request_id)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $9, 'created', now() + make_interval(secs => $13), $14, $15, $16, $17)
              RETURNING *`,
             [
               scopeId,
@@ -392,6 +454,7 @@ const uploadsTo =
               kept.account,
               inPlace ? `content/${scopeId}/${randomUUID()}` : null,
               'name' in intent ? (intent.keepHours ?? null) : null,
+              to.request?.id ?? null,
             ],
           )
           return { status: 201, body: toUpload(r.rows[0]!, [], store) }
@@ -401,8 +464,7 @@ const uploadsTo =
     })
 
     app.get<{ Params: Params }>('/:uploadId', async (req) => {
-      const actor = actorOf(req)
-      const { u } = await db.tx((q) => mine(q, req, actor))
+      const { u } = await db.tx((q) => mine(q, req))
       await confirmParts(db, store, u).catch((e) => {
         req.log.error(e)
         throw unreachable()
@@ -411,8 +473,7 @@ const uploadsTo =
     })
 
     app.delete<{ Params: Params }>('/:uploadId', async (req, reply) => {
-      const actor = actorOf(req)
-      const { u } = await db.tx((q) => mine(q, req, actor))
+      const { u } = await db.tx((q) => mine(q, req))
       if (u.stage === 'ready') throw conflict('upload_finished', 'This upload has already finished.')
       await finish(db, store, u, 'aborted', 'aborted')
       return reply.code(204).send()
@@ -423,15 +484,14 @@ const uploadsTo =
     app.post<{ Params: Params }>(
       '/:uploadId/parts/:partNumber/address',
       async (req) => {
-        const actor = actorOf(req)
-        const { uploadId } = req.params
+          const { uploadId } = req.params
         const index = Number(req.params.partNumber)
         const { sha256 } = parse(PartClaim, req.body)
         const { u, bytes } = await db.tx(async (q) => {
-          const { u } = await mine(q, req, actor)
+          const { u, to } = await mine(q, req)
           if (!u.object_key || !storeFor(store, u).direct)
             throw conflict('direct_unavailable', 'Send this part to the server instead.')
-          return claimPart(q, actor, u.scope_id, uploadId, index, sha256)
+          return claimPart(q, to, uploadId, index, sha256)
         })
         const providerId = await providerUpload(db, store, u).catch((e) => {
           if (e instanceof ApiError) throw e
@@ -446,15 +506,14 @@ const uploadsTo =
     app.put<{ Params: Params }>(
       '/:uploadId/parts/:partNumber',
       async (req) => {
-        const actor = actorOf(req)
-        const { uploadId } = req.params
+          const { uploadId } = req.params
         const index = Number(req.params.partNumber)
         const claimed = req.headers['x-part-sha256']
         if (typeof claimed !== 'string' || !/^[a-f0-9]{64}$/.test(claimed))
           throw badRequest('part_digest_required', 'Send X-Part-SHA256 with the lowercase SHA-256 of this part.')
         if (!Buffer.isBuffer(req.body)) throw new ApiError(415, 'unsupported_media_type', 'Send the part as application/octet-stream.')
         const body = req.body
-        const { u } = await db.tx((q) => mine(q, req, actor))
+        const { u, to } = await db.tx((q) => mine(q, req))
         const scopeId = u.scope_id
         if (!OPEN.includes(u.stage)) throw conflict('upload_closed', 'This upload no longer accepts parts.')
         if (new Date(u.expires_at) <= new Date()) throw new ApiError(410, 'upload_expired', 'This upload has expired. Start again.')
@@ -465,7 +524,7 @@ const uploadsTo =
         if (digest !== claimed) throw new ApiError(422, 'digest_mismatch', 'The part does not match its SHA-256.')
 
         if (u.object_key) {
-          await db.tx((q) => claimPart(q, actor, scopeId, uploadId, index, digest))
+          await db.tx((q) => claimPart(q, to, uploadId, index, digest))
           const providerId = await providerUpload(db, store, u)
           try {
             const s = storeFor(store, u)
@@ -487,7 +546,7 @@ const uploadsTo =
         const receipt = `staging/${scopeId}/${uploadId}/${index}-${digest}`
         await storeFor(store, u).put(receipt, body)
         const prior = await db.tx(async (q) => {
-          const live = await loadUpload(q, actor, scopeId, uploadId, true)
+          const live = await loadUpload(q, to, uploadId, true)
           if (!OPEN.includes(live.stage)) throw conflict('upload_closed', 'This upload no longer accepts parts.')
           await q.query(
             `INSERT INTO upload_part (scope_id, upload_id, index, byte_length, sha256, receipt)
@@ -513,18 +572,17 @@ const uploadsTo =
     )
 
     app.post<{ Params: Params }>('/:uploadId/complete', async (req, reply) => {
-      const actor = actorOf(req)
       const { uploadId } = req.params
       const seal = parse(Seal, req.body)
-      const { u: begun, to } = await db.tx((q) => mine(q, req, actor))
-      const { scopeId } = to
+      const { u: begun, to } = await db.tx((q) => mine(q, req))
+      const { scopeId, actor } = to
       await confirmParts(db, store, begun).catch((e) => {
         req.log.error(e)
         throw unreachable()
       })
       // 1. Freeze the part set and enter verification.
       const { u, parts } = await db.tx(async (q) => {
-        const { u } = await mine(q, req, actor, true)
+        const { u } = await mine(q, req, true)
         const parts = (await loadParts(q, scopeId, uploadId)).filter((p) => p.stored)
         if (!OPEN.includes(u.stage)) return { u, parts }
         if (new Date(u.expires_at) <= new Date()) throw new ApiError(410, 'upload_expired', 'This upload has expired. Start again.')
@@ -598,7 +656,7 @@ const uploadsTo =
           ? u.display_name
           : (await db.query<{ display_name: string }>(`SELECT display_name FROM entry WHERE scope_id = $1 AND id = $2`, [scopeId, u.file_id])).rows[0]
               ?.display_name
-        looked = await inspect(s, locator, length, known ?? '')
+        looked = await (to.request ? inspectSent : inspect)(s, locator, length, known ?? '')
       } catch (e) {
         if (!u.object_key) await s.remove(locator).catch(() => {})
         req.log.error(e)
@@ -613,7 +671,7 @@ const uploadsTo =
 
       // 3. Commit the version, the placement and the usage together.
       const result = await db.tx(async (q) => {
-        const live = await loadUpload(q, actor, scopeId, uploadId, true)
+        const live = await loadUpload(q, to, uploadId, true)
         if (live.stage !== 'verifying') return { stage: live.stage, versionId: live.version_id, reason: live.reason_code, committed: false }
         await lockTree(q, scopeId)
         const reject = async (reason: string) => {
@@ -630,10 +688,11 @@ const uploadsTo =
           return reject('access_ended')
         }
         if (u.is_new_file) {
-          const n = cleanName(u.display_name)
+          let n = cleanName(u.display_name)
           try {
             // Not for what was shared: there the folder is always named.
             await to.folder(q, u.parent_id)
+            if (to.request) n = await dropName(q, scopeId, u.parent_id!, n.display)
             await assertNameFree(q, scopeId, u.parent_id, n.normalized)
           } catch {
             return reject('name_or_folder_changed')
@@ -656,7 +715,7 @@ const uploadsTo =
           `INSERT INTO provider_account (id, adapter) VALUES ($1, $2) ON CONFLICT (id) DO NOTHING`,
           [s.account, s.adapter],
         )
-        const safety = await saveContent(q, config, { scopeId, id: contentId, bytes: length, sha256: digest, mediaType: looked.mediaType, basis })
+        const safety: Safety = await saveContent(q, config, { scopeId, id: contentId, bytes: length, sha256: digest, mediaType: looked.mediaType, basis })
         await q.query(
           `INSERT INTO placement (scope_id, content_id, account_id, locator, status, preferred, verified_at)
            VALUES ($1, $2, $3, $4, 'verified', true, now())`,
@@ -680,8 +739,11 @@ const uploadsTo =
           uploadId,
           versionId,
         ])
-        await emit(q, scopeId, 'version.created', u.file_id, { versionId, newFile: u.is_new_file, safety })
-        await noteActivity(q, scopeId, actor.principalId, u.is_new_file ? 'file.uploaded' : 'file.updated', u.file_id)
+        if (to.request) await dropped(q, config, to.request, { fileId: u.file_id, versionId, safety })
+        else {
+          await emit(q, scopeId, 'version.created', u.file_id, { versionId, newFile: u.is_new_file, safety })
+          await noteActivity(q, scopeId, actor.principalId, u.is_new_file ? 'file.uploaded' : 'file.updated', u.file_id)
+        }
         return { stage: 'ready', versionId, reason: null, committed: true }
       })
       // Another request finished this upload first: a copy assembled here is spare. An object
@@ -690,7 +752,7 @@ const uploadsTo =
       if (result.committed) onContentSaved?.()
       await Promise.all(parts.filter((p) => p.receipt).map((p) => s.remove(p.receipt).catch(() => {})))
       const final = await db.tx(async (q) => {
-        const done = await loadUpload(q, actor, scopeId, uploadId)
+        const done = await loadUpload(q, to, uploadId)
         return toUpload(done, await loadParts(q, scopeId, uploadId), store)
       })
       return reply.code(result.stage === 'ready' ? 202 : 409).send(final)

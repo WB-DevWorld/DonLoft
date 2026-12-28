@@ -68,7 +68,7 @@ A **scope** is a workspace. An **entry** is a file or folder. A **version** poin
 | `version_rule` | 0063 | How many earlier versions a workspace keeps, if its owner set a limit |
 | `file_hold` | 0033 | Files that must be kept |
 | **Uploads and sizes** | | |
-| `upload`, `upload_part` | 0001, 0012 | An upload under way and its parts |
+| `upload`, `upload_part` | 0001, 0012, 0083 | An upload under way and its parts. With `request_id`, somebody without an account is sending it to that file request, and `actor_id` is the request's owner |
 | `scan_job` | 0034 | Files waiting for the virus scanner |
 | `rendition` | 0008, 0044, 0045 | Sizes made from a file: photos, clip and poster, voice, page previews, and sizes an app registered (`made_by`) |
 | `media_profile` | 0044, 0045 | Size recipes: DonLoft's own and those an app declared (`owner_scope`) |

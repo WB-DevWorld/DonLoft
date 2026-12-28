@@ -1,6 +1,6 @@
 # DonLoft experience standard
 
-**Version 2.0.0 · 24 December 2026 · Kept by DonLoft's maintainers**
+**Version 2.1.0 · 28 December 2026 · Kept by DonLoft's maintainers**
 
 A new promise or a removed one changes the first number. A new rule changes the second. Clearer wording changes the third.
 
@@ -86,7 +86,8 @@ One word for one thing, in the menu, the dialog title, the button and the messag
 ## A slow or paid connection
 
 - Lists fetch a small picture when it comes near the screen, in a size the server made, never a large original.
-- **Use less data** in Settings takes the smallest size, and draws a picture that has no sizes only from a file up to 256 KB. Without a choice, DonLoft follows the browser's own data saver. It never changes files that people open or download, and never hides a price, an audience or a consequence.
+- **Use less data** in Settings takes the smallest size, and draws a picture that has no sizes only from a file up to 256 KB. Without a choice, DonLoft follows the browser's own data saver. A file over 2 MB then shows its size and a small picture before it is fetched, and an upload over 10 MB waits for Wi-Fi where the browser names the network (Android). One press goes ahead. It never changes a file, and never hides a price, an audience or a consequence.
+- An upload, or a file sent to a file request, outlasts a lost connection: the page says that it is waiting, carries on by itself, and after it was closed sends only what is missing. An unfinished file is kept for a day.
 - An answer that has not come after 45 seconds is treated as no answer. Uploads and downloads have no such limit.
 
 | Budget | Limit | On 24 December | Kept by |
@@ -105,3 +106,4 @@ Change it in the pull request that changes the behaviour, raise the version and 
 | --- | --- | --- |
 | 1.0.0 | 24 December 2026 | First version |
 | 2.0.0 | 24 December 2026 | New promise: people can close their account |
+| 2.1.0 | 28 December 2026 | Sending to a file request, and uploads, outlast a lost connection. Less data asks before a large file |

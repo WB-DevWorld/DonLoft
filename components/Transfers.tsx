@@ -16,12 +16,14 @@ import {
   X,
 } from 'lucide-react'
 import { saveBlob, removeBlob } from '../lib/blobs'
+import type { Carry } from '../lib/api'
+import { onNetwork, waitsForWifi } from '../lib/dataUse'
 import { bytes, uid, type Space, type Version } from '../lib/types'
 import './transfers.css'
 
 export type TransferRef = {
   pick: (kind: 'files' | 'folder', replaceId?: string) => void
-  add: (files: File[]) => void
+  add: (files: File[], target?: Target) => void
   show: () => void
 }
 type Target = { space: Space; parent: string | null; replaceId?: string }
@@ -44,9 +46,21 @@ type Props = Target & {
     target: Target & { path: string },
     onProgress: (sent: number) => void,
     signal: AbortSignal,
+    carry: Carry,
   ) => Promise<void>
+  /** Connected mode: remove what arrived of an upload that was cancelled. */
+  forget?: (uploadId: string) => void
+  /** Connected mode: the largest file this workspace may add, once known. */
+  largest?: number
 }
-type Ticket = Target & { id: string; path: string; size: number; modified: number }
+type Ticket = Target & {
+  id: string
+  path: string
+  size: number
+  modified: number
+  /** The server's upload, so a retry sends only what is missing. */
+  upload?: { key: string; id?: string }
+}
 type Status =
   | 'queued'
   | 'reading'
@@ -63,6 +77,11 @@ type Job = Ticket & {
   read: number
   parts: Blob[]
   error?: string
+  /** The connection is gone; the upload goes on by itself. */
+  waiting?: boolean
+  /** Paused by DonLoft until there is Wi-Fi, and whether the person said to go ahead anyway. */
+  held?: boolean
+  anyway?: boolean
 }
 const KEY = 'donloft:transfers:v33'
 const CHUNK = 4 * 1024 * 1024
@@ -72,7 +91,7 @@ const pathValid = (path: string) =>
 const running = (job: Job) => ['queued', 'reading', 'saving'].includes(job.status)
 const finished = (job: Job) => ['done', 'cancelled'].includes(job.status)
 
-function recover(): Job[] {
+function recover(limit: number): Job[] {
   try {
     const parsed: unknown = JSON.parse(sessionStorage.getItem(KEY) || '[]')
     if (!Array.isArray(parsed)) return []
@@ -85,13 +104,13 @@ function recover(): Job[] {
           pathValid(t.path) &&
           Number.isSafeInteger(t.size) &&
           t.size >= 0 &&
-          t.size <= LIMIT &&
+          t.size <= limit &&
           Number.isFinite(t.modified) &&
           (t.space === 'personal' || t.space === 'cetech') &&
           (t.parent === null || typeof t.parent === 'string') &&
           (t.replaceId === undefined || typeof t.replaceId === 'string'),
       )
-      .map(({ id, path, size, modified, space, parent, replaceId }) => ({
+      .map(({ id, path, size, modified, space, parent, replaceId, upload }) => ({
         id,
         path,
         size,
@@ -99,6 +118,7 @@ function recover(): Job[] {
         space,
         parent,
         replaceId,
+        ...(typeof upload?.key === 'string' ? { upload } : {}),
         status: 'interrupted',
         read: 0,
         parts: [],
@@ -117,6 +137,8 @@ function reason(error: unknown) {
 }
 
 function stateLabel(j: Job, remoteSaved = false) {
+  if (j.status === 'reading' && j.waiting) return 'Waiting for the connection'
+  if (j.status === 'paused' && j.held) return 'Waiting for Wi-Fi'
   switch (j.status) {
     case 'queued':
       return 'Queued'
@@ -139,7 +161,7 @@ function stateLabel(j: Job, remoteSaved = false) {
     case 'cancelled':
       return 'Cancelled'
     case 'interrupted':
-      return j.error || 'Interrupted. Choose the original file to restart.'
+      return j.error || 'Interrupted. Choose the original file to continue.'
     default:
       return j.error || 'Could not save this file.'
   }
@@ -155,6 +177,8 @@ const Transfers = forwardRef<TransferRef, Props>(function Transfers(props, ref) 
   const toRecover = useRef<Job | null>(null)
   const queue = useRef<Job[]>([])
   const active = useRef(false)
+  /** The upload being sent now, and what stops it. */
+  const sending = useRef<{ id: string; stop: AbortController } | null>(null)
   const mounted = useRef(false)
   const busy = useRef(false)
   const warned = useRef(false)
@@ -173,7 +197,7 @@ const Transfers = forwardRef<TransferRef, Props>(function Transfers(props, ref) 
       try {
         const tickets = queue.current
           .filter((j) => !finished(j) && j.status !== 'rejected')
-          .map(({ id, path, size, modified, space, parent, replaceId }) => ({
+          .map(({ id, path, size, modified, space, parent, replaceId, upload }) => ({
             id,
             path,
             size,
@@ -181,6 +205,7 @@ const Transfers = forwardRef<TransferRef, Props>(function Transfers(props, ref) 
             space,
             parent,
             replaceId,
+            upload,
           }))
         if (tickets.length) sessionStorage.setItem(KEY, JSON.stringify(tickets))
         else sessionStorage.removeItem(KEY)
@@ -201,16 +226,42 @@ const Transfers = forwardRef<TransferRef, Props>(function Transfers(props, ref) 
 
   useEffect(() => {
     mounted.current = true
-    queue.current = recover()
+    queue.current = recover(latest.current.send ? Infinity : LIMIT)
     if (queue.current.length) {
       setJobs(queue.current.slice())
       setVisible(true)
     }
+    // Large uploads wait for Wi-Fi when the person asked to use less data.
+    const network = () => {
+      for (const j of queue.current) {
+        const wait = !!latest.current.send && !j.anyway && waitsForWifi(j.size)
+        if (wait && (j.status === 'queued' || j.status === 'reading')) hold(j)
+        else if (!wait && j.held && j.status === 'paused') {
+          j.held = false
+          j.status = 'queued'
+        }
+      }
+      publish()
+      void pump()
+    }
+    const stopWatching = onNetwork(network)
     return () => {
       mounted.current = false
+      stopWatching()
+      sending.current?.stop.abort()
       if (busy.current) latest.current.onBusy(false)
     }
   }, [])
+
+  /** Stop sending this one now; what arrived stays on the server for later. */
+  function halt(j: Job) {
+    if (sending.current?.id === j.id) sending.current.stop.abort()
+  }
+  function hold(j: Job) {
+    j.held = true
+    j.status = 'paused'
+    halt(j)
+  }
 
   function reveal() {
     setVisible(true)
@@ -244,11 +295,13 @@ const Transfers = forwardRef<TransferRef, Props>(function Transfers(props, ref) 
     for (const file of batch) {
       const path = file.webkitRelativePath || file.name
       const error =
-        file.size > LIMIT
-          ? 'File exceeds the 200 MB preview limit.'
-          : !pathValid(path)
-            ? 'Invalid folder path.'
-            : undefined
+        latest.current.send && file.size > (latest.current.largest ?? Infinity)
+          ? 'Too large. Your plan takes files up to ' + bytes(latest.current.largest!) + '.'
+          : !latest.current.send && file.size > LIMIT
+            ? 'File exceeds the 200 MB preview limit.'
+            : !pathValid(path)
+              ? 'Invalid folder path.'
+              : undefined
       queue.current.push({
         space,
         parent,
@@ -284,33 +337,52 @@ const Transfers = forwardRef<TransferRef, Props>(function Transfers(props, ref) 
         let saved: string | undefined
         const send = latest.current.send
         if (send) {
-          // The server checks each part, so a paused or failed upload starts again cleanly.
+          if (!j.anyway && waitsForWifi(j.size)) {
+            hold(j)
+            publish()
+            continue
+          }
+          // The server checks each part, so a paused or failed upload goes on where it stopped.
           const stop = new AbortController()
+          sending.current = { id: j.id, stop }
           try {
             j.status = 'reading'
-            j.read = 0
             publish(false)
             await send(
               file,
               { space: j.space, parent: j.parent, replaceId: j.replaceId, path: j.path },
               (sent) => {
-                if (j.status !== 'reading' || !mounted.current) stop.abort()
                 j.read = sent
                 publish(false)
               },
               stop.signal,
+              {
+                ...j.upload,
+                save: (u) => {
+                  j.upload = u ?? undefined
+                  // Cancelled while the server was starting it.
+                  if (j.status === 'cancelled' && u?.id) latest.current.forget?.(u.id)
+                  publish()
+                },
+                waiting: (on) => {
+                  j.waiting = on
+                  publish(false)
+                },
+              },
             )
-            if (j.status === 'reading') {
-              j.status = 'done'
-              j.file = undefined
-            }
+            // Saved, even if someone pressed Pause or Cancel as the last part arrived.
+            j.status = 'done'
+            j.held = false
+            j.file = undefined
           } catch (error) {
-            if (running(j)) {
+            if (running(j) && !stop.signal.aborted) {
               j.status = 'failed'
               j.error = reason(error)
+              if (!j.upload) j.read = 0
             }
-            j.read = 0
           } finally {
+            sending.current = null
+            j.waiting = false
             publish()
           }
           continue
@@ -383,13 +455,21 @@ const Transfers = forwardRef<TransferRef, Props>(function Transfers(props, ref) 
       recoverInput.current.click()
       return
     }
-    if (action === 'pause' && (j.status === 'queued' || j.status === 'reading')) j.status = 'paused'
+    if (action === 'pause' && (j.status === 'queued' || j.status === 'reading')) {
+      j.status = 'paused'
+      halt(j)
+    }
     if (action === 'resume' && (j.status === 'paused' || j.status === 'failed')) {
       j.error = undefined
+      if (j.held) j.anyway = true
+      j.held = false
       j.status = 'queued'
     }
     if (action === 'cancel' && !finished(j)) {
       j.status = 'cancelled'
+      halt(j)
+      if (j.upload?.id) latest.current.forget?.(j.upload.id)
+      j.upload = undefined
       j.parts = []
       j.file = undefined
       j.error = undefined
@@ -579,7 +659,8 @@ const Transfers = forwardRef<TransferRef, Props>(function Transfers(props, ref) 
                           <div className="trf-actions">
                             {(j.status === 'reading' || j.status === 'queued') &&
                               button('Pause', 'pause', <Pause />)}
-                            {j.status === 'paused' && button('Resume', 'resume', <Play />)}
+                            {j.status === 'paused' &&
+                              button(j.held ? 'Upload now' : 'Resume', 'resume', <Play />)}
                             {j.status === 'failed' && button('Retry', 'resume', <RotateCcw />)}
                             {j.status === 'interrupted' &&
                               button('Choose original file', 'recover', <RefreshCw />)}

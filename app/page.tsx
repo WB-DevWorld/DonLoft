@@ -80,7 +80,6 @@ import { ConsoleView } from '../components/Console'
 import { CloseAccount, ClosingNotice } from '../components/CloseAccount'
 import { operatorViews } from '../lib/operator'
 import { Media, Inspector } from '../components/Media'
-import { Requests, Drop } from '../components/Requests'
 import type { FileRequest } from '../lib/requests'
 import { startPage, type SavedView } from '../lib/views'
 import { HomeTools, ViewLibrary } from '../components/Tools3'
@@ -97,6 +96,7 @@ import {
   forgetWorkspace,
   openSession,
   savedId,
+  forgetSending,
   sendToDrop,
   signInMode,
   DEV_PERSON_KEY,
@@ -114,6 +114,7 @@ import {
 } from '../lib/intents'
 import { isPublicView, listItems, shown, type Listing } from '../lib/listing'
 import { DEMO_KEY, openModel, resetLocalData } from '../lib/store'
+import { clearSharedIn, sharedWaiting } from '../lib/sharedIn'
 import {
   ApiProblem,
   configuredApi,
@@ -142,6 +143,11 @@ const Developers = dynamic(() => import('../components/Developers'), { ssr: fals
 const Webhooks = dynamic(() => import('../components/Webhooks'), { ssr: false })
 const Delivery = dynamic(() => import('../components/Delivery'), { ssr: false })
 // Only the people who run DonLoft open these pages, so nobody else downloads them.
+const SharedIn = dynamic(() => import('../components/SharedIn'), { ssr: false })
+const Requests = dynamic(() => import('../components/Requests').then((m) => m.Requests), {
+  ssr: false,
+})
+const Drop = dynamic(() => import('../components/Requests').then((m) => m.Drop), { ssr: false })
 const Operator = dynamic(() => import('../components/Operator'), { ssr: false })
 
 export default function Home() {
@@ -206,8 +212,18 @@ export default function Home() {
     } = workspace,
     { who, setWho, syncing, setSyncing, stranded, strand } = workspace,
     { quota, team, setTeam, attach, knowTeam, reload, openSpace } = workspace,
-    { settled, saving, save, patch, notes, describeVersion, toggleOffline, sendFile, commit } =
-      workspace,
+    {
+      settled,
+      saving,
+      save,
+      patch,
+      notes,
+      describeVersion,
+      toggleOffline,
+      sendFile,
+      forgetUpload,
+      commit,
+    } = workspace,
     { mayEdit, mayChange, mayManage, mayExport, viewOnly, suspended, closesAt } = workspace
   const items = model.items.filter((x) => x.space === space),
     events = model.events.filter((e) => e.space === space)
@@ -448,6 +464,7 @@ export default function Home() {
       notify('Finish or cancel active transfers before signing out.')
       return
     }
+    void clearSharedIn()
     if (connected) {
       const s = remote.current
       remote.current = null
@@ -643,6 +660,21 @@ export default function Home() {
       window.removeEventListener('beforeinstallprompt', before)
     }
   }, [])
+  // Files from the phone's share menu also wait for a sign-in.
+  const [sharedIn, setSharedIn] = useState(false)
+  useEffect(() => {
+    if (!ready || syncing) return
+    void sharedWaiting().then(({ files, failed }) => {
+      if (failed)
+        notify(
+          'Those files could not be kept on this device. Free some space, or upload them here.',
+        )
+      else if (files && signed) setSharedIn(true)
+      else if (files && !isRecipient(route)) go('signin')
+    })
+    // Only when the page opens and when somebody signs in or out.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, syncing, signed])
   useEffect(() => {
     // Settings and Help open over a page, so their addresses lead there and open them.
     if (!ready || !signed || (section !== 'settings' && section !== 'help')) return
@@ -1020,7 +1052,8 @@ export default function Home() {
         key={slug}
         {...requestProps}
         model={outside.drop ?? empty}
-        send={(files, signal) => sendToDrop(slug, files, signal)}
+        send={(file, news, signal) => sendToDrop(slug, file, news, signal)}
+        forget={(file) => forgetSending(slug, file)}
       />
     )
   }
@@ -2081,12 +2114,25 @@ export default function Home() {
           />
         </Modal>
       )}
+      {sharedIn && (
+        <SharedIn
+          place={label(space)}
+          mayAdd={mayChange(undefined) && !stranded}
+          save={(files) => {
+            transfers.current?.add(files, { space, parent: null })
+            go('private')
+          }}
+          close={() => setSharedIn(false)}
+        />
+      )}
       <Transfers
         ref={transfers}
         space={space}
         parent={here}
         commit={commit}
         send={connected ? sendFile : undefined}
+        forget={forgetUpload}
+        largest={quota?.maxUpload}
         notify={notify}
         onBusy={loading}
       />

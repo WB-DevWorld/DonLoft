@@ -1,8 +1,9 @@
+/* global navigator, localStorage, FormData, File, EventTarget */
 // End-to-end: the main workspace in connected mode against the built API, in a real browser.
 // Prerequisites: `npm run build` with NEXT_PUBLIC_API_URL=http://127.0.0.1:8797, `npm run build`
 // in api/, and Playwright with Chromium. CI runs this in the e2e job.
 import { spawn } from 'node:child_process'
-import { randomUUID } from 'node:crypto'
+import { randomBytes, randomUUID } from 'node:crypto'
 import { createReadStream, existsSync, mkdtempSync, statSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
@@ -11,6 +12,13 @@ import assert from 'node:assert/strict'
 import { browserType, isFault, ownAnswers } from './browser.mjs'
 import { cspWithApi } from '../../scripts/csp.mjs'
 import { journeyStorage } from './storage-edge.mjs'
+
+// A part goes through the server, or straight to storage when E2E_S3_ENDPOINT is set.
+const THIRD_PART = /\/parts\/3$|[?&]partNumber=3(&|$)/
+const partOf = (q) => {
+  const url = new URL(q.url())
+  return url.searchParams.get('partNumber') ?? url.pathname.split('/').at(-1)
+}
 
 const API = 'http://127.0.0.1:8797'
 const WEB_PORT = 8796
@@ -329,6 +337,84 @@ try {
   await until(async () => (await list('collections')).some((c) => c.published), 'the gallery')
   const galleryUrl = WEB + '/#gallery/' + (await list('collections'))[0].published.token
 
+  // Files from the phone's share menu: the service worker keeps them, and the person says where to.
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.ready
+    const form = new FormData()
+    form.append('files', new File(['from the gallery'], 'gallery.jpg', { type: 'image/jpeg' }))
+    form.append('files', new File(['a clip'], 'clip.mp4', { type: 'video/mp4' }))
+    await fetch('/share', { method: 'POST', body: form })
+  })
+  const share = async (button) => {
+    await page.goto(WEB + '/?shared=1')
+    await page.waitForSelector('dialog[open]:has-text("These 2 files")')
+    assert.equal(new URL(page.url()).search, '')
+    await page.click(`dialog[open] button:has-text("${button}")`)
+  }
+  await share('Save files')
+  const arrived = async () =>
+    (await server()).filter((x) => ['gallery.jpg', 'clip.mp4'].includes(x.name))
+  await until(async () => (await arrived()).length === 2, 'the shared files')
+  assert.equal(await page.evaluate(() => caches.has('donloft-shared')), false)
+  for (const x of await arrived())
+    await fetch(`${API}/v1/scopes/${scope}/items/${x.id}/trash`, {
+      method: 'POST',
+      headers: { ...H, 'If-Match': `"${x.revision}"`, 'Idempotency-Key': randomUUID() },
+    })
+  await page.reload()
+
+  // The owner's own upload: paused, the page closed, the file chosen again, and only the rest sent.
+  // With less data on a mobile network a large one waits, and "Upload now" goes ahead.
+  const network = await browser.newContext()
+  await network.addInitScript(() => {
+    const c = Object.assign(new EventTarget(), { type: 'wifi', saveData: false })
+    Object.defineProperty(navigator, 'connection', { value: c })
+    localStorage.setItem('donloft.server.person', 'traveller')
+  })
+  const road = await network.newPage()
+  await road.goto(WEB + '/#private')
+  const picker = 'input[aria-label="Upload files"]'
+  await road.waitForSelector(picker, { state: 'attached' })
+  writeFileSync(join(work, 'trip.mov'), randomBytes(20 * 1024 * 1024))
+  await road.route(THIRD_PART, (route) => route.abort())
+  await road.setInputFiles(picker, join(work, 'trip.mov'))
+  await road.waitForSelector('text=Waiting for the connection')
+  await road.click('button[aria-label="Pause trip.mov"]')
+  await road.waitForSelector('.trf-status:has-text("Paused at 80%")')
+  await road.unroute(THIRD_PART)
+  await road.reload()
+  await road.waitForSelector('text=Choose the original file to continue')
+  const rest = []
+  const sees = (q) => q.method() === 'PUT' && rest.push(partOf(q))
+  road.on('request', sees)
+  await road.setInputFiles('input[aria-label="Choose original file"]', [])
+  const [choosing] = await Promise.all([
+    road.waitForEvent('filechooser'),
+    road.click('button[aria-label="Choose original file trip.mov"]'),
+  ])
+  await choosing.setFiles(join(work, 'trip.mov'))
+  await road.waitForSelector('text=Saved to DonLoft')
+  assert.deepEqual(rest, ['3'])
+  await road.evaluate(() => {
+    localStorage.setItem('dl33-data', 'less')
+    navigator.connection.type = 'cellular'
+  })
+  writeFileSync(join(work, 'road.mov'), randomBytes(11 * 1024 * 1024))
+  await road.setInputFiles(picker, join(work, 'road.mov'))
+  await road.waitForSelector('text=Waiting for Wi-Fi')
+  assert.deepEqual(rest, ['3'])
+  await road.click('button[aria-label="Upload now road.mov"]')
+  await road.waitForSelector('.trf-row:has-text("road.mov") >> text=Saved to DonLoft')
+  // A large file says its size before it is fetched.
+  const fetched = []
+  road.on('request', (q) => q.url().includes('/content') && fetched.push(q.url()))
+  await road.locator('main >> text=road.mov').first().click()
+  await road.waitForSelector('dialog[open] button:has-text("Open 11 MB")')
+  assert.deepEqual(fetched, [])
+  await road.click('dialog[open] button:has-text("Open 11 MB")')
+  await until(async () => fetched.length > 0, 'the file itself')
+  await network.close()
+
   // A file request: an upload-only link into a new folder.
   await page.evaluate("location.hash = 'requests'")
   await page.click('button:has-text("New request")')
@@ -543,17 +629,15 @@ try {
   await page.goto(dropUrl)
   await page.waitForSelector('text=Campaign photos')
   await page.setInputFiles('input[aria-label="Select request files"]', join(work, 'note2.txt'))
-  // The first answer is lost on the way back; pressing Send again must not deliver it twice.
+  // The last answer is lost on the way back; the page asks again and never delivers it twice.
   await page.route(
-    '**/links/drop/*/files',
+    '**/links/drop/*/uploads/*/complete',
     async (route) => {
       await route.fetch()
       await route.abort()
     },
     { times: 1 },
   )
-  await page.click('button:has-text("Send file")')
-  await page.waitForSelector('[role="alert"]')
   await page.click('button:has-text("Send file")')
   await page.waitForSelector('text=Files received')
   await until(
@@ -562,6 +646,29 @@ try {
     'the received file',
   )
   assert.equal((await server()).filter((x) => x.parentId === request.folderId).length, 1)
+
+  // A large file loses its connection on the last part. After the page was closed, choosing the
+  // file again sends only what is missing.
+  await page.click('button:has-text("Send more files")')
+  writeFileSync(join(work, 'film.mov'), randomBytes(20 * 1024 * 1024))
+  await page.setInputFiles('input[aria-label="Select request files"]', join(work, 'film.mov'))
+  await page.route(THIRD_PART, (route) => route.abort())
+  await page.click('button:has-text("Send file")')
+  await page.waitForSelector('text=Waiting for the connection')
+  await page.click('button:has-text("Stop")')
+  await page.waitForSelector('[role="alert"]:has-text("Press Send to carry on")')
+  await page.unroute(THIRD_PART)
+  await page.reload()
+  await page.setInputFiles('input[aria-label="Select request files"]', join(work, 'film.mov'))
+  const sentParts = []
+  const count = (q) => q.method() === 'PUT' && sentParts.push(partOf(q))
+  page.on('request', count)
+  await page.click('button:has-text("Send file")')
+  await page.waitForSelector('text=Files received')
+  page.off('request', count)
+  assert.deepEqual(sentParts, ['3'])
+  const film = (await server()).find((x) => x.name === 'film.mov')
+  assert.equal(film.bytes, 20 * 1024 * 1024)
 
   // The friend opens the link, signs in and finds the file under Shared.
   await page.goto(link.replace(/^https?:\/\/[^/]+/, WEB))

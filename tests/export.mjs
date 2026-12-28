@@ -72,6 +72,9 @@ for (const icon of manifest.icons) {
   const png = fs.readFileSync('out' + icon.src)
   assert.equal(icon.sizes, png.readUInt32BE(16) + 'x' + png.readUInt32BE(20))
 }
+// The phone's share menu posts here, and only the service worker answers it.
+assert.equal(manifest.share_target.action, '/share')
+assert.ok(sw.includes("u.pathname === '/share'"))
 const names = assets.slice(1).map((path) => path.slice(1))
 const worker = fs.readFileSync('scripts/worker.js', 'utf8')
 const hash = createHash('sha256').update(worker).update(JSON.stringify(names))

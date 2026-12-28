@@ -148,6 +148,8 @@ function mount(env: ReturnType<typeof environment>, blobIO: Blobs = env.blobs) {
       react: hooks,
       '../lib/types': types,
       '../lib/blobs': blobIO,
+      // No network to watch here; tests/data-use.test.ts covers it.
+      '../lib/dataUse': { onNetwork: () => () => {}, waitsForWifi: () => false },
       './transfers.css': {},
     },
     { sessionStorage: env.sessionStorage },
