@@ -463,3 +463,19 @@ The five that would help another team most: [1](#1-build-one-real-journey-before
 - **Cause (INFERRED):** "after the launch" was written down as a date. The reason, a steady staging server in the days before, was easy to forget.
 - **Outcome:** the hourly look at the other teams' pages noticed it about two hours later. The owner got one question with a recommendation and chose to open with the shops. The six changes were joined, checked and merged within the hour.
 - **Do this:** beside each "wait until", write why and for whom. When the date changes, go through that list the same hour. If your date hangs on another team, read their page and ask them to tell you.
+
+### 57. One switch for two things turns on the wrong one
+
+- **From:** the document service, 28 December ([document previews](../document-previews.md)).
+- **What happened:** the deploy file said "if any optional container is chosen, tell the API that there is a virus scanner". That was right while the scanner was the only one. With a second optional container, choosing it alone would have made every new file wait for a scanner that did not exist.
+- **Cause (VERIFIED):** the setting was read as yes or no, but it is a list of names.
+- **Outcome:** found while adding the second name, before any deploy. The API now looks for each name, and tests try none, each and both.
+- **Do this:** when you add a second value to a setting, look at everybody who reads it. Test each value alone.
+
+### 58. A kept connection hides who died
+
+- **From:** the same work.
+- **What happened:** DonLoft treats "the service is not there" and "the service died on this file" differently: the first says nothing about the file, the second counts against it. A test that cut the connection got the first answer. A file that kills the service would have been tried for ever.
+- **Cause (VERIFIED):** Node keeps connections open for the next request, and on a kept one nothing says "connected" again.
+- **Outcome:** each request has a connection of its own.
+- **Do this:** test the answer for each way a helper can fail, also dying halfway, after a request that went well.

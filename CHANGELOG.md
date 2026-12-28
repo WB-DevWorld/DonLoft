@@ -4,6 +4,12 @@ What changed for people, newest first. DonLoft has **no public release**: everyt
 
 ## Not released
 
+### 28 December 2026
+
+**Added**
+- Search finds files by the words inside them: text, Word, Excel, PowerPoint and PDF ([guide](docs/text-search.md))
+- Lists show the first page of PDFs and a picture of videos. With the new document service on, also of Word, Excel and PowerPoint files, which then open on their first page. The service is off until an operator switches it on ([guide](docs/document-previews.md))
+
 ### 26 December 2026
 
 **Added**

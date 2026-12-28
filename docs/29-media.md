@@ -66,7 +66,7 @@ No Image, Video or Audio Engine exists yet, so DonLoft has small makers of its o
 | --- | --- | --- |
 | Video (MP4, MOV, WebM) | `poster/w720` (WebP); for videos up to 2 minutes also `clip/v480` and `clip/v720` (H.264 + AAC, MP4, fast start) | 512 MB, 15 minutes of work |
 | Audio (MP3, WAV, M4A, AAC, Ogg, WebM) | `voice/a48`: AAC 48 kbit/s mono in M4A, which every current browser plays | 256 MB, 3 hours long |
-| PDF | `page/w720`, `page/w1080`: the first page as WebP | 100 MB, 60 seconds |
+| PDF, and Office files with the [document service](document-previews.md) on | `page/w720`, `page/w1080`: the first page as WebP | 100 MB, 60 seconds |
 
 - Location, device and other tags are removed from every size. Originals are unchanged.
 - ffmpeg is always told the file's format and may open only that file, so a file that pretends to be a video cannot make it read a playlist of other files or addresses.

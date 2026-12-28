@@ -70,6 +70,7 @@ A **scope** is a workspace. An **entry** is a file or folder. A **version** poin
 | **Uploads and sizes** | | |
 | `upload`, `upload_part` | 0001, 0012 | An upload under way and its parts |
 | `scan_job` | 0034 | Files waiting for the virus scanner |
+| `content_text` | 0087 | The words in each file's current version, for [searching](../text-search.md). Not logged, so not in backups; it fills again by itself |
 | `rendition` | 0008, 0044, 0045 | Sizes made from a file: photos, clip and poster, voice, page previews, and sizes an app registered (`made_by`) |
 | `media_profile` | 0044, 0045 | Size recipes: DonLoft's own and those an app declared (`owner_scope`) |
 | `processing_job` | 0008 | Photos waiting for their sizes |
