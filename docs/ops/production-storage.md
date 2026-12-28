@@ -48,6 +48,11 @@ Someone with the key can still hide files. For files there are then 30 days to b
   A key of our own on top is not built: whoever loses it loses every backup, so it needs the owner's decision.
 - **On the server itself** the backups are ordinary files that only its administrators can read.
 - **Proved:** each week the newest copy is fetched and restored. `/health/backups` fails when a copy is more than two hours late.
+- **Watched from outside (optional):** the Monitoring-Stack's
+  [missing backups](https://github.com/WB-DevWorld/Monitoring-Stack#missing-backups) alert can watch the folder
+  `donloft-hourly/` with a limit of 4 hours, because the first backup of a day goes to `donloft/`. Don't have it watch
+  `donloft/`: the record of access arrives there all day and would hide a missing backup. Its warning about size doesn't
+  work here, because the last file of each backup is the small checksum.
 - **Its own server:** production runs on a server that it shares with no other project. Nothing here is switched on before that.
 - **When the database grows:** each backup reads the whole database. If one takes longer than a few minutes, set
   `BACKUP_INTERVAL_SECONDS` higher in Dokploy, or move to continuous archiving.
