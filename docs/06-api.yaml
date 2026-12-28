@@ -1925,6 +1925,75 @@ paths:
             application/json:
               schema: {type: object, additionalProperties: false, required: [received], properties: {received: {const: true}}}
         default: {$ref: '#/components/responses/Error'}
+  /v1/waiting:
+    get:
+      operationId: listWaiting
+      tags: [Sharing]
+      summary: What waits for you, in every workspace you are in
+      description: >-
+        Files that arrived through a file request, comments from reviewers that nobody answered, clients'
+        answers about a file's current version, people asking for access and people to let into a team, from the last 30 days, newest first. In a team, files and comments wait for
+        whoever looks after the file, or for the managers when that person has left. Only for people, not for apps. Each
+        workspace also has a mark that changes when something in it changed, so a page can ask this and read the
+        workspace again only then.
+      responses:
+        '200':
+          description: What waits, and a mark for each workspace
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [items, scopes]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [kind, scopeId, count, at]
+                      properties:
+                        kind: {enum: [files, comments, answers, access, members]}
+                        scopeId: {type: string, format: uuid}
+                        itemId: {type: string, format: uuid, description: 'The folder the files are in, the file with comments or answers, or the item asked for most recently.'}
+                        name: {type: string, description: The name of that item.}
+                        who: {type: string, description: 'The person who asked, joined or answered most recently. A client typed their own name; DonLoft did not check it.'}
+                        answer: {enum: [approved, changes], description: 'For answers: the newest one.'}
+                        count: {type: integer, minimum: 1}
+                        at: {type: string, format: date-time, description: The newest of them.}
+                  scopes:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [scopeId, mark]
+                      properties:
+                        scopeId: {type: string, format: uuid}
+                        mark: {type: string}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/waiting/seen:
+    post:
+      operationId: markWaitingSeen
+      tags: [Sharing]
+      summary: Take files, comments or answers off your own list, up to a moment
+      description: What arrives later waits again. It changes only your own list. An item you cannot see is ignored.
+      security: *change
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [scopeId, kind, itemId, until]
+              properties:
+                scopeId: {type: string, format: uuid}
+                kind: {enum: [files, comments, answers]}
+                itemId: {type: string, format: uuid}
+                until: {type: string, format: date-time, description: The at of the item you saw.}
+      responses:
+        '204': {description: Noted}
+        default: {$ref: '#/components/responses/Error'}
   /v1/scopes/{scopeId}/access-requests:
     parameters:
     - $ref: '#/components/parameters/scopeId'
@@ -3441,6 +3510,7 @@ paths:
       summary: What was sent from this workspace, newest first
       description: Editor. A delivery with a file of a department you are not in is left out.
       parameters:
+      - {name: itemId, in: query, description: Only those that hold this file now., schema: {type: string, format: uuid}}
       - {name: state, in: query, description: all includes what has ended., schema: {enum: [live, all], default: live}}
       - {name: after, in: query, description: nextAfter of the page before., schema: {type: string, format: uuid}}
       - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 50}}
@@ -3467,8 +3537,8 @@ paths:
       summary: Send files or folders in one link that opens without an account
       description: >-
         Editor who may share outside. Fixes the exact version of each file: later changes never reach the link. A folder
-        means what is in it now. Something chosen by itself that cannot be sent refuses the whole; inside a folder it is
-        left out and named in leftOut. A link holds up to 200 files, and a workspace 1000 live links.
+        means what is in it now. One thing chosen alone that cannot be sent is refused; among several, or inside a
+        folder, it is left out and named in leftOut. A link holds up to 200 files, and a workspace 1000 live links.
       security: *change
       parameters:
       - $ref: '#/components/parameters/Key'
@@ -3760,7 +3830,7 @@ paths:
               schema:
                 type: object
                 additionalProperties: false
-                required: [title, sentAt, expiresAt, zipBytes, files]
+                required: [title, invitation, sentAt, expiresAt, zipBytes, files]
                 properties:
                   title: {type: string}
                   message: {type: string}
@@ -3772,6 +3842,7 @@ paths:
                   answered:
                     $ref: '#/components/schemas/VisitorAnswer'
                     description: The last answer.
+                  invitation: {type: boolean, description: Whether the page should invite its reader to send files too.}
                   zipBytes: {allOf: [{$ref: '#/components/schemas/Bytes'}], description: Size of the ZIP with everything.}
                   files:
                     type: array
@@ -4869,6 +4940,19 @@ paths:
                 required: [items]
                 properties:
                   items: {type: array, items: {$ref: '#/components/schemas/HandoffApp'}}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/scopes/{scopeId}/items/{itemId}/deliveries:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
+    - $ref: '#/components/parameters/itemId'
+    delete:
+      operationId: removeFromDeliveries
+      tags: [Deliveries]
+      summary: Take one file out of every delivery it is in
+      description: Editor. For good. A delivery with nothing left in it ends.
+      security: *change
+      responses:
+        '204': {description: The file is in no live delivery}
         default: {$ref: '#/components/responses/Error'}
   /v1/scopes/{scopeId}/items/{itemId}/handoffs:
     parameters:
@@ -6179,16 +6263,18 @@ components:
         storageBytes: {$ref: '#/components/schemas/Bytes'}
         maxUploadBytes: {type: [integer, 'null'], minimum: 1, description: 'Largest single file. null, or anything higher, means the server''s own limit.'}
         trashDays: {type: [integer, 'null'], minimum: 1, maximum: 3650, description: 'Days in Trash. null means the server''s own number. Left out, it stays as it was.'}
+        hideInvitation: {type: boolean, description: 'Leave "Send your own files like this" off the page of its deliveries. Left out, it stays as it was; a new plan starts without.'}
     Plan:
       type: object
       additionalProperties: false
-      required: [id, name, storageBytes, maxUploadBytes, trashDays, workspaces]
+      required: [id, name, storageBytes, maxUploadBytes, trashDays, hideInvitation, workspaces]
       properties:
         id: {type: string, format: uuid}
         name: {type: string}
         storageBytes: {$ref: '#/components/schemas/Bytes'}
         maxUploadBytes: {type: [integer, 'null'], minimum: 1}
         trashDays: {type: [integer, 'null'], minimum: 1}
+        hideInvitation: {type: boolean}
         workspaces: {type: integer, minimum: 0}
     StorageRule:
       type: object
@@ -6724,6 +6810,7 @@ components:
           type: array
           description: Apps that can download the file now.
           items: {$ref: '#/components/schemas/LiveHandoff'}
+        deliveries: {type: integer, minimum: 1, description: How many live deliveries hold the file.}
         takenDown:
           $ref: '#/components/schemas/Blocked'
           description: DonLoft's staff blocked it. Nobody outside the workspace can open it, and sharing it answers 403 taken_down.

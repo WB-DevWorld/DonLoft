@@ -89,7 +89,7 @@ try {
     await page.goto(WEB + '/#signin')
     await page.fill('input', who)
     await page.click('button:has-text("Continue")')
-    await page.waitForSelector(`text=Welcome back, ${who}`)
+    await page.waitForSelector(`text=/Welcome( back)?, ${who}/`)
     return page
   }
   const open = async (page, route, text) => {

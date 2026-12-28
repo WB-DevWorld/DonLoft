@@ -134,6 +134,32 @@ export interface ClientAnswer extends VisitorAnswer {
   fileName: string
   note?: string
 }
+/** Several files or a folder behind one link, as its sender sees it (docs/35-deliveries.md). */
+export type SentLink = {
+  id: string
+  state: 'live' | 'expired' | 'ended'
+  token?: string
+  title: string
+  message?: string
+  by: Author
+  createdAt: string
+  expiresAt: string
+  hasPassword: boolean
+  downloads: number
+  maxDownloads?: number
+  fileCount: number
+  bytes: number
+}
+/** A chosen file that was not sent, and why. */
+export type LeftOut = { name: string; reason: 'sensitive' | 'being_checked' | 'blocked' }
+export type NewSentLink = {
+  items: { itemId: string; versionId?: string }[]
+  days: 1 | 7 | 30
+  title?: string
+  message?: string
+  password?: string
+  maxDownloads?: number
+}
 /** One time somebody opened a sensitive file, at most once an hour for the same version. */
 export type Opened = {
   fileId: string
@@ -179,6 +205,8 @@ export type Entry = {
   /** Every live review link that allows comments. */
   reviewRooms?: { token: string; versionId: string }[]
   publication?: { id: string; versionId: string; name: string }
+  /** How many links with several files hold it now. */
+  deliveries?: number
   /** Set while DonLoft's staff block it from being shared. */
   takenDown?: Blocked
   /** Apps that can download it now. */
@@ -258,6 +286,19 @@ export type Access = {
 }
 /** Access that comes from a shared folder above the item. It is ended on that folder. */
 export type Inherited = Access & { folderName: string }
+/** Something other people did that needs this person, in one of their workspaces. */
+export type Waiting = {
+  kind: 'files' | 'comments' | 'answers' | 'access' | 'members'
+  scopeId: string
+  /** The folder files arrived in, the file with comments or answers, or the item last asked for. */
+  itemId?: string
+  name?: string
+  who?: string
+  /** The newest answer of a client about the current version. */
+  answer?: 'approved' | 'changes'
+  count: number
+  at: string
+}
 /** Someone outside the workspace who asks for access to an item in it. */
 export type AccessRequest = {
   id: string
@@ -701,6 +742,8 @@ export type PlanLimits = {
   maxUploadBytes: number | null
   /** Days in Trash; null means the server's own number. */
   trashDays: number | null
+  /** Leave "Send your own files like this" off the page of its links. */
+  hideInvitation: boolean
 }
 export type PlanRecord = PlanLimits & { id: string; workspaces: number }
 export type PlanList = {
@@ -1517,6 +1560,24 @@ export function apiClient({ base, person, csrf, onEnded, fetch: f = fetch }: Api
     ) => json<ManagedLink>('PATCH', `/scopes/${s}/items/${id}/review-links/${linkId}`, { body }),
     endReviewLink: (s: string, id: string, linkId: string) =>
       call('DELETE', `/scopes/${s}/items/${id}/review-links/${linkId}`),
+    /** Links with several files that still open, newest first; with `itemId` those that hold it. */
+    sentLinks: async (s: string, itemId?: string) =>
+      (
+        await json<{ items: SentLink[] }>(
+          'GET',
+          `/scopes/${s}/deliveries?limit=100${itemId ? '&itemId=' + itemId : ''}`,
+        )
+      ).items,
+    /** The same `once` with the same files finds the link again instead of making another. */
+    sendLink: (s: string, body: NewSentLink, once: string) =>
+      json<SentLink & { leftOut: LeftOut[] }>('POST', `/scopes/${s}/deliveries`, {
+        body,
+        headers: { 'Idempotency-Key': once },
+      }),
+    endSentLink: (s: string, id: string) => call('DELETE', `/scopes/${s}/deliveries/${id}`),
+    /** Take a file out of every such link. */
+    leaveSentLinks: (s: string, id: string) =>
+      call('DELETE', `/scopes/${s}/items/${id}/deliveries`),
     /** End every review link of the file. */
     endReview: (s: string, id: string) => call('DELETE', `/scopes/${s}/items/${id}/review-link`),
     publish: (s: string, id: string, versionId: string, name?: string) =>
@@ -1817,6 +1878,14 @@ export function apiClient({ base, person, csrf, onEnded, fetch: f = fetch }: Api
         message?: string
       },
     ) => call('POST', '/access-requests', { body: ask }),
+    /** What waits for me, and for each workspace a mark that changes when something in it did. */
+    waiting: () =>
+      json<{ items: Waiting[]; scopes: { scopeId: string; mark: string }[] }>('GET', '/waiting'),
+    /** I saw this, or am done with it: take it off my list. */
+    waitingSeen: (w: Waiting) =>
+      call('POST', '/waiting/seen', {
+        body: { scopeId: w.scopeId, kind: w.kind, itemId: w.itemId, until: w.at },
+      }),
     accessRequests: async (s: string) =>
       (await json<{ items: AccessRequest[] }>('GET', `/scopes/${s}/access-requests`)).items,
     approveAccess: (s: string, id: string, role: ShareRole) =>

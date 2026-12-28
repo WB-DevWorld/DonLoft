@@ -64,6 +64,8 @@ export interface Mark {
   publication?: object
   /** Apps that can download it now (routes/handoffs.ts). */
   handoffs?: object[]
+  /** How many live links with several files hold it (src/deliveries.ts). */
+  deliveries?: number
   /** Set while DonLoft's staff block it (src/takedown.ts). */
   takenDown?: object
 }
@@ -143,6 +145,7 @@ export function toEntry(
     ...(mark?.reviewRooms ? { reviewRooms: mark.reviewRooms } : {}),
     ...(mark?.publication ? { publication: mark.publication } : {}),
     ...(mark?.handoffs ? { handoffs: mark.handoffs } : {}),
+    ...(mark?.deliveries ? { deliveries: mark.deliveries } : {}),
     ...(mark?.takenDown ? { takenDown: mark.takenDown } : {}),
     ...(e.current_version_id ? { versionId: e.current_version_id } : {}),
     ...(e.byte_length != null ? { bytes: e.byte_length } : {}),

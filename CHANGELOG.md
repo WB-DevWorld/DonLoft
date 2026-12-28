@@ -6,19 +6,27 @@ What changed for people, newest first. DonLoft has **no public release**: everyt
 
 ### 28 December 2026
 
-
 **Added**
+- Home starts with "Waiting for you": new files, comments without an answer, what clients approved or want changed, requests for access and people who want to join your team, from all your workspaces
+- Files and folders shared with you are on Home
 - With object storage, files deleted for good stay locked away at the storage provider for 30 days, so a serious mistake or an attack can be undone. Nobody can open them meanwhile. Off until DonLoft has its storage
 - One script makes the storage for production ([guide](docs/ops/production-storage.md))
 - Operators see in five weekly totals how many people send, and how much is opened and answered, without names of files or people
 - A review link can ask for approval: whoever opens it approves the exact version they see, or says what should change, without an account ([guide](docs/client-approval.md))
 - A private page for each client, under your own name and logo: the files you sent them and the files you ask for, at one address and without an account ([guide](docs/client-pages.md))
 - A receipt for everything sent through a link: when it was sent, opened, downloaded, answered and ended, and the exact files, to print or save as a PDF. It never says who opened it ([guide](docs/receipts.md))
-- A page for links with several files: open or download each one, or all as one ZIP, on a phone too and without an account. The screen to send them follows; apps and scripts can already send up to 200 files, or a folder, in one link that opens without an account and downloads as one ZIP ([guide](docs/35-deliveries.md))
-- On Android, with DonLoft installed on the home screen, photos and files can be sent to it from the phone's share menu. DonLoft asks before it saves them
+- Send up to 200 files, or a folder, in one link that anyone can open without an account, on a phone too, file by file or all as one ZIP ([guide](docs/35-deliveries.md))
+- Home shows somebody new the first thing to do: choose a file, make a link, and see what the other side sees
+- On Android, with DonLoft installed on the home screen, photos and files can be sent to it from the phone's share menu. DonLoft asks before it saves them, and can go straight on to a link to them
 - With **Use less data**, a file over 2 MB shows its size and a small picture before it opens, and on Android uploads over 10 MB wait for Wi-Fi. One press goes ahead anyway
 
 **Changed**
+- One **Send** button with three ways: send a link, invite a person, or publish. Everything that was shared stays under Manage access, in the menu of every file
+- An invitation for "anyone with the link" is now called "the first person who opens the link", which is what it always was
+- An open page shows what other people did without being loaded again
+- The dot on the bell lights only for what somebody else did
+- The browser's Back button closes an open window, preview or menu and stays on the page
+- Somebody who opens an invitation reads that they were invited before they sign in
 - DonLoft stays up while its database restarts. For those seconds it asks you to try again, and then goes on by itself
 - A broken page link or unusable text is refused with a reason, instead of "something went wrong"
 - Limits on too many requests count visitors who go past Cloudflare by their real address

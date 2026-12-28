@@ -284,6 +284,7 @@
 }
 .open-dir small,
 .recent-row small,
+.received small,
 .file-size,
 .changed,
 .dt-labels,
@@ -342,6 +343,25 @@
   border-bottom: 1px solid var(--line);
   min-height: 66px;
 }
+.received {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.received li {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--line);
+}
+.received .file-named {
+  flex: 1;
+}
+.received .icon {
+  color: var(--muted);
+}
+.received li:hover,
 .recent-row:hover {
   background: var(--panel);
 }
@@ -886,4 +906,24 @@
   .offline-mark {
     display: none;
   }
+}
+
+.first-send {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px;
+  padding: 18px 20px;
+  border-radius: 16px;
+  background: var(--accent);
+}
+.first-send > div {
+  flex: 1 1 260px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.first-send p {
+  margin-top: 4px;
+  color: var(--text);
 }

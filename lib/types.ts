@@ -87,11 +87,20 @@ export type Item = {
   tags?: string[]
   apps?: string[]
   appUses?: AppUse[]
+  /** How many links with several files hold it now. */
+  sent?: number
   note?: string
   /** What DonLoft's staff say about blocking it from being shared. */
   takenDown?: import('./api').Blocked
 }
-export type Activity = { space: Space; message: string; date: number; fileId?: string }
+export type Activity = {
+  space: Space
+  message: string
+  date: number
+  fileId?: string
+  /** Someone else did this, so the bell says that there is something new. */
+  others?: boolean
+}
 export type Model = {
   threads?: import('./annotations').Thread[]
   items: Item[]

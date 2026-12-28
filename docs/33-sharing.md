@@ -2,6 +2,8 @@
 
 How a person outside a workspace gets a file or folder. Several files in one link, without an account: [deliveries](35-deliveries.md). Server: `api/src/shares.ts`, `api/src/routes/shared.ts`, `sharing.ts` and `invites.ts`. Tables: `access_grant`, and from migration 0054 `share_cut`.
 
+People find all of it under **Send** and **Manage access** in a file's menu.
+
 ## What can be given
 
 | | Look | Download | Add, rename, move inside, new versions | Move to Trash, delete, share on |

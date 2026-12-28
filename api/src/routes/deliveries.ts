@@ -17,6 +17,7 @@ import {
   type DeliveredFile,
   type DeliveryRow,
 } from '../deliveries.ts'
+import { dropFromDeliveries } from '../delivery-ends.ts'
 import { itemInDepartment, member } from '../departments.ts'
 import { liveEntry, lockTree } from '../entries.ts'
 import { ApiError, badRequest, conflict, notFound } from '../errors.ts'
@@ -70,6 +71,8 @@ const ChangeBody = z
 const UnlockBody = z.object({ password: z.string().min(1).max(128) }).strict()
 const ListQuery = z.object({
   state: z.enum(['live', 'all']).default('live'),
+  /** Only those that hold this file now. */
+  itemId: z.uuid().optional(),
   after: z.uuid().optional(),
   limit: z.coerce.number().int().min(1).max(100).default(50),
 })
@@ -88,9 +91,9 @@ interface Chosen {
 type LeftOut = { name: string; reason: 'sensitive' | 'being_checked' | 'blocked' }
 
 /**
- * The files to send, each with the version that is fixed now. Something chosen by itself that cannot be
- * sent refuses the whole. Inside a folder it is left out and named in the answer, so that the sender
- * knows.
+ * The files to send, each with the version that is fixed now. One thing chosen alone that cannot be sent is
+ * refused. Among several, or inside a folder, it is left out and named in the answer, so that the sender
+ * knows which.
  */
 async function choose(q: Queryable, actor: Actor, scopeId: string, items: { itemId: string; versionId?: string }[]) {
   const files = new Map<string, Chosen>()
@@ -101,17 +104,33 @@ async function choose(q: Queryable, actor: Actor, scopeId: string, items: { item
     await refuseIfTakenDown(q, scopeId, version.id)
     if (!files.has(file.id)) files.set(file.id, { fileId: file.id, versionId: version.id, name: file.display_name, folder })
   }
+  /** Run it, or note why this one stays behind. */
+  const orLeaveOut = async (name: string, run: () => unknown) => {
+    try {
+      await run()
+      return true
+    } catch (x) {
+      const reason = x instanceof ApiError && LEFT_OUT[x.code]
+      if (!reason) throw x
+      leftOut.push({ name, reason })
+      return false
+    }
+  }
+  const several = items.length > 1
   const tooMany = () => badRequest('too_many_files', `One link can hold ${DELIVERY_FILES} files. Send fewer, or send them in parts.`)
   for (const { itemId, versionId } of items) {
     const e = await liveEntry(q, scopeId, itemId, member(actor, 'editor'))
     if (e.kind === 'file') {
       if (!e.current_version_id) throw notFound()
-      await take(e.id, versionId ?? e.current_version_id, '')
+      const one = () => take(e.id, versionId ?? e.current_version_id!, '')
+      if (several) await orLeaveOut(e.display_name, one)
+      else await one()
       if (files.size > DELIVERY_FILES) throw tooMany()
       continue
     }
     if (versionId) throw badRequest('not_a_file', 'Only a file has versions.')
-    refuseSensitive(e)
+    if (!several) refuseSensitive(e)
+    else if (!(await orLeaveOut(e.display_name, () => refuseSensitive(e)))) continue
     const inside = await q.query<{ id: string; current_version_id: string; display_name: string; folder: string }>(
       `WITH RECURSIVE down AS (
          SELECT id, kind, current_version_id, display_name, ''::text AS folder, display_name::text AS path FROM entry WHERE scope_id = $1 AND id = $2
@@ -123,19 +142,11 @@ async function choose(q: Queryable, actor: Actor, scopeId: string, items: { item
       [scopeId, e.id, DELIVERY_FILES + 1],
     )
     if (inside.rows.length > DELIVERY_FILES) throw tooMany()
-    for (const f of inside.rows) {
-      try {
-        await take(f.id, f.current_version_id, f.folder)
-      } catch (x) {
-        const reason = x instanceof ApiError && LEFT_OUT[x.code]
-        if (!reason) throw x
-        leftOut.push({ name: f.display_name, reason })
-      }
-    }
+    for (const f of inside.rows) await orLeaveOut(f.display_name, () => take(f.id, f.current_version_id, f.folder))
     if (files.size > DELIVERY_FILES) throw tooMany()
   }
   if (!files.size)
-    throw badRequest('nothing_to_send', leftOut.length ? 'None of the files in this folder can be sent in a link.' : 'This folder has no files yet.')
+    throw badRequest('nothing_to_send', leftOut.length ? 'None of these files can be sent in a link.' : several ? 'There are no files in what you chose.' : 'This folder has no files yet.')
   return { files: apart([...files.values()]), leftOut }
 }
 const LEFT_OUT: Record<string, LeftOut['reason'] | undefined> = {
@@ -251,9 +262,10 @@ export const deliveryRoutes =
         await requireEditor(q, actor, scopeId, 'read')
         const r = await q.query<SummaryRow>(
           `${SUMMARY} WHERE d.scope_id = $1 AND ${SEEN} ${p.state === 'live' ? `AND ${DELIVERY_LIVE}` : ''}
+             AND ($5::uuid IS NULL OR EXISTS (SELECT 1 FROM delivery_item i WHERE i.scope_id = d.scope_id AND i.delivery_id = d.id AND i.file_id = $5 AND i.removed_at IS NULL))
              AND ($3::uuid IS NULL OR (d.created_at, d.id) < (SELECT a.created_at, a.id FROM delivery a WHERE a.scope_id = $1 AND a.id = $3))
            ORDER BY d.created_at DESC, d.id DESC LIMIT $4`,
-          [scopeId, actor.principalId, p.after ?? null, p.limit + 1],
+          [scopeId, actor.principalId, p.after ?? null, p.limit + 1, p.itemId ?? null],
         )
         const rows = r.rows.slice(0, p.limit)
         const blocked = await blockedIn(q, scopeId, 'delivery', rows.map((d) => d.id))
@@ -376,6 +388,20 @@ export const deliveryRoutes =
       return reply.code(204).send()
     })
 
+    // One file leaves every delivery it is in, as part of making it private.
+    app.delete<{ Params: S & { itemId: string } }>('/scopes/:scopeId/items/:itemId/deliveries', async (req, reply) => {
+      const actor = actorOf(req)
+      const { scopeId, itemId } = req.params
+      await db.tx(async (q) => {
+        await requireEditor(q, actor, scopeId)
+        await lockTree(q, scopeId)
+        const e = await liveEntry(q, scopeId, itemId, member(actor, 'editor'))
+        if (e.kind !== 'file') throw notFound()
+        await dropFromDeliveries(q, scopeId, [e.id])
+      })
+      return reply.code(204).send()
+    })
+
     // From here on: anyone with the link.
     const triesHere = new RateLimiter(db, 'delivery-password', 10, 10 * 60_000)
     const triesAll = new RateLimiter(db, 'delivery-password-all', 200, 3600_000)
@@ -418,9 +444,12 @@ export const deliveryRoutes =
       if (spent && !d.answers) throw usedUp()
       const [answered] = d.answers ? await deliveryAnswers(db, d.scope_id, d.id) : []
       await noteOpening(db, req, reply, secure, { table: 'delivery', scopeId: d.scope_id, id: d.id, pass: passable(d) })
+      const plan = await db.query('SELECT 1 FROM quota q JOIN plan p ON p.id = q.plan_id WHERE q.scope_id = $1 AND p.hide_invitation', [d.scope_id])
       return {
         title: d.title,
         ...(d.message ? { message: d.message } : {}),
+        // Whether the page ends with "Send your own files like this" (migration 0078).
+        invitation: !plan.rowCount,
         sentAt: iso(d.created_at),
         expiresAt: iso(d.expires_at),
         ...(d.max_downloads !== null ? { limited: true } : {}),

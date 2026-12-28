@@ -168,7 +168,7 @@ try {
   await page.goto(WEB + '/#signin')
   await page.fill('input', 'ama')
   await page.click('button:has-text("Continue")')
-  await page.waitForSelector('text=Welcome back, ama')
+  await page.waitForSelector('text=/Welcome( back)?, ama/')
   await go('private')
   await page
     .locator('input[type=file]:not([webkitdirectory])')

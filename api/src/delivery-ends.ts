@@ -1,7 +1,7 @@
 import type { Queryable } from './db.ts'
 
 /**
- * How deliveries end by themselves (docs/35-deliveries.md). Apart from src/deliveries.ts, and importing
+ * How deliveries end by themselves, and which files are in one (docs/35-deliveries.md). Apart from src/deliveries.ts, and importing
  * nothing that runs, because files at the bottom of the import order need it: a cycle there stops the
  * API from starting.
  */
@@ -40,4 +40,16 @@ export async function endDeliveriesOf(q: Queryable, scopeId: string, people: str
     [scopeId, people, departmentId],
   )
   if (r.rowCount) await endEmpty(q, scopeId)
+}
+
+/** How many live deliveries hold each of these files, for those in at least one. */
+export async function deliveriesHolding(q: Queryable, scopeId: string, fileIds: string[]) {
+  if (!fileIds.length) return new Map<string, number>()
+  const r = await q.query<{ file_id: string; n: number }>(
+    `SELECT i.file_id, count(*)::int AS n FROM delivery_item i JOIN delivery d ON d.scope_id = i.scope_id AND d.id = i.delivery_id
+     WHERE i.scope_id = $1 AND i.file_id = ANY($2::uuid[]) AND i.removed_at IS NULL AND d.revoked_at IS NULL AND d.expires_at > now()
+     GROUP BY i.file_id`,
+    [scopeId, fileIds],
+  )
+  return new Map(r.rows.map((x) => [x.file_id, x.n]))
 }

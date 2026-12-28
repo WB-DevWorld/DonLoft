@@ -20,6 +20,6 @@ Server: `api/src/routes/answers.ts`, `api/src/answers.ts`, migrations 0080 and 0
 
 ## Not there yet
 
-- No email to the owner when an answer arrives.
+- Home lists an answer under "Waiting for you", for whoever looks after the file, until they take it off or a newer version exists. An answer about several files is not on that list yet; its receipt shows it. No email to the owner when an answer arrives.
 - No screen turns it on for several files yet; the API can (`answers: true`).
 - Several files get one answer together, not one for each.

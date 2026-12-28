@@ -162,7 +162,7 @@ try {
           await page.fill('input', 'a11y-' + label)
           await page.click('button:has-text("Continue")')
           // The sign-in page says "Welcome back" too: the name shows that signing in finished.
-          await page.waitForSelector('text=Welcome back, a11y-' + label)
+          await page.waitForSelector(`text=/Welcome( back)?, a11y-${label}/`)
         },
       ],
       [
@@ -279,8 +279,8 @@ try {
       await look('file menu')
       await page.keyboard.press('Escape')
       for (const item of [
-        'Share',
-        'Publish',
+        'Send',
+        'Manage access',
         'Inspect file',
         'Details & tags',
         'Move',

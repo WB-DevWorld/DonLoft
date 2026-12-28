@@ -126,7 +126,7 @@ try {
   await page.goto(WEB + '/#signin')
   await page.fill('input', person)
   await page.click('button:has-text("Continue")')
-  await page.waitForSelector('text=Welcome back, ' + person)
+  await page.waitForSelector(`text=/Welcome( back)?, ${person}/`)
   await page.evaluate(() => (location.hash = '#storage'))
   await page.click('button:has-text("Export workspace")')
   const part = page.locator('dialog[open] button:has-text("ZIP part")')

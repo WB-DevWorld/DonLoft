@@ -194,9 +194,11 @@ export default function Delivery({
         )}
       </main>
       <footer>
-        <button className="btn" onClick={() => go(signed ? 'private' : 'start')}>
-          Send your own files like this
-        </button>
+        {sent.invitation && (
+          <button className="btn" onClick={() => go(signed ? 'private' : 'start')}>
+            Send your own files like this
+          </button>
+        )}
         <p>Sent with DonLoft. The sender can end this link at any time.</p>
         <ReportLink
           what="link"

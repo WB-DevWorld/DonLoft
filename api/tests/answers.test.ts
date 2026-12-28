@@ -198,3 +198,28 @@ test('one address cannot flood a link', async () => {
   for (let i = 0; i < 31; i++) last = (await answer(link.token, { versionId }, {}, '10.9.9.9')).statusCode
   assert.equal(last, 429)
 })
+
+test('an answer waits for the owner until they saw it or there is a newer version', async () => {
+  const o = await owner('waits')
+  const { token } = await o.link({ mode: 'latest' })
+  const waits = async () =>
+    (await t.app.inject({ method: 'GET', url: '/v1/waiting', headers: { 'x-dev-person': 'waits' } })).json().items as {
+      kind: string; name: string; who: string; count: number; answer: string; at: string
+    }[]
+  const say = async (body: object) => assert.equal((await answer(token, { versionId: await o.version(), ...body })).statusCode, 201)
+  const list = async () => (await waits()).map((x) => [x.kind, x.name, x.who, x.count, x.answer])
+  await say({ answer: 'changes', note: 'Darker' })
+  assert.deepEqual(await list(), [['answers', 'logo.txt', 'Kofi', 1, 'changes']])
+  await say({ name: 'Esi' })
+  assert.deepEqual(await list(), [['answers', 'logo.txt', 'Esi', 2, 'approved']], 'the newest one is named')
+  const seen = await t.app.inject({
+    method: 'POST', url: '/v1/waiting/seen', headers: { 'x-dev-person': 'waits', 'idempotency-key': randomUUID() },
+    payload: { scopeId: o.s, kind: 'answers', itemId: o.id, until: (await waits())[0]!.at },
+  })
+  assert.equal(seen.statusCode, 204, seen.body)
+  assert.deepEqual(await list(), [])
+  await say({ answer: 'changes', note: 'Darker still' })
+  assert.equal((await list()).length, 1)
+  await o.replace('second')
+  assert.deepEqual(await list(), [], 'the new version is the reply')
+})

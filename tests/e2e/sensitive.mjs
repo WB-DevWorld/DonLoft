@@ -81,7 +81,7 @@ try {
     await page.goto(WEB + '/#signin')
     await page.fill('input', name)
     await page.click('button:has-text("Continue")')
-    await page.waitForSelector(`text=Welcome back, ${name}`)
+    await page.waitForSelector(`text=/Welcome( back)?, ${name}/`)
     return page
   }
   // An address set while the page is still starting is put back by the router in WebKit.
@@ -121,7 +121,7 @@ try {
     ['notes.txt', 'Notes'],
   ])
   await file(ama, 'notes.txt').waitFor()
-  await menu(ama, 'passport.txt', '/^Share$/')
+  await menu(ama, 'passport.txt', 'Manage access')
   await ama.click('dialog[open] section[aria-label="Review links"] >> text=Create link')
   const link = await ama.locator('dialog[open] a[href*="#review/"]').evaluate((a) => a.href)
   await ama.click('dialog[open] >> text=Done')
@@ -146,7 +146,7 @@ try {
   assert.equal(await visitor.locator('text=passport.txt').count(), 0)
   await ama.click('button[aria-label="Actions for passport.txt"]')
   await ama.waitForSelector('.popup >> text=Sensitive document')
-  assert.equal(await ama.locator('.popup >> text=/^Publish$/').count(), 0)
+  assert.equal(await ama.locator('.popup >> text=/publication/').count(), 0)
   assert.equal(await ama.locator('.popup >> text=Make available offline').count(), 0)
   await ama.keyboard.press('Escape')
   await shot(ama, 'sensitive-list')
@@ -154,7 +154,10 @@ try {
   // Shared by name only: not with whoever has the link.
   await menu(ama, 'passport.txt', '/^(Share|Manage access)$/')
   await ama.waitForSelector('dialog[open] >> text=can’t have a link that anyone can open')
-  assert.equal(await ama.locator('dialog[open] >> text=Anyone with the link').count(), 0)
+  assert.equal(
+    await ama.locator('dialog[open] >> text=The first person who opens the link').count(),
+    0,
+  )
   await ama.fill('dialog[open] input[type=email]', 'kofi@example.com')
   await ama.click('dialog[open] button:has-text("Create")')
   const invitation = await ama.inputValue('dialog[open] input[aria-label="Invitation link"]')
