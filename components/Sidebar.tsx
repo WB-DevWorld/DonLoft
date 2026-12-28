@@ -1,14 +1,16 @@
 // The workspace sidebar: brand, workspace switcher, page groups, saved views and the storage meter.
 // Moved out of app/page.tsx unchanged.
-import { useEffect, useRef, type MouseEvent } from 'react'
+import { useEffect, useRef, useState, type MouseEvent } from 'react'
 import {
   Activity,
   Bookmark,
   Building2,
+  ChevronDown,
   ChevronsUpDown,
   Clock3,
   Cloud,
   CloudCheck,
+  Ellipsis,
   FolderClosed,
   Gauge,
   Globe2,
@@ -20,6 +22,7 @@ import {
   LayoutGrid,
   Plus,
   Library,
+  Send,
   Shield,
   Star,
   Terminal,
@@ -52,23 +55,73 @@ export const nav: [Page, typeof Star][] = [
   ['Team', Shield],
   ['Operations', Gauge],
 ]
-const groups = [
-  [nav[10], ...nav.slice(0, 3)],
-  [nav[12], nav[13], ...nav.slice(3, 7)],
-  [nav[7], nav[14], nav[8]],
-  nav.slice(15),
+/** A page, or what this person sent: the Shared page from their side. */
+export type Place = Page | 'Sent'
+/** The pages behind each entry of the menu. Every other page is under More. */
+const behind: { name: string; icon: typeof Star; pages: Place[] }[] = [
+  { name: 'Home', icon: House, pages: ['Home'] },
+  {
+    name: 'Files',
+    icon: FolderClosed,
+    pages: ['Private', 'Shared', 'Recent', 'Starred', 'Offline', 'Media', 'Trash'],
+  },
+  { name: 'Sent', icon: Send, pages: ['Sent', 'Public', 'Collections'] },
+  { name: 'Requests', icon: Inbox, pages: ['Requests'] },
+  { name: 'Team', icon: Shield, pages: ['Team'] },
 ]
+const pagesOf = (name: string) => behind.find((x) => x.name === name)!.pages
+const others: Page[] = ['Activity', 'Apps', 'Storage', 'Billing', 'Developers', 'Operations']
+const iconOf = (at: Place) => (at === 'Sent' ? Send : nav.find(([n]) => n === at)![1])
+const words: Partial<Record<Place, string>> = {
+  Sent: 'People and links',
+  Billing: 'Plan & billing',
+}
+
+/** The other pages of the same menu entry, above their content. */
+export function PlaceTabs(p: {
+  at: Place
+  sharedCount: number
+  savedCount: number
+  go: (dest: string) => void
+  openViews: () => void
+}) {
+  const entry = behind.find((x) => x.pages.includes(p.at))
+  if (!entry || entry.pages.length < 2) return null
+  return (
+    <nav className="places" aria-label={'Pages in ' + entry.name}>
+      {entry.pages.map((x) => {
+        const Icon = iconOf(x)
+        return (
+          <button
+            key={x}
+            aria-current={x === p.at ? 'page' : undefined}
+            onClick={() => p.go(x.toLowerCase())}
+          >
+            <Icon />
+            {words[x] ?? x}
+            {x === 'Shared' && p.sharedCount > 0 && <span className="badge">{p.sharedCount}</span>}
+          </button>
+        )
+      })}
+      {entry.name === 'Files' && (
+        <button onClick={p.openViews}>
+          <Bookmark />
+          Saved views
+          {p.savedCount > 0 && <span className="badge">{p.savedCount}</span>}
+        </button>
+      )}
+    </nav>
+  )
+}
 
 export function Sidebar(p: {
   space: Space
-  page: Page
+  page: Place
+  /** Opened over the page, on a small screen. */
+  over: boolean
   searching: boolean
   /** Lines in the list of what waits for this person. */
   waitingCount: number
-  /** Files shared with me that are not in Trash. */
-  sharedCount: number
-  /** Saved views in this workspace. */
-  savedCount: number
   used: number
   limit: number
   connected: boolean
@@ -77,9 +130,12 @@ export function Sidebar(p: {
   go: (dest: string) => void
   switchSpace: (e: MouseEvent<HTMLButtonElement>) => void
   openActivity: () => void
-  openViews: () => void
   openSettings: () => void
 }) {
+  const inOthers = !p.searching && (others as Place[]).includes(p.page)
+  const [more, showMore] = useState<boolean>()
+  // Opened over the page on a phone, it shows everything at once: one press fewer.
+  const open = more ?? (inOthers || p.over)
   // The list is taller than most screens: bring the open page into view.
   const list = useRef<HTMLElement>(null)
   useEffect(() => {
@@ -100,43 +156,49 @@ export function Sidebar(p: {
         <ChevronsUpDown size={16} className="push" />
       </button>
       <nav ref={list}>
-        {groups.map((g, i) => (
-          <div key={i}>
-            {i !== 0 && (
-              <span className="nav-label">
-                {i === 1 ? 'Library' : i === 2 ? 'Workspace' : 'Consoles'}
-              </span>
-            )}
-            {g
-              .filter(([name]) => name !== 'Operations' || !p.connected || p.operator)
-              .map(([name, Icon]) => (
-                <button
-                  key={name}
-                  aria-current={!p.searching && p.page === name ? 'page' : undefined}
-                  onClick={() =>
-                    name === 'Activity' ? p.openActivity() : p.go(name.toLowerCase())
-                  }
-                >
-                  <Icon />
-                  {name}
-                  {name === 'Home' && p.waitingCount > 0 && (
-                    <span className="badge">
-                      {p.waitingCount}
-                      <span className="sr-only"> waiting for you</span>
-                    </span>
-                  )}
-                  {name === 'Shared' && <span className="badge">{p.sharedCount || ''}</span>}
-                </button>
-              ))}
-            {i === 1 && (
-              <button onClick={p.openViews}>
-                <Bookmark />
-                Saved views
-                {p.savedCount > 0 && <span className="badge">{p.savedCount}</span>}
-              </button>
-            )}
-          </div>
-        ))}
+        <div>
+          {behind.map(({ name, icon: Icon, pages }) => (
+            <button
+              key={name}
+              aria-current={!p.searching && pages.includes(p.page) ? 'page' : undefined}
+              onClick={() => p.go(pages[0]!.toLowerCase())}
+            >
+              <Icon />
+              {name}
+              {name === 'Home' && p.waitingCount > 0 && (
+                <span className="badge">
+                  {p.waitingCount}
+                  <span className="sr-only"> waiting for you</span>
+                </span>
+              )}
+            </button>
+          ))}
+        </div>
+        <div>
+          <button aria-expanded={open} onClick={() => showMore(!open)}>
+            <Ellipsis />
+            More
+            <ChevronDown size={16} className={'push' + (open ? ' turned' : '')} />
+          </button>
+          {open &&
+            others
+              .filter((name) => name !== 'Operations' || !p.connected || p.operator)
+              .map((name) => {
+                const Icon = iconOf(name)
+                return (
+                  <button
+                    key={name}
+                    aria-current={!p.searching && p.page === name ? 'page' : undefined}
+                    onClick={() =>
+                      name === 'Activity' ? p.openActivity() : p.go(name.toLowerCase())
+                    }
+                  >
+                    <Icon />
+                    {words[name] ?? name}
+                  </button>
+                )
+              })}
+        </div>
       </nav>
       <div className="sidebottom">
         <button className="storage" onClick={() => p.go('storage')}>
@@ -162,7 +224,7 @@ export function Sidebar(p: {
 
 /** The phone navigation bar along the bottom of the screen. */
 export function BottomDock(p: {
-  page: Page
+  page: Place
   searching: boolean
   inert: boolean
   go: (dest: string) => void
@@ -173,10 +235,10 @@ export function BottomDock(p: {
       {(
         [
           ['Home', House],
-          ['Private', FolderClosed],
+          ['Files', FolderClosed],
           ['Add', Plus],
-          ['Shared', UsersRound],
-          ['Public', Globe2],
+          ['Sent', Send],
+          ['Requests', Inbox],
         ] as const
       ).map(([name, I]) =>
         name === 'Add' ? (
@@ -186,8 +248,8 @@ export function BottomDock(p: {
         ) : (
           <button
             key={name}
-            aria-current={p.page === name && !p.searching ? 'page' : undefined}
-            onClick={() => p.go(name.toLowerCase())}
+            aria-current={!p.searching && pagesOf(name).includes(p.page) ? 'page' : undefined}
+            onClick={() => p.go(pagesOf(name)[0]!.toLowerCase())}
           >
             <I />
             {name}

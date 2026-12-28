@@ -153,6 +153,7 @@ try {
   const show = (hash) => page.evaluate((h) => (location.hash = h), hash)
   const keep = async (name) => {
     await page.click(`button[aria-label="Actions for ${name}"]`)
+    await page.click('.popup >> text="More"')
     await page.click('.popup >> text="Make available offline"')
   }
   await page.goto(WEB + '/#signin')
@@ -410,6 +411,7 @@ try {
   await member.waitForSelector('.tile-main[title="plan.txt"]')
   ended = true
   await member.click('button[aria-label="Actions for plan.txt"]')
+  await member.click('.popup >> text="More"')
   // The whole menu fits on the screen, its last action included.
   const lowest = await member.locator('.popup button').last().boundingBox()
   assert.ok(lowest.y + lowest.height <= member.viewportSize().height, 'the menu fits')

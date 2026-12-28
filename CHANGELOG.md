@@ -22,6 +22,8 @@ What changed for people, newest first. DonLoft has **no public release**: everyt
 - One **Send** button with three ways: send a link, invite a person, or publish. Everything that was shared stays under Manage access, in the menu of every file
 - An invitation for "anyone with the link" is now called "the first person who opens the link", which is what it always was
 - An open page shows what other people did without being loaded again
+- The menu has five places: Home, Files, Sent, Requests and Team. Every other page is a tab at the top of Files or Sent, or under More
+- A file's menu starts with what people do most: Send, Download, Manage access, Rename, Move and Trash. The rest is under More
 - The dot on the bell lights only for what somebody else did
 - The browser's Back button closes an open window, preview or menu and stays on the page
 - Somebody who opens an invitation reads that they were invited before they sign in

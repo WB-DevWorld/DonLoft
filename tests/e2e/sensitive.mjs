@@ -104,6 +104,7 @@ try {
     page.locator(`.tile-main[title="${name}"], button[aria-label="Open ${name}"]`)
   const menu = async (page, name, action) => {
     await page.click(`button[aria-label="Actions for ${name}"]`)
+    await (await page.$('.popup >> text="More"'))?.click()
     await page.click(`.popup >> text=${action}`)
   }
   const fits = async (page, what) => {
@@ -145,6 +146,7 @@ try {
   await visitor.waitForSelector('h1:has-text("Link unavailable")')
   assert.equal(await visitor.locator('text=passport.txt').count(), 0)
   await ama.click('button[aria-label="Actions for passport.txt"]')
+  await ama.click('.popup >> text="More"')
   await ama.waitForSelector('.popup >> text=Sensitive document')
   assert.equal(await ama.locator('.popup >> text=/publication/').count(), 0)
   assert.equal(await ama.locator('.popup >> text=Make available offline').count(), 0)
