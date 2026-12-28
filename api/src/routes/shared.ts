@@ -4,7 +4,7 @@ import { noteActivity } from '../activity.ts'
 import { ABOUT, withAbout, type About } from '../about.ts'
 import { actorOf, parse, type Deps } from '../app.ts'
 import type { Queryable } from '../db.ts'
-import { decodeCursor, encodeCursor, ENTRY_COLUMNS, lockTree, type EntryRow } from '../entries.ts'
+import { AfterName, decodeCursor, encodeCursor, ENTRY_COLUMNS, lockTree, type EntryRow } from '../entries.ts'
 import { ApiError, badRequest, conflict } from '../errors.ts'
 import { emit } from '../events.ts'
 import { once } from '../idempotency.ts'
@@ -97,7 +97,7 @@ export const sharedRoutes =
     app.get<{ Params: A; Querystring: Record<string, string> }>('/shared/:accessId/items', async (req) => {
       const actor = actorOf(req)
       const p = parse(ListQuery, req.query)
-      const after = decodeCursor(p.cursor)
+      const after = decodeCursor(p.cursor, AfterName)
       return db.tx(async (q) => {
         const g = await openGrant(q, actor, req.params.accessId, 'viewer')
         const folder = await reachedFolder(q, g, p.parentId ?? null)

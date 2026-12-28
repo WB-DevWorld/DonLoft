@@ -6,7 +6,7 @@ import { actorOf, parse, type Deps } from '../app.ts'
 import { requireEditor, requireRole, requireSharing } from '../auth.ts'
 import type { Queryable } from '../db.ts'
 import { member, roleForItem } from '../departments.ts'
-import { decodeCursor, encodeCursor, liveEntry, lockTree } from '../entries.ts'
+import { AfterTime, decodeCursor, encodeCursor, liveEntry, lockTree } from '../entries.ts'
 import { ApiError, badRequest, notFound } from '../errors.ts'
 import { emit } from '../events.ts'
 import { once } from '../idempotency.ts'
@@ -32,7 +32,6 @@ const SharedQuery = z.object({
   limit: z.coerce.number().int().min(1).max(200).default(200),
 })
 /** The last row's sort key: when it was shared, as PostgreSQL writes it, and its grant. */
-const SharedAfter = z.tuple([z.string().regex(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{6}Z$/), z.uuid()])
 
 const iso = (d: Date | string) => new Date(d).toISOString()
 function grantState(g: Grant, now = new Date()) {
@@ -243,9 +242,7 @@ export const sharingRoutes =
     app.get<{ Querystring: Record<string, string> }>('/shared', async (req) => {
       const actor = actorOf(req)
       const p = parse(SharedQuery, req.query)
-      const cursor = decodeCursor(p.cursor)
-      const after = cursor && SharedAfter.safeParse(cursor)
-      if (after && !after.success) throw badRequest('invalid_cursor', 'This page link is no longer valid.')
+      const after = decodeCursor(p.cursor, AfterTime)
       const r = await db.query<Grant & { sort_at: string; kind: 'file' | 'folder'; revision: number; name: string; shown_version: string | null; bytes: number | null; media_type: string | null; owner: string | null; shared_at: Date; about: About | null }>(
         `SELECT ${GRANT_COLUMNS}, e.kind, e.revision, e.display_name AS name, v.id AS shown_version, c.byte_length AS bytes, c.media_type, o.display_name AS owner, g.created_at AS shared_at,
            to_char(g.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS sort_at,
@@ -259,7 +256,7 @@ export const sharingRoutes =
          WHERE g.principal_id = $1 AND ${LIVE_GRANT} AND (e.kind = 'folder' OR (c.id IS NOT NULL AND ${NOT_TAKEN_DOWN}))
            AND ($2::timestamptz IS NULL OR (g.created_at, g.id) < ($2::timestamptz, $3::uuid))
          ORDER BY g.created_at DESC, g.id DESC LIMIT $4`,
-        [actor.principalId, after?.data[0] ?? null, after?.data[1] ?? null, p.limit + 1],
+        [actor.principalId, after?.[0] ?? null, after?.[1] ?? null, p.limit + 1],
       )
       const rows = r.rows.slice(0, p.limit)
       const last = rows.at(-1)

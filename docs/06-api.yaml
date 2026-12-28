@@ -4486,6 +4486,19 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/OperatorUsage'}
         default: {$ref: '#/components/responses/Error'}
+  /v1/operator/weeks:
+    get:
+      operationId: readWeeklyTotals
+      tags: [Operators]
+      summary: How many people send, and how often it is opened and answered
+      description: Operator. The last 12 weeks, newest first, as totals only. A week begins on Monday, UTC.
+      responses:
+        '200':
+          description: Weekly totals
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/WeeklyTotals'}
+        default: {$ref: '#/components/responses/Error'}
   /v1/operator/plans:
     get:
       operationId: listPlans
@@ -4929,7 +4942,8 @@ components:
         409 conflict, 410 expired, 412 changed since, 413 too large or no storage left, 415 wrong type,
         422 SHA-256 mismatch or a refused file
         (disguised_program, archive_bomb), 428 If-Match missing, 429 too many requests (with Retry-After), 500 a fault in
-        DonLoft, 501 not available on this server, 503 storage unreachable.
+        DonLoft, 501 not available on this server, 503 storage or database unreachable (try again; with
+        Retry-After when it is the database: unavailable).
       content:
         application/json:
           schema: {$ref: '#/components/schemas/Problem'}
@@ -5650,6 +5664,27 @@ components:
         jobs:
           type: array
           items: {type: object, additionalProperties: false, required: [name, failures], properties: {name: {type: string}, failures: {type: integer}, finishedSecondsAgo: {type: integer}, lastError: {type: string}}}
+    WeeklyTotals:
+      type: object
+      additionalProperties: false
+      required: [openedSince, weeks]
+      properties:
+        openedSince: {type: string, format: date-time, description: When DonLoft began to count opened review links.}
+        weeks:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [from, complete, firstSends, opened, answered, sentAgain, sentAgainFinal, payingStayed]
+            properties:
+              from: {type: string, format: date, description: The Monday it begins on.}
+              complete: {type: boolean}
+              firstSends: {type: integer, minimum: 0, description: People who shared or published something for the first time.}
+              opened: {type: [integer, 'null'], minimum: 0, description: 'Links, invitations and pages opened for the first time. Null: not counted yet.'}
+              answered: {type: integer, minimum: 0, description: Files that visitors commented on and file requests that received files.}
+              sentAgain: {type: integer, minimum: 0, description: 'Of firstSends, the people who sent again on a later day within 14 days.'}
+              sentAgainFinal: {type: boolean, description: Whether those 14 days are over for all of them.}
+              payingStayed: {type: 'null', description: Paying customers who stayed. Not known while DonLoft gets no payment records.}
     OperatorUsage:
       type: object
       additionalProperties: false

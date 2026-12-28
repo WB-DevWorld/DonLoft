@@ -9,6 +9,12 @@ What changed for people, newest first. DonLoft has **no public release**: everyt
 **Added**
 - With object storage, files deleted for good stay locked away at the storage provider for 30 days, so a serious mistake or an attack can be undone. Nobody can open them meanwhile. Off until DonLoft has its storage
 - One script makes the storage for production ([guide](docs/ops/production-storage.md))
+- Operators see in five weekly totals how many people send, and how much is opened and answered, without names of files or people
+
+**Changed**
+- DonLoft stays up while its database restarts. For those seconds it asks you to try again, and then goes on by itself
+- A broken page link or unusable text is refused with a reason, instead of "something went wrong"
+- Limits on too many requests count visitors who go past Cloudflare by their real address
 
 **Fixed**
 - A database restore that fails no longer writes people's data into the log

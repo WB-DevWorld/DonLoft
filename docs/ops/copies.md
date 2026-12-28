@@ -23,7 +23,7 @@ webhook may arrive twice, which its contract allows (`docs/30-webhooks.md`).
 1. **Storage.** Every copy must see the same files. On one server they can share the `objects`
    volume. On several servers use object storage (`storage.md`), and move files still on the old
    disk first.
-2. **Database connections.** Each copy opens up to 10. PostgreSQL allows 100 by default.
+2. **Database connections.** Each copy opens up to 10, and one more while it applies migrations. PostgreSQL allows 100 by default.
 3. **Traffic.** Check that Caddy sends requests to every copy; its `dynamic a` upstreams look the
    name up again as copies come and go.
 4. **Memory.** Each copy makes one photo's sizes at a time, so two copies can do two at once.

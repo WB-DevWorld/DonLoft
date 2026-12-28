@@ -33,6 +33,22 @@ Changes an operator makes are written to `audit_event`. File names, contents and
   - Counting began when migration 0026 ran on that server. The pages say so, rather than show 0.
 - Months are UTC calendar months. A month still running is averaged over the days so far.
 
+## Weekly use, in totals
+
+Operations, Weekly use shows the last 12 weeks (from Monday, UTC) in five numbers (`api/src/weeks.ts`):
+
+| Number | Counts |
+| --- | --- |
+| Sent for the first time | People who shared or published something for the first time: access, invitation, review link, public page or gallery. Giving a file to an app does not count |
+| Sent again | Of those, who did it again on a later day within 14 days. "So far" until the 14 days are over for all |
+| Opened | Review links, invitations and public pages opened for the first time, by anyone, the sender included. Links count from the day migration 0076 ran; earlier weeks say "Not counted" |
+| Answered | Files a visitor commented on, and file requests that received files. Each once a week |
+| Paying and stayed | "Not known" until Shop sends payment records |
+
+They are totals from records DonLoft keeps anyway. The one thing added is the time at which a review link was
+first opened, without who. No names of files, people or workspaces are in the answer, nothing is sent to an outside service, and
+when an account closes, its part leaves the past weeks too.
+
 ## Plan limits
 
 A plan has a name, a storage limit, an optional largest file and an optional number of days in Trash. A workspace without one has the

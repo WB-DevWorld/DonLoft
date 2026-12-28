@@ -586,6 +586,20 @@ export type OperatorUsage = {
   workspaceCount: number
   workspaces: WorkspaceUsage[]
 }
+/** Five totals a week, newest first. Null is not known, never none. */
+export type WeeklyTotals = {
+  openedSince: string
+  weeks: {
+    from: string
+    complete: boolean
+    firstSends: number
+    opened: number | null
+    answered: number
+    sentAgain: number
+    sentAgainFinal: boolean
+    payingStayed: null
+  }[]
+}
 export type PlanLimits = {
   name: string
   storageBytes: number
@@ -1099,6 +1113,7 @@ export function apiClient({ base, person, csrf, onEnded, fetch: f = fetch }: Api
         'POST',
         `/operator/storage/damage/${workspaceId}/${copyId}/delete`,
       ),
+    weeklyTotals: () => json<WeeklyTotals>('GET', '/operator/weeks'),
     plans: () => json<PlanList>('GET', '/operator/plans'),
     savePlan: (id: string, body: PlanLimits) =>
       json<PlanRecord>('PUT', `/operator/plans/${id}`, { body }),

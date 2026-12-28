@@ -41,12 +41,12 @@ export const exportRoutes =
       const { scopeId } = req.params
       return db.tx(async (q) => {
         await requireRole(q, actor, scopeId, 'owner', 'read')
-        const after = decodeCursor(p.cursor)
+        const after = decodeCursor(p.cursor, z.tuple([z.uuid()]))
         const r = await q.query<EntryRow & { hidden_at: Date | string | null }>(
           `SELECT ${ENTRY_COLUMNS}, kept.trashed_at AS hidden_at
            FROM ${ENTRY_FROM} CROSS JOIN ${KEPT}
            WHERE e.scope_id = $1 AND NOT kept.gone AND ($2::uuid IS NULL OR e.id > $2::uuid) ORDER BY e.id LIMIT $3`,
-          [scopeId, after ? after[0] : null, p.limit + 1],
+          [scopeId, after?.[0] ?? null, p.limit + 1],
         )
         const rows = r.rows.slice(0, p.limit)
         const ids = rows.map((e) => e.id)

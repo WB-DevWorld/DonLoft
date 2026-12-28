@@ -7,6 +7,11 @@
 			request>headers delete
 		}
 	}
+	# Keep the address that the hosting platform's proxy was called from, so that the API can see
+	# whether a request came through Cloudflare (api/src/cloudflare.ts). Nobody else is believed.
+	servers {
+		trusted_proxies static private_ranges
+	}
 }
 
 # SITE_ADDRESS is the host name (Caddy gets HTTPS itself) or :80 behind another proxy.

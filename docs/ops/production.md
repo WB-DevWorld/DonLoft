@@ -106,8 +106,13 @@ the path, so it would also count `/p/` pages of the other sites. Custom rules ca
 Do these before opening. The names of settings and the limits of each plan are from Cloudflare's documentation on
 26 December 2026. None of it has been tried on DonLoft yet.
 
-1. **Let only Cloudflare reach the site.** Otherwise robots go around every rule below, and can also make up the
-   address the API counts by (`cf-connecting-ip`). Use a firewall that lets in only
+1. **Let only Cloudflare reach the site.** Otherwise robots go around every rule below. They cannot make up the
+   address the API counts by: `cf-connecting-ip` counts only on requests from Cloudflare's addresses, and others count by
+   where they came from. That needs the hosting platform's proxy to pass on who called it. If the API's log says
+   `the address limits cannot tell whether requests come through Cloudflare`, it does not, and the header is believed.
+   Cloudflare's list is kept in `api/src/cloudflare.ts`. The weekly CI run compares it with the published one
+   (`scripts/check-cloudflare.mjs`) and opens an issue when they differ: then correct the list and release. Until that release,
+   visitors who arrive through a new address share one limit; nobody is shut out for being unknown. Use a firewall that lets in only
    [Cloudflare's addresses](https://developers.cloudflare.com/fundamentals/concepts/cloudflare-ip-addresses/), or
    [another of its ways](https://developers.cloudflare.com/fundamentals/security/protect-your-origin-server/). On a
    shared server, agree it with the other teams first.

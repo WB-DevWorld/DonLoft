@@ -64,7 +64,7 @@ How to register and test: [AccessLobby runbook](../ops/accesslobby.md).
 | `DONLOFT_RATE_LIMIT_PER_PERSON` | `600` | Requests a minute. `0`: no limit |
 | `DONLOFT_RATE_LIMIT_PER_IP` | `6000` | Requests a minute from one address |
 | `DONLOFT_SIGN_IN_LIMIT_PER_IP` | `120` | Sign-ins started a minute from one address |
-| `DONLOFT_CLIENT_IP_HEADER` | the connection | Header with the visitor's address, such as `cf-connecting-ip`. Set it only if every request passes that proxy; otherwise anyone can write it |
+| `DONLOFT_CLIENT_IP_HEADER` | the connection | Header with the visitor's address, such as `cf-connecting-ip`. `cf-connecting-ip` counts only when the request came from one of [Cloudflare's addresses](../../api/src/cloudflare.ts); set another header only if every request passes that proxy, otherwise anyone can write it |
 
 ## API: storage and file safety
 

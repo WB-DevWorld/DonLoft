@@ -180,7 +180,7 @@ The API can run as [several copies](../ops/copies.md). Staging runs one.
 
 ## Limits of this design
 
-- One database holds records, queues, locks and rate limits. It is simple, and it is the single point of failure.
+- One database holds records, queues, locks and rate limits. It is simple, and it is the single point of failure. When it restarts, the API stays up: it waits a few seconds for connections and single reads, answers 503 `unavailable` with `Retry-After` to the rest, and goes on by itself afterwards (`api/src/db.ts`). A change whose answer was lost is never sent twice by the server.
 - The API sends every byte itself until a bucket with a public address is set, so large downloads use its network and memory.
 - Only public pages (`/p`, `/embed`, `api/src/pages.ts`) are made by the server. Search engines see nothing else, and those only when the owner lets them.
 - The daily ceiling on what links and public pages send (`api/src/traffic.ts`) reads traffic written every ten seconds, so a rush can pass it by that much.

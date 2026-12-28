@@ -5,7 +5,7 @@ import { liftSuspension } from '../account.ts'
 import { actorOf, parse, type Deps } from '../app.ts'
 import type { Queryable } from '../db.ts'
 import { placeHold, releaseHolds } from '../holds.ts'
-import { decodeCursor, encodeCursor, lockTree } from '../entries.ts'
+import { AfterTime, decodeCursor, encodeCursor, lockTree } from '../entries.ts'
 import { badRequest, conflict, notFound } from '../errors.ts'
 import { clientIp, enforce, RateLimiter } from '../ratelimit.ts'
 import { mediaTakedown } from '../media-addresses.ts'
@@ -88,14 +88,6 @@ const TakedownBody = z
 const holdOf = (takedownId: string) => 'takedown:' + takedownId
 const iso = (d: Date | string) => new Date(d).toISOString()
 const SORT_AT = (c: string) => `to_char(${c} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS sort_at`
-const After = z.tuple([z.string().regex(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{6}Z$/), z.uuid()])
-function cursorOf(value: string | undefined) {
-  const c = decodeCursor(value)
-  if (!c) return null
-  const r = After.safeParse(c)
-  if (!r.success) throw badRequest('invalid_cursor', 'This page link is no longer valid.')
-  return r.data
-}
 function page<T extends { sort_at: string; id: string }>(rows: T[], limit: number) {
   const shown = rows.slice(0, limit)
   const last = shown.at(-1)
@@ -412,7 +404,7 @@ export const moderationRoutes =
 
     app.get('/operator/reports', async (req) => {
       const p = parse(ListQuery, req.query)
-      const after = cursorOf(p.cursor)
+      const after = decodeCursor(p.cursor, AfterTime)
       const [r, open] = await Promise.all([
         db.query<ReportRow>(
           `${REPORTS} WHERE r.state = $1 AND ($2::timestamptz IS NULL OR (r.created_at, r.id) < ($2::timestamptz, $3::uuid))
@@ -638,7 +630,7 @@ export const moderationRoutes =
     // The first page of each look leaves a record; reading on does not add another.
     app.get('/operator/audit', async (req) => {
       const p = parse(AuditQuery, req.query)
-      const after = cursorOf(p.cursor)
+      const after = decodeCursor(p.cursor, AfterTime)
       const r = await db.query<AuditRow>(
         `${AUDIT} WHERE ($1::uuid IS NULL OR a.scope_id = $1::uuid) AND ($2::uuid IS NULL OR a.target_id = $2::uuid)
            AND ($3::uuid IS NULL OR a.actor_id = $3::uuid) AND ($4::text IS NULL OR a.action = $4 OR starts_with(a.action, $4 || '.'))

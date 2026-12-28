@@ -66,11 +66,12 @@ export interface LinkRow {
   password_hash: string | null
   max_downloads: number | null
   downloads: number
+  first_opened_at: Date | string | null
   last_download_at: Date | null
 }
 const iso = (d: Date | string) => new Date(d).toISOString()
 const LINK_COLUMNS = `l.id, l.file_id, l.kind, l.token, l.mode, l.version_id, l.name, l.comments, l.expires_at, l.created_at,
-  l.label, l.password_hash, l.max_downloads, l.downloads, l.last_download_at`
+  l.label, l.password_hash, l.max_downloads, l.downloads, l.last_download_at, l.first_opened_at`
 const LIVE = 'l.revoked_at IS NULL AND (l.expires_at IS NULL OR l.expires_at > now())'
 /** The link a file's listing shows, and the one the owner's new shared comments go to, comes first. */
 export const FIRST_REVIEW = 'l.comments DESC, l.created_at DESC, l.id'
@@ -433,6 +434,9 @@ export const linkRoutes =
       const { link, version, name } = await resolveLink(db, req, req.params.token)
       const limited = link.max_downloads !== null
       if (limited && link.downloads >= link.max_downloads! && !wasCounted(req, link, version.id)) throw usedUp()
+      // For the weekly totals (src/weeks.ts): once in the life of a link, and not who.
+      if (link.kind === 'review' && !link.first_opened_at && req.method !== 'HEAD')
+        await db.query('UPDATE file_link SET first_opened_at = now() WHERE scope_id = $1 AND id = $2 AND first_opened_at IS NULL', [link.scope_id, link.id])
       // A public page shows its photo from the public sizes, never from the original.
       const sizes =
         link.kind === 'public' && link.version_id === version.id
