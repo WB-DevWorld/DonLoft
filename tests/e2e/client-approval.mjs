@@ -1,4 +1,4 @@
-/* global location, document */
+/* global location, document, crypto, TextEncoder */
 // End-to-end: a client without an account asks for changes, then approves the next version.
 // Prerequisites: `npm run build` with NEXT_PUBLIC_API_URL=http://127.0.0.1:8797, `npm run build`
 // in api/, and Playwright with Chromium. CI runs this in the e2e job.
