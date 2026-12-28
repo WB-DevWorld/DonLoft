@@ -563,15 +563,15 @@ async function readPicture(
   return whenMade(() => session.api.sharedPreview(access!, itemId!, deviceId(true), width))
 }
 if (connected)
-  setRemoteBlobs(async (src, width) => {
+  setRemoteBlobs(async (src, width, only) => {
     const session = current
     if (src.startsWith('export:')) {
       if (!session) throw Error('Sign in to export your files')
       // Read once into the ZIP, so not worth a place in the page's cache.
       return patiently(() => session.api.exportContent(session.scope, src.slice(7)))
     }
-    if (width && !cache.has(src)) {
-      if (!plain.has(src) && (sizes.get(src) ?? Infinity) > TINY_BYTES) {
+    if (width && (only || !cache.has(src))) {
+      if (!plain.has(src) && (only || (sizes.get(src) ?? Infinity) > TINY_BYTES)) {
         // Starts with the file's own name, so it leaves this page together with the file.
         const key = `${src}#${width}`
         try {
@@ -581,6 +581,7 @@ if (connected)
           plain.add(src)
         }
       }
+      if (only) throw Error('This file has no picture')
       if ((sizes.get(src) ?? 0) > (lessData() ? LESS_DATA_MAX_BYTES : THUMB_MAX_BYTES))
         throw Error('Too large for a thumbnail')
     }

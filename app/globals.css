@@ -682,6 +682,13 @@ hr {
   height: 100%;
   object-fit: cover;
 }
+:is(.tiles, .rows) + :is(.tiles, .rows) {
+  margin-top: 28px;
+}
+.cover.firstpage {
+  object-position: top;
+  background: #fff;
+}
 .tiles .folder .tile-main {
   flex-direction: row;
   align-items: center;

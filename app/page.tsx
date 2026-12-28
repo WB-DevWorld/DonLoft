@@ -114,6 +114,8 @@ import {
   starIntent,
   tagsIntent,
 } from '../lib/intents'
+import { textResults, useTextSearch } from '../lib/textSearch'
+import { TextFound } from '../components/TextFound'
 import { isPublicView, listItems, shown, type Listing } from '../lib/listing'
 import { DEMO_KEY, openModel, resetLocalData } from '../lib/store'
 import {
@@ -941,7 +943,10 @@ export default function Home() {
   }
   const publicView = isPublicView(listing)
   const display = (x: Item): Item => shown(x, publicView)
-  const { results, folders, files, ordered } = listItems(items, listing)
+  const { results, folders, files, ordered: named } = listItems(items, listing)
+  const wording = useTextSearch(connected && online ? remote.current : null, search)
+  const worded = textResults(items, listing, results, wording?.ids ?? [])
+  const ordered = [...named, ...worded]
   const chooseTile = (x: Item, range: boolean) => {
     const index = ordered.findIndex((y) => y.id === selected.at(-1)),
       at = ordered.indexOf(x)
@@ -1229,7 +1234,7 @@ export default function Home() {
       ? mediaOrder.current.map(file).filter((x): x is Item => !!x)
       : home
         ? items.filter((x) => !x.from && !x.folder).sort((a, b) => b.date - a.date)
-        : files
+        : [...files, ...worded]
   ).filter((x) => !x.trash)
   const markRead = () => {
     read(now)
@@ -1638,7 +1643,8 @@ export default function Home() {
               )}
               {results.length > 0 ? (
                 <FileList
-                  {...{ folders, files, ordered, list, compact, searching, sort }}
+                  {...{ folders, files, list, compact, searching, sort }}
+                  ordered={named}
                   tile={one}
                   collapsed={collapsed}
                   collapse={() => fold(!collapsed)}
@@ -1649,7 +1655,7 @@ export default function Home() {
                     remember('dl33-list', l)
                   }}
                 />
-              ) : (
+              ) : worded.length > 0 ? null : (
                 <EmptyPage
                   {...{ page, tab, searching, manage, clear }}
                   inFolder={!!here}
@@ -1657,6 +1663,14 @@ export default function Home() {
                   department={department}
                   upload={() => picker('files')}
                   openPrivate={() => go('private')}
+                />
+              )}
+              {searching && (
+                <TextFound
+                  files={worded}
+                  complete={wording?.complete ?? true}
+                  tile={one}
+                  {...{ list, compact }}
                 />
               )}
             </>
