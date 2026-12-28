@@ -564,7 +564,7 @@ try {
   await page.waitForSelector('text=You’re offline')
   await page.unroute(API + '/**')
   await page.reload()
-  await page.waitForSelector('text=Welcome back')
+  await page.waitForSelector('.shell >> text=note.txt')
   assert.equal(await page.locator('text=Showing your files from your last visit').count(), 0)
 
   // Sign out returns to the website and the next visit asks to sign in.

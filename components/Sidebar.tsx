@@ -1,5 +1,5 @@
 // The workspace sidebar: brand, workspace switcher, page groups, saved views and the storage meter.
-// Moved out of app/page.tsx unchanged.
+// Moved out of the main page (App.tsx) unchanged.
 import { useEffect, useRef, useState, type MouseEvent } from 'react'
 import {
   Activity,

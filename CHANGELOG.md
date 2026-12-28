@@ -15,6 +15,7 @@ What changed for people, newest first. DonLoft has **no public release**: everyt
 - One script makes the storage for production ([guide](docs/ops/production-storage.md))
 - Operators see in five weekly totals how many people send, and how much is opened and answered, without names of files or people. Links with several files and clients' answers count too
 - A review link can ask for approval: whoever opens it approves the exact version they see, or says what should change, without an account ([guide](docs/client-approval.md))
+- Plans, How it works, the Help center and the other pages of the website have addresses of their own, such as `/plans/`, with a title, a description and a picture for shared links. Search engines get a list of them in `sitemap.xml`; staging stays closed to search engines
 - A private page for each client, under your own name and logo: the files you sent them and the files you ask for, at one address and without an account ([guide](docs/client-pages.md))
 - A receipt for everything sent through a link: when it was sent, opened, downloaded, answered and ended, and the exact files, to print or save as a PDF. It never says who opened it ([guide](docs/receipts.md))
 - Send up to 200 files, or a folder, in one link that anyone can open without an account, on a phone too, file by file or all as one ZIP ([guide](docs/35-deliveries.md))
@@ -37,12 +38,14 @@ What changed for people, newest first. DonLoft has **no public release**: everyt
 - A file request takes large files, up to the size the owner's plan allows instead of 25 MB, and more kinds: phone photos, video, Word, Excel, PowerPoint, design files and ZIP. The page shows how far each file is, waits when the connection is lost, and carries on where it stopped, even after it was closed
 - Your own uploads wait when the connection is lost and carry on where they stopped. After the page was closed, choose the same file again and only the rest is sent. The 200 MB limit in Transfers is gone: your plan's limit counts
 - Files with programs or macros inside are refused in file requests ([what is checked](docs/33-file-safety.md))
+- DonLoft opens faster on a slow phone connection: about 2.5 seconds instead of 6.5 for a signed-in person. A large workspace shows its first files while the rest load
 - A site connected to a DonLoft server no longer speaks of samples, simulations or a local workspace. Its guides, release notes and description say what it really does
 
 **Fixed**
 - A database restore that fails no longer writes people's data into the log
 - "Save a copy" in the example collection saves the file to your workspace
 - The "Use less data" setting is readable again
+- The sign-in page no longer appears for a moment when a signed-in person opens a page of DonLoft
 
 ### 26 December 2026
 

@@ -43,11 +43,13 @@
 		}
 		reverse_proxy {$API_UPSTREAM:api:8787}
 	}
-	# Search engines read /p/ pages whose owners let them in; every other answer says noindex itself.
+	# Search engines read the website and the /p/ pages whose owners let them in; every other answer of
+	# the API says noindex itself.
 	handle /robots.txt {
 		header Content-Type text/plain
 		respond "User-agent: *
 Allow: /
+Sitemap: https://{host}/sitemap.xml
 Sitemap: https://{host}/p/sitemap.xml
 "
 	}

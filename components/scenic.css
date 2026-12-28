@@ -275,7 +275,7 @@
   .front-nav {
     gap: 14px;
   }
-  .front-nav > button,
+  .front-nav > :is(button, .to),
   .nav-slot > button {
     font-size: 0.9rem;
   }
@@ -309,6 +309,9 @@
 @media (max-width: 730px) {
   .alpineHome .mast {
     height: 66px;
+  }
+  .alps3::before {
+    background-image: url('/alpine-1200.webp');
   }
   .alps3 {
     padding: 41px 0 47px;

@@ -1,6 +1,4 @@
-'use client'
-import './release.css'
-import dynamic from 'next/dynamic'
+// The app itself: everything but the website. Entry.tsx downloads it when it is needed.
 import { useState, useRef, useEffect, useCallback } from 'react'
 import {
   Library,
@@ -12,7 +10,6 @@ import {
   CloudUpload,
   FolderPlus,
   Upload,
-  X,
 } from 'lucide-react'
 import { Item, Model, Space, uid } from '../lib/types'
 import {
@@ -28,46 +25,29 @@ import {
 } from '../lib/model'
 import { removeBlob, isRemoteSrc } from '../lib/blobs'
 import { publication, linkItem } from '../lib/access'
-import { download } from '../lib/download'
 import { useBackCloses, visit } from '../lib/back'
-import { WaitingList } from '../components/WaitingList'
-import { FileList, SelectionBar } from '../components/FileList'
-import { PageMenu, type MenuState } from '../components/PageMenu'
-import SharedFolder from '../components/SharedFolder'
-import { AccessRequests } from '../components/AccessRequests'
-import { AskAccess, type Wanted } from '../components/AskAccess'
-import { LeaveShared } from '../components/LeaveShared'
-import { PageNote } from '../components/PageNote'
-import { SaveView } from '../components/SaveView'
-import { EmptyPage } from '../components/EmptyPage'
-import { Topbar } from '../components/Topbar'
-import { SignOutDialog } from '../components/SignOut'
-import { SearchFilters } from '../components/SearchFilters'
-import { BottomDock, PlaceTabs, Sidebar, nav, type Place } from '../components/Sidebar'
-import { Tile, Modal, Logo, IconDefs } from '../components/Visual'
-import { Actions, Action } from '../components/Actions'
-import Transfers, { TransferRef } from '../components/Transfers'
+import { WaitingList } from './WaitingList'
+import { FileList, SelectionBar } from './FileList'
+import { PageMenu, type MenuState } from './PageMenu'
+import { AccessRequests } from './AccessRequests'
+import { PageNote } from './PageNote'
+import { EmptyPage } from './EmptyPage'
+import { Topbar } from './Topbar'
+import { BottomDock, PlaceTabs, Sidebar, nav, type Place } from './Sidebar'
+import { Tile, Modal, Logo, IconDefs } from './Visual'
+import type { Action } from './Actions'
+import type { Wanted } from './AskAccess'
+import type { InviteTrouble } from './InviteProblem'
+import { late, loadParts } from './Late'
+import { Opening } from './Entry'
+import Website from './Website'
+import Transfers, { TransferRef } from './Transfers'
 import { canCompare, comparisonChange } from '../lib/compare'
-import AppsPage, { HandOver } from '../components/AppsPage'
-import PickPage from '../components/PickPage'
-import RemotePeople from '../components/RemotePeople'
-import SensitiveDialog from '../components/SensitiveDialog'
 import { departmentOf } from '../lib/departments'
-import DepartmentDialog from '../components/DepartmentDialog'
 import { waysFor } from '../lib/send'
-import ReviewLinks from '../components/ReviewLinks'
-import PageSettings from '../components/PageSettings'
-import { ReportDialog } from '../components/Report'
-import { StaffNotice } from '../components/StaffNotice'
-import Team from '../components/Team'
-import { RestoredDialog } from '../components/EndedSharing'
-import { InviteProblem, type InviteTrouble } from '../components/InviteProblem'
-import Preview from '../components/Preview'
-import { SettingsContent, ActivityPage } from '../components/Pages'
-import { Toast } from '../components/Toast'
-import FrontDoor, { Recipient } from '../components/FrontDoor'
-import { Overview, AppsHub } from '../components/Workspace'
-import StoragePlan from '../components/StoragePlan'
+import { StaffNotice } from './StaffNotice'
+import { Toast } from './Toast'
+import { Overview, AppsHub } from './Workspace'
 import {
   sessionKey,
   workspaceKey,
@@ -77,14 +57,11 @@ import {
   sampleFiles,
   saveSample,
 } from '../lib/journeys'
-import { Collections, Gallery } from '../components/Collections'
 import { collectionUses } from '../lib/collections'
-import { CloseAccount, ClosingNotice } from '../components/CloseAccount'
-import { operatorViews } from '../lib/operator'
-import { Media, Inspector } from '../components/Media'
+import { operatorViews } from '../lib/operator-views'
 import type { FileRequest } from '../lib/requests'
 import { startPage, type SavedView } from '../lib/views'
-import { HomeTools, ViewLibrary } from '../components/Tools3'
+import { installOffer, rememberSigned } from '../lib/opening'
 import { useWorkspace } from '../lib/useWorkspace'
 import { useLinks } from '../lib/useLinks'
 import { sorts, useFilters } from '../lib/useFilters'
@@ -115,7 +92,6 @@ import {
   tagsIntent,
 } from '../lib/intents'
 import { textResults, useTextSearch } from '../lib/textSearch'
-import { TextFound } from '../components/TextFound'
 import { isPublicView, listItems, shown, type Listing } from '../lib/listing'
 import { DEMO_KEY, openModel, resetLocalData } from '../lib/store'
 import { clearSharedIn, sharedWaiting } from '../lib/sharedIn'
@@ -144,31 +120,60 @@ const pageTitles: Record<string, string> = {
   tour: 'How it works',
 }
 const empty: Model = { items: [], events: [] }
-// Pages few people open, and what a link with several files shows: downloaded when they are needed.
-const Developers = dynamic(() => import('../components/Developers'), { ssr: false })
-const Webhooks = dynamic(() => import('../components/Webhooks'), { ssr: false })
-const Delivery = dynamic(() => import('../components/Delivery'), { ssr: false })
-const ClientPage = dynamic(() => import('../components/ClientPage'), { ssr: false })
-const ClientPages = dynamic(() => import('../components/ClientPages'), { ssr: false })
-const Receipt = dynamic(() => import('../components/Receipt'), { ssr: false })
 // Only the people who run DonLoft open these pages, so nobody else downloads them.
-const SendPanel = dynamic(() => import('../components/Send'), { ssr: false })
-const SendWays = dynamic(() => import('../components/Send').then((m) => m.SendWays), { ssr: false })
-const SentLinks = dynamic(() => import('../components/Send').then((m) => m.SentLinks), {
-  ssr: false,
-})
-const SharedIn = dynamic(() => import('../components/SharedIn'), { ssr: false })
-const Requests = dynamic(() => import('../components/Requests').then((m) => m.Requests), {
-  ssr: false,
-})
-const Drop = dynamic(() => import('../components/Requests').then((m) => m.Drop), { ssr: false })
-const Costs = dynamic(() => import('../components/Costs'), { ssr: false })
-const ConsoleView = dynamic(() => import('../components/Console').then((m) => m.ConsoleView), {
-  ssr: false,
-})
-const Operator = dynamic(() => import('../components/Operator'), { ssr: false })
+const Operator = late(() => import('./Operator'), true)
+// What a link shows to a visitor.
+const Recipient = late(() => import('./FrontDoor').then((m) => m.Recipient))
+const Gallery = late(() => import('./Collections').then((m) => m.Gallery))
+const Delivery = late(() => import('./Delivery'))
+const ClientPage = late(() => import('./ClientPage'))
+const Drop = late(() => import('./Requests').then((m) => m.Drop))
+// Pages and dialogs are downloaded when they are first opened, or once the file list is on the
+// screen, so that opening DonLoft does not wait for them.
+const SharedIn = late(() => import('./SharedIn'))
+const Preview = late(() => import('./Preview'))
+const SendPanel = late(() => import('./Send'))
+const SendWays = late(() => import('./Send').then((m) => m.SendWays))
+const SentLinks = late(() => import('./Send').then((m) => m.SentLinks))
+const Receipt = late(() => import('./Receipt'))
+const ClientPages = late(() => import('./ClientPages'))
+const TextFound = late(() => import('./TextFound').then((m) => m.TextFound))
+const SharedFolder = late(() => import('./SharedFolder'))
+const Costs = late(() => import('./Costs'))
+const PickPage = late(() => import('./PickPage'))
+const RemotePeople = late(() => import('./RemotePeople'))
+const SensitiveDialog = late(() => import('./SensitiveDialog'))
+const DepartmentDialog = late(() => import('./DepartmentDialog'))
+const ReviewLinks = late(() => import('./ReviewLinks'))
+const PageSettings = late(() => import('./PageSettings'))
+const Team = late(() => import('./Team'))
+const Developers = late(() => import('./Developers'))
+const Webhooks = late(() => import('./Webhooks'))
+const StoragePlan = late(() => import('./StoragePlan'))
+const AppsPage = late(() => import('./AppsPage'))
+const HandOver = late(() => import('./AppsPage').then((m) => m.HandOver))
+const Actions = late(() => import('./Actions').then((m) => m.Actions))
+const Collections = late(() => import('./Collections').then((m) => m.Collections))
+const ConsoleView = late(() => import('./Console').then((m) => m.ConsoleView))
+const CloseAccount = late(() => import('./CloseAccount').then((m) => m.CloseAccount))
+const ClosingNotice = late(() => import('./CloseAccount').then((m) => m.ClosingNotice))
+const Media = late(() => import('./Media').then((m) => m.Media))
+const Inspector = late(() => import('./Media').then((m) => m.Inspector))
+const Requests = late(() => import('./Requests').then((m) => m.Requests))
+const ReportDialog = late(() => import('./Report').then((m) => m.ReportDialog))
+const RestoredDialog = late(() => import('./EndedSharing').then((m) => m.RestoredDialog))
+const AskAccess = late(() => import('./AskAccess').then((m) => m.AskAccess))
+const InviteProblem = late(() => import('./InviteProblem').then((m) => m.InviteProblem))
+const SettingsContent = late(() => import('./Pages').then((m) => m.SettingsContent))
+const ActivityPage = late(() => import('./Pages').then((m) => m.ActivityPage))
+const HomeTools = late(() => import('./Tools3').then((m) => m.HomeTools))
+const ViewLibrary = late(() => import('./Tools3').then((m) => m.ViewLibrary))
+const SaveView = late(() => import('./SaveView').then((m) => m.SaveView))
+const SearchFilters = late(() => import('./SearchFilters').then((m) => m.SearchFilters))
+const SignOutDialog = late(() => import('./SignOut').then((m) => m.SignOutDialog))
+const LeaveShared = late(() => import('./LeaveShared').then((m) => m.LeaveShared))
 
-export default function Home() {
+export default function App() {
   const [route, setRoute] = useState(''),
     [ready, init] = useState(false),
     [failed, fail] = useState(false)
@@ -616,7 +621,12 @@ export default function Home() {
             if (!s) return
             attach(s)
             setWho(s.name)
-            await reload()
+            await reload({
+              opened: () => {
+                setSigned(true)
+                setSyncing(false)
+              },
+            })
             setSigned(true)
             if (last !== s.space) {
               remember(workspaceKey, s.space)
@@ -629,6 +639,9 @@ export default function Home() {
             const s = remote.current
             if (!mayOpenSnapshot(e, last, s && { scope: s.home }) || !last) {
               remote.current = null
+              // The first files may be on the screen already.
+              setSigned(false)
+              putModel({ ...state.current, items: [] })
               // The sign-in page explains this one, and what to do.
               if (e instanceof ApiProblem && e.code === 'site_password') return
               notify(
@@ -726,25 +739,13 @@ export default function Home() {
     hash()
     online()
     init(true)
-    if ('serviceWorker' in navigator && process.env.NODE_ENV === 'production') {
-      // A new version takes over open tabs at once. Offer a reload, so this tab does not keep
-      // running old code against the new offline files.
-      const hadController = Boolean(navigator.serviceWorker.controller)
-      navigator.serviceWorker.addEventListener('controllerchange', () => {
-        if (hadController) setUpdated(true)
-      })
-      navigator.serviceWorker
-        .register('/sw.js')
-        .then(() => navigator.serviceWorker.ready)
-        .then(() => installed(true))
-        .catch(() => installed(false))
-    }
     window.addEventListener('hashchange', hash)
     window.addEventListener('online', online)
     window.addEventListener('offline', online)
     window.addEventListener('storage', sync)
     window.addEventListener('keydown', keydown)
     window.addEventListener('beforeinstallprompt', before)
+    setInstall(installOffer() ?? null)
     return () => {
       window.removeEventListener('hashchange', hash)
       window.removeEventListener('online', online)
@@ -769,6 +770,34 @@ export default function Home() {
     // Only when the page opens and when somebody signs in or out.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, syncing, signed])
+  // The next visit opens the app at once when someone is signed in, and the website when not.
+  useEffect(() => {
+    if (connected && !syncing) rememberSigned(signed)
+  }, [signed, syncing])
+  // Keeping DonLoft on the device downloads all of it, so that waits until the files are shown.
+  const settledIn = connected ? signed && !syncing && !workspace.filling : ready
+  useEffect(() => {
+    if (!settledIn) return
+    if (!('serviceWorker' in navigator) || process.env.NODE_ENV !== 'production') {
+      loadParts()
+      return
+    }
+    // A new version takes over open tabs at once. Offer a reload, so this tab does not keep
+    // running old code against the new offline files.
+    const hadController = Boolean(navigator.serviceWorker.controller)
+    const changed = () => {
+      if (hadController) setUpdated(true)
+    }
+    navigator.serviceWorker.addEventListener('controllerchange', changed)
+    navigator.serviceWorker
+      .register('/sw.js')
+      .then(() => navigator.serviceWorker.ready)
+      .then(() => installed(true))
+      .catch(() => installed(false))
+      // From the copy on the device, so this costs no second download.
+      .finally(loadParts)
+    return () => navigator.serviceWorker.removeEventListener('controllerchange', changed)
+  }, [settledIn])
   useEffect(() => {
     // Settings and Help open over a page, so their addresses lead there and open them.
     if (!ready || !signed || (section !== 'settings' && section !== 'help')) return
@@ -1005,7 +1034,8 @@ export default function Home() {
       )
       return
     }
-    download(items.map(display), chosen.map(display))
+    import('../lib/download')
+      .then((m) => m.download(items.map(display), chosen.map(display)))
       .then(() => notify('Download requested'))
       .catch((e) => notify(e.message))
   }
@@ -1109,24 +1139,9 @@ export default function Home() {
           connect(dest, o.testName, o.join),
       }
     : {}
-  if (ready && syncing && !publicPages.includes(section))
-    return (
-      <main className="center" aria-busy="true">
-        <p>Opening your files…</p>
-      </main>
-    )
-  if (!ready)
-    return (
-      <FrontDoor
-        route="welcome"
-        signed={false}
-        space="personal"
-        go={go}
-        enter={enter}
-        collect={collect}
-        {...doorSignIn}
-      />
-    )
+  // The address as it was asked for: until the sign-in is known, `section` would be the sign-in page.
+  if (!ready || (syncing && !(route && publicPages.includes(route.split('/')[0]!))))
+    return <Opening says={signed ? 'Opening your files…' : undefined} />
   const requestProps = {
     model,
     space,
@@ -1248,7 +1263,7 @@ export default function Home() {
     )
   if (publicPages.includes(section) || !signed || failed)
     return (
-      <FrontDoor
+      <Website
         key={resolved + route}
         route={failed && section === 'home' ? 'welcome' : resolved}
         signed={signed}
@@ -1552,6 +1567,11 @@ export default function Home() {
               </button>
             )}
           </div>
+          {workspace.filling && (
+            <div className="hint" role="status">
+              Showing your first files. The rest are still loading.
+            </div>
+          )}
           {workspace.unsure && online && !stranded && (
             <div className="hint" role="status">
               DonLoft stopped answering, so this list may be out of date. Checking again.

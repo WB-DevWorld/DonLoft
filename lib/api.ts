@@ -974,8 +974,7 @@ export const ANSWER_MS = 45_000
 const SHARING =
   /\/(access|invites|grants|review-links?|publication|handoffs|collections|requests|marks|deliveries|client-pages)(\/|$)/
 
-/** The API address baked in at build time; empty means the Server page shows setup help. */
-export const configuredApi = (process.env.NEXT_PUBLIC_API_URL ?? '').replace(/\/+$/, '')
+export { configuredApi } from './site'
 
 const hex = (b: ArrayBuffer) =>
   [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('')
@@ -1455,6 +1454,8 @@ export function apiClient({ base, person, csrf, onEnded, fetch: f = fetch }: Api
         view?: 'private' | 'all' | 'starred' | 'trash'
         query?: string
       } = {},
+      /** Called with the first page of a list, and whether there are more. */
+      first?: (items: Entry[], more: boolean) => void,
     ) {
       const items: Entry[] = []
       let cursor: string | undefined
@@ -1468,6 +1469,7 @@ export function apiClient({ base, person, csrf, onEnded, fetch: f = fetch }: Api
           'GET',
           `/scopes/${s}/items?${q}`,
         )
+        if (!cursor) first?.([...page.items], Boolean(page.nextCursor))
         items.push(...page.items)
         cursor = page.nextCursor
       } while (cursor)

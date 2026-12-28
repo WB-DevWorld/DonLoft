@@ -28,7 +28,7 @@
 
 | | |
 | --- | --- |
-| Could be better | [`app/page.tsx`](../../app/page.tsx) had 2,690 lines and held most of the app's state. [PR 92](https://github.com/WB-DevWorld/DonLoft/pull/92) moved the state out; about 1,830 lines are left |
+| Could be better | `app/page.tsx` (now [`components/App.tsx`](../../components/App.tsx)) had 2,690 lines and held most of the app's state. [PR 92](https://github.com/WB-DevWorld/DonLoft/pull/92) moved the state out; about 1,830 lines are left |
 | Why it was weaker | Every web change touches it, so parallel work collides there and small pieces cannot be tested alone. It grew back by about 330 lines within two days of the split |
 | Better way | Move the state to a store with tests, then split by page |
 | Benefit | Smaller changes, fewer conflicts, a faster first load if pages load separately (the last is an expectation, not measured) |

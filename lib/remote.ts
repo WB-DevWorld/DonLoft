@@ -45,15 +45,17 @@ import {
 } from './blobs'
 import { isNoSize, ownPicture, TINY_BYTES, whenMade } from './pictures'
 import type { About } from './about'
+import { connected } from './site'
+import { DEV_PERSON_KEY, earlyFetch } from './opening'
 import { latest, type Activity, type Item, type Model, type Space, type Version } from './types'
 import type { Collection } from './collections'
 import type { FileRequest } from './requests'
 import type { Anchor, Thread } from './annotations'
 
-export const connected = Boolean(configuredApi)
+export { connected }
 
 /** Test sign-in name on servers without AccessLobby (shared with the Server page). */
-export const DEV_PERSON_KEY = 'donloft.server.person'
+export { DEV_PERSON_KEY }
 
 /** The workspace of the person's organization ('cetech' in the app's own names for spaces). */
 export type TeamSpace = { scope: string; name: string; role: Role; suspended?: Blocked }
@@ -140,19 +142,20 @@ export const teamClosed = (e: unknown) =>
 /** The signed-in session, or null when nobody is signed in on this browser. */
 export async function openSession(space: Space = 'personal'): Promise<RemoteSession | null> {
   const stay = deviceStay()
-  const s = await authSession(configuredApi)
+  const f = earlyFetch()
+  const s = await authSession(configuredApi, f)
   let api: Api, csrf: string | undefined
   if (s.mode === 'oidc') {
     if (!s.signedIn) return null
     csrf = s.csrfToken
-    api = apiClient({ base: configuredApi, csrf, onEnded: () => sessionEnded?.(api) })
+    api = apiClient({ base: configuredApi, csrf, onEnded: () => sessionEnded?.(api), fetch: f })
   } else {
     let person = ''
     try {
       person = localStorage.getItem(DEV_PERSON_KEY) ?? ''
     } catch {}
     if (!person) return null
-    api = apiClient({ base: configuredApi, person })
+    api = apiClient({ base: configuredApi, person, fetch: f })
   }
   const [me, scopes, access] = await Promise.all([
     api.me(),
@@ -1109,9 +1112,31 @@ export async function loadWorkspace(
   s: RemoteSession,
   history: Map<string, Revision[]>,
   kept?: () => void,
+  /**
+   * Called once with the files that can be shown before the rest of the workspace has arrived:
+   * the first page of the list and the top folder. `more`: there are files that are not in it.
+   */
+  early?: (some: { items: Item[]; entries: Map<string, Entry> }, more: boolean) => void,
 ) {
+  let whole = false
+  const showSome =
+    early &&
+    ((some: Entry[], more: boolean) => {
+      if (!some.length) return
+      const show = (list: Entry[]) => {
+        if (whole) return
+        const found = new Map(list.map((e) => [e.id, e]))
+        early(
+          { items: [...found.values()].map((e) => itemOf(e, undefined, s)), entries: found },
+          more,
+        )
+      }
+      if (!more) show(some)
+      else
+        s.api.list(s.scope, { view: 'private' }, (top) => show([...top, ...some])).catch(() => {})
+    })
   const [live, trashed, shared, cols, reqs, notes, log] = await Promise.all([
-    s.api.list(s.scope, { view: 'all' }),
+    s.api.list(s.scope, { view: 'all' }, showSome),
     s.api.list(s.scope, { view: 'trash' }),
     // Files other people shared belong to the person, so a team's workspace doesn't list them.
     s.space === 'personal' ? sharedNow(s) : [],
@@ -1120,6 +1145,7 @@ export async function loadWorkspace(
     s.api.threads(s.scope).catch(() => [] as ServerThread[]),
     s.api.activity(s.scope).catch(() => undefined),
   ])
+  whole = true
   const collections: Collection[] = cols.map((c) => ({
     id: c.id,
     space: s.space,

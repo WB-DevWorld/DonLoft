@@ -28,11 +28,11 @@ export default async function Guide(props: Props) {
   return (
     <div className="read3">
       <header>
-        <a href="/#welcome" className="logo">
+        <a href="/" className="logo">
           <img src="/mark.svg" alt="" />
           DonLoft
         </a>
-        <a href="/#help-center">Help center</a>
+        <a href="/help-center/">Help center</a>
         <a href="/#home">Open workspace</a>
       </header>
       <main>

@@ -42,7 +42,7 @@
 
 ## Still demo simulations
 
-The demo build, without an API, still simulates everything, including the CETECH team and the Operations, Costs and Profit pages. The simulations run on browser data in `app/page.tsx` and `components/`.
+The demo build, without an API, still simulates everything, including the CETECH team and the Operations, Costs and Profit pages. The simulations run on browser data in `components/`.
 
 ## Not built yet
 
@@ -57,7 +57,7 @@ Payments and prices, a live S3/B2 bucket, media delivery for video, sound and do
 | Annotation review | `components/Annotations.tsx`, `components/ReviewArt.tsx`, `lib/annotations.ts` | One browser profile, normalized image and PDF regions. Fixed-link discussions require owner consent. |
 | Storage costs | `components/Costs.tsx`, `lib/costs.ts`, `lib/prices.ts`, `lib/publicLookup.mjs` | Local demo roles, optional public AWS and Akamai lookups and AWS or Azure JSON import. No authenticated rate service or billing changes. |
 | Comparison | `components/Compare.tsx`, `components/PdfPage.tsx`, `lib/compare.ts`, `lib/lineDiff.ts` | Local previews with fixed review links and explicit version selection |
-| Entry and workspace | `app/page.tsx`, `components/FrontDoor.tsx`, `components/Workspace.tsx`, `lib/journeys.ts` | Demo profile, separate Personal and CETECH data, no identity verification |
+| Entry and workspace | `components/Entry.tsx`, `components/App.tsx`, `components/Website.tsx`, `components/FrontDoor.tsx`, `components/Workspace.tsx`, `lib/journeys.ts` | Demo profile, separate Personal and CETECH data, no identity verification |
 | Files and media | `lib/model.ts`, `lib/media.ts`, `lib/blobs.ts`, `components/Transfers.tsx` | Browser catalogue and IndexedDB, local transfers only |
 | Sharing and usage | `components/Actions.tsx`, `lib/access.ts`, `lib/usage.ts` | Per-use consent and expiry are simulated. No third party receives a file. |
 | Collections | `components/Collections.tsx`, `lib/collections.ts` | Editable drafts and pinned local editions. Check reconciliation after revocation. |

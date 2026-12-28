@@ -1,5 +1,5 @@
 // What the person is looking for and how the list is shown: search words, filters, order and
-// layout. A saved view is exactly these settings. Moved out of app/page.tsx unchanged.
+// layout. A saved view is exactly these settings. Moved out of the main page (App.tsx) unchanged.
 import { useState } from 'react'
 import type { SavedView } from './views'
 

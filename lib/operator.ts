@@ -17,21 +17,7 @@ import { bytes } from './types'
 export const storageName = (a: { id: string; adapter: string }) =>
   a.adapter === 'disk' ? 'this server’s disk' : a.id
 
-/** Addresses of the operator pages. The last three are planning tools with public prices. */
-export const operatorViews = [
-  'operations',
-  'reports',
-  'support',
-  'records',
-  'limits',
-  'weeks',
-  'placement',
-  'costs',
-  'profit',
-  'calculator',
-  'rates',
-  'providers',
-]
+export { operatorViews } from './operator-views'
 
 export const kindWords: Record<TransferUsage['kind'], string> = {
   files: 'Opened or downloaded by members',
