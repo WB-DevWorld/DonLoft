@@ -36,6 +36,9 @@ export const inUse = (v: string) => `(
     AND i.revoked_at IS NULL AND i.claimed_at IS NULL AND i.expires_at > now())
   OR EXISTS (SELECT 1 FROM file_link l WHERE l.scope_id = ${v}.scope_id AND l.file_id = ${v}.file_id AND l.version_id = ${v}.id
     AND l.revoked_at IS NULL AND (l.expires_at IS NULL OR l.expires_at > now()))
+  OR EXISTS (SELECT 1 FROM delivery_item di JOIN delivery d ON d.scope_id = di.scope_id AND d.id = di.delivery_id
+    WHERE di.scope_id = ${v}.scope_id AND di.file_id = ${v}.file_id AND di.version_id = ${v}.id AND di.removed_at IS NULL
+      AND d.revoked_at IS NULL AND d.expires_at > now())
   OR EXISTS (SELECT 1 FROM file_handoff h WHERE h.scope_id = ${v}.scope_id AND h.file_id = ${v}.file_id AND h.version_id = ${v}.id
     AND h.ended_at IS NULL AND h.expires_at > now())
   -- An app's record uses exactly this version. EXPIRED covers records that use the file as a whole.

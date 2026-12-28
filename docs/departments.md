@@ -20,7 +20,7 @@ Server: `api/src/departments.ts`, `api/src/routes/departments.ts`. Pages: `compo
 
 ## What ends, and when
 
-When a folder becomes a department, when somebody is taken out, when something is moved in, and when a manager becomes an ordinary member, colleagues who are not in the department lose at once: files in it that were shared with them, review links and unused invitations they made for its files, files they gave to apps, and emails about its file requests. Public pages stay. Leaving the team ends every department membership, and coming back does not return it.
+When a folder becomes a department, when somebody is taken out, when something is moved in, and when a manager becomes an ordinary member, colleagues who are not in the department lose at once: files in it that were shared with them, review links and unused invitations they made for its files, its files in [deliveries](35-deliveries.md) they sent, files they gave to apps, and emails about its file requests. Public pages stay. Leaving the team ends every department membership, and coming back does not return it.
 
 ## Rules that are easy to miss
 
