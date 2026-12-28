@@ -126,7 +126,7 @@ test('every route that names an item refuses a colleague outside its department,
   // Someone who only reads in the department has their own stars and nothing else to change.
   await check('reader', (method, short) => method !== 'GET' && short !== 'PUT /items/{}/marks')
   await check('reader', (_m, short) => short === 'GET /items/{}/opens')
-  await check('reader', (_m, short) => short === 'GET /items/{}/answers')
+  await check('reader', (_m, short) => short === 'GET /items/{}/answers' || short === 'GET /items/{}/receipts')
 
   // The refusals say nothing about whether the item exists: the same words as for one that does not.
   const [there, nowhere] = [await call('other', 'GET', `${S}/items/${f.id}`), await call('other', 'GET', `${S}/items/${uuid}`)]

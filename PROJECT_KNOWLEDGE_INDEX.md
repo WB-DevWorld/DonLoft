@@ -41,10 +41,14 @@ DonLoft keeps files for people, teams and other apps. It runs on staging; it has
 | How long files are kept, Trash, versions | [Keeping files](docs/32-keeping-files.md) |
 | Sharing with people, asking for access, leaving a team | [Sharing](docs/33-sharing.md) |
 | Clients approving a file through a link | [Client approval](docs/client-approval.md) |
+| One private page for each client | [Client pages](docs/client-pages.md) |
+| When something sent was opened, downloaded and answered | [Receipts](docs/receipts.md) |
 | Several files or a folder in one link | [Deliveries](docs/35-deliveries.md) |
 | Identity, money and legal files | [Sensitive files](docs/sensitive-files.md) |
 | Folders that only some members of a team can open | [Departments](docs/departments.md) |
 | Virus scanning, file types | [File safety](docs/33-file-safety.md) |
+| Pictures of Office files and PDFs | [Document previews](docs/document-previews.md) |
+| Search inside files | [Text search](docs/text-search.md) |
 | Files that must be kept | [Evidence](docs/32-evidence.md) |
 | Copying a workspace out | [Moving out](docs/32-moving-out.md) |
 | Closing an account | [Closing an account](docs/closing-an-account.md) |

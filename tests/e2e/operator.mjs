@@ -89,7 +89,7 @@ try {
     await page.goto(WEB + '/#signin')
     await page.fill('input', who)
     await page.click('button:has-text("Continue")')
-    await page.waitForSelector(`text=Welcome back, ${who}`)
+    await page.waitForSelector(`text=/Welcome( back)?, ${who}/`)
     return page
   }
   const open = async (page, route, text) => {
@@ -107,6 +107,7 @@ try {
   await open(ama, 'private', 'Private')
   await upload(ama, 'big.txt', 3 * 1024 * 1024)
   await ama.waitForSelector('text=Uploaded big.txt')
+  await ama.click('.sidebar nav button[aria-expanded=false]:has-text("More")')
   assert.equal(await ama.locator('.sidebar nav button:has-text("Operations")').count(), 0)
 
   // Clean up: nothing limits earlier versions until the owner has seen what would go.
@@ -173,6 +174,7 @@ try {
 
   // The operator adds a plan that is smaller than what ama already has.
   const jane = await signIn('jane')
+  await jane.click('.sidebar nav button[aria-expanded=false]:has-text("More")')
   await jane.click('.sidebar nav button:has-text("Operations")')
   await jane.waitForSelector('text=Everything is working')
   await shot(jane, 'health')

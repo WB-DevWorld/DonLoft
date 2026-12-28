@@ -403,6 +403,12 @@ export async function purgeEntries(q: Queryable, scopeId: string, subtree: strin
          AND r.ref_count > 0 AND NOT (r.file_id = ANY($2::uuid[])))`,
     [scopeId, subtree],
   )
+  // Its words go now, not with the next sweep.
+  await q.query(
+    `DELETE FROM content_text t USING file_version v WHERE v.scope_id = $1 AND v.file_id = ANY($2::uuid[]) AND t.scope_id = v.scope_id AND t.content_id = v.content_id
+       AND NOT EXISTS (SELECT 1 FROM placement p WHERE p.scope_id = t.scope_id AND p.content_id = t.content_id AND p.status <> 'retired')`,
+    [scopeId, subtree],
+  )
   await q.query(`DELETE FROM ended_share WHERE scope_id = $1 AND file_id = ANY($2::uuid[])`, [scopeId, subtree])
   // What was said about its versions, the comments on them and clients' answers go with the file.
   await q.query(
@@ -412,6 +418,13 @@ export async function purgeEntries(q: Queryable, scopeId: string, subtree: strin
   )
   await q.query(`DELETE FROM comment_thread WHERE scope_id = $1 AND file_id = ANY($2::uuid[])`, [scopeId, subtree])
   await q.query(`DELETE FROM link_answer WHERE scope_id = $1 AND file_id = ANY($2::uuid[])`, [scopeId, subtree])
+  const items = await q.query(`DELETE FROM delivery_answer_item WHERE scope_id = $1 AND file_id = ANY($2::uuid[])`, [scopeId, subtree])
+  if (items.rowCount)
+    await q.query(
+      `DELETE FROM delivery_answer a WHERE a.scope_id = $1
+         AND NOT EXISTS (SELECT 1 FROM delivery_answer_item i WHERE i.scope_id = a.scope_id AND i.answer_id = a.id)`,
+      [scopeId],
+    )
   await q.query(
     `UPDATE entry SET state = 'purged', trashed_at = NULL, revision = revision + 1, modified_at = now()
      WHERE scope_id = $1 AND id = ANY($2::uuid[])`,

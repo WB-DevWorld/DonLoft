@@ -479,3 +479,27 @@ The five that would help another team most: [1](#1-build-one-real-journey-before
 - **Cause (VERIFIED):** PostgreSQL adds the refused row to its error message. Our tests checked that a failed restore stops and changes nothing, but not what it says.
 - **Outcome:** the script now shows only the table, the line and the error's code. During a restore, the live server doesn't write the refused row to its own log either. The backup test holds an invented row like this and fails with the old script.
 - **Do this:** make each import and restore fail once with invented rows, then search every log for one of them. Let codes and names of tables through, never the message itself.
+
+### 59. One switch for two things turns on the wrong one
+
+- **From:** the document service, 28 December ([document previews](../document-previews.md)).
+- **What happened:** the deploy file said "if any optional container is chosen, tell the API that there is a virus scanner". That was right while the scanner was the only one. With a second optional container, choosing it alone would have made every new file wait for a scanner that did not exist.
+- **Cause (VERIFIED):** the setting was read as yes or no, but it is a list of names.
+- **Outcome:** found while adding the second name, before any deploy. The API now looks for each name, and tests try none, each and both.
+- **Do this:** when you add a second value to a setting, look at everybody who reads it. Test each value alone.
+
+### 60. A kept connection hides who died
+
+- **From:** the same work.
+- **What happened:** DonLoft treats "the service is not there" and "the service died on this file" differently: the first says nothing about the file, the second counts against it. A test that cut the connection got the first answer. A file that kills the service would have been tried for ever.
+- **Cause (VERIFIED):** Node keeps connections open for the next request, and on a kept one nothing says "connected" again.
+- **Outcome:** each request has a connection of its own.
+- **Do this:** test the answer for each way a helper can fail, also dying halfway, after a request that went well.
+
+### 61. A short name in a query can hide the thing it was meant to check
+
+- **From:** approval of an exact version, 28 December ([PR 147](https://github.com/WB-DevWorld/DonLoft/pull/147)).
+- **What happened:** the clean-up asks "does anything still use this version?". The new part of that question used the short name `a` for its own table, and `a` was already the version being checked. The query compared the table with itself, so an approved version was not protected. Nothing failed. The same slip in the next change gave an error, and that is how it was found.
+- **Cause (VERIFIED):** a name inside a sub-query hides the same name outside it, and PostgreSQL gives no warning.
+- **Outcome:** repaired before it was merged. A comment names the letter that is taken, and a test cleans up around an approved version. That test fails without the repair.
+- **Do this:** for every "keep this" rule, write a test that tries to remove the thing, and see it fail once without the rule. Give tables in a sub-query names of two letters or more.

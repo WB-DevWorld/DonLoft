@@ -84,7 +84,7 @@ try {
     await page.goto(WEB + '/#signin')
     await page.fill('input', name)
     await page.click('button:has-text("Continue")')
-    await page.waitForSelector(`text=Welcome back, ${name}`)
+    await page.waitForSelector(`text=/Welcome( back)?, ${name}/`)
     return page
   }
   // An address set while the page is still starting is put back by the router in WebKit.
@@ -171,6 +171,7 @@ try {
   const inside = kojo.url()
   await go(kojo, 'private')
   await kojo.click('button[aria-label="Actions for Finance"]')
+  await kojo.click('.popup >> text="More"')
   await kojo.waitForSelector('.popup >> text="Details & tags"')
   for (const no of ['Rename', 'Move', 'Move to Trash', 'Who can open it'])
     assert.equal(await kojo.locator(`.popup >> text="${no}"`).count(), 0, no)
@@ -205,6 +206,7 @@ try {
   await esi.reload()
   await file(esi, 'Sales').waitFor()
   await ama.click('button[aria-label="Actions for Sales"]')
+  await ama.click('.popup >> text="More"')
   await ama.click('.popup >> text="Make a department"')
   await ama.waitForSelector('text=Everyone you leave out loses this folder when you save.')
   await ama.selectOption('dialog[open] select[aria-label="Access for kojo"]', 'viewer')

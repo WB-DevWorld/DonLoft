@@ -9,6 +9,9 @@ import { liveEntry } from '../entries.ts'
 import { ApiError, conflict } from '../errors.ts'
 import { emit } from '../events.ts'
 import { clientIp, enforce, RateLimiter } from '../ratelimit.ts'
+import { deliveryAnswers } from '../sent-receipts.ts'
+import { resolveDelivery } from '../deliveries.ts'
+import { DELIVERY_FILES } from './deliveries.ts'
 import { resolveLink } from './links.ts'
 
 /**
@@ -16,17 +19,20 @@ import { resolveLink } from './links.ts'
  * they were shown, or asks for changes. The answer is tied to that version and its digest, and is
  * never edited: answering again adds another.
  */
-const NewAnswer = z
+const Said = z
   .object({
     id: z.uuid(),
-    /** The version the visitor was looking at. */
-    versionId: z.uuid(),
     answer: z.enum(['approved', 'changes']),
     name: z.string().trim().min(1).max(80),
     note: z.string().trim().max(2000).optional(),
   })
   .strict()
-  .refine((a) => a.answer === 'approved' || a.note, { path: ['note'], message: 'say what should change' })
+const saysWhat = (a: { answer: string; note?: string }) => a.answer === 'approved' || !!a.note
+const why = { path: ['note'], message: 'say what should change' }
+/** With the version the visitor was looking at. */
+const NewAnswer = Said.extend({ versionId: z.uuid() }).refine(saysWhat, why)
+/** With every version the page of the delivery showed. */
+const DeliveryAnswer = Said.extend({ versionIds: z.array(z.uuid()).min(1).max(DELIVERY_FILES) }).refine(saysWhat, why)
 
 /** Most answers one link can collect, so a leaked link cannot fill the database. */
 const LINK_ANSWERS = 200
@@ -82,5 +88,42 @@ export const answerRoutes =
         return row!
       })
       return reply.code(201).send(toVisitor(saved))
+    })
+
+    // One answer for everything in a delivery, about exactly the files its page showed.
+    app.post<{ Params: { token: string } }>('/links/delivery/:token/answers', async (req, reply) => {
+      const body = parse(DeliveryAnswer, req.body)
+      await enforce(perIp, clientIp(req, config.clientIpHeader))
+      const saved = await db.tx(async (q) => {
+        const { delivery: d, files } = await resolveDelivery(q, req, req.params.token)
+        if (!d.answers) throw new ApiError(404, 'answers_off', 'This link does not ask for an answer.')
+        await q.query(`SELECT 1 FROM delivery WHERE scope_id = $1 AND id = $2 FOR UPDATE`, [d.scope_id, d.id])
+        const all = await deliveryAnswers(q, d.scope_id, d.id)
+        const before = all.find((a) => a.id === body.id.toLowerCase())
+        if (before) {
+          if (before.answer !== body.answer) throw conflict('duplicate', 'That answer was already saved.')
+          return before
+        }
+        const shown = new Set(body.versionIds.map((v) => v.toLowerCase()))
+        if (shown.size !== files.length || files.some((f) => !shown.has(f.version.id)))
+          throw conflict('files_changed', 'The files in this link have changed. Look at them again before you answer.')
+        if (all.length >= LINK_ANSWERS) throw conflict('link_full', 'This link has reached its limit of answers.')
+        const r = await q.query(
+          `INSERT INTO delivery_answer (scope_id, id, delivery_id, answer, name, note) VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT DO NOTHING`,
+          [d.scope_id, body.id, d.id, body.answer, body.name, body.note || null],
+        )
+        if (!r.rowCount) throw conflict('duplicate', 'That answer was already saved.')
+        await q.query(
+          `INSERT INTO delivery_answer_item (scope_id, answer_id, file_id, version_id, sha256, name)
+           SELECT i.scope_id, $3, i.file_id, i.version_id, c.sha256, i.name FROM delivery_item i
+           JOIN file_version v ON v.scope_id = i.scope_id AND v.id = i.version_id JOIN content c ON c.scope_id = v.scope_id AND c.id = v.content_id
+           WHERE i.scope_id = $1 AND i.delivery_id = $2 AND i.version_id = ANY($4::uuid[])`,
+          [d.scope_id, d.id, body.id, files.map((f) => f.version.id)],
+        )
+        const only = files.length === 1 ? files[0]!.item.file_id : null
+        await noteActivity(q, d.scope_id, null, body.answer === 'approved' ? 'delivery.approved' : 'delivery.changes', only, {}, d.title)
+        return (await deliveryAnswers(q, d.scope_id, d.id)).find((a) => a.id === body.id.toLowerCase())!
+      })
+      return reply.code(201).send({ answer: saved.answer, name: saved.name, createdAt: saved.createdAt })
     })
   }

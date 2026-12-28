@@ -3,12 +3,26 @@
   display: grid;
   gap: 14px;
   padding: 20px;
-  border: 1px solid #c9d5e6;
+  border: 1px solid var(--line);
   border-radius: 16px;
-  background: #fff;
+  background: var(--surface);
 }
 .recipient .link-answer h2 {
   font-size: 1.25rem;
+}
+.dlv .link-answer {
+  margin-top: 26px;
+}
+.dlv .link-answer h2 {
+  margin: 0;
+}
+.dlv .link-answer .front-ctas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.dlv .link-answer .btn {
+  min-height: 48px;
 }
 .link-answer p {
   overflow-wrap: anywhere;

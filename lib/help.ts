@@ -77,6 +77,12 @@ export const serverAnswers: Record<string, string> = {
   'How do I report something harmful?':
     'Choose Report on the page the link opened. For a file someone shared with you, use Report to DonLoft in its menu. A person at DonLoft looks at it. The owner is not told who reported it.',
 }
+const serverOnly = [
+  [
+    'How do I send several files at once?',
+    'Select the files, or open the menu of a folder, and choose Send. Anyone with the link can open and download them without an account, one by one or all as a ZIP. They get the files as they were when you made the link. It ends after 1, 7 or 30 days, or when you withdraw it.',
+  ],
+]
 /** The questions and answers for this kind of build. */
 export const faqsFor = (connected: boolean) =>
-  connected ? demoFaqs.map(([q, a]) => [q, serverAnswers[q] ?? a]) : demoFaqs
+  connected ? [...serverOnly, ...demoFaqs.map(([q, a]) => [q, serverAnswers[q] ?? a])] : demoFaqs

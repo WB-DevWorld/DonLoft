@@ -29,6 +29,8 @@
 | Link passwords | Salted scrypt; 10 tries in 10 minutes from one address, 200 an hour for one link | `api/src/linkpass.ts` |
 | Answers from clients | Taken only through a live link that asks for one, after its password; tied to the version's SHA-256; 30 an hour from one address, 200 for one link. **A typed name proves nothing about who answered** | `api/src/routes/answers.ts` |
 | Several files in one link | Always ends within 30 days, fixes each version, and leaves out sensitive, unchecked and blocked files. One function checks every opening | [Deliveries](../35-deliveries.md) |
+| Client pages | Lead only to links that check again, show nothing that ended, and hold nothing from a department. The sender's name and logo are not checked, so a page can be reported and blocked | [Client pages](../client-pages.md) |
+| Receipts | How often and when a link was opened, never by whom: no address or browser is stored. Only people who may edit the files see them | [Receipts](../receipts.md) |
 | Keys customers lend | Encrypted, kept 7 days at most, deleted when the copy ends | `api/src/sealed.ts`, `api/src/moving-out.ts` |
 | Webhooks | Signed; public addresses only | `api/src/webhooks.ts` |
 | What pages may load | A content security policy, the same text in both proxies, tested. Inline scripts are allowed, because the static export needs them | `scripts/csp.mjs` |
@@ -36,6 +38,8 @@
 | Search engines | API answers carry `noindex`, except public pages whose owner lets search engines in | `api/src/app.ts`, `api/src/routes/pages.ts` |
 | Other websites | No page may be framed, except `/embed` pages on the websites the owner allowed | `api/src/pages.ts` |
 | Uploaded files | The real type is read from the bytes; disguised programs and archive bombs are refused; a virus scanner can be switched on | [File safety](../33-file-safety.md) |
+| Office files | Opened only in a container without a network, keys or rights | [Document previews](../document-previews.md) |
+| Search inside files | Only what the person may open, never what is in a marked file | [Text search](../text-search.md) |
 | SQL | Parameters only | `api/src` |
 | Staff | See states and sizes, not contents or file names. Each action leaves a record | `api/src/routes/moderation.ts` |
 | Evidence | Held files cannot be deleted; the database refuses too | [Evidence](../32-evidence.md) |

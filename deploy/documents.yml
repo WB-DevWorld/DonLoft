@@ -1,0 +1,43 @@
+# The closed service that opens documents (docs/document-previews.md), one definition for every deploy.
+# Off until the deploy's environment names it: COMPOSE_PROFILES=documents (or scanner,documents).
+#
+# It opens files made by strangers, so it has no network, no keys, no disk that lasts and no rights. The
+# API reaches it over a socket in the volume `documents`.
+services:
+  documents:
+    image: ${DONLOFT_DOCUMENTS_IMAGE:-donloft-documents}
+    build: ./documents
+    restart: unless-stopped
+    # As every other container (docs/ops/monitoring.md).
+    logging:
+      driver: json-file
+      options: { max-size: 10m, max-file: '5' }
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    # Its working files are in memory too, and count.
+    mem_limit: 1536m
+    memswap_limit: 1536m
+    pids_limit: 200
+    cpus: 1
+    # Ends what a program it started leaves behind.
+    init: true
+    tmpfs:
+      - /tmp:size=512m,mode=1777,noexec,nosuid,nodev
+    volumes:
+      - documents:/run/documents
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "require('http').get({socketPath:'/run/documents/socket',path:'/health'},r=>process.exit(r.statusCode===200?0:1)).on('error',()=>process.exit(1))",
+        ]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+volumes:
+  documents:

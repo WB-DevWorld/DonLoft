@@ -4,16 +4,18 @@ import { readCookie } from './oidc.ts'
 
 /**
  * Passwords and counted downloads on review links (migration 0052). A visitor has no account, so
- * what they have already done is kept in their browser as two signed cookies, sent only to that
- * link's own address:
+ * what they have already done is kept in their browser as signed cookies, sent only to that link's
+ * own address:
  * - the password was right, for OPENED_HOURS;
  * - this version was already counted as a download, for COUNTED_SECONDS, so that a paused video or
- *   an interrupted download does not count again.
+ *   an interrupted download does not count again;
+ * - this visit was already counted for the receipt.
  */
 const OPENED_HOURS = 12
 const COUNTED_SECONDS = 3600
 const OPENED_COOKIE = 'donloft_link_open'
 const COUNTED_COOKIE = 'donloft_link_counted'
+const SEEN_COOKIE = 'donloft_link_seen'
 
 export interface Passable {
   /** The part of its address after /v1/links/. */
@@ -60,6 +62,10 @@ function give(reply: FastifyReply, l: Passable, cookie: string, what: string, se
 export const gavePassword = (req: FastifyRequest, l: Passable) => holds(req, l, OPENED_COOKIE, 'password')
 export const rememberPassword = (reply: FastifyReply, l: Passable, secure: boolean) =>
   give(reply, l, OPENED_COOKIE, 'password', OPENED_HOURS * 3600, secure)
+/** For the receipt (sent-receipts.ts): loading the page again within the hour is the same visit. */
+export const wasSeen = (req: FastifyRequest, l: Passable) => holds(req, l, SEEN_COOKIE, 'seen')
+export const rememberSeen = (reply: FastifyReply, l: Passable, secure: boolean) =>
+  give(reply, l, SEEN_COOKIE, 'seen', COUNTED_SECONDS, secure)
 export const wasCounted = (req: FastifyRequest, l: Passable, versionId: string) => holds(req, l, COUNTED_COOKIE, `counted:${versionId}`)
 export const rememberCounted = (reply: FastifyReply, l: Passable, versionId: string, secure: boolean, seconds = COUNTED_SECONDS) =>
   give(reply, l, COUNTED_COOKIE, `counted:${versionId}`, seconds, secure)

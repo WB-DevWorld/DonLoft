@@ -127,6 +127,7 @@ export function clearAccess(): Partial<Item> {
     publishedName: undefined,
     apps: [],
     appUses: [],
+    sent: undefined,
   }
 }
 
@@ -136,6 +137,7 @@ export function audience(x: Item, now = Date.now()) {
   const apps = appUses(x, now).filter((a) => a.status === 'Active').length
   return [
     people ? people + (people === 1 ? ' person' : ' people') : '',
+    x.sent ? (x.sent === 1 ? 'Link' : x.sent + ' links') : '',
     liveReview(x, now) ? 'Review link' : '',
     x.publicId ? (pinnedNumber(x) ? 'Public v' + pinnedNumber(x) : 'Publication unavailable') : '',
     apps ? apps + (apps === 1 ? ' app use' : ' app uses') : '',

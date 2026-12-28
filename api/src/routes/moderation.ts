@@ -11,6 +11,7 @@ import { clientIp, enforce, RateLimiter } from '../ratelimit.ts'
 import { mediaTakedown } from '../media-addresses.ts'
 import { openGrant } from '../shares.ts'
 import { REASONS } from '../takedown.ts'
+import { resolveClientPage } from '../client-pages.ts'
 import { resolveDelivery } from '../deliveries.ts'
 import { openDrop } from '../drops.ts'
 import { gallery } from './collections.ts'
@@ -39,13 +40,13 @@ const ReportBody = z
 /** In a shared folder, `itemId` is the file the report is about. */
 const SharedReport = ReportBody.extend({ itemId: z.uuid().optional() })
 type Report = z.infer<typeof ReportBody>
-type Target = 'file' | 'collection' | 'request' | 'delivery'
+type Target = 'file' | 'collection' | 'request' | 'delivery' | 'client'
 interface Seen {
   scopeId: string
   kind: Target
   id: string
   versionId?: string
-  via: 'public' | 'review' | 'gallery' | 'request' | 'shared' | 'delivery'
+  via: 'public' | 'review' | 'gallery' | 'request' | 'shared' | 'delivery' | 'client'
   name: string
   token?: string
   reporter?: string
@@ -74,7 +75,7 @@ const Note = z.string().trim().max(1000)
 const CloseBody = z.object({ note: Note.default('') }).strict()
 const TakedownBody = z
   .object({
-    kind: z.enum(['file', 'collection', 'request', 'delivery', 'workspace']),
+    kind: z.enum(['file', 'collection', 'request', 'delivery', 'client', 'workspace']),
     workspaceId: z.uuid(),
     targetId: z.uuid(),
     reason: Reason,
@@ -183,6 +184,13 @@ export const reportRoutes =
           : { ...seen, kind: 'delivery', id: delivery.id, name: delivery.title },
         body,
       )
+      return reply.code(201).send(received)
+    })
+    app.post<T>('/links/client/:token/report', async (req, reply) => {
+      await limited(req)
+      const body = parse(ReportBody, req.body)
+      const p = await resolveClientPage(db, req, req.params.token)
+      await saveReport(db, { scopeId: p.scope_id, kind: 'client', id: p.id, via: 'client', name: `${p.sender}, for ${p.name}`, token: p.token }, body)
       return reply.code(201).send(received)
     })
     // A file someone shared with the signed-in person, itself or in a folder.
@@ -445,7 +453,7 @@ export const moderationRoutes =
         if (!r) throw notFound()
         await audit(q, req, 'report.open', r.scope_id, r.id)
         const file = r.target_kind === 'file' ? await fileFor(q, r.scope_id, r.target_id) : undefined
-        const page = { public: 'public', review: 'review', gallery: 'gallery', request: 'drop', delivery: 'delivery', shared: '' }[r.via]
+        const page = { public: 'public', review: 'review', gallery: 'gallery', request: 'drop', delivery: 'delivery', client: 'client', shared: '' }[r.via]
         return {
           ...toReport(r),
           name: r.name,
@@ -508,7 +516,9 @@ export const moderationRoutes =
           const t = await q.query<{ title: string | null }>(
             b.kind === 'collection'
               ? `SELECT coalesce(published, draft) ->> 'title' AS title FROM collection WHERE scope_id = $1 AND id = $2`
-              : `SELECT title FROM ${b.kind === 'request' ? 'file_request' : 'delivery'} WHERE scope_id = $1 AND id = $2`,
+              : b.kind === 'client'
+                ? 'SELECT name AS title FROM client_page WHERE scope_id = $1 AND id = $2'
+                : `SELECT title FROM ${b.kind === 'request' ? 'file_request' : 'delivery'} WHERE scope_id = $1 AND id = $2`,
             [b.workspaceId, b.targetId],
           )
           if (!t.rows[0]) throw notFound()
@@ -585,7 +595,7 @@ export const moderationRoutes =
       return db.tx(async (q) => {
         const uuid = z.uuid().safeParse(key).success
         let scope: string | undefined, fileId: string | undefined, uploadId: string | undefined
-        let place: { kind: 'collection' | 'request' | 'delivery'; id: string } | undefined
+        let place: { kind: 'collection' | 'request' | 'delivery' | 'client'; id: string } | undefined
         let byRequest = false
         const one = async (sql: string) => (await q.query<{ scope_id: string; id: string }>(sql, [key])).rows[0]
         if (uuid) {
@@ -618,7 +628,9 @@ export const moderationRoutes =
           if (request) place = { kind: 'request', id: request.id }
           const delivery = link || collection || request ? undefined : await one('SELECT scope_id, id FROM delivery WHERE token = $1')
           if (delivery) place = { kind: 'delivery', id: delivery.id }
-          scope = (link ?? collection ?? request ?? delivery)?.scope_id
+          const client = link || collection || request || delivery ? undefined : await one('SELECT scope_id, id FROM client_page WHERE token = $1')
+          if (client) place = { kind: 'client', id: client.id }
+          scope = (link ?? collection ?? request ?? delivery ?? client)?.scope_id
         }
         if (!scope) throw notFound()
         await audit(q, req, 'support.lookup', scope, uploadId ?? fileId ?? place?.id ?? scope)

@@ -20,12 +20,14 @@ export const viaWords = {
   request: 'File request',
   shared: 'Shared with the reporter',
   delivery: 'Several files in one link',
+  client: 'Client page',
 }
 export const targetWords: Record<TargetKind | 'workspace', string> = {
   file: 'file',
   collection: 'collection',
   request: 'file request',
   delivery: 'link with several files',
+  client: 'client page',
   workspace: 'workspace',
 }
 

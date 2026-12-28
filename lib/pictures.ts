@@ -19,9 +19,25 @@ const noSize = () => new ApiProblem(404, 'no_size', 'This file has no small pict
 /** Whether the server has no small picture of this file, now or later. */
 export const isNoSize = (e: unknown) => e instanceof ApiProblem && e.code === 'no_size'
 
+const EARLIER = ['w360', 'page/w720', 'poster/w720']
+async function earlier(
+  api: Pick<Api, 'rendition'>,
+  at: { scope: string; fileId: string; versionId: string },
+) {
+  for (const name of EARLIER)
+    try {
+      return await api.rendition(
+        `/v1/scopes/${at.scope}/items/${at.fileId}/versions/${at.versionId}/renditions/${name}`,
+      )
+    } catch (e) {
+      if (!(e instanceof ApiProblem && e.status === 404)) throw e
+    }
+  throw noSize()
+}
+
 /**
  * A small picture of a version in an open workspace. `known` is what the list said about its sizes.
- * An earlier version is not in the list, so its smallest size is asked for by name.
+ * An earlier version is not in the list, so a small size is asked for by name.
  */
 export async function ownPicture(
   api: Pick<Api, 'item' | 'rendition'>,
@@ -34,14 +50,7 @@ export async function ownPicture(
   for (let tries = 0; ; tries++) {
     if (!media || (tries && media.state === 'pending')) {
       const e = await api.item(at.scope, at.fileId)
-      if (e.versionId !== at.versionId)
-        return api
-          .rendition(
-            `/v1/scopes/${at.scope}/items/${at.fileId}/versions/${at.versionId}/renditions/w360`,
-          )
-          .catch((x) => {
-            throw x instanceof ApiProblem && x.status === 404 ? noSize() : x
-          })
+      if (e.versionId !== at.versionId) return earlier(api, at)
       media = e.media
     }
     const size = pickVariant(media, width)

@@ -112,6 +112,7 @@ try {
     for (let attempt = 0; ; attempt++) {
       try {
         await page.click(`button[aria-label="Actions for ${name}"]`, { timeout: 10000 })
+        await (await page.$('.popup >> text="More"'))?.click()
         await page.click(`.popup >> text="${item}"`, { timeout: 3000 })
         return
       } catch (e) {
@@ -126,7 +127,7 @@ try {
   await page.goto(WEB + '/#signin')
   await page.fill('input', who)
   await page.click('button:has-text("Continue")')
-  await page.waitForSelector(`text=Welcome back, ${who}`)
+  await page.waitForSelector(`text=/Welcome( back)?, ${who}/`)
   await page.click('button:has-text("Create folder")')
   await page.fill('dialog[open] input', 'Clients')
   await page.click('dialog[open] button.primary')
@@ -220,13 +221,13 @@ try {
   await page.click('dialog[open] button.primary')
   await listed
   await until(async () => (await server()).some((x) => x.name === 'note (1).txt'), 'the copy')
-  await menu('note (1).txt', 'Share')
-  await page.click('dialog[open] >> text=Anyone with the link')
+  await menu('note (1).txt', 'Manage access')
+  await page.click('dialog[open] >> text=The first person who opens the link')
   await page.fill('dialog[open] input[aria-label="Your own note for this link"]', 'Friend')
   await page.click('dialog[open] >> text=Create link')
   const link = await page.inputValue('dialog[open] input[aria-label="Invitation link"]')
   assert.match(link, /#invite\/[A-Za-z0-9_-]{30,}$/)
-  await page.waitForSelector('dialog[open] >> text=anyone with the link, once')
+  await page.waitForSelector('dialog[open] >> text=the first person with the link')
   // A review link for this version with comments, readable without signing in.
   await page.check('dialog[open] section[aria-label="Review links"] input[type=checkbox]')
   await page.click('dialog[open] section[aria-label="Review links"] >> text=Create link')
@@ -261,7 +262,8 @@ try {
       .screenshot({ path: join(process.env.E2E_SHOTS, 'review-links.png') })
   await page.click('dialog[open] >> text=Done')
   // Publish the file's public page.
-  await menu('note (1).txt', 'Publish')
+  await menu('note (1).txt', 'Send')
+  await page.click('dialog[open] .snd-ways >> text=Publish')
   await page.click('dialog[open] button:has-text("Publish v1")')
   await until(async () => (await server()).some((x) => x.publication), 'the public page')
   const publication = (await server()).find((x) => x.publication).publication
@@ -293,7 +295,8 @@ try {
         await fetch(`${API}/v1/scopes/${scope}/items/${original}/invites`, { headers: H })
       ).json()
     ).items
-  await menu('note.txt', 'Publish')
+  await menu('note.txt', 'Send')
+  await page.click('dialog[open] .snd-ways >> text=Publish')
   await page.click('dialog[open] button:has-text("Publish v1")')
   await until(
     async () => (await server()).some((x) => x.id === original && x.publication),
@@ -301,7 +304,7 @@ try {
   )
   await page.click('dialog[open] >> text=Done')
   await menu('note.txt', 'Manage access')
-  await page.click('dialog[open] >> text=Anyone with the link')
+  await page.click('dialog[open] >> text=The first person who opens the link')
   await page.click('dialog[open] >> text=Create link')
   await until(async () => (await invites()).some((i) => i.state === 'pending'), 'the invitation')
   await page.click('dialog[open] button:has-text("Make private")')
@@ -340,13 +343,15 @@ try {
   // Files from the phone's share menu: the service worker keeps them, and the person says where to.
   // Only Android's Chromium browsers offer this, and in WebKit this page has no service worker.
   if (browserType.name() === 'chromium') {
-    await page.evaluate(async () => {
-      await navigator.serviceWorker.ready
-      const form = new FormData()
-      form.append('files', new File(['from the gallery'], 'gallery.jpg', { type: 'image/jpeg' }))
-      form.append('files', new File(['a clip'], 'clip.mp4', { type: 'video/mp4' }))
-      await fetch('/share', { method: 'POST', body: form })
-    })
+    const fromPhone = () =>
+      page.evaluate(async () => {
+        await navigator.serviceWorker.ready
+        const form = new FormData()
+        form.append('files', new File(['from the gallery'], 'gallery.jpg', { type: 'image/jpeg' }))
+        form.append('files', new File(['a clip'], 'clip.mp4', { type: 'video/mp4' }))
+        await fetch('/share', { method: 'POST', body: form })
+      })
+    await fromPhone()
     const share = async (button) => {
       await page.goto(WEB + '/?shared=1')
       await page.waitForSelector('dialog[open]:has-text("These 2 files")')
@@ -358,11 +363,20 @@ try {
       (await server()).filter((x) => ['gallery.jpg', 'clip.mp4'].includes(x.name))
     await until(async () => (await arrived()).length === 2, 'the shared files')
     assert.equal(await page.evaluate(() => caches.has('donloft-shared')), false)
-    for (const x of await arrived())
-      await fetch(`${API}/v1/scopes/${scope}/items/${x.id}/trash`, {
-        method: 'POST',
-        headers: { ...H, 'If-Match': `"${x.revision}"`, 'Idempotency-Key': randomUUID() },
-      })
+    const discard = async () => {
+      for (const x of await arrived())
+        await fetch(`${API}/v1/scopes/${scope}/items/${x.id}/trash`, {
+          method: 'POST',
+          headers: { ...H, 'If-Match': `"${x.revision}"`, 'Idempotency-Key': randomUUID() },
+        })
+    }
+    await discard()
+    // The same again, and straight on to a link to both.
+    await fromPhone()
+    await share('Save and send a link')
+    await page.waitForSelector('dialog[open]:has-text("2 items")')
+    await page.click('dialog[open] button[aria-label="Close"]')
+    await discard()
     await page.reload()
   }
 

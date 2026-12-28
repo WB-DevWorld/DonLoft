@@ -1,0 +1,83 @@
+.client-page > header {
+  justify-content: flex-start;
+}
+.client-page > header img {
+  max-width: 200px;
+  max-height: 64px;
+  object-fit: contain;
+}
+.client-page > header strong {
+  min-width: 0;
+  font-size: 1.05rem;
+  overflow-wrap: anywhere;
+}
+.client-page li {
+  padding-right: 0;
+}
+.client-page a.dlv-open {
+  min-height: 72px;
+  padding-right: 14px;
+  color: inherit;
+  text-decoration: none;
+}
+.client-page a.dlv-open:hover {
+  background: var(--soft);
+}
+.client-page .dlv-look {
+  color: var(--blue);
+}
+.client-page .client-state {
+  color: var(--ink);
+  font-weight: 570;
+}
+.client-go {
+  flex: none;
+  margin-left: auto;
+  color: var(--muted);
+}
+.client-pages {
+  margin-top: 34px;
+}
+.client-pages .client-items {
+  display: grid;
+  gap: 8px;
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.client-pages .client-items li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--soft);
+}
+.client-pages .client-items .textbtn {
+  min-height: 40px;
+}
+.client-pages .client-add {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 10px;
+  margin-top: 14px;
+}
+.client-pages .client-add label {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+.client-pages select {
+  width: 100%;
+  min-height: 44px;
+}
+.client-form {
+  display: grid;
+  gap: 14px;
+}
+.client-form p {
+  margin: -8px 0 0;
+  font-size: 0.88rem;
+}

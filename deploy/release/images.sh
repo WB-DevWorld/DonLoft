@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Builds DonLoft's three images from this checkout and pushes them, unless the same source was
-# already built this week. Prints one line for each: api=NAME@sha256:..., web=..., backup=...
+# Builds DonLoft's four images from this checkout and pushes them, unless the same source was
+# already built this week. Prints one line for each: api=NAME@sha256:..., web=..., backup=..., documents=...
 #
 #   IMAGE      where they go, for example ghcr.io/wb-devworld/donloft
 #   SITE_URL   the address the site is built for
-#   TARGET     production: only the site, as production serves it. Its API and backup images are the
+#   TARGET     production: only the site, as production serves it. Its other images are the
 #              ones staging runs (.github/workflows/release-production.yml)
 #   CACHE=1    also keep the build steps there, so packages that did not change stay the same layer
 #              and the server does not download or store them again
@@ -45,3 +45,4 @@ fi
 build api "$(git ls-tree HEAD api | name_of)" api
 build web "$(site_files | name_of)" -f deploy/staging/web.Dockerfile --build-arg "SITE_URL=$SITE_URL" .
 build backup "$(git ls-tree HEAD deploy/backup | name_of)" deploy/backup
+build documents "$(git ls-tree HEAD deploy/documents | name_of)" deploy/documents

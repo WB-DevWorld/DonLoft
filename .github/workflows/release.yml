@@ -97,7 +97,7 @@ jobs:
       - name: The server can fetch them without signing in
         if: steps.images.outcome == 'success'
         run: |
-          for image in "${{ steps.images.outputs.api }}" "${{ steps.images.outputs.web }}" "${{ steps.images.outputs.backup }}"; do
+          for image in "${{ steps.images.outputs.api }}" "${{ steps.images.outputs.web }}" "${{ steps.images.outputs.backup }}" "${{ steps.images.outputs.documents }}"; do
             docker manifest inspect "$image" >/dev/null || { echo "::error::$image is not public"; exit 1; }
           done
       - name: Move the branch
@@ -108,8 +108,9 @@ jobs:
           API: ${{ steps.images.outputs.api }}
           WEB: ${{ steps.images.outputs.web }}
           BACKUP: ${{ steps.images.outputs.backup }}
+          DOCUMENTS: ${{ steps.images.outputs.documents }}
         run: |
-          if [ "$ACTION" = back ]; then now=$(node deploy/release/release.mjs back ${WANTED:+"$WANTED"}); else now=$(node deploy/release/release.mjs publish "$COMMIT" "$API" "$WEB" "$BACKUP"); fi
+          if [ "$ACTION" = back ]; then now=$(node deploy/release/release.mjs back ${WANTED:+"$WANTED"}); else now=$(node deploy/release/release.mjs publish "$COMMIT" "$API" "$WEB" "$BACKUP" "$DOCUMENTS"); fi
           echo "commit=$now" | tee -a "$GITHUB_OUTPUT"
       - name: Read staging from outside
         id: check

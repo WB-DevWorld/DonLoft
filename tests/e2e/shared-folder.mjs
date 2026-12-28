@@ -81,7 +81,7 @@ try {
     await page.goto(WEB + '/#signin')
     await page.fill('input', name)
     await page.click('button:has-text("Continue")')
-    await page.waitForSelector(`text=Welcome back, ${name}`)
+    await page.waitForSelector(`text=/Welcome( back)?, ${name}/`)
     return page
   }
   // An address set while the page is still starting is put back by the router in WebKit.
@@ -132,7 +132,7 @@ try {
     false,
   )
   await shot(ama, 'share-folder')
-  await ama.click('dialog[open] >> text=Anyone with the link')
+  await ama.click('dialog[open] >> text=The first person who opens the link')
   await ama.click('dialog[open] button:has-text("Create link")')
   const link = await ama.inputValue('dialog[open] input[aria-label="Invitation link"]')
   await ama.click('dialog[open] >> text=Done')
