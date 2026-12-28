@@ -363,8 +363,8 @@ function WeeklyUse({ api }: PageProps) {
         Sent for the first time: people who shared or published something for the first time. Sent
         again: how many of those did so on a later day, within 14 days. Opened: links, invitations
         and public pages opened for the first time, by anyone, the sender included. Opened links are
-        counted from {dayName(data.openedSince)}. Answered: files a visitor commented on, and file
-        requests that received files.
+        counted from {dayName(data.openedSince)}. Answered: files and links that a visitor commented
+        on, approved or wants changed, and file requests that received files.
       </p>
       <p className="op-note">
         Only totals: DonLoft shows no names of people or files here. When someone closes their

@@ -6332,7 +6332,7 @@ components:
               complete: {type: boolean}
               firstSends: {type: integer, minimum: 0, description: People who shared or published something for the first time.}
               opened: {type: [integer, 'null'], minimum: 0, description: 'Links, invitations and pages opened for the first time. Null: not counted yet.'}
-              answered: {type: integer, minimum: 0, description: Files that visitors commented on and file requests that received files.}
+              answered: {type: integer, minimum: 0, description: 'Files that visitors commented on, approved or want changed, links with several files that were answered, and file requests that received files.'}
               sentAgain: {type: integer, minimum: 0, description: 'Of firstSends, the people who sent again on a later day within 14 days.'}
               sentAgainFinal: {type: boolean, description: Whether those 14 days are over for all of them.}
               payingStayed: {type: 'null', description: Paying customers who stayed. Not known while DonLoft gets no payment records.}

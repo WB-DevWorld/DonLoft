@@ -81,7 +81,7 @@ A **scope** is a workspace. An **entry** is a file or folder. A **version** poin
 | `access_request` | 0055 | Someone asked for access, with their verified email and message, and who decided |
 | `file_link` | 0007, 0052, 0076, 0080, 0081 | Review links and public pages, with password, limit and count, whether a review link asks for approval, and when it was first and last opened. Never by whom |
 | `link_answer` | 0080 | What clients answered through a review link, about one version and its digest. Only ever added to |
-| `delivery` | 0077, 0081 | Several files in one link: title, message, password, limit, count and end date, whether it asks for approval, and when it was first and last opened |
+| `delivery` | 0077, 0081, 0090 | Several files in one link: title, message, password, limit, count and end date, whether it asks for approval, and when it was first and last opened |
 | `delivery_answer`, `delivery_answer_item` | 0081 | What clients answered about a delivery, with the version and digest of each file it was about |
 | `delivery_item` | 0077 | Each file in it, with the exact version, name and folder it was sent with, and when it was taken out |
 | `public_page` | 0053 | What an owner chose for a public page: title, description, picture text, search engines, other websites |

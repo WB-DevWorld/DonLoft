@@ -121,7 +121,7 @@ export const answerRoutes =
           [d.scope_id, d.id, body.id, files.map((f) => f.version.id)],
         )
         const only = files.length === 1 ? files[0]!.item.file_id : null
-        await noteActivity(q, d.scope_id, null, body.answer === 'approved' ? 'delivery.approved' : 'delivery.changes', only, {}, d.title)
+        await noteActivity(q, d.scope_id, null, body.answer === 'approved' ? 'delivery.approved' : 'delivery.changes', only, { delivery: d.id }, d.title)
         return (await deliveryAnswers(q, d.scope_id, d.id)).find((a) => a.id === body.id.toLowerCase())!
       })
       return reply.code(201).send({ answer: saved.answer, name: saved.name, createdAt: saved.createdAt })
