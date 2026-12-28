@@ -239,7 +239,7 @@ try {
   await owner.waitForSelector('text=offer two')
   await owner.click('button[aria-label="Version history"]')
   await owner.click('button:has-text("Compare versions")')
-  await owner.click('button:has-text("Share")  >> nth=-1')
+  await owner.click('.pv-root button:has-text("Share") >> nth=-1')
   await owner.click('dialog.modal[open] button:has-text("Create review link")')
   const made = await owner.getAttribute('dialog.modal[open] a[href*="#review/"]', 'href')
   assert.ok(made.endsWith('#review/' + (await token())), made + ' is not the server’s link')
