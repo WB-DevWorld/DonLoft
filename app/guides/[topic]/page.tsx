@@ -55,7 +55,7 @@ export default async function Guide(props: Props) {
                 </div>
               )
             })}
-            {slug === 'releases' && (
+            {slug === 'releases' && !connected && (
               <p>
                 <a href="https://donloft-review.elated-stone-6921.chatgpt.site">Review v0.1.1</a> ·{' '}
                 <a href="https://donloft-v02.elated-stone-6921.chatgpt.site">Review v0.2</a> ·{' '}

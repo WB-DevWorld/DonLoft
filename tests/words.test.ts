@@ -2,24 +2,23 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { emptyWords } from '../components/EmptyPage'
-import { demoGuides, guidesFor, serverWords } from '../lib/guides'
+import { siteDescription } from '../lib/about-site'
+import { demoGuides, guidesFor } from '../lib/guides'
+import { demoWords } from './demoWords.mjs'
 import { demoFaqs, faqsFor, serverAnswers } from '../lib/help'
 
-const previewOnly =
-  /browser profile|this preview|local preview|local demo|same browser|local gallery|local link|test files|sample files|disposable|this demonstration/i
-
-test('every replacement still matches the text it replaces', () => {
-  const guides = demoGuides.flat().join('\n')
-  for (const [from] of serverWords) assert.ok(guides.includes(from), from)
+test('a DonLoft server has every guide the browser preview has, at the same address', () => {
+  const addresses = (connected: boolean) => guidesFor(connected).map(([slug]) => slug)
+  assert.deepEqual(addresses(true), addresses(false))
   const questions = demoFaqs.map(([q]) => q)
   for (const q of Object.keys(serverAnswers)) assert.ok(questions.includes(q), q)
 })
 
-test('help and guides on a DonLoft server do not describe the browser preview', () => {
-  for (const [q, a] of faqsFor(true)) assert.doesNotMatch(q + ' ' + a, previewOnly)
-  // Release notes say what each earlier version was, so they stay as written.
-  for (const row of guidesFor(true).filter(([slug]) => slug !== 'releases'))
-    assert.doesNotMatch(row.join(' '), previewOnly)
+test('help, guides and descriptions on a DonLoft server do not describe the browser preview', () => {
+  for (const [q, a] of faqsFor(true)) assert.doesNotMatch(q + ' ' + a, demoWords)
+  for (const row of guidesFor(true)) assert.doesNotMatch(row.join(' '), demoWords)
+  assert.doesNotMatch(siteDescription(true), demoWords)
+  assert.match(siteDescription(false), demoWords)
 })
 
 test('the browser preview keeps saying what it is', () => {

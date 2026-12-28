@@ -113,7 +113,7 @@ export function SettingsContent({
         <div className="row">
           <span>
             Use less data
-            <small className="hint" id="less-data">
+            <small className="setting-note" id="less-data">
               Lists use the smallest pictures and skip large photos that have none. Files you open
               or download stay the same.
             </small>

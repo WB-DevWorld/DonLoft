@@ -4,6 +4,15 @@ What changed for people, newest first. DonLoft has **no public release**: everyt
 
 ## Not released
 
+### 28 December 2026
+
+**Changed**
+- A site connected to a DonLoft server no longer speaks of samples, simulations or a local workspace. Its guides, release notes and description say what it really does
+
+**Fixed**
+- "Save a copy" in the example collection saves the file to your workspace
+- The "Use less data" setting is readable again
+
 ### 26 December 2026
 
 **Added**

@@ -43,6 +43,7 @@ import { Logo, Thumb, TypeIcon, Modal } from './Visual'
 import Preview from './Preview'
 import { Item, Space, bytes, latest } from '../lib/types'
 import { sampleFiles } from '../lib/journeys'
+import { label } from '../lib/model'
 import { sourceLine } from '../lib/about'
 import { downloadVersion } from '../lib/blobs'
 import { peers } from './Actions'
@@ -770,8 +771,8 @@ export default function FrontDoor({
                 <span className="kicker">Public collection</span>
                 <h2>See the view from the other side.</h2>
                 <p>
-                  Browse a sample photographer’s collection, preview the shoot, or download a file.
-                  No sign-in needed.
+                  Browse an example photographer’s collection, preview the shoot, or download a
+                  file. No sign-in needed.
                 </p>
                 <button className="fbtn" onClick={() => jump('collection')}>
                   Explore the collection
@@ -911,11 +912,8 @@ export default function FrontDoor({
             <div className="gallery-grid">
               {sampleFiles.map((x) => (
                 <article key={x.id}>
-                  <button
-                    className="gallery-open"
-                    onClick={() => read(x)}
-                    aria-label={'Open ' + x.name}
-                  >
+                  <button className="gallery-open" onClick={() => read(x)}>
+                    <span className="srOnly">Open {x.name}</span>
                     <Thumb x={x} />
                   </button>
                   <div>
@@ -949,7 +947,7 @@ export default function FrontDoor({
                 <p>Save {saving.name} to Private. The original will stay in the collection.</p>
                 {signed ? (
                   <button className="btn primary" onClick={() => collect(saving.id, space)}>
-                    Save to {space === 'personal' ? 'Personal' : 'CETECH'}
+                    Save to {label(space)}
                   </button>
                 ) : (
                   <button className="btn primary" onClick={() => go('save/' + saving.id)}>
@@ -1094,7 +1092,7 @@ export default function FrontDoor({
             </div>
             <button
               className="story-pic"
-              aria-label="Open sample"
+              aria-label="Open example"
               onClick={() => read(sampleFiles[history || team ? 2 : creative ? 1 : 0])}
             >
               <Thumb x={sampleFiles[history || team ? 2 : creative ? 1 : 0]} />
