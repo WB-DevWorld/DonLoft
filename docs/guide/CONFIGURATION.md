@@ -120,7 +120,7 @@ Order of steps: [storage runbook](../ops/storage.md#turning-it-on).
 | `SITE_HOST` | Both | Host name |
 | `POSTGRES_PASSWORD` 🔑 | Both | Database password |
 | `STAGING_USER`, `STAGING_PASSWORD_HASH` 🔑 | Staging | The password gate |
-| `BACKUP_INTERVAL_SECONDS`, `BACKUP_KEEP` | Staging | One day, 14 copies |
+| `BACKUP_INTERVAL_SECONDS`, `BACKUP_KEEP`, `BACKUP_KEEP_DAYS` | Staging, production | Staging: one day, 14 copies. Production: one hour, 48 copies, and the first of each of 14 days |
 | `BACKUP_S3_BUCKET`, `BACKUP_S3_ENDPOINT`, `BACKUP_S3_REGION`, `BACKUP_S3_ACCESS_KEY_ID` 🔑, `BACKUP_S3_SECRET_ACCESS_KEY` 🔑 | Both | Copies of backups off the server. This key must not be able to delete |
 | `DONLOFT_DOCUMENTS_IMAGE` | Both | Another image for the document service. Not read in a release, which names its own |
 | `COMPOSE_PROFILES` | Both | `scanner` starts the virus scanner, `documents` the [document service](../document-previews.md); `scanner,documents` both. Look at the server's free memory first |

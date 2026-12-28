@@ -315,6 +315,16 @@ for _ in 1 2 3; do sleep 1; backup.sh once >/dev/null; done
 is "only the newest backups are kept" "$(find "$BACKUP_DIR" -name 'donloft-*' | wc -l)" 9
 [ -f "$back" ] || fail "rotation removed the copy made before the restore"
 
+# Backups made every hour: the newest ones, and the first of each day
+hourly=$BACKUP_DIR
+export BACKUP_DIR=/tmp/hourly
+mkdir "$BACKUP_DIR"
+for t in 1224T0100 1224T0200 1225T0100 1225T0200 1226T0100 1226T0200 1226T0300 1226T0400; do touch "$BACKUP_DIR/donloft-2020${t}00Z.dump"; done
+BACKUP_KEEP=3 BACKUP_KEEP_DAYS=3 backup.sh once >/dev/null
+is "the newest three stay, and the first of each of the newest three days" \
+  "$(find "$BACKUP_DIR" -name 'donloft-2020*.dump' | sort | sed 's/.*donloft-2020//; s/00Z.dump//' | paste -sd' ')" "1225T0100 1226T0100 1226T0300 1226T0400"
+export BACKUP_DIR=$hourly
+
 # A row that the database refuses is people's data: it must not reach a log
 kept=$BACKUP_DIR
 export BACKUP_DIR=/tmp/refused

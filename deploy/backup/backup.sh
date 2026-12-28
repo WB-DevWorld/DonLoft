@@ -37,7 +37,8 @@
 # the record of the one that was lost. It is as private as the backups: some rows are link addresses.
 #
 # Connection: PGHOST, PGDATABASE, PGUSER, PGPASSWORD. Settings: BACKUP_INTERVAL_SECONDS
-# (default 86400), BACKUP_KEEP (newest dumps kept, default 14), BACKUP_DIR (default /backups),
+# (default 86400), BACKUP_KEEP (newest dumps kept, default 14), BACKUP_KEEP_DAYS (also the first dump of each
+# of the newest days, default 0: for backups made every hour), BACKUP_DIR (default /backups),
 # RESTORE_CHECK_INTERVAL_SECONDS (default 604800), RECORD_INTERVAL_SECONDS (default 300), STATUS_DIR (default /status; when the folder
 # exists, backups.json there tells the web server how things stand).
 # With BACKUP_S3_BUCKET set, the loop also copies every backup off the server (offsite.sh).
@@ -48,6 +49,7 @@ INTERVAL=${BACKUP_INTERVAL_SECONDS:-86400}
 CHECK_INTERVAL=${RESTORE_CHECK_INTERVAL_SECONDS:-604800}
 RECORD_INTERVAL=${RECORD_INTERVAL_SECONDS:-300}
 KEEP=${BACKUP_KEEP:-14}
+KEEP_DAYS=${BACKUP_KEEP_DAYS:-0}
 STATUS=${STATUS_DIR:-/status}
 CLOSED="$DIR/closed-accounts"
 WORK=/tmp/donloft-restore-check
@@ -116,8 +118,10 @@ take() {
   now >"$DIR/LAST_SUCCESS"
   record # after the dump, so that there is always a record that is newer than the newest backup
   log "wrote $out ($(wc -c <"$out") bytes)"
-  # Keep the newest $KEEP dumps.
-  dumps | sort -r | tail -n +"$((KEEP + 1))" | while read -r old; do
+  # Keep the newest $KEEP dumps, and the first of each of the newest $KEEP_DAYS days.
+  dumps | awk -v keep="$KEEP" -v days="$KEEP_DAYS" '
+    { file[NR] = $0; day[NR] = substr($0, length($0) - 20, 8); first[NR] = day[NR] != day[NR - 1]; n += first[NR]; nth[NR] = n }
+    END { for (i = 1; i <= NR - keep; i++) if (!first[i] || nth[i] <= n - days) print file[i] }' | while read -r old; do
     rm -f "$old" "$old.tables" "$old.sha256"
     log "removed $old"
   done

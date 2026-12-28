@@ -11,6 +11,9 @@
 # Settings: BACKUP_S3_BUCKET, BACKUP_S3_ENDPOINT, BACKUP_S3_REGION, BACKUP_S3_ACCESS_KEY_ID,
 # BACKUP_S3_SECRET_ACCESS_KEY, BACKUP_S3_PREFIX (default donloft). Without a bucket nothing is copied.
 #
+# The first backup of each day goes to PREFIX/, the later ones of that day to PREFIX-hourly/, so that the
+# bucket can keep a day's copy for months and the hours in between for a week.
+#
 # The key needs list, read and write but NOT delete: this script never deletes or overwrites a copy,
 # so whoever takes over this server cannot erase them. The bucket itself removes old copies
 # (lifecycle rule) and keeps replaced ones (versioning or object lock).
@@ -28,18 +31,30 @@ export RCLONE_CONFIG=/dev/null RCLONE_CONFIG_OFFSITE_TYPE=s3 RCLONE_CONFIG_OFFSI
   RCLONE_CONFIG_OFFSITE_ACCESS_KEY_ID="${BACKUP_S3_ACCESS_KEY_ID:?set BACKUP_S3_ACCESS_KEY_ID}" \
   RCLONE_CONFIG_OFFSITE_SECRET_ACCESS_KEY="${BACKUP_S3_SECRET_ACCESS_KEY:?set BACKUP_S3_SECRET_ACCESS_KEY}"
 REMOTE="offsite:$BACKUP_S3_BUCKET/${BACKUP_S3_PREFIX:-donloft}"
+HOURLY="$REMOTE-hourly"
 rc() { rclone --log-level ERROR --retries 3 "$@"; }
 
-names() { rc lsf --files-only --include 'donloft-*.dump' "$REMOTE" | sort; }
+# in_folder FOLDER HOW: the backups in it. A folder that is not there yet is empty; any other fault is told.
+in_folder() {
+  why=$(mktemp)
+  rc "${2:-lsf}" --include 'donloft-*.dump' "$1" 2>"$why" && r=0 || r=$?
+  [ "$r" = 0 ] || [ "$r" = 3 ] || cat "$why" >&2
+  rm -f "$why"
+  [ "$r" = 0 ] || [ "$r" = 3 ]
+}
+# Names begin with their time, so the newest of both folders is last.
+names() { { in_folder "$REMOTE"; in_folder "$HOURLY"; } | sort; }
+# Where the copy NAME is.
+home_of() { if [ -n "$(rc lsf --files-only --include "$1" "$REMOTE")" ]; then echo "$REMOTE"; else echo "$HOURLY"; fi; }
 # fetch_to NAME FOLDER: the dump with its checksum and fingerprint files.
-fetch_to() { rc copy --include "$1" --include "$1.sha256" --include "$1.tables" "$REMOTE" "$2"; [ -s "$2/$1" ] || die "no such copy: $1"; }
+fetch_to() { rc copy --include "$1" --include "$1.sha256" --include "$1.tables" "$(home_of "$1")" "$2"; [ -s "$2/$1" ] || die "no such copy: $1"; }
 newest() {
   all=$(names)
   [ -n "$all" ] || die "there are no copies"
   echo "$all" | tail -n 1
 }
 
-# Compressed, under a name with its time: a copy is never replaced.
+# Compressed, under a name with its time: a copy is never replaced. --checksum: the same contents again are no change.
 push_record() {
   for f in $(find "$DIR" -maxdepth 1 -name 'access-*' | sort); do
     # Told apart by contents, without the time in the first line.
@@ -48,7 +63,7 @@ push_record() {
     [ "${1:-}" = always ] || [ "$(cat "$sent" 2>/dev/null)" != "$sum" ] || continue
     gz=$(mktemp)
     gzip -nc "$f" >"$gz"
-    rc copyto --immutable "$gz" "$REMOTE/$(basename "$f")-$(sed -n 1p "$f" | cut -f2 | tr -d ':-').gz"
+    rc copyto --immutable --checksum "$gz" "$REMOTE/$(basename "$f")-$(sed -n 1p "$f" | cut -f2 | tr -d ':-').gz"
     rm -f "$gz"
     echo "$sum" >"$sent"
   done
@@ -81,11 +96,27 @@ case "${1:-}" in
   record) push_record ;;
   push)
     # The checksum goes last, so a copy that has one is complete. --immutable refuses to replace a copy.
-    rc copy --immutable --include '{donloft,before-update}-*.dump' --include '{donloft,before-update}-*.dump.tables' "$DIR" "$REMOTE"
-    rc copy --immutable --include '{donloft,before-update}-*.dump.sha256' "$DIR" "$REMOTE"
+    lists=$(mktemp -d)
+    trap 'rm -rf "$lists"' EXIT
+    in_folder "$REMOTE" >"$lists/there"
+    find "$DIR" -maxdepth 1 -name 'donloft-*.dump' -exec basename {} \; | sort >"$lists/here"
+    # The first backup of a day that has none there yet becomes that day's copy.
+    awk -v out="$lists" '
+      { day = substr($0, 9, 8) }
+      FILENAME ~ /there$/ { taken[day] = $0; next }
+      { if (!(day in taken)) taken[day] = $0; print > (out (taken[day] == $0 ? "/daily" : "/hourly")) }' "$lists/there" "$lists/here"
+    find "$DIR" -maxdepth 1 -name 'before-update-*.dump' -exec basename {} \; >>"$lists/daily"
+    for when in daily hourly; do
+      [ -s "$lists/$when" ] || continue
+      if [ "$when" = daily ]; then to=$REMOTE; else to=$HOURLY; fi
+      sed 'p; s/$/.tables/' "$lists/$when" >"$lists/first"
+      sed 's/$/.sha256/' "$lists/$when" >"$lists/last"
+      rc copy --immutable --files-from "$lists/first" "$DIR" "$to"
+      rc copy --immutable --files-from "$lists/last" "$DIR" "$to"
+    done
     # The accounts that people closed, under a name made from the contents: a copy is never replaced.
     if [ -s "$DIR/closed-accounts" ]; then
-      rc copyto --immutable "$DIR/closed-accounts" "$REMOTE/closed-accounts-$(sha256sum "$DIR/closed-accounts" | cut -c1-16)"
+      rc copyto --immutable --checksum "$DIR/closed-accounts" "$REMOTE/closed-accounts-$(sha256sum "$DIR/closed-accounts" | cut -c1-16)"
     fi
     # Newer than every backup above, or a restore could not use it.
     push_record always
@@ -103,7 +134,10 @@ case "${1:-}" in
     rm -f "$DIR/OFFSITE_CHECK_FAILED"
     log "the newest copy, $name, restores"
     ;;
-  list) rc lsl --include '{donloft,before-update}-*.dump' "$REMOTE" ;;
+  list)
+    rc lsl --include '{donloft,before-update}-*.dump' "$REMOTE"
+    in_folder "$HOURLY" lsl
+    ;;
   fetch)
     name=${2:-$(newest)}
     fetch_to "$name" "$DIR"
