@@ -65,7 +65,8 @@ Each gate needs evidence, not a promise.
 ## Deploy (after the gates)
 
 1. In Dokploy on the production server: new project `DonLoft`, Compose service `donloft`,
-   GitHub `WB-DevWorld/DonLoft`, branch `main`, Compose Path `./deploy/production/docker-compose.yml`.
+   GitHub `WB-DevWorld/DonLoft`, branch `deploy-production`, which [Release to production](releases.md#production)
+   makes and which holds finished, tested images, Compose Path `./deploy/production/docker-compose.yml`.
 2. Environment: copy `deploy/production/.env.example` and fill every value in Dokploy (never in Git).
 3. Domains: `SITE_HOST` → service `web`, port 80, HTTPS, Let's Encrypt.
 4. Deploy, then check: containers healthy, `https://SITE_HOST/health` is `ok`, sign-in works, a
@@ -170,7 +171,7 @@ tests this order with an empty server.
 
 ## Rollback
 
-- App: redeploy the previous commit in Dokploy. Migrations so far add tables and columns and loosen one rule, so the previous API runs on
+- App: [Release to production](releases.md#production) with the action `back`, then Deploy. Migrations so far add tables and columns and loosen one rule, so the previous API runs on
   the newer schema. Migration 0023 also ends sharing on files already in Trash, and going back does not bring that sharing back.
 - Data: stop `api`, `backup.sh restore /backups/<file>`, read what the log says about access
   (see [Database backups](../../deploy/staging/README.md#database-backups)), start `api`. Files in object storage are

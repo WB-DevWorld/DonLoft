@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
-import { render, target } from '../deploy/release/release.mjs'
+import { render, target, TARGETS } from '../deploy/release/release.mjs'
 
 const compose = readFileSync('deploy/dokploy/docker-compose.yml', 'utf8')
 const commit = 'a'.repeat(40)
@@ -39,6 +39,21 @@ test('a release that is not exact, or a changed compose file, stops', () => {
     () => render(compose.replace('  db:\n', '  extra:\n    build: x\n  db:\n'), release),
     /still be built/,
   )
+})
+
+test('production gets finished images too, keeps its volumes and still refuses an empty address', () => {
+  const kit = readFileSync(TARGETS.production.compose, 'utf8')
+  const out = render(kit, release, 'production')
+  assert.doesNotMatch(out, /^\s+build:/m)
+  for (const [part, n] of [
+    ['api', 1],
+    ['web', 2],
+    ['backup', 3],
+  ])
+    assert.match(out, new RegExp(` {2}${part}:\\n {4}image: \\S+@sha256:${n}{64}\\n`))
+  assert.equal(out.slice(out.indexOf('\nvolumes:\n')), kit.slice(kit.indexOf('\nvolumes:\n')))
+  assert.match(out, /\$\{SITE_HOST:\?/)
+  assert.throws(() => render(compose, release, 'production'), /changed/)
 })
 
 test('going back finds the release before, also twice, and a named one', () => {
