@@ -2,7 +2,7 @@
 
 **Live copy: [on the working branch](https://github.com/WB-DevWorld/DonLoft/blob/claude/project-thread-95hy5z/docs/handoff/STATUS.md)**, updated every 15 minutes while work is under way. `main` gets a copy with each merge.
 
-**Updated: 28 December 2026, 09:13 UTC** · main `d0550e5`
+**Updated: 28 December 2026, 10:42 UTC** · main `d0550e5`
 
 **Opening day: not set. DonLoft opens on its own and no longer waits for the shops** (the owner's answer on 28 December, 09:13 UTC). It gets a date once the web address, server, storage keys, company details and the owner's signed-in test are done; see [Blocked on the owner](#blocked-on-the-owner).
 
@@ -31,8 +31,7 @@ On 24 December, 08:33 UTC, the owner asked for everything in ten design document
 
 | Work | State |
 | --- | --- |
-| Every checking job on GitHub ends by itself when it hangs | On this branch, with the backup repair below |
-| A backup that does not load no longer writes the refused row to a log | On this branch. The backup tests passed on a test machine, and fail with the old script. The full checks and the merge follow on 28 December, not before 16:00 UTC, when the other teams have ended their quiet hours there and the staging server has at least 13 GB free |
+| **Evening release of 28 December**, [145](https://github.com/WB-DevWorld/DonLoft/pull/145) | Seven finished pieces joined, so staging is built once: production's storage in one step and deleted files recoverable for 30 days, a failed restore no longer writes people's data to a log, the API survives a database restart ([143](https://github.com/WB-DevWorld/DonLoft/pull/143)), large files in file requests ([144](https://github.com/WB-DevWorld/DonLoft/pull/144)), several files in one link ([146](https://github.com/WB-DevWorld/DonLoft/pull/146)), client approval ([147](https://github.com/WB-DevWorld/DonLoft/pull/147)) and no demo wording on a connected site ([148](https://github.com/WB-DevWorld/DonLoft/pull/148)). On a test machine the joined code passed 481 API tests, 283 web tests and the backup tests. GitHub's full checks come next. The merge follows after 16:00 UTC, when staging has switched to finished images and has at least 13 GB free |
 | iPhone photos and HEVC video, off by default | [132](https://github.com/WB-DevWorld/DonLoft/pull/132): waits for the owner's answer on the licence |
 
 ### Signed-in check of staging
