@@ -19,7 +19,7 @@ What stays open: one service looks at files of different customers one after the
 
 ## Switching it on
 
-It needs **1.5 GB of memory** that is free at the busiest time (its limit; most files need far less) and room for its image. CI prints the image's size and the memory used (job `documents`).
+It needs **1.5 GB of memory** that is free at the busiest time (its limit; most files need far less) and room for its image. In CI on 28 December 2026 Docker gave the image's size as 273 MB (this may be the packed size; allow several times that on disk until it is measured on a server). The service used 15 MB at rest and 186 MB at most with a few small files; large files need more. CI prints these figures each time (job `documents`).
 
 1. Add `documents` to `COMPOSE_PROFILES` in the deploy's environment: `COMPOSE_PROFILES=documents`, or `scanner,documents` with the virus scanner. The API reads the same setting.
 2. Deploy. Documents that are there already get their picture too, 50 a minute, newest first.
