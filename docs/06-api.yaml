@@ -3331,16 +3331,190 @@ paths:
                     items: {type: string}
                   limitBytes: {$ref: '#/components/schemas/Bytes'}
         default: {$ref: '#/components/responses/Error'}
+  /v1/links/drop/{token}/uploads:
+    parameters:
+    - $ref: '#/components/parameters/token'
+    post:
+      operationId: startDropUpload
+      tags: [Links]
+      summary: Start sending a large file to a file request
+      description: >-
+        No account needed. New files only: name, bytes and a parentId of null. It takes the owner's space and
+        follows the owner's plan (limitBytes of readDrop). Then send the parts and finish with
+        sealDropUpload. Whoever has the upload's id can continue it, so keep it private. It expires at
+        expiresAt, or when the request closes. 415 type_not_accepted names a type the request does not take.
+        One address can start 60 a minute.
+      security: []
+      parameters:
+      - $ref: '#/components/parameters/Key'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/UploadIntent'}
+      responses:
+        '201':
+          description: The upload
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Upload'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/links/drop/{token}/uploads/{uploadId}:
+    parameters:
+    - $ref: '#/components/parameters/token'
+    - $ref: '#/components/parameters/uploadId'
+    get:
+      operationId: readDropUpload
+      tags: [Links]
+      summary: An upload's stage and the parts that arrived
+      description: For whoever has the upload's id.
+      security: []
+      responses:
+        '200':
+          description: The upload
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Upload'}
+        default: {$ref: '#/components/responses/Error'}
+    delete:
+      operationId: abortDropUpload
+      tags: [Links]
+      summary: Cancel an unfinished upload and give its space back
+      description: For whoever has the upload's id. A finished upload answers 409.
+      security: []
+      responses:
+        '204': {description: Cancelled}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/links/drop/{token}/uploads/{uploadId}/parts/{partNumber}:
+    parameters:
+    - $ref: '#/components/parameters/token'
+    - $ref: '#/components/parameters/uploadId'
+    - $ref: '#/components/parameters/partNumber'
+    put:
+      operationId: putDropPart
+      tags: [Links]
+      summary: Send one part through the server
+      description: >-
+        For whoever has the upload's id. The length must be exact and the bytes must match the
+        SHA-256. Sending the same part again is safe; other bytes under the same number answer 409.
+      security: []
+      parameters:
+      - name: X-Part-SHA256
+        in: header
+        required: true
+        schema: {$ref: '#/components/schemas/Sha256'}
+      requestBody:
+        required: true
+        content:
+          application/octet-stream: {}
+      responses:
+        '200':
+          description: The part is stored
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Part'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/links/drop/{token}/uploads/{uploadId}/parts/{partNumber}/address:
+    parameters:
+    - $ref: '#/components/parameters/token'
+    - $ref: '#/components/parameters/uploadId'
+    - $ref: '#/components/parameters/partNumber'
+    post:
+      operationId: addressDropPart
+      tags: [Links]
+      summary: Get a signed address to send one part straight to storage
+      description: >-
+        For whoever has the upload's id. Offered when the upload has direct set. It fixes the
+        part's SHA-256, and the storage refuses any other bytes. Answers 409 direct_unavailable when parts
+        must go through putDropPart.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [sha256]
+              properties:
+                sha256: {$ref: '#/components/schemas/Sha256'}
+      responses:
+        '200':
+          description: Send a PUT with exactly these headers and the bytes before expiresAt
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [url, headers, expiresAt]
+                properties:
+                  url: {type: string, format: uri}
+                  headers:
+                    type: object
+                    additionalProperties: {type: string}
+                  expiresAt: {type: string, format: date-time}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/links/drop/{token}/uploads/{uploadId}/complete:
+    parameters:
+    - $ref: '#/components/parameters/token'
+    - $ref: '#/components/parameters/uploadId'
+    post:
+      operationId: sealDropUpload
+      tags: [Links]
+      summary: Finish an upload
+      description: >-
+        For whoever has the upload's id. List every part in order. The server checks the file and
+        saves it before it answers. A name already in the folder gets a number. If the answer is lost, send it
+        again. 422 disguised_program, archive_bomb, program_inside or cannot_check says why it was refused.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [parts]
+              properties:
+                parts:
+                  type: array
+                  items: {$ref: '#/components/schemas/Part'}
+                sha256:
+                  $ref: '#/components/schemas/Sha256'
+                  description: Of the whole file.
+      responses:
+        '200':
+          description: It had already finished
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Upload'}
+        '202':
+          description: The version is saved, and stage is ready
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Upload'}
+        '409':
+          description: >-
+            Parts are missing (an error), or the upload ended another way (the upload, with its stage and
+            reasonCode; conflict means the file, folder or name changed meanwhile)
+          content:
+            application/json:
+              schema:
+                anyOf:
+                - $ref: '#/components/schemas/Upload'
+                - $ref: '#/components/schemas/Problem'
+        default: {$ref: '#/components/responses/Error'}
+
   /v1/links/drop/{token}/files:
     parameters:
     - $ref: '#/components/parameters/token'
     post:
       operationId: sendToDrop
       tags: [Links]
-      summary: Send one file to a file request
+      summary: Send one small file to a file request
       description: >-
-        At most 25 MB, and only the types the request accepts. It counts against the owner's storage. One
-        address can send 30 a minute.
+        At most 25 MB; send larger ones with startDropUpload. Only the types the request accepts. It counts
+        against the owner's storage. One address can send 30 a minute.
       security: []
       parameters:
       - name: X-File-Name
@@ -4928,7 +5102,7 @@ components:
         What went wrong. 400 invalid input, 401 not signed in, 403 missing CSRF token or operators only, 404 missing or not yours,
         409 conflict, 410 expired, 412 changed since, 413 too large or no storage left, 415 wrong type,
         422 SHA-256 mismatch or a refused file
-        (disguised_program, archive_bomb), 428 If-Match missing, 429 too many requests (with Retry-After), 500 a fault in
+        (disguised_program, archive_bomb, and for a file request program_inside and cannot_check), 428 If-Match missing, 429 too many requests (with Retry-After), 500 a fault in
         DonLoft, 501 not available on this server, 503 storage unreachable.
       content:
         application/json:

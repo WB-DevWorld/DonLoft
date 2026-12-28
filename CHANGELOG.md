@@ -4,6 +4,12 @@ What changed for people, newest first. DonLoft has **no public release**: everyt
 
 ## Not released
 
+### 28 December 2026
+
+**Changed**
+- A file request takes large files, up to the size the owner's plan allows instead of 25 MB, and more kinds: phone photos, video, Word, Excel, PowerPoint, design files and ZIP. The page shows how far each file is, waits when the connection is lost, and carries on where it stopped, even after it was closed
+- Files with programs or macros inside are refused in file requests ([what is checked](docs/33-file-safety.md))
+
 ### 26 December 2026
 
 **Added**

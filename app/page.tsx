@@ -99,6 +99,7 @@ import {
   forgetWorkspace,
   openSession,
   savedId,
+  forgetSending,
   sendToDrop,
   signInMode,
   DEV_PERSON_KEY,
@@ -1015,7 +1016,8 @@ export default function Home() {
         key={slug}
         {...requestProps}
         model={outside.drop ?? empty}
-        send={(files, signal) => sendToDrop(slug, files, signal)}
+        send={(file, news, signal) => sendToDrop(slug, file, news, signal)}
+        forget={(file) => forgetSending(slug, file)}
       />
     )
   }

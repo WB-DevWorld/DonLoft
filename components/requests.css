@@ -177,6 +177,15 @@
   min-width: 0;
   text-align: left;
 }
+.dl-receive-file span small {
+  display: block;
+  color: var(--red);
+}
+.dl-receive-file progress {
+  flex-basis: 100%;
+  width: 100%;
+  accent-color: var(--blue);
+}
 .dl-receive-file .icon {
   width: 42px;
   height: 42px;

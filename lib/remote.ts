@@ -27,6 +27,7 @@ import {
   type ServerThread,
   type SharedEntry,
   type SharedItem,
+  sha256,
 } from './api'
 import {
   assertStay,
@@ -403,7 +404,12 @@ export async function loadGallery(
 export async function loadDrop(token: string): Promise<Model | null> {
   const r = await visit(`drop/${encodeURIComponent(token)}`)
   if (!r.ok) return null
-  const d = (await r.json()) as { title: string; expiresAt: string }
+  const d = (await r.json()) as {
+    title: string
+    expiresAt: string
+    accept: string[]
+    limitBytes: number
+  }
   return {
     items: [
       {
@@ -426,6 +432,7 @@ export async function loadDrop(token: string): Promise<Model | null> {
         folderId: 'drop',
         expires: Date.parse(d.expiresAt),
         received: 0,
+        takes: { types: d.accept, bytes: d.limitBytes, files: 50 },
       },
     ],
   }
@@ -448,28 +455,79 @@ export async function reportLink(path: string, body: ReportBody) {
       : (p.message ?? 'The report could not be sent. Try again.'),
   )
 }
-/** One key per chosen file, so pressing Send again never delivers a file twice. */
-const dropKeys = new WeakMap<File, string>()
-/** Send files to a file request, one at a time. */
-export async function sendToDrop(token: string, files: File[], signal: AbortSignal) {
-  for (const f of files) {
-    const key = dropKeys.get(f) ?? crypto.randomUUID()
-    dropKeys.set(f, key)
-    const r = await fetch(`${configuredApi}/v1/links/drop/${encodeURIComponent(token)}/files`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/octet-stream',
-        'X-File-Name': encodeURIComponent(f.name),
-        'Idempotency-Key': key,
-      },
-      body: f,
-      signal,
-    })
-    if (!r.ok) {
-      const p = (await r.json().catch(() => ({}))) as { message?: string }
-      throw new ApiProblem(r.status, 'drop_failed', p.message ?? 'Could not send ' + f.name + '.')
-    }
+/** Files on their way to a request, so choosing the same file again carries on where it stopped. */
+const SENDING_KEY = 'donloft.sending'
+/** The server keeps an unfinished file for a day. */
+const SENDING_MS = 24 * 3600_000
+type Sending = Record<string, { key: string; id?: string; at: number }>
+function sending(): Sending {
+  try {
+    const all = JSON.parse(localStorage.getItem(SENDING_KEY) || '{}') as Sending
+    return Object.fromEntries(
+      Object.entries(all).filter(([, x]) => x && Date.now() - x.at < SENDING_MS),
+    )
+  } catch {
+    return {}
   }
+}
+function remember(name: string, upload: { key: string; id?: string } | null) {
+  const all = sending()
+  if (upload) all[name] = { ...upload, at: all[name]?.at ?? Date.now() }
+  else delete all[name]
+  try {
+    if (Object.keys(all).length) localStorage.setItem(SENDING_KEY, JSON.stringify(all))
+    else localStorage.removeItem(SENDING_KEY)
+  } catch {
+    // Private windows may refuse. The file then starts again after a reload.
+  }
+}
+/** A digest, because others may use this browser and need not see what somebody sent. */
+const sendingName = (token: string, f: File) =>
+  sha256(new TextEncoder().encode(JSON.stringify([token, f.name, f.size, f.lastModified])))
+
+export type SendNews = { sent: number } | { waiting: boolean }
+/** Send one file to a file request. It outlasts a lost connection, and a page that was closed. */
+export async function sendToDrop(
+  token: string,
+  file: File,
+  news: (n: SendNews) => void,
+  signal: AbortSignal,
+) {
+  const name = await sendingName(token, file)
+  const before = sending()[name]
+  await apiClient({ base: configuredApi })
+    .uploadToRequest(
+      token,
+      file,
+      { name: file.name, parentId: null },
+      (sent) => news({ sent }),
+      signal,
+      {
+        key: before?.key,
+        id: before?.id,
+        save: (u) => remember(name, u),
+        waiting: (waiting) => news({ waiting }),
+      },
+    )
+    .catch((e) => {
+      if (e instanceof ApiProblem && e.code === 'quota_exceeded')
+        throw new ApiProblem(
+          e.status,
+          e.code,
+          'The person who asked has no room left for this file. Tell them, then try again.',
+        )
+      throw e
+    })
+}
+/** The sender changed their mind: what arrived of this file is removed. */
+export async function forgetSending(token: string, file: File) {
+  const name = await sendingName(token, file)
+  const id = sending()[name]?.id
+  remember(name, null)
+  if (id)
+    await apiClient({ base: configuredApi })
+      .cancelToRequest(token, id)
+      .catch(() => {})
 }
 /** From this size the browser downloads a file by itself. */
 const BY_BROWSER_BYTES = 32 * 1024 ** 2

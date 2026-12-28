@@ -2,7 +2,7 @@
 // Prerequisites: `npm run build` with NEXT_PUBLIC_API_URL=http://127.0.0.1:8797, `npm run build`
 // in api/, and Playwright with Chromium. CI runs this in the e2e job.
 import { spawn } from 'node:child_process'
-import { randomUUID } from 'node:crypto'
+import { randomBytes, randomUUID } from 'node:crypto'
 import { createReadStream, existsSync, mkdtempSync, statSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
@@ -543,17 +543,15 @@ try {
   await page.goto(dropUrl)
   await page.waitForSelector('text=Campaign photos')
   await page.setInputFiles('input[aria-label="Select request files"]', join(work, 'note2.txt'))
-  // The first answer is lost on the way back; pressing Send again must not deliver it twice.
+  // The last answer is lost on the way back; the page asks again and never delivers it twice.
   await page.route(
-    '**/links/drop/*/files',
+    '**/links/drop/*/uploads/*/complete',
     async (route) => {
       await route.fetch()
       await route.abort()
     },
     { times: 1 },
   )
-  await page.click('button:has-text("Send file")')
-  await page.waitForSelector('[role="alert"]')
   await page.click('button:has-text("Send file")')
   await page.waitForSelector('text=Files received')
   await until(
@@ -562,6 +560,29 @@ try {
     'the received file',
   )
   assert.equal((await server()).filter((x) => x.parentId === request.folderId).length, 1)
+
+  // A large file loses its connection on the last part. After the page was closed, choosing the
+  // file again sends only what is missing.
+  await page.click('button:has-text("Send more files")')
+  writeFileSync(join(work, 'film.mov'), randomBytes(20 * 1024 * 1024))
+  await page.setInputFiles('input[aria-label="Select request files"]', join(work, 'film.mov'))
+  await page.route('**/uploads/*/parts/3', (route) => route.abort())
+  await page.click('button:has-text("Send file")')
+  await page.waitForSelector('text=Waiting for the connection')
+  await page.click('button:has-text("Stop")')
+  await page.waitForSelector('[role="alert"]:has-text("Press Send to carry on")')
+  await page.unroute('**/uploads/*/parts/3')
+  await page.reload()
+  await page.setInputFiles('input[aria-label="Select request files"]', join(work, 'film.mov'))
+  const sentParts = []
+  const count = (q) => q.method() === 'PUT' && sentParts.push(q.url().split('/').at(-1))
+  page.on('request', count)
+  await page.click('button:has-text("Send file")')
+  await page.waitForSelector('text=Files received')
+  page.off('request', count)
+  assert.deepEqual(sentParts, ['3'])
+  const film = (await server()).find((x) => x.name === 'film.mov')
+  assert.equal(film.bytes, 20 * 1024 * 1024)
 
   // The friend opens the link, signs in and finds the file under Shared.
   await page.goto(link.replace(/^https?:\/\/[^/]+/, WEB))

@@ -819,6 +819,45 @@ export async function sha256(data: ArrayBuffer | Uint8Array) {
 const storageBlocked = new Set<string>()
 const ADDRESS_TYPE = 'application/vnd.donloft.address+json'
 
+/**
+ * What an upload needs to outlast a lost connection, a pause or a closed page. With it, the parts
+ * that arrived stay on the server until the upload expires, and only a refusal removes them.
+ */
+export interface Carry {
+  /** The Idempotency-Key it began with, and its ID once the server gave one. */
+  key?: string
+  id?: string
+  /** Remember these for the next try, or forget the upload when there is nothing to carry on. */
+  save(upload: { key: string; id?: string } | null): void
+  /** Told when the connection is lost and when it is back. */
+  waiting?(on: boolean): void
+  /** The first wait before trying again; each later one is longer. */
+  retryMs?: number
+}
+const RETRY_MS = 1000
+const LONGEST_RETRY_MS = 30_000
+/** A server that answers with a fault is given this long to recover. A lost connection has no limit. */
+const FAULT_MS = 2 * 60_000
+/** One part on the slowest connection worth keeping. */
+const PART_MS = 15 * 60_000
+const mayPass = (e: unknown) =>
+  e instanceof ApiProblem && (e.status === 0 || e.status === 429 || e.status >= 500)
+
+/** Wait, but not longer than until the connection is back or the person stops it. */
+function pause(ms: number, signal?: AbortSignal) {
+  return new Promise<void>((done) => {
+    const over = () => {
+      clearTimeout(timer)
+      globalThis.removeEventListener?.('online', over)
+      signal?.removeEventListener('abort', over)
+      done()
+    }
+    const timer = setTimeout(over, ms)
+    globalThis.addEventListener?.('online', over)
+    signal?.addEventListener('abort', over)
+  })
+}
+
 /** Let the page draw between pieces of long work. */
 const breathe = () => new Promise<void>((done) => setTimeout(done))
 
@@ -893,6 +932,7 @@ export function apiClient({ base, person, csrf, onEnded, fetch: f = fetch }: Api
       raw?: BodyInit
       /** Give up after a while. Only for answers that are quick to make. */
       limited?: boolean
+      signal?: AbortSignal
     } = {},
   ) {
     const headers: Record<string, string> = { ...(init.headers ?? {}) }
@@ -905,7 +945,7 @@ export function apiClient({ base, person, csrf, onEnded, fetch: f = fetch }: Api
       headers,
       body: init.raw ?? (init.body === undefined ? undefined : JSON.stringify(init.body)),
       credentials: 'include',
-      ...(limited ? { signal: AbortSignal.timeout(ANSWER_MS) } : {}),
+      signal: init.signal ?? (limited ? AbortSignal.timeout(ANSWER_MS) : undefined),
     }).catch(() => Promise.reject(unanswered()))
     if (!r.ok) {
       let code = 'error',
@@ -936,7 +976,7 @@ export function apiClient({ base, person, csrf, onEnded, fetch: f = fetch }: Api
    * Upload a file in the server's part size. Each part is hashed in the browser and checked on
    * arrival; only one part is in memory at a time. Parts go straight to storage when the server
    * offers it, and through the server otherwise or when the storage cannot be reached from here.
-   * Pass `replace` to add a new version.
+   * Pass `replace` to add a new version, and `carry` to continue after a break.
    */
   async function uploadTo(
     /** A workspace, or something shared with this person for editing. */
@@ -946,7 +986,8 @@ export function apiClient({ base, person, csrf, onEnded, fetch: f = fetch }: Api
       { name: string; parentId: string | null } | { replace: { id: string; revision: number } },
     onProgress?: (sent: number, total: number) => void,
     signal?: AbortSignal,
-  ) {
+    carry?: Carry,
+  ): Promise<Upload> {
     const intent =
       'replace' in target
         ? {
@@ -955,17 +996,81 @@ export function apiClient({ base, person, csrf, onEnded, fetch: f = fetch }: Api
             bytes: file.size,
           }
         : { name: target.name, parentId: target.parentId, bytes: file.size }
-    const up = await json<Upload>('POST', `${at}/uploads`, {
-      body: intent,
-      headers: cmd(),
-    })
-    const parts: Upload['parts'] = []
-    const partPath = (index: number) => `${at}/uploads/${up.id}/parts/${index}`
     const cancelled = () => {
       if (signal?.aborted) throw new DOMException('Upload cancelled', 'AbortError')
     }
+    let lost = false
+    const connection = (gone: boolean) => {
+      if (gone !== lost) carry?.waiting?.(gone)
+      lost = gone
+    }
+    /** With `carry`, ask again until there is an answer. */
+    const keep = async <T>(ask: () => Promise<T>): Promise<T> => {
+      const since = Date.now()
+      for (let n = 0; ; n++) {
+        try {
+          const answer = await ask()
+          connection(false)
+          return answer
+        } catch (e) {
+          cancelled()
+          if (!carry || !mayPass(e)) throw e
+          if ((e as ApiProblem).status >= 500 && Date.now() - since > FAULT_MS) throw e
+          connection(true)
+          await pause(Math.min((carry.retryMs ?? RETRY_MS) * 2 ** n, LONGEST_RETRY_MS), signal)
+          cancelled()
+        }
+      }
+    }
+    const read = (id: string) => json<Upload>('GET', `${at}/uploads/${id}`)
+    const begin = async () => {
+      if (carry?.id) {
+        const old = await keep(() => read(carry.id!)).catch((e) => {
+          if (mayPass(e) || signal?.aborted) throw e
+        })
+        if (old && ['created', 'uploading', 'verifying', 'ready'].includes(old.stage)) return old
+        carry.save(null)
+      }
+      const started = (!carry?.id && carry?.key) || key()
+      carry?.save({ key: started })
+      const fresh = await keep(() =>
+        json<Upload>('POST', `${at}/uploads`, {
+          body: intent,
+          headers: { 'Idempotency-Key': started },
+        }),
+      ).catch((e) => {
+        if (!mayPass(e) && !signal?.aborted) carry?.save(null)
+        throw e
+      })
+      carry?.save({ key: started, id: fresh.id })
+      return fresh
+    }
+    const up = await begin()
+    const arrived = new Map(up.parts.map((p) => [p.index, p.sha256]))
+    const parts: Upload['parts'] = []
+    const partPath = (index: number) => `${at}/uploads/${up.id}/parts/${index}`
+    /** Ends with the part, when the person stops it, or when the connection is known to be gone. */
+    const partSignal = () => {
+      if (!carry) return undefined
+      const end = new AbortController()
+      const over = () => {
+        clearTimeout(timer)
+        globalThis.removeEventListener?.('offline', over)
+        signal?.removeEventListener('abort', over)
+        end.abort()
+      }
+      const timer = setTimeout(over, PART_MS)
+      globalThis.addEventListener?.('offline', over)
+      signal?.addEventListener('abort', over)
+      return { signal: end.signal, over }
+    }
     /** Send one part straight to storage; false means send it through the server. */
-    const sendDirect = async (index: number, bytes: Uint8Array, digest: string) => {
+    const sendDirect = async (
+      index: number,
+      bytes: Uint8Array,
+      digest: string,
+      until?: AbortSignal,
+    ) => {
       if (!up.direct || storageBlocked.has(base)) return false
       const a = await json<{ url: string; headers: Record<string, string> }>(
         'POST',
@@ -979,11 +1084,13 @@ export function apiClient({ base, person, csrf, onEnded, fetch: f = fetch }: Api
           body: bytes as BodyInit,
           credentials: 'omit',
           referrerPolicy: 'no-referrer',
-          signal,
+          signal: until ?? signal,
         })
         return r.ok
       } catch {
         cancelled()
+        // A lost connection says nothing about whether this network reaches the storage.
+        if (carry && globalThis.navigator?.onLine === false) throw unanswered()
         storageBlocked.add(base)
         return false
       }
@@ -1003,27 +1110,68 @@ export function apiClient({ base, person, csrf, onEnded, fetch: f = fetch }: Api
           whole.update(bytes.subarray(at, at + 1024 * 1024))
           await breathe()
         }
-        if (!(await sendDirect(i + 1, bytes, digest)))
-          await call('PUT', partPath(i + 1), {
-            raw: bytes as BodyInit,
-            headers: { 'Content-Type': 'application/octet-stream', 'X-Part-SHA256': digest },
+        const known = arrived.get(i + 1)
+        if (known && known !== digest) {
+          // Another file under the same name, size and date: what arrived is of no use.
+          await call('DELETE', `${at}/uploads/${up.id}`).catch(() => {})
+          carry?.save(null)
+          return uploadTo(at, file, target, onProgress, signal, {
+            ...carry!,
+            key: undefined,
+            id: undefined,
+          })
+        }
+        if (!known && up.stage !== 'ready')
+          await keep(async () => {
+            const until = partSignal()
+            try {
+              if (!(await sendDirect(i + 1, bytes, digest, until?.signal)))
+                await call('PUT', partPath(i + 1), {
+                  raw: bytes as BodyInit,
+                  headers: { 'Content-Type': 'application/octet-stream', 'X-Part-SHA256': digest },
+                  signal: until?.signal,
+                })
+            } finally {
+              until?.over()
+            }
           })
         parts.push({ index: i + 1, bytes: bytes.length, sha256: digest })
         sent += bytes.length
         onProgress?.(sent, file.size)
       }
-      const done = await json<Upload>('POST', `${at}/uploads/${up.id}/complete`, {
-        body: { parts, ...(whole ? { sha256: whole.hex() } : {}) },
-        headers: cmd(),
-      })
+      const seal = { parts, ...(whole ? { sha256: whole.hex() } : {}) }
+      const finish = () =>
+        json<Upload>('POST', `${at}/uploads/${up.id}/complete`, { body: seal, headers: cmd() })
+      /** Joining a large file takes minutes. When that answer is lost, ask how far it is. */
+      const finishPatiently = async () => {
+        for (let asked = 0; ; asked++) {
+          const now = asked ? await keep(() => read(up.id)) : up
+          if (['created', 'uploading'].includes(now.stage) || (asked && asked % 100 === 0)) {
+            try {
+              return await finish()
+            } catch (e) {
+              cancelled()
+              if (!mayPass(e)) throw e
+              connection(true)
+            }
+          } else if (now.stage !== 'verifying') return now
+          await pause(Math.min(5 * (carry?.retryMs ?? RETRY_MS), LONGEST_RETRY_MS), signal)
+          cancelled()
+        }
+      }
+      const done = await (carry ? finishPatiently() : finish())
       if (done.stage !== 'ready')
         throw new ApiProblem(
           409,
           done.reasonCode ?? done.stage,
           'The upload could not be finished.',
         )
+      carry?.save(null)
       return done
     } catch (e) {
+      // What arrived stays for the next try, unless the server refused the file.
+      if (carry && (signal?.aborted || mayPass(e))) throw e
+      carry?.save(null)
       await call('DELETE', `${at}/uploads/${up.id}`).catch(() => {})
       throw e
     }
@@ -1577,6 +1725,11 @@ export function apiClient({ base, person, csrf, onEnded, fetch: f = fetch }: Api
     /** Add a file, or with `replace` a new version, to a workspace. */
     upload: (s: string, ...rest: Rest<typeof uploadTo>) => uploadTo(`/scopes/${s}`, ...rest),
     /** The same, in a folder or file shared with me for editing. It belongs to that workspace. */
+    /** Send a file to a file request. Works without an account. */
+    uploadToRequest: (token: string, ...rest: Rest<typeof uploadTo>) =>
+      uploadTo(`/links/drop/${encodeURIComponent(token)}`, ...rest),
+    cancelToRequest: (token: string, id: string) =>
+      call('DELETE', `/links/drop/${encodeURIComponent(token)}/uploads/${id}`),
     uploadShared: (accessId: string, ...rest: Rest<typeof uploadTo>) =>
       uploadTo(`/shared/${accessId}`, ...rest),
   }
