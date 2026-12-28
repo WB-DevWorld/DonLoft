@@ -4,6 +4,8 @@
 #
 #   IMAGE      where they go, for example ghcr.io/wb-devworld/donloft
 #   SITE_URL   the address the site is built for
+#   TARGET     production: only the site, as production serves it. Its API and backup images are the
+#              ones staging runs (.github/workflows/release-production.yml)
 #   CACHE=1    also keep the build steps there, so packages that did not change stay the same layer
 #              and the server does not download or store them again
 #
@@ -35,6 +37,11 @@ build() { # NAME KEY ARGUMENTS...
   echo "$part=$IMAGE@$(docker buildx imagetools inspect "$tag" --format '{{.Manifest.Digest}}')"
 }
 
+if [ "${TARGET:-staging}" = production ]; then
+  build web "$( (site_files; git ls-tree HEAD deploy/production/Caddyfile) | name_of)" -f deploy/staging/web.Dockerfile \
+    --build-arg "SITE_URL=$SITE_URL" --build-arg CADDYFILE=deploy/production/Caddyfile --build-arg REFUSE_DRAFT_LEGAL=1 .
+  exit 0
+fi
 build api "$(git ls-tree HEAD api | name_of)" api
 build web "$(site_files | name_of)" -f deploy/staging/web.Dockerfile --build-arg "SITE_URL=$SITE_URL" .
 build backup "$(git ls-tree HEAD deploy/backup | name_of)" deploy/backup

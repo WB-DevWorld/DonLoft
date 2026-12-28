@@ -156,6 +156,7 @@ try {
   for (const route of [
     'operations',
     'limits',
+    'weeks',
     'costs',
     'profit',
     'calculator',
@@ -265,6 +266,10 @@ try {
   await open(jane, 'profit', 'Not known')
   await jane.waitForSelector('tr:has-text("ama") td:has-text("€15.49")')
   await shot(jane, 'profit')
+  await open(jane, 'weeks', 'What people do each week')
+  assert.equal(await jane.locator('.op-table tbody tr').count(), 12)
+  assert.equal(await jane.locator('td:has-text("Not known")').count(), 12)
+  await shot(jane, 'weeks')
   await open(jane, 'calculator', 'Estimates from public')
   await shot(jane, 'calculator')
   await jane.click('.co-tabs button:has-text("Price list")')

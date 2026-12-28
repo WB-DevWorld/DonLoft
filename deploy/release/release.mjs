@@ -1,6 +1,8 @@
 // Moves the branch `deploy-staging`, which Dokploy follows. Used by .github/workflows/release.yml.
+// With TARGET=production it is the branch `deploy-production`, used by release-production.yml.
 //
 //   node deploy/release/release.mjs now                              the commit staging was given last
+//   node deploy/release/release.mjs show                             its commit and images, a line each
 //   node deploy/release/release.mjs publish COMMIT API WEB BACKUP    release it; each image as name@sha256:...
 //   node deploy/release/release.mjs back [COMMIT]                    the release before, or a named earlier one
 //
@@ -14,18 +16,37 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-const COMPOSE = 'deploy/dokploy/docker-compose.yml'
-const SCANNER = 'deploy/scanner.yml'
-
-/** Replaces the one place where `from` stands, or stops: a silent miss would release a build. */
-function swap(text, from, to) {
-  if (text.split(from).length !== 2)
-    throw new Error(`${COMPOSE} changed: expected exactly one\n${from}`)
-  return text.replace(from, () => to)
+const SITE = `    build:
+      context: ../..
+      dockerfile: deploy/staging/web.Dockerfile
+      args:
+        SITE_URL: https://\${SITE_HOST:?set SITE_HOST}
+`
+export const TARGETS = {
+  staging: {
+    compose: 'deploy/dokploy/docker-compose.yml',
+    site: SITE,
+    also: ['deploy/scanner.yml'],
+  },
+  production: {
+    compose: 'deploy/production/docker-compose.yml',
+    site: `${SITE}        CADDYFILE: deploy/production/Caddyfile
+        # The build stops while the Terms and Privacy pages are drafts (app/legal/details.ts).
+        REFUSE_DRAFT_LEGAL: \${REFUSE_DRAFT_LEGAL:-1}
+`,
+    // The weekly schedule runs this one from the released files (docs/ops/production.md, gate 8).
+    also: ['deploy/scanner.yml', 'deploy/production/renew-logs.sh'],
+  },
 }
 
-/** The staging compose file with finished images, and a database backup before the API is replaced. */
-export function render(compose, { commit, api, web, backup }) {
+/** The compose file with finished images, and a database backup before the API is replaced. */
+export function render(compose, { commit, api, web, backup }, name = 'staging') {
+  /** Replaces the one place where `from` stands, or stops: a silent miss would release a build. */
+  const swap = (text, from, to) => {
+    if (text.split(from).length !== 2)
+      throw new Error(`${TARGETS[name].compose} changed: expected exactly one\n${from}`)
+    return text.replace(from, () => to)
+  }
   if (!/^[0-9a-f]{40}$/.test(commit)) throw new Error(`not a full commit: ${commit}`)
   for (const image of [api, web, backup])
     if (!/^[\w.:/-]+@sha256:[0-9a-f]{64}$/.test(image))
@@ -47,16 +68,7 @@ export function render(compose, { commit, api, web, backup }) {
 `,
   )
   out = swap(out, '    build: ../backup\n', `    image: ${backup}\n`)
-  out = swap(
-    out,
-    `    build:
-      context: ../..
-      dockerfile: deploy/staging/web.Dockerfile
-      args:
-        SITE_URL: https://\${SITE_HOST:?set SITE_HOST}
-`,
-    `    image: ${web}\n`,
-  )
+  out = swap(out, TARGETS[name].site, `    image: ${web}\n`)
   out = swap(
     out,
     '\nvolumes:\n  db:\n',
@@ -104,7 +116,10 @@ export function target(history, wish) {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const [action, commit, api, web, backup] = process.argv.slice(2)
   const remote = process.env.REMOTE ?? 'origin'
-  const branch = 'refs/heads/deploy-staging'
+  const name = process.env.TARGET || 'staging'
+  if (!Object.hasOwn(TARGETS, name)) throw new Error(`unknown target: ${name}`)
+  const { compose: COMPOSE, also } = TARGETS[name]
+  const branch = `refs/heads/deploy-${name}`
   const git = (args, { input, env } = {}) =>
     execFileSync('git', args, {
       encoding: 'utf8',
@@ -123,11 +138,14 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   }
 
   if (action === 'now') console.log(parent ? released(parent).commit : '')
-  else if (action === 'publish') {
+  else if (action === 'show') {
+    if (!parent) throw new Error(`nothing was released to ${name} yet`)
+    for (const [key, value] of Object.entries(released(parent))) console.log(`${key}=${value}`)
+  } else if (action === 'publish') {
     const show = (path) => git(['show', `${commit}:${path}`])
     const files = {
-      [COMPOSE]: render(show(COMPOSE), { commit, api, web, backup }),
-      [SCANNER]: show(SCANNER),
+      [COMPOSE]: render(show(COMPOSE), { commit, api, web, backup }, name),
+      ...Object.fromEntries(also.map((path) => [path, show(path)])),
       'release.json': `${JSON.stringify({ commit, api, web, backup }, null, 2)}\n`,
     }
     const folder = mkdtempSync(join(tmpdir(), 'release-'))
@@ -137,7 +155,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
         const blob = git(['hash-object', '-w', '--stdin'], { input: text }).trim()
         git(['update-index', '--add', '--cacheinfo', `100644,${blob},${path}`], { env })
       }
-      push(git(['write-tree'], { env }).trim(), `Release ${commit} to staging`)
+      push(git(['write-tree'], { env }).trim(), `Release ${commit} to ${name}`)
     } finally {
       rmSync(folder, { recursive: true })
     }
@@ -146,7 +164,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     if (!parent) throw new Error('nothing was released yet')
     const history = releases.map((at) => released(at).commit)
     const at = target(history, commit)
-    push(git(['rev-parse', `${releases[at]}^{tree}`]).trim(), `Put staging back to ${history[at]}`)
+    push(git(['rev-parse', `${releases[at]}^{tree}`]).trim(), `Put ${name} back to ${history[at]}`)
     console.log(history[at])
   } else throw new Error(`unknown action: ${action}`)
 }

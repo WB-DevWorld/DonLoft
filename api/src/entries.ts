@@ -1,3 +1,4 @@
+import { z, type ZodType } from 'zod'
 import type { Queryable } from './db.ts'
 import type { Role } from './auth.ts'
 import { roleFor, type Member } from './departments.ts'
@@ -228,11 +229,26 @@ export async function lockTree(q: Queryable, scopeId: string) {
 }
 
 export const encodeCursor = (v: unknown[]) => Buffer.from(JSON.stringify(v)).toString('base64url')
-export function decodeCursor(c: unknown): unknown[] | null {
+/** Read a cursor back. The caller may have written it, so it must have the shape `key`, or it is refused. */
+export function decodeCursor<T>(c: string | undefined, key: ZodType<T>, message = 'This page link is no longer valid.'): T | null {
   if (c === undefined) return null
+  let v: unknown
   try {
-    const v = JSON.parse(Buffer.from(String(c), 'base64url').toString('utf8'))
-    if (Array.isArray(v)) return v
+    v = JSON.parse(Buffer.from(c, 'base64url').toString('utf8'))
   } catch {}
-  throw badRequest('invalid_cursor', 'This page link is no longer valid.')
+  const r = key.safeParse(v)
+  if (!r.success) throw badRequest('invalid_cursor', message)
+  return r.data
 }
+/** Lists of folders, then files, by name: file or not, normalized name, ID. */
+export const AfterName = z.tuple([z.literal([0, 1]), z.string().refine((s) => !s.includes('\0')), z.uuid()])
+/** Lists by time: the time as PostgreSQL writes it (to the microsecond), and the ID. */
+export const AfterTime = z.tuple([
+  z.string().refine((s) => {
+    if (!/^[1-9]\d{3}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{6}Z$/.test(s)) return false
+    const t = new Date(s)
+    // The 30th of February becomes a day in March here, and an error in PostgreSQL.
+    return !Number.isNaN(t.getTime()) && t.toISOString().slice(0, 19) === s.slice(0, 19)
+  }),
+  z.uuid(),
+])

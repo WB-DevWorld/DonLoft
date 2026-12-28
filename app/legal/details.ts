@@ -21,6 +21,8 @@ export const CLOSING_DAYS = 30
 /** Days a copy of the database can last: 14 on the server, this many away from it
  * (docs/ops/production.md). */
 export const BACKUP_DAYS = 90
+/** Days the storage provider still holds a deleted file, set by deploy/production/storage-setup.mjs. */
+export const KEPT_DELETED_DAYS = 30
 
 export type Block = string | string[]
 export type Section = { id: string; heading: string; body: Block[] }

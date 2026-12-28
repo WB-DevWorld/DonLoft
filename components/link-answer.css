@@ -1,0 +1,57 @@
+.link-answer {
+  width: min(100%, 420px);
+  display: grid;
+  gap: 14px;
+  padding: 20px;
+  border: 1px solid #c9d5e6;
+  border-radius: 16px;
+  background: #fff;
+}
+.recipient .link-answer h2 {
+  font-size: 1.25rem;
+}
+.link-answer p {
+  overflow-wrap: anywhere;
+}
+.link-answer form {
+  display: grid;
+  gap: 14px;
+  text-align: left;
+}
+.link-answer label {
+  display: grid;
+  gap: 7px;
+  font-weight: 570;
+}
+.link-answer input,
+.link-answer textarea {
+  width: 100%;
+  min-height: 48px;
+  padding: 11px 14px;
+  border: 1px solid #8a97ab;
+  border-radius: 12px;
+  background: #fff;
+  font: inherit;
+  resize: vertical;
+}
+.client-answers ul {
+  display: grid;
+  gap: 10px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.client-answers li {
+  display: grid;
+  gap: 4px;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--soft);
+  overflow-wrap: anywhere;
+}
+.client-answers q {
+  white-space: pre-wrap;
+}
+.client-answers small {
+  color: var(--muted);
+}

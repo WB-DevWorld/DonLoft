@@ -38,6 +38,12 @@ export interface S3Settings {
    * storage and every byte goes through the API.
    */
   publicEndpoint?: string
+  /**
+   * Deleting only hides the object, and the bucket's own rule removes it for good some days later
+   * (docs/ops/storage.md). DonLoft's key then needs no right to delete for good, so neither a mistake
+   * nor somebody who took over the server can destroy files. Needs a bucket that keeps versions.
+   */
+  keepDeleted?: boolean
 }
 
 /** Providers accept a signed write for this long after its date; it is not adjustable. */
@@ -66,6 +72,12 @@ export function s3Store(s: S3Settings): BlobStore {
     if (!/^[a-z0-9][a-z0-9/_.-]{0,500}$/.test(key) || key.includes('..') || key.includes('//'))
       throw new Error(`Unsafe storage key: ${key}`)
     return prefix + key
+  }
+  /** Deletes every version of one object for good. How many there were. */
+  const destroy = async (k: string) => {
+    const versions = await versionsOf(client, s.bucket, k)
+    for (const { id } of versions) await client.send(new DeleteObjectCommand({ Bucket: s.bucket, Key: k, VersionId: id }))
+    return versions.length
   }
   return {
     account: s.account,
@@ -108,30 +120,47 @@ export function s3Store(s: S3Settings): BlobStore {
     // (Cloudflare R2) refuse the listing; there a plain delete is final.
     async remove(key) {
       const k = Key(key)
-      const versions: string[] = []
+      if (s.keepDeleted) {
+        // Asked again after it is gone, another marker would only start its days anew.
+        if ((await this.size(key)) !== null) await client.send(new DeleteObjectCommand({ Bucket: s.bucket, Key: k }))
+        return
+      }
       try {
-        let KeyMarker: string | undefined, VersionIdMarker: string | undefined
-        do {
-          const page = await client.send(
-            new ListObjectVersionsCommand({ Bucket: s.bucket, Prefix: k, KeyMarker, VersionIdMarker }),
-          )
-          for (const v of [...(page.Versions ?? []), ...(page.DeleteMarkers ?? [])])
-            if (v.Key === k && v.VersionId) versions.push(v.VersionId)
-          ;({ NextKeyMarker: KeyMarker, NextVersionIdMarker: VersionIdMarker } = page)
-          if (!page.IsTruncated) break
-        } while (KeyMarker)
+        if (await destroy(k)) return
       } catch (e) {
         if (!unsupported(e)) throw e
       }
-      if (!versions.length) {
-        await client.send(new DeleteObjectCommand({ Bucket: s.bucket, Key: k }))
-        return
-      }
-      for (const VersionId of versions)
-        await client.send(new DeleteObjectCommand({ Bucket: s.bucket, Key: k, VersionId }))
+      await client.send(new DeleteObjectCommand({ Bucket: s.bucket, Key: k }))
     },
     list: () => listAll(client, s.bucket, prefix),
+    async bringBack(key) {
+      const k = Key(key)
+      if ((await this.size(key)) !== null) return true
+      const last = (await versionsOf(client, s.bucket, k)).find((v) => !v.marker)
+      if (!last) return false
+      const r = await client.send(new GetObjectCommand({ Bucket: s.bucket, Key: k, VersionId: last.id }))
+      if (!(r.Body instanceof Readable)) throw new Error('Unexpected object body')
+      await this.put(key, r.Body)
+      return true
+    },
+    destroy: async (key) => void (await destroy(Key(key))),
   }
+}
+
+/** Every version and deletion marker of exactly this key, newest first. */
+async function versionsOf(client: S3Client, Bucket: string, Key: string) {
+  const all: { id: string; marker: boolean; at: number }[] = []
+  let KeyMarker: string | undefined, VersionIdMarker: string | undefined
+  do {
+    const page = await client.send(new ListObjectVersionsCommand({ Bucket, Prefix: Key, KeyMarker, VersionIdMarker }))
+    for (const [list, marker] of [[page.Versions, false], [page.DeleteMarkers, true]] as const)
+      for (const v of list ?? [])
+        if (v.Key === Key && v.VersionId) all.push({ id: v.VersionId, marker, at: v.LastModified?.getTime() ?? 0 })
+    ;({ NextKeyMarker: KeyMarker, NextVersionIdMarker: VersionIdMarker } = page)
+    if (!page.IsTruncated) break
+  } while (KeyMarker)
+  // The provider lists newest first; the sort keeps that order for equal times.
+  return all.sort((a, b) => b.at - a.at)
 }
 
 /** The provider does not have this call, as opposed to the call having failed. */
@@ -307,6 +336,7 @@ export function s3FromEnv(env: NodeJS.ProcessEnv = process.env): BlobStore | nul
     prefix: env.DONLOFT_S3_PREFIX,
     forcePathStyle: env.DONLOFT_S3_PATH_STYLE === '1',
     publicEndpoint: env.DONLOFT_S3_PUBLIC_ENDPOINT,
+    keepDeleted: env.DONLOFT_S3_KEEP_DELETED === '1',
   })
 }
 
@@ -322,6 +352,7 @@ const ExtraStores = z.array(
       prefix: z.string().optional(),
       forcePathStyle: z.boolean().optional(),
       publicEndpoint: z.url().optional(),
+      keepDeleted: z.boolean().optional(),
     })
     .strict(),
 )

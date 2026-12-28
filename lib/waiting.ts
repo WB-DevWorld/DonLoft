@@ -14,6 +14,13 @@ export function waitingText(w: Waiting) {
       return w.count === 1
         ? `A comment on ${name} waits for an answer`
         : `${w.count} comments on ${name} wait for an answer`
+    case 'answers':
+      // Their name is what they typed on the page of the link.
+      return w.count > 1
+        ? `${w.count} answers from clients about ${name}`
+        : w.answer === 'approved'
+          ? `${who} approved ${name}`
+          : `${who} asks for changes to ${name}`
     case 'access':
       return w.count === 1
         ? `${who} is asking for access to ${name}`

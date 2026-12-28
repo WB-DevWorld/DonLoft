@@ -21,6 +21,7 @@ import { tmpdir } from 'node:os'
 import { extname, join, resolve } from 'node:path'
 import { browserType } from './browser.mjs'
 import { cspWithApi } from '../../scripts/csp.mjs'
+import { demoWords } from '../demoWords.mjs'
 
 const API = 'http://127.0.0.1:8797'
 const WEB_PORT = 8795
@@ -80,8 +81,26 @@ const api = spawn(process.execPath, ['dist/main.js'], {
   stdio: ['ignore', 'ignore', 'inherit'],
 })
 
+/** Nothing on a connected site may describe the browser preview, in text or in a control's name. */
+async function sayTheTruth(page) {
+  const lines = await page.evaluate(() => [
+    document.title,
+    document.querySelector('meta[name=description]')?.content ?? '',
+    ...document.body.innerText.split('\n'),
+    ...[...document.querySelectorAll('[aria-label],[title],[placeholder]')].flatMap((el) =>
+      ['aria-label', 'title', 'placeholder'].map((a) => el.getAttribute(a) ?? ''),
+    ),
+  ])
+  for (const line of new Set(lines))
+    if (demoWords.test(line)) {
+      failed = true
+      console.error(`NEW  ${page.url()}: speaks of the browser preview: "${line.slice(0, 120)}"`)
+    }
+}
+
 /** axe can't be injected as a file under the page's policy, so it runs through evaluate. */
 async function scan(page) {
+  await sayTheTruth(page)
   await page.evaluate(axeSource)
   const result = await page.evaluate(() =>
     window.axe.run(document, {
@@ -118,6 +137,23 @@ try {
     const page = await context.newPage()
     const screens = [
       ['welcome', async () => page.goto(WEB + '/')],
+      ...[
+        ['tour', 'Ready to try it?'],
+        ['collection', 'Coast Studio'],
+        ['plans', 'Start free with DonLoft'],
+        ['help-center', 'How can we help?'],
+        ['integrations', 'Choose what each app can use'],
+        ['solutions/teams', 'Give work its own space'],
+      ].map(([route, text]) => [
+        route,
+        async () => {
+          await page.goto(WEB + '/#' + route)
+          await page.waitForSelector(`text=${text}`)
+          await page.evaluate(() =>
+            document.querySelectorAll('details').forEach((d) => (d.open = true)),
+          )
+        },
+      ]),
       ['sign-in', async () => page.goto(WEB + '/#signin')],
       [
         'workspace',
@@ -148,6 +184,7 @@ try {
       ...[
         ['operations', 'Everything is working'],
         ['limits', 'For every workspace without a plan'],
+        ['weeks', 'What people do each week'],
         ['placement', 'One storage is set up'],
         ['costs', 'What was sent out'],
         ['profit', 'What each workspace costs'],
@@ -183,9 +220,11 @@ try {
           await page.fill('dialog[open] input >> nth=1', randomUUID())
           await page.click('dialog[open] button.primary')
           await page.waitForSelector('text=Waiting for the app')
+          await page.click('summary:has-text("Practice a handoff")')
         },
       ],
       ['server page', async () => page.goto(WEB + '/server/')],
+      ['guide', async () => page.goto(WEB + '/guides/developers/')],
       ['terms', async () => page.goto(WEB + '/legal/terms/')],
       ['privacy', async () => page.goto(WEB + '/legal/privacy/')],
     ]

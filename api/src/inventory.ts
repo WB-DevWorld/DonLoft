@@ -85,7 +85,8 @@ async function recorded(db: Db, account: string, keys: string[]) {
   return known
 }
 
-async function inventoryOf(db: Db, store: BlobStore, found: Finding, now: number): Promise<Inventory> {
+/** One store by itself, without the others beside it. */
+export async function inventoryOf(db: Db, store: BlobStore, found: Finding, now = Date.now()): Promise<Inventory> {
   const r: Inventory = {
     account: store.account,
     objects: 0,

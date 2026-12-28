@@ -18,6 +18,16 @@ test('each line says what happened, in the singular and the plural', () => {
     waitingText(w({ kind: 'comments', name: 'plan.pdf' })),
     'A comment on plan.pdf waits for an answer',
   )
+  const answered = { kind: 'answers', name: 'logo.png', who: 'Kofi' } as const
+  assert.equal(waitingText(w({ ...answered, answer: 'approved' })), 'Kofi approved logo.png')
+  assert.equal(
+    waitingText(w({ ...answered, answer: 'changes' })),
+    'Kofi asks for changes to logo.png',
+  )
+  assert.equal(
+    waitingText(w({ ...answered, answer: 'changes', count: 2 })),
+    '2 answers from clients about logo.png',
+  )
   assert.equal(
     waitingText(w({ kind: 'access', name: 'plan.pdf', who: 'Kofi' })),
     'Kofi is asking for access to plan.pdf',

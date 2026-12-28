@@ -12,17 +12,18 @@ import type { TeamCheck } from '../teams.ts'
 
 /**
  * What waits for this person in every workspace they are in: files that arrived through a file
- * request, comments nobody answered, people asking for access and people to let into a team. It
+ * request, comments nobody answered, what clients said about the version that is current, people asking for access and people to let into a team. It
  * shows only what the person could already see and act on. `mark` changes when anything in that
  * workspace changed, so an open page knows when to read it again without loading everything.
  */
 const DAYS = 30
 const Seen = z
-  .object({ scopeId: z.uuid(), kind: z.enum(['files', 'comments']), itemId: z.uuid(), until: z.iso.datetime() })
+  .object({ scopeId: z.uuid(), kind: z.enum(['files', 'comments', 'answers']), itemId: z.uuid(), until: z.iso.datetime() })
   .strict()
 
 interface Row {
-  kind: 'files' | 'comments' | 'access' | 'members'
+  kind: 'files' | 'comments' | 'answers' | 'access' | 'members'
+  answer?: 'approved' | 'changes'
   item_id: string | null
   name: string | null
   who: string | null
@@ -66,7 +67,17 @@ async function waitingIn(q: Queryable, actor: Actor, s: { id: string; kind: stri
      GROUP BY e.id, e.display_name`,
     args,
   )
-  const rows = [...files.rows, ...comments.rows]
+  // What clients answered is for those who may edit the file. A newer version is the reply to it.
+  const answers = await q.query<Row>(
+    `SELECT 'answers' AS kind, e.id AS item_id, e.display_name AS name, count(*)::int AS count, max(l.created_at) AS at,
+       (array_agg(l.name ORDER BY l.created_at DESC, l.id))[1] AS who, (array_agg(l.answer ORDER BY l.created_at DESC, l.id))[1] AS answer
+     FROM link_answer l JOIN entry e ON e.scope_id = l.scope_id AND e.id = l.file_id AND e.state = 'active' AND e.current_version_id = l.version_id
+     WHERE l.scope_id = $1 AND $5 AND l.created_at > now() - interval '${DAYS} days'
+       AND ${inDepartment('e.scope_id', 'e.department_id', '$2')} AND ${mine('e')} AND ${ms('l.created_at')} > ${seen('answers', 'e.id')}
+     GROUP BY e.id, e.display_name`,
+    [...args, s.role !== 'viewer'],
+  )
+  const rows = [...files.rows, ...comments.rows, ...answers.rows]
   if (s.sharing)
     rows.push(
       ...(
@@ -149,6 +160,7 @@ export const waitingRoutes =
               ...(x.item_id ? { itemId: x.item_id } : {}),
               ...(x.name ? { name: x.name } : {}),
               ...(x.who ? { who: x.who } : {}),
+              ...(x.answer ? { answer: x.answer } : {}),
             })
         }
         items.sort((a, b) => b.at.localeCompare(a.at))

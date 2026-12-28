@@ -1,4 +1,5 @@
 import type { Queryable } from './db.ts'
+import { dropFromDeliveries } from './delivery-ends.ts'
 import { withdrawMedia } from './media-addresses.ts'
 import { endHandoffs } from './events.ts'
 import { grantsAbove } from './shares.ts'
@@ -75,6 +76,8 @@ export async function endSharing(q: Queryable, scopeId: string, ids: string[]) {
   await q.query(`UPDATE access_grant SET revoked_at = now() ${live}`, args)
   await q.query(`UPDATE access_invite SET revoked_at = now() ${live} AND claimed_at IS NULL`, args)
   await q.query(`UPDATE file_link SET revoked_at = now() ${live}`, args)
+  // Not in ended_share either: a delivery is what was sent then, and is sent again as a new one.
+  await dropFromDeliveries(q, scopeId, ids)
   await withdrawMedia(q, scopeId, ids)
   // Not in ended_share: the Apps page lists what was handed to apps, ended ones included.
   await endHandoffs(q, 'h.scope_id = $1 AND h.file_id = ANY($2::uuid[])', args)

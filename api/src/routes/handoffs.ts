@@ -5,7 +5,7 @@ import { actorOf, parse, type Deps } from '../app.ts'
 import { requireEditor, requireRole, requireSharing } from '../auth.ts'
 import type { Queryable } from '../db.ts'
 import { inDepartment, member, roleForItem } from '../departments.ts'
-import { decodeCursor, encodeCursor, liveEntry, lockTree } from '../entries.ts'
+import { AfterTime, decodeCursor, encodeCursor, liveEntry, lockTree } from '../entries.ts'
 import { ApiError, badRequest, conflict, notFound } from '../errors.ts'
 import { emit, endHandoffs } from '../events.ts'
 import { once } from '../idempotency.ts'
@@ -33,18 +33,9 @@ const Page = z.object({
   cursor: z.string().min(1).max(4096).optional(),
   limit: z.coerce.number().int().min(1).max(200).default(50),
 })
-/** The last row's sort key: when it was handed over, as PostgreSQL writes it, and its ID. */
-const After = z.tuple([z.string().regex(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{6}Z$/), z.uuid()])
 const SORT_AT = `to_char(h.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS sort_at`
 const iso = (d: Date | string) => new Date(d).toISOString()
 
-const cursorOf = (value: string | undefined) => {
-  const c = decodeCursor(value)
-  if (!c) return null
-  const r = After.safeParse(c)
-  if (!r.success) throw badRequest('invalid_cursor', 'This page link is no longer valid.')
-  return r.data
-}
 
 /**
  * Whether an app (a) may get files from a person: they connected it themselves, or the server names
@@ -217,7 +208,7 @@ export const handoffRoutes =
     app.get<{ Params: { scopeId: string }; Querystring: Record<string, string> }>('/scopes/:scopeId/handoffs', async (req) => {
       const actor = actorOf(req)
       const p = parse(Page, req.query)
-      const after = cursorOf(p.cursor)
+      const after = decodeCursor(p.cursor, AfterTime)
       return db.tx(async (q) => {
         await requireEditor(q, actor, req.params.scopeId, 'read')
         const r = await q.query<HandoffRow>(
@@ -272,7 +263,7 @@ export const handoffRoutes =
       const actor = actorOf(req)
       if (!actor.app) throw notFound()
       const p = parse(Page, req.query)
-      const after = cursorOf(p.cursor)
+      const after = decodeCursor(p.cursor, AfterTime)
       return db.tx(async (q) => {
         await requireRole(q, actor, req.params.scopeId, 'viewer')
         const r = await q.query<HandoffRow & { scope_id: string }>(

@@ -8,7 +8,7 @@ Server: `api/src/sensitive.ts`, `api/src/routes/sensitive.ts`. Pages: `component
 
 | | Marked | Not marked |
 | --- | --- | --- |
-| Review links, public pages, galleries, picture addresses that work by themselves | Refused (`sensitive_item`) | Allowed |
+| Review links, [deliveries](35-deliveries.md), public pages, galleries, picture addresses that work by themselves | Refused (`sensitive_item`) | Allowed |
 | Invitation for "anyone with the link" | Refused | Allowed |
 | Invitation for one verified email address | Usable for 7 days | Up to 30 days |
 | Access for a named person | 7 days unless chosen, at most 30 at a time | No end unless chosen |
@@ -18,7 +18,7 @@ Server: `api/src/sensitive.ts`, `api/src/routes/sensitive.ts`. Pages: `component
 | Kept offline on a device | No | Yes, for a person's own files |
 | Addresses that let a browser fetch straight from storage | Not given | Given where switched on |
 
-**Marking ends at once** the links, pages, gallery entries, "anyone" invitations and media addresses the item has. They do not come back when the mark is taken off. People who have it keep it for 30 days at most.
+**Marking ends at once** the links, files in deliveries, pages, gallery entries, "anyone" invitations and media addresses the item has. They do not come back when the mark is taken off. People who have it keep it for 30 days at most.
 
 ## Rules that are easy to miss
 

@@ -64,6 +64,10 @@ export type Item = {
   pageDescription?: string
   /** Seen through a link with a download limit: read the contents only when asked to. */
   limited?: boolean
+  /** A review link whose downloads are used up, open only for an answer. */
+  spent?: boolean
+  /** A review link that asks for an answer, and the last one about this version. */
+  asks?: { answered?: { answer: 'approved' | 'changes'; name: string; createdAt: string } }
   reviewMode?: ReviewMode
   reviewVersion?: string
   reviewName?: string

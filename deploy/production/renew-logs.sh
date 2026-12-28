@@ -23,6 +23,11 @@ all=$(ids)
 
 services=()
 for id in $all; do
+  # It ran once, for a release, and ended (deploy/release/release.mjs). The next update makes it again.
+  if [ "$(label "$id" service) $(docker inspect -f '{{.State.Status}}' "$id")" = "before-update exited" ]; then
+    [ $(($(date +%s) - $(made "$id"))) -lt $((days * 86400)) ] || docker rm "$id" >/dev/null
+    continue
+  fi
   if [ $(($(date +%s) - $(made "$id"))) -ge $((days * 86400)) ]; then services+=("$(label "$id" service)"); fi
 done
 

@@ -18,3 +18,12 @@ export const ownAnswers = name === 'webkit' ? { serviceWorkers: 'block' } : {}
  * the page was left, as "due to access control checks". Real cross-origin faults stop the journeys.
  */
 export const isFault = (e) => name !== 'webkit' || !/due to access control checks/.test(e)
+
+/**
+ * The name a download is saved under. Playwright's WebKit for Linux was seen saving "Report 04.txt" as
+ * "Report_04.txt", so there an underscore counts as a space. Chromium holds the page to the exact name.
+ */
+export const savedName = (download) =>
+  name === 'webkit'
+    ? download.suggestedFilename().replaceAll('_', ' ')
+    : download.suggestedFilename()

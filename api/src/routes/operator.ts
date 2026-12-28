@@ -14,6 +14,7 @@ import { activeStores, allStores } from '../storage.ts'
 import { storageRuleRoutes } from './operator-storage.ts'
 import { publicDailyLimit } from '../traffic.ts'
 import { monthOf, transfersSince, usageIn } from '../usage.ts'
+import { weeklyTotals } from '../weeks.ts'
 import { HoldBody, ReleaseBody, toHold } from './holds.ts'
 
 /** The person's own AccessLobby ID, which they keep for life; the test name with test sign-in. */
@@ -319,6 +320,9 @@ export const operatorRoutes =
           workspaces: rows.slice(0, LISTED),
         }
       })
+
+      // How many people send, and how often it is opened and answered. No names of anything.
+      own.get('/operator/weeks', async () => weeklyTotals(db))
 
       own.get('/operator/plans', async () => ({
         standard: { storageBytes: config.defaultQuotaBytes, maxUploadBytes: config.maxUploadBytes, trashDays: config.trashRetentionDays || null },

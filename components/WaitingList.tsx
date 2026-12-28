@@ -1,13 +1,20 @@
 // Home: what other people did that needs this person, in every workspace they are in.
-import { Hand, Inbox, MessageSquare, UserRoundPlus, X } from 'lucide-react'
+import { Hand, Inbox, MessageSquare, Stamp, UserRoundPlus, X } from 'lucide-react'
 import type { Waiting } from '../lib/api'
 import { waitingText } from '../lib/waiting'
 import './waiting.css'
 
-const icons = { files: Inbox, comments: MessageSquare, access: Hand, members: UserRoundPlus }
+const icons = {
+  files: Inbox,
+  comments: MessageSquare,
+  answers: Stamp,
+  access: Hand,
+  members: UserRoundPlus,
+}
 const actions = {
   files: 'See files',
   comments: 'See comments',
+  answers: 'Read answer',
   access: 'Answer',
   members: 'Decide',
 }
@@ -42,7 +49,7 @@ export function WaitingList(p: {
               >
                 {actions[w.kind]}
               </button>
-              {(w.kind === 'files' || w.kind === 'comments') && (
+              {w.kind !== 'access' && w.kind !== 'members' && (
                 <button
                   className="icon"
                   title="Take off this list"

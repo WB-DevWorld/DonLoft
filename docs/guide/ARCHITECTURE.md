@@ -51,6 +51,7 @@ flowchart LR
 | What the person did | `lib/intents.ts` | Each action has a named command |
 | Talking to the server | `lib/remote.ts`, `lib/api.ts` | Turns commands into requests, and answers into the model |
 | What the browser keeps | `lib/store.ts`, `lib/blobs.ts` | Settings and offline copies. Never a real file list in local storage |
+| Files from the phone's share menu | `scripts/worker.js`, `lib/sharedIn.ts` | The service worker answers `/share` and keeps the files on the device, for a day at most, until the person saves or refuses them. Signing out removes them |
 | Links for visitors | `lib/useLinks.ts` | Review links, public pages, galleries, file requests |
 | Offline shell | `scripts/build-sw.mjs`, `scripts/worker.js` | The service worker and its list of files |
 
@@ -136,7 +137,7 @@ The browser goes to AccessLobby and comes back with a code. The API exchanges it
 | Review link | `file_link` (`review`) | Anyone with the address, and the password if set | Same, or at its download limit |
 | Public page | `file_link` (`public`) | Anyone | When unpublished or trashed |
 | Collection | `collection` | Anyone with the address | When unpublished |
-| File request | `file_request` | Anyone may add files, not read them | By date or by hand |
+| File request | `file_request` | Anyone may add files, not read them. An unfinished file is continued by whoever holds its upload ID | By date or by hand; files on their way are then dropped |
 | Signed picture address | none; key in `media_key` | Whoever has the address | After 5 minutes, or up to an hour if an app signed it; at once when the file is blocked or the key is ended |
 | Public picture sizes | `media_public` | Anyone with the address | When unpublished or trashed. A device may keep one for a day |
 | Given to an app | `file_handoff` | One app, one version | By date, by hand, in Trash, or when the app is switched off |
@@ -180,7 +181,7 @@ The API can run as [several copies](../ops/copies.md). Staging runs one.
 
 ## Limits of this design
 
-- One database holds records, queues, locks and rate limits. It is simple, and it is the single point of failure.
+- One database holds records, queues, locks and rate limits. It is simple, and it is the single point of failure. When it restarts, the API stays up: it waits a few seconds for connections and single reads, answers 503 `unavailable` with `Retry-After` to the rest, and goes on by itself afterwards (`api/src/db.ts`). A change whose answer was lost is never sent twice by the server.
 - The API sends every byte itself until a bucket with a public address is set, so large downloads use its network and memory.
 - Only public pages (`/p`, `/embed`, `api/src/pages.ts`) are made by the server. Search engines see nothing else, and those only when the owner lets them.
 - The daily ceiling on what links and public pages send (`api/src/traffic.ts`) reads traffic written every ten seconds, so a rush can pass it by that much.

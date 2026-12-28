@@ -37,7 +37,7 @@ import {
   type Op,
 } from './remote'
 import { type Additions, changedModel, changedElsewhere, keepModel, undone } from './store'
-import { ApiProblem, noAnswer, type Entry, type Revision, type Waiting } from './api'
+import { ApiProblem, noAnswer, type Carry, type Entry, type Revision, type Waiting } from './api'
 
 const empty: Model = { items: [], events: [] }
 
@@ -48,7 +48,7 @@ const LOOK_MS = 30_000,
 type Page = {
   /** The address of the open page. */
   page: string
-  /** The file open in the preview: its version history is loaded. */
+  /** The file open in the preview or being shared: its version history is loaded. */
   view: string
   online: boolean
   /** Whether files are being transferred. The workspace cannot be switched meanwhile. */
@@ -531,6 +531,7 @@ export function useWorkspace({ page, view, online, busy, notify, closed, remembe
     target: { parent: string | null; replaceId?: string; path: string },
     onProgress: (sent: number) => void,
     signal: AbortSignal,
+    carry?: Carry,
   ) {
     const s = remote.current
     if (!s) throw Error('Sign in again to upload.')
@@ -539,7 +540,7 @@ export function useWorkspace({ page, view, online, busy, notify, closed, remembe
       const e = entries.current.get(target.replaceId)
       if (!e) throw Error('Original file unavailable.')
       name = e.name
-      await s.api.upload(s.scope, file, { replace: e }, onProgress, signal)
+      await s.api.upload(s.scope, file, { replace: e }, onProgress, signal, carry)
       history.current.delete(e.id)
     } else {
       const parts = target.path.split('/').map(clean),
@@ -572,10 +573,15 @@ export function useWorkspace({ page, view, online, busy, notify, closed, remembe
         parent = e.id
       }
       name = unique(state.current.items, s.space, parent, leaf)
-      await s.api.upload(s.scope, file, { name, parentId: parent }, onProgress, signal)
+      await s.api.upload(s.scope, file, { name, parentId: parent }, onProgress, signal, carry)
     }
     await reload()
     notify((target.replaceId ? 'Updated ' : 'Uploaded ') + name)
+  }
+  /** What arrived of a cancelled upload is removed now, not when it expires. */
+  function forgetUpload(id: string) {
+    const s = remote.current
+    if (s) void s.api.cancelUpload(s.scope, id).catch(() => {})
   }
   function commit(v: Version, path: string, s: Space, parent: string | null, replaceId?: string) {
     const r = upload(state.current.items, v, path, s, parent, replaceId)
@@ -682,6 +688,7 @@ export function useWorkspace({ page, view, online, busy, notify, closed, remembe
     describeVersion,
     toggleOffline,
     sendFile,
+    forgetUpload,
     commit,
     mayEdit,
     mayChange,

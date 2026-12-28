@@ -1,5 +1,6 @@
 import type { Actor } from './auth.ts'
 import type { Queryable } from './db.ts'
+import { dropFromDeliveries } from './delivery-ends.ts'
 import { BELOW, dropPins } from './ended.ts'
 import { LABEL, type EntryRow, type Label, type Sensitivity } from './entries.ts'
 import { ApiError } from './errors.ts'
@@ -58,6 +59,7 @@ export async function closeSensitive(q: Queryable, scopeId: string, itemId: stri
   }
   await withdrawMedia(q, scopeId, ids)
   await dropPins(q, scopeId, ids)
+  await dropFromDeliveries(q, scopeId, ids)
   // Whoever has the link could use it.
   await q.query(`UPDATE access_invite SET revoked_at = now() WHERE ${mine} AND revoked_at IS NULL AND claimed_at IS NULL AND email IS NULL`, args)
   await q.query(

@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import type { AddressInfo } from 'node:net'
 import { after, before, test } from 'node:test'
-import { apiClient, ApiProblem } from '../../lib/api.ts'
+import { apiClient, ApiProblem, type Carry } from '../../lib/api.ts'
 import { setup } from './helpers.ts'
 
 let t: Awaited<ReturnType<typeof setup>>
@@ -110,4 +110,79 @@ test('the web client lists everything shared with a person, past one page', asyn
   const shared = await reader.shared()
   assert.equal(shared.length, 450)
   assert.equal(new Set(shared.map((x) => x.access.id)).size, 450)
+})
+
+test('sending to a file request outlasts lost answers, a pause and a changed file', async () => {
+  const owner = apiClient({ base, person: 'asks' })
+  const s = (await owner.scopes())[0]!.id
+  const folder = await owner.createFolder(s, 'Sent', null)
+  const put = async (id: string) =>
+    (await (
+      await fetch(`${base}/v1/scopes/${s}/requests/${id}`, {
+        method: 'PUT',
+        headers: { 'X-Dev-Person': 'asks', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title: 'Send', folderId: folder.id, expiresAt: new Date(Date.now() + 86400000).toISOString() }),
+      })
+    ).json()) as { token: string }
+  const { token } = await put(crypto.randomUUID())
+
+  /** Every kind of request is lost once on its way, and once on the way back. */
+  let calls: string[] = []
+  const lost = new Map<string, number>()
+  let cut = false
+  const shaky: typeof fetch = async (url, init) => {
+    const what = `${init?.method} ${String(url).replace(/.*uploads/, '').replace(/[0-9a-f-]{36}/, 'id')}`
+    const n = (lost.get(what) ?? 0) + 1
+    lost.set(what, n)
+    if (cut || n === 1) throw new TypeError('no connection')
+    calls.push(what)
+    const answer = await fetch(url, init)
+    if (n === 2) throw new TypeError('the answer was lost')
+    return answer
+  }
+  const visitor = apiClient({ base, fetch: shaky })
+  let kept: { key: string; id?: string } | null = null
+  const waits: boolean[] = []
+  const carry = (): Carry => ({ ...kept, save: (u) => (kept = u), waiting: (w) => waits.push(w), retryMs: 1 })
+  const to = (name: string) => ({ name, parentId: null })
+  const names = async () => (await owner.list(s, { parentId: folder.id })).map((e) => e.name)
+
+  const done = await visitor.uploadToRequest(token, new Blob(['twelve bytes']), to('a.txt'), undefined, undefined, carry())
+  assert.equal(done.stage, 'ready')
+  assert.equal(kept, null, 'nothing left to carry on')
+  assert.deepEqual([waits.includes(true), waits.at(-1)], [true, false])
+  assert.deepEqual(await names(), ['a.txt'])
+
+  // Stopped after the second part; the next try sends only the rest.
+  const stop = new AbortController()
+  const file = new Blob(['0123456789abcdefg'])
+  await assert.rejects(
+    visitor.uploadToRequest(token, file, to('b.txt'), (sent) => sent === 10 && stop.abort(), stop.signal, carry()),
+    { name: 'AbortError' },
+  )
+  assert.ok(kept!.id)
+  calls = []
+  await visitor.uploadToRequest(token, file, to('b.txt'), undefined, undefined, carry())
+  assert.deepEqual([...new Set(calls.filter((c) => c.startsWith('PUT')))], ['PUT /id/parts/3', 'PUT /id/parts/4'])
+
+  // Other bytes under the same name and size: nothing of the first try is used.
+  const again = new AbortController()
+  await assert.rejects(visitor.uploadToRequest(token, file, to('c.txt'), (n) => n === 5 && again.abort(), again.signal, carry()))
+  await visitor.uploadToRequest(token, new Blob(['ABCDEFGHIJKLMNOPQ']), to('c.txt'), undefined, undefined, carry())
+  const c = (await owner.list(s, { parentId: folder.id })).find((e) => e.name === 'c.txt')!
+  assert.equal(await (await owner.download(s, c.id, c.versionId!)).text(), 'ABCDEFGHIJKLMNOPQ')
+
+  // A refusal is not tried again, and forgets the upload.
+  await assert.rejects(
+    visitor.uploadToRequest(token, new Blob(['x']), to('x.exe'), undefined, undefined, carry()),
+    (e) => e instanceof ApiProblem && e.code === 'type_not_accepted',
+  )
+  assert.equal(kept, null)
+  // Without a connection it waits until the person stops it, and can still carry on.
+  cut = true
+  const wait = new AbortController()
+  setTimeout(() => wait.abort(), 50)
+  await assert.rejects(visitor.uploadToRequest(token, file, to('d.txt'), undefined, wait.signal, carry()), { name: 'AbortError' })
+  assert.ok(kept)
+  assert.deepEqual((await names()).sort(), ['a.txt', 'b.txt', 'c.txt'])
 })

@@ -26,13 +26,13 @@ const modes = [
     label: 'Private',
     Icon: LockKeyhole,
     ids: [0, 2, 1, 3],
-    help: 'Sample files · Private to you',
+    help: 'Example files · Your own start private too',
   },
   {
     label: 'Shared',
     Icon: UsersRound,
     ids: [3, 5, 2],
-    help: 'Sample review links expire in seven days.',
+    help: 'You choose when a review link ends.',
   },
   {
     label: 'Public',
@@ -81,7 +81,7 @@ export function Scenic({
           </button>
         </div>
       </div>
-      <section className="window3" aria-label="Interactive sample files">
+      <section className="window3" aria-label="Example files">
         <div className="windowHead">
           <div className="tab3">
             {modes.map(({ label, Icon }, i) => (
@@ -101,8 +101,8 @@ export function Scenic({
           </div>
           <div className="tools3">
             <button
-              title="Find a sample"
-              aria-label="Find a sample"
+              title="Find an example"
+              aria-label="Find an example"
               aria-pressed={filter}
               onClick={() => {
                 show(!filter)
@@ -113,7 +113,7 @@ export function Scenic({
             </button>
             <button
               title="Grid view"
-              aria-label="Sample grid"
+              aria-label="Grid view"
               aria-pressed={!list}
               onClick={() => layout(false)}
             >
@@ -121,7 +121,7 @@ export function Scenic({
             </button>
             <button
               title="List view"
-              aria-label="Sample list"
+              aria-label="List view"
               aria-pressed={list}
               onClick={() => layout(true)}
             >
@@ -134,8 +134,8 @@ export function Scenic({
             className="find3"
             autoFocus
             type="search"
-            aria-label="Search sample files"
-            placeholder="Search sample files"
+            aria-label="Search example files"
+            placeholder="Search example files"
             value={query}
             onChange={(e) => search(e.target.value)}
           />
@@ -145,7 +145,7 @@ export function Scenic({
             <article key={x.id}>
               <button className="sampleOpen" onClick={() => read(x)}>
                 {/* Named by its visible text, so speech users can say what they see (WCAG 2.5.3). */}
-                <span className="srOnly">Preview sample </span>
+                <span className="srOnly">Preview example </span>
                 <span className="sampleImg">
                   <Thumb x={x} />
                 </span>
@@ -157,10 +157,10 @@ export function Scenic({
               </button>
               {list && (
                 <button
-                  aria-label={'Download sample ' + x.name}
+                  aria-label={'Download example ' + x.name}
                   onClick={() =>
                     downloadVersion(latest(x)!, x.name).catch(() =>
-                      warn('Sample unavailable. Please try again.'),
+                      warn('Example unavailable. Please try again.'),
                     )
                   }
                 >

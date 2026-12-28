@@ -1,0 +1,131 @@
+.dlv {
+  max-width: 760px;
+  min-height: 100dvh;
+  margin: 0 auto;
+  padding: 18px max(16px, env(safe-area-inset-right)) 32px max(16px, env(safe-area-inset-left));
+  display: flex;
+  flex-direction: column;
+}
+.dlv > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.dlv > header small {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text);
+}
+.dlv main {
+  flex: 1;
+  padding: 34px 0;
+}
+.dlv h1,
+.dlv h2,
+.dlv p,
+.dlv-name {
+  overflow-wrap: anywhere;
+}
+.dlv h1 {
+  font-size: clamp(1.6rem, 5vw, 2.3rem);
+  line-height: 1.18;
+  letter-spacing: -0.03em;
+}
+.dlv-message {
+  margin-top: 12px;
+  white-space: pre-line;
+}
+.dlv-facts {
+  margin-top: 10px;
+  color: var(--text);
+  font-size: 0.9rem;
+}
+.dlv-all {
+  margin-top: 20px;
+  min-height: 48px;
+}
+.dlv h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 26px 0 0;
+  font-size: 1rem;
+}
+.dlv ul {
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  overflow: hidden;
+}
+.dlv li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-right: 8px;
+}
+.dlv li + li {
+  border-top: 1px solid var(--line);
+}
+.dlv li > .icon {
+  flex: none;
+  width: 44px;
+  height: 44px;
+}
+.dlv-open {
+  justify-content: flex-start;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  padding: 9px 4px 9px 10px;
+  text-align: left;
+}
+.dlv-look {
+  flex: none;
+  position: relative;
+  width: 52px;
+  height: 52px;
+  border-radius: 9px;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  background: var(--accent);
+}
+.dlv-look img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.dlv-look .fallback {
+  font-size: 0;
+}
+.dlv-name {
+  min-width: 0;
+}
+.dlv-name strong,
+.dlv-name small {
+  display: block;
+}
+.dlv-name strong {
+  font-weight: 570;
+  font-size: 0.95rem;
+}
+.dlv-name small {
+  margin-top: 2px;
+  color: var(--text);
+}
+.dlv > footer {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  padding-top: 22px;
+  border-top: 1px solid var(--line);
+  text-align: center;
+  font-size: 0.86rem;
+  color: var(--text);
+}

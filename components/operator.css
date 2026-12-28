@@ -296,3 +296,7 @@
 .op-damage code {
   overflow-wrap: anywhere;
 }
+
+.op-day {
+  white-space: nowrap;
+}
