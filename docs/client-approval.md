@@ -18,5 +18,5 @@ Server: `api/src/routes/answers.ts`, `api/src/answers.ts`, migration 0080. Pages
 
 ## Not there yet
 
-- No email to the owner when an answer arrives.
+- Home lists an answer under "Waiting for you", for whoever looks after the file, until they take it off or a newer version exists. No email to the owner when an answer arrives.
 - An answer is about one file. Several files in one link need deliveries, which do not exist yet.

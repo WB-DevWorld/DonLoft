@@ -1,0 +1,52 @@
+.wt {
+  margin: 0 0 24px;
+  padding: 14px 16px 6px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+.wt h2 {
+  margin: 0 0 4px;
+  font-size: 1rem;
+}
+.wt ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.wt li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+}
+.wt li + li {
+  border-top: 1px solid var(--line);
+}
+.wt li > svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  color: var(--blue);
+}
+.wt li > span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.wt small {
+  display: block;
+  color: var(--muted);
+}
+@media (max-width: 560px) {
+  .wt li {
+    flex-wrap: wrap;
+    padding: 10px 0;
+  }
+  .wt li > span {
+    flex: 1 0 calc(100% - 34px);
+  }
+  .wt li .btn {
+    margin-left: 32px;
+  }
+}

@@ -83,7 +83,7 @@ try {
     await page.goto(WEB + '/#signin')
     await page.fill('input', name)
     await page.click('button:has-text("Continue")')
-    await page.waitForSelector(`text=Welcome back, ${name}`)
+    await page.waitForSelector(`text=/Welcome( back)?, ${name}/`)
     return page
   }
   // An address set while the page is still starting is put back by the router in WebKit.
@@ -120,13 +120,14 @@ try {
     ),
   )
   const as = { 'X-Dev-Person': 'ama' }
-  const call = async (method, path, body) => {
+  const call = async (method, path, body, extra) => {
     const r = await fetch(API + '/v1' + path, {
       method,
       headers: {
         ...as,
+        ...extra,
         ...(body ? { 'Content-Type': 'application/json' } : {}),
-        ...(method === 'POST' ? { 'Idempotency-Key': crypto.randomUUID() } : {}),
+        ...(method === 'POST' || extra ? { 'Idempotency-Key': crypto.randomUUID() } : {}),
       },
       body: body && JSON.stringify(body),
     })
@@ -140,15 +141,46 @@ try {
     await new Promise((r) => setTimeout(r, 500))
     files = (await call('GET', `/scopes/${scope}/items?limit=100`)).items
   }
+  const deliveries = async () => (await call('GET', `/scopes/${scope}/deliveries`)).items
   const send = (more) =>
     call('POST', `/scopes/${scope}/deliveries`, {
       items: files.map((f) => ({ itemId: f.id })),
       days: 7,
-      title: 'Finished work for the Harbour shop',
-      message: 'Everything is here.\nTell me what you think.',
       ...more,
     })
-  const sent = await send({})
+  await ama.waitForSelector('button[aria-label="Actions for Report 20.txt"]')
+  const menu = async (name, action) => {
+    await ama.click(`button[aria-label="Actions for ${name}"]`)
+    await ama.click(`.popup >> text="${action}"`)
+  }
+  await menu('Photo 1.jpg', 'Select')
+  await ama.click('.selection >> text=Select all')
+  await ama.click('.selection button:has-text("Send")')
+  await ama.waitForSelector('dialog[open] >> text=20 items')
+  await shot(ama, 'send')
+  await ama.click('dialog[open] summary:has-text("Title, message")')
+  await ama.fill('dialog[open] label:has-text("Title") input', 'Finished work for the Harbour shop')
+  await ama.fill(
+    'dialog[open] label:has-text("Message") textarea',
+    'Everything is here.\nTell me what you think.',
+  )
+  // The answer to the first try is lost. Trying again finds the same link and makes no second one.
+  let lost = 0
+  await ama.route('**/deliveries', async (r) => {
+    if (r.request().method() !== 'POST' || lost++) return r.continue()
+    await r.fetch()
+    await r.abort()
+  })
+  await ama.click('dialog[open] button:has-text("Create link")')
+  await ama.waitForSelector('dialog[open] [role=alert] >> text=DonLoft did not answer')
+  await ama.click('dialog[open] button:has-text("Create link")')
+  await ama.waitForSelector('dialog[open] >> text=Your link is ready')
+  await shot(ama, 'send-ready')
+  const link = await ama.inputValue('dialog[open] input[aria-label="Link"]')
+  const [sent, ...others] = await deliveries()
+  assert.equal(others.length, 0)
+  assert.equal(link, `${WEB}/#delivery/${sent.token}`)
+  await ama.click('dialog[open] >> text=Done')
 
   // On a phone, without an account.
   const visitor = async (viewport) => {
@@ -162,7 +194,7 @@ try {
     return page
   }
   const kofi = await visitor({ width: 390, height: 844 })
-  await kofi.goto(`${WEB}/#delivery/${sent.token}`)
+  await kofi.goto(link)
   await kofi.waitForSelector('h1:has-text("Finished work for the Harbour shop")')
   await kofi.waitForSelector('text=20 files')
   assert.equal(await kofi.locator('.dlv li').count(), 20)
@@ -200,7 +232,11 @@ try {
   assert.equal(Buffer.from(inside['Report 20.txt']).toString(), 'Contents of Report 20.txt')
 
   // The sender ends it while the page is still open: the page says so, and nothing is downloaded.
-  await call('DELETE', `/scopes/${scope}/deliveries/${sent.id}`)
+  await menu('Report 03.txt', 'Manage access')
+  await shot(ama, 'send-manage')
+  await ama.click('dialog[open] section[aria-label="Links you sent"] >> text="Withdraw"')
+  await ama.waitForSelector('text=Withdrew the link to Finished work')
+  await ama.click('dialog[open] >> text=Done')
   await kofi.click('button:has-text("Download all")')
   await kofi.waitForSelector('h1:has-text("Link unavailable")')
   assert.equal(await kofi.locator('text=Report 03.txt').count(), 0)
@@ -226,6 +262,29 @@ try {
   await late.click('text=Open link')
   await late.waitForSelector('h1:has-text("Download limit reached")')
 
+  // Somebody new: from Home to a link and to what the receiver sees, without looking for anything.
+  const yaw = await person('yaw')
+  await yaw.setViewportSize({ width: 390, height: 844 })
+  await yaw.waitForSelector('h1:has-text("Welcome, yaw")')
+  await shot(yaw, 'first-file')
+  const [chooser] = await Promise.all([
+    yaw.waitForEvent('filechooser'),
+    yaw.click('button:has-text("Choose files")'),
+  ])
+  await chooser.setFiles([
+    { name: 'First.txt', mimeType: 'text/plain', buffer: Buffer.from('My first file') },
+  ])
+  await yaw.click('dialog[open] button:has-text("Create link")')
+  await yaw.waitForSelector('dialog[open] >> text=Your link is ready')
+  const [theirs] = await Promise.all([
+    yaw.waitForEvent('popup'),
+    yaw.click('dialog[open] >> text=See what they see'),
+  ])
+  await theirs.waitForSelector('h1:has-text("First.txt")')
+  await yaw.click('dialog[open] >> text=Done')
+  await yaw.waitForSelector('h1:has-text("Welcome back, yaw")')
+  assert.equal(await yaw.locator('text=Send your first file').count(), 0)
+
   // Somebody can report it, and can start sending files too.
   await esi.click('button:has-text("Report this link")')
   await esi.check('dialog[open] input[type=radio] >> nth=0')
@@ -234,9 +293,48 @@ try {
   await esi.click('text=Send your own files like this')
   await esi.waitForSelector('text=Get started with DonLoft')
 
+  // On a phone: one file with its three ways, and a sensitive one that only goes to named people.
+  await ama.setViewportSize({ width: 320, height: 700 })
+  await menu('Photo 1.jpg', 'Send')
+  for (const way of ['Invite a person', 'Publish', 'Send a link']) {
+    await ama.click(`dialog[open] .snd-ways >> text=${way}`)
+    await ama.waitForSelector(`dialog[open] button[aria-pressed=true]:has-text("${way}")`)
+    await fits(ama, way)
+  }
+  await shot(ama, 'send-phone')
+  await ama.click('dialog[open] button:has-text("Create link")')
+  await ama.waitForSelector('dialog[open] >> text=Your link is ready')
+  await fits(ama, 'a link that was made')
+  await ama.click('dialog[open] >> text=Done')
+  await call(
+    'PUT',
+    `/scopes/${scope}/items/${files.find((f) => f.name === 'Photo 2.jpg').id}/sensitivity`,
+    { kind: 'identity' },
+    { 'If-Match': `"${files.find((f) => f.name === 'Photo 2.jpg').revision}"` },
+  )
+  await ama.reload()
+  await menu('Photo 2.jpg', 'Send')
+  await ama.waitForSelector('dialog[open] >> text=Invite someone')
+  assert.equal(await ama.locator('dialog[open] .snd-ways').count(), 0)
+  await ama.click('dialog[open] >> text=Done')
+  // With others, it is left out and named.
+  await menu('Photo 1.jpg', 'Select')
+  await ama.click('.selection >> text=Select all')
+  await ama.click('.selection button:has-text("Send")')
+  await ama.click('dialog[open] button:has-text("Create link")')
+  await ama.waitForSelector('dialog[open] [role=alert] >> text=Photo 2.jpg: marked as')
+  await ama.click('dialog[open] >> text=Done')
+  // Make private takes one file out of every link.
+  await menu('Photo 1.jpg', 'Manage access')
+  await ama.click('dialog[open] button:has-text("Make private")')
+  await ama.click('dialog[open] button:has-text("Remove all")')
+  await ama.waitForSelector('dialog[open] section[aria-label="Links you sent"]', {
+    state: 'detached',
+  })
+
   assert.deepEqual(errors, [])
   console.log(
-    'Delivery journey passed: 20 files on a phone, one file and all as a ZIP, ended while open, password, limit, report, start sending.',
+    'Delivery journey passed: sent from the Send panel once although the answer was lost, 20 files on a phone, one file and all as a ZIP, ended while open, password, limit, report, a first file from Home.',
   )
 } finally {
   await browser?.close()

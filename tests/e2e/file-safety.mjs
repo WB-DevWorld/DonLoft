@@ -96,7 +96,7 @@ try {
   await page.goto(WEB + '/#signin')
   await page.fill('input', 'safety')
   await page.click('button:has-text("Continue")')
-  await page.waitForSelector('text=Welcome back, safety')
+  await page.waitForSelector('text=/Welcome( back)?, safety/')
   await page.evaluate("location.hash = 'private'")
   const add = (name) =>
     page.locator('input[type=file]:not([webkitdirectory])').first().setInputFiles(join(work, name))

@@ -106,7 +106,7 @@ try {
   await page.goto(WEB + '/#signin')
   await page.fill('input', 'documents')
   await page.click('button:has-text("Continue")')
-  await page.waitForSelector('text=Welcome back, documents')
+  await page.waitForSelector('text=/Welcome( back)?, documents/')
   await page.evaluate("location.hash = 'private'")
   const lines = ['Tenancy agreement', 'Between Harbour Stores and Mr Mensah for the Osu warehouse.']
   const files = {

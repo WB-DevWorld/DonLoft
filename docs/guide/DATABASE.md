@@ -80,6 +80,7 @@ A **scope** is a workspace. An **entry** is a file or folder. A **version** poin
 | `share_cut` | 0054 | Something inside a shared folder that a share no longer reaches, because it was restored from Trash |
 | `share_reach` | 0054, 0069 | A view: everything inside folders that people can reach now, without what is marked as sensitive. The backup's closing step reads it |
 | `access_request` | 0055 | Someone asked for access, with their verified email and message, and who decided |
+| `waiting_seen` | 0085 | Until when a person has seen the files that arrived in a folder, or the comments and clients' answers about a file. Only for their own "Waiting for you" list |
 | `file_link` | 0007, 0052, 0076, 0080 | Review links and public pages, with password, limit and count, whether a review link asks for approval, and when a link was first opened. Never by whom |
 | `link_answer` | 0080 | What clients answered through a review link, about one version and its digest. Only ever added to |
 | `delivery` | 0077 | Several files in one link: title, message, password, limit, count and end date |
@@ -103,7 +104,7 @@ A **scope** is a workspace. An **entry** is a file or folder. A **version** poin
 | `usage_entry` | 0001 | Each change in used space |
 | `usage_transfer` | 0026, 0046 | What was downloaded, by workspace, day and kind (`media` for media addresses) |
 | `usage_processing` | 0046 | What the media makers made, by workspace, month and profile: count, seconds, bytes |
-| `plan` | 0026, 0063 | Limits an operator can give, and days in Trash |
+| `plan` | 0026, 0063, 0078 | Limits an operator can give, days in Trash, and whether the links it sends invite their readers |
 | `running_cost` | 0026 | Bills the operators typed in |
 | **Trust and safety** | | |
 | `audit_event` | 0001, 0051 | Who did what. Never file names or links |

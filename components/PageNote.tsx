@@ -44,7 +44,7 @@ export function PageNote(p: {
             ? connected
               ? space === 'cetech'
                 ? 'Files this team shared outside its workspace. Files shared with you are in Personal.'
-                : 'Files people shared with you, and files you shared. Remove access from a file’s Share panel.'
+                : 'Files people shared with you, and files you shared. Remove access from Manage access in a file’s menu.'
               : 'Sharing is simulated in this browser. No invitations are sent.'
             : trash
               ? connected

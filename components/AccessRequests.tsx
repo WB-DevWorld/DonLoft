@@ -18,8 +18,8 @@ export function AccessRequests(p: {
   notify: (message: string) => void
   /** After access was given, so that the page shows it. */
   changed: () => void
-  /** Only say how many are waiting, and lead to them. */
-  brief?: () => void
+  /** Changes when there may be another request: read the list again. */
+  news: string
 }) {
   const { session, notify, changed } = p
   const { api, scope } = session
@@ -39,7 +39,7 @@ export function AccessRequests(p: {
   }, [api, scope])
   useEffect(() => {
     void load()
-  }, [load])
+  }, [load, p.news])
   async function answer(r: AccessRequest, role?: ShareRole) {
     setBusy(true)
     setError('')
@@ -61,19 +61,6 @@ export function AccessRequests(p: {
       setBusy(false)
     }
   }
-  if (p.brief)
-    return waiting.length ? (
-      <div className="hint ar-brief">
-        <span>
-          {waiting.length === 1
-            ? `${waiting[0]!.name} is asking for access to ${waiting[0]!.itemName}.`
-            : waiting.length + ' requests for access are waiting for you.'}
-        </span>
-        <button className="btn" onClick={p.brief}>
-          Answer
-        </button>
-      </div>
-    ) : null
   if (!waiting.length && !error) return null
   return (
     <section className="ar" aria-labelledby="ar-title">

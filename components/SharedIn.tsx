@@ -10,6 +10,8 @@ export default function SharedIn(p: {
   place: string
   mayAdd: boolean
   save: (files: File[]) => void
+  /** Save them, then go on to a link to them. */
+  send?: (files: File[]) => void
   close: () => void
 }) {
   const [files, list] = useState<File[]>()
@@ -23,6 +25,12 @@ export default function SharedIn(p: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   if (!files) return null
+  const pass = (to: (files: File[]) => void) => {
+    to(files)
+    // The upload holds the files from here.
+    void clearSharedIn()
+    close()
+  }
   const total = files.reduce((n, f) => n + f.size, 0)
   return (
     <Modal title="Save to DonLoft" close={close}>
@@ -55,17 +63,17 @@ export default function SharedIn(p: {
           Do not save
         </button>
         <button
-          className="btn primary"
+          className={p.send ? 'btn' : 'btn primary'}
           disabled={!p.mayAdd}
-          onClick={() => {
-            p.save(files)
-            // The upload holds the files from here.
-            void clearSharedIn()
-            close()
-          }}
+          onClick={() => pass(p.save)}
         >
           {files.length === 1 ? 'Save file' : 'Save files'}
         </button>
+        {p.send && (
+          <button className="btn primary" disabled={!p.mayAdd} onClick={() => pass(p.send!)}>
+            Save and send a link
+          </button>
+        )}
       </footer>
     </Modal>
   )

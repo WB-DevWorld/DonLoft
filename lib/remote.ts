@@ -407,6 +407,8 @@ export type Delivered = {
   message?: string
   expires: number
   limited: boolean
+  /** Whether the page invites its reader to send files too. */
+  invitation: boolean
   zipBytes: number
   files: { folder: string; item: Item }[]
 }
@@ -418,6 +420,7 @@ export async function loadDelivery(token: string): Promise<Delivered> {
     message?: string
     expiresAt: string
     limited?: boolean
+    invitation: boolean
     zipBytes: number
     files: {
       versionId: string
@@ -434,6 +437,7 @@ export async function loadDelivery(token: string): Promise<Delivered> {
     message: d.message,
     expires: Date.parse(d.expiresAt),
     limited: !!d.limited,
+    invitation: d.invitation,
     zipBytes: d.zipBytes,
     files: d.files.map((f) => {
       const src = `delivery:${token}/files/${f.versionId}`
@@ -934,6 +938,7 @@ export function itemOf(e: Entry, history?: Revision[], whose?: Partial<Whose>): 
     ...(e.sensitive ? { sensitive: e.sensitive } : {}),
     ...(e.department ? { department: true } : {}),
     ...(space === 'cetech' && e.actions ? { edit: e.actions.includes('manage') } : {}),
+    ...(e.deliveries ? { sent: e.deliveries } : {}),
     grants: e.sharedWith?.map((name) => ({ email: name, role: 'Viewer' as const })),
     ...(e.review
       ? {
@@ -1199,6 +1204,8 @@ export function activityOf(a: ServerActivity, space: Space = 'personal'): Activi
     message: lines[a.action] ?? verb('changed ' + name),
     date: Date.parse(a.at),
     ...(a.itemId ? { fileId: a.itemId } : {}),
+    // Old versions cleaned up by a limit the workspace set itself are nobody's news.
+    ...(a.by !== 'you' && a.action !== 'versions.removed' ? { others: true } : {}),
   }
 }
 
@@ -1792,8 +1799,9 @@ export async function run(s: RemoteSession, entries: Map<string, Entry>, ops: Op
         for (const i of await s.api.invites(s.scope, fileId))
           if (i.state === 'pending') await s.api.withdrawInvite(s.scope, fileId, i.id)
         // Asked for again: this browser's list may miss an app that got the file elsewhere.
-        for (const h of (await s.api.item(s.scope, fileId)).handoffs ?? [])
-          await s.api.endHandoff(s.scope, h.id)
+        const now = await s.api.item(s.scope, fileId)
+        for (const h of now.handoffs ?? []) await s.api.endHandoff(s.scope, h.id)
+        if (now.deliveries) await s.api.leaveSentLinks(s.scope, fileId)
         break
       }
       case 'endHandoff':
