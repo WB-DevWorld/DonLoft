@@ -407,6 +407,10 @@ export type Delivered = {
   message?: string
   expires: number
   limited: boolean
+  /** The downloads are used up; the page is open only for an answer. */
+  spent: boolean
+  /** Asks for an answer, with the last one given. */
+  asks?: { answered?: VisitorAnswer }
   zipBytes: number
   files: { folder: string; item: Item }[]
 }
@@ -418,6 +422,9 @@ export async function loadDelivery(token: string): Promise<Delivered> {
     message?: string
     expiresAt: string
     limited?: boolean
+    spent?: boolean
+    answers?: true
+    answered?: VisitorAnswer
     zipBytes: number
     files: {
       versionId: string
@@ -434,6 +441,8 @@ export async function loadDelivery(token: string): Promise<Delivered> {
     message: d.message,
     expires: Date.parse(d.expiresAt),
     limited: !!d.limited,
+    spent: !!d.spent,
+    ...(d.answers ? { asks: d.answered ? { answered: d.answered } : {} } : {}),
     zipBytes: d.zipBytes,
     files: d.files.map((f) => {
       const src = `delivery:${token}/files/${f.versionId}`
@@ -789,22 +798,31 @@ export async function unlockLink(token: string, password: string) {
 /** What a visitor sends: approve the version shown, or ask for changes. */
 export type NewAnswer = { id: string; answer: VisitorAnswer['answer']; name: string; note?: string }
 export type SendAnswer = (a: NewAnswer) => Promise<unknown>
-/** Answer a review link about the version it was opened with. */
-export async function answerLink(token: string, versionId: string, answer: NewAnswer) {
-  const r = await fetch(`${configuredApi}/v1/links/${encodeURIComponent(token)}/answers`, {
+async function sendAnswer(path: string, body: object) {
+  const r = await fetch(`${configuredApi}/v1/links/${path}/answers`, {
     method: 'POST',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ ...answer, versionId }),
+    body: JSON.stringify(body),
     signal: AbortSignal.timeout(ANSWER_MS),
   }).catch(() => {
     throw unanswered()
   })
   if (r.ok) return (await r.json()) as VisitorAnswer
-  const e = await linkProblem(r)
-  if (linkChanged(e)) linkMoved?.(token)
-  throw e
+  throw await linkProblem(r)
 }
+/** Answer a review link about the version it was opened with. */
+export async function answerLink(token: string, versionId: string, answer: NewAnswer) {
+  try {
+    return await sendAnswer(encodeURIComponent(token), { ...answer, versionId })
+  } catch (e) {
+    if (e instanceof ApiProblem && linkChanged(e)) linkMoved?.(token)
+    throw e
+  }
+}
+/** Answer a link with several files, about exactly the files its page shows. */
+export const answerDelivery = (token: string, versionIds: string[], answer: NewAnswer) =>
+  sendAnswer('delivery/' + encodeURIComponent(token), { ...answer, versionIds })
 /** A review link or public page as a recipient sees it: one version, no owner details. */
 export async function loadLink(token: string): Promise<Item> {
   const r = await visit(encodeURIComponent(token))
@@ -1162,6 +1180,8 @@ export function activityOf(a: ServerActivity, space: Space = 'personal'): Activi
       'Received ' + name + (a.detail.title ? ' through “' + a.detail.title + '”' : ''),
     'delivery.sent': verb('sent ' + quoted + ' as a link'),
     'delivery.ended': verb('ended the link to ' + quoted),
+    'delivery.approved': 'A client approved ' + quoted,
+    'delivery.changes': 'A client asked for changes to ' + quoted,
     'handoff.created': verb('gave ' + name + ' to ' + (a.detail.app ?? 'an app')),
     'handoff.ended': verb('stopped ' + (a.detail.app ?? 'an app') + ' from downloading ' + name),
     'export.started': verb('started copying this workspace to another storage'),

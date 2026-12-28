@@ -2557,6 +2557,47 @@ paths:
                     type: array
                     items: {$ref: '#/components/schemas/LinkAnswer'}
         default: {$ref: '#/components/responses/Error'}
+  /v1/scopes/{scopeId}/items/{itemId}/receipts:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
+    - $ref: '#/components/parameters/itemId'
+    get:
+      operationId: listLinkReceipts
+      tags: [Links]
+      summary: What became of the file's review links, newest first
+      description: Editor. The last 50, those that ended included. When and how often, never who.
+      responses:
+        '200':
+          description: Receipts
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ReceiptFields'
+                      unevaluatedProperties: false
+                      required: [linkId, name, mode, answers]
+                      properties:
+                        linkId: {type: string, format: uuid}
+                        name: {type: string, description: What visitors saw the file called.}
+                        label: {type: string, description: The owner's note on the link.}
+                        mode: {$ref: '#/components/schemas/ReviewMode'}
+                        version:
+                          type: object
+                          additionalProperties: false
+                          description: For pinned.
+                          required: [id, number, sha256]
+                          properties:
+                            id: {type: string, format: uuid}
+                            number: {type: integer, minimum: 1}
+                            sha256: {$ref: '#/components/schemas/Sha256'}
+                        answers: {type: array, items: {$ref: '#/components/schemas/LinkAnswer'}}
+        default: {$ref: '#/components/responses/Error'}
   /v1/scopes/{scopeId}/items/{itemId}/review-link:
     parameters:
     - $ref: '#/components/parameters/scopeId'
@@ -3344,6 +3385,7 @@ paths:
                 message: {type: string, maxLength: 1000, description: Shown to whoever opens the link.}
                 password: {type: string, minLength: 6, maxLength: 128}
                 maxDownloads: {type: integer, minimum: 1, maximum: 100000}
+                answers: {type: boolean, description: Ask whoever opens it to approve what was sent or to ask for changes.}
       responses:
         '201':
           description: The delivery
@@ -3413,6 +3455,73 @@ paths:
       responses:
         '204': {description: Ended}
         default: {$ref: '#/components/responses/Error'}
+  /v1/scopes/{scopeId}/deliveries/{deliveryId}/receipt:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
+    - name: deliveryId
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    get:
+      operationId: readDeliveryReceipt
+      tags: [Deliveries]
+      summary: What became of a delivery
+      description: >-
+        Editor who can open every file in it. Sent, opened, downloaded, answered and ended, with the digest of each
+        file. When and how often, never who.
+      responses:
+        '200':
+          description: The receipt
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReceiptFields'
+                unevaluatedProperties: false
+                required: [deliveryId, title, files, answers]
+                properties:
+                  deliveryId: {type: string, format: uuid}
+                  title: {type: string}
+                  files:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [itemId, versionId, versionNumber, sha256, name, folder, bytes, mediaType]
+                      properties:
+                        itemId: {type: string, format: uuid}
+                        versionId: {type: string, format: uuid}
+                        versionNumber: {type: integer, minimum: 1}
+                        sha256: {$ref: '#/components/schemas/Sha256'}
+                        name: {type: string}
+                        folder: {type: string}
+                        bytes: {$ref: '#/components/schemas/Bytes'}
+                        mediaType: {type: string}
+                        removedAt: {type: string, format: date-time}
+                  answers:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [id, answer, name, createdAt, files]
+                      properties:
+                        id: {type: string, format: uuid}
+                        answer: {$ref: '#/components/schemas/AnswerKind'}
+                        name: {type: string, description: As the visitor typed it. Not checked.}
+                        note: {type: string}
+                        createdAt: {type: string, format: date-time}
+                        files:
+                          type: array
+                          description: What the answer was about. A file deleted for good is no longer named.
+                          items:
+                            type: object
+                            additionalProperties: false
+                            required: [itemId, versionId, sha256, name]
+                            properties:
+                              itemId: {type: string, format: uuid}
+                              versionId: {type: string, format: uuid}
+                              sha256: {$ref: '#/components/schemas/Sha256'}
+                              name: {type: string}
+        default: {$ref: '#/components/responses/Error'}
   /v1/links/delivery/{token}:
     parameters:
     - $ref: '#/components/parameters/token'
@@ -3422,7 +3531,8 @@ paths:
       summary: What was sent
       description: >-
         Files that can no longer be opened are left out; when none is left it answers 404. Answers 403
-        password_required before the password was given, and 403 download_limit once the downloads are used up.
+        password_required before the password was given, and 403 download_limit once the downloads are used up,
+        unless it asks for an answer.
       security: []
       responses:
         '200':
@@ -3439,6 +3549,11 @@ paths:
                   sentAt: {type: string, format: date-time}
                   expiresAt: {type: string, format: date-time}
                   limited: {const: true, description: Downloads are counted against a limit and small pictures are not given.}
+                  spent: {const: true, description: 'The downloads are used up. Only when it asks for an answer, which can still be given.'}
+                  answers: {const: true, description: It asks for an answer (answerDelivery).}
+                  answered:
+                    $ref: '#/components/schemas/VisitorAnswer'
+                    description: The last answer.
                   zipBytes: {allOf: [{$ref: '#/components/schemas/Bytes'}], description: Size of the ZIP with everything.}
                   files:
                     type: array
@@ -3455,6 +3570,38 @@ paths:
                         mediaType: {type: string}
                         createdAt: {type: string, format: date-time}
                         about: {$ref: '#/components/schemas/About'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/links/delivery/{token}/answers:
+    parameters:
+    - $ref: '#/components/parameters/token'
+    post:
+      operationId: answerDelivery
+      tags: [Links]
+      summary: Approve everything in a delivery, or ask for changes
+      description: >-
+        As answerLink, for deliveries sent with `answers`. The answer keeps the version and digest of every file it
+        was about. 409 files_changed when versionIds are not exactly the files the delivery shows now.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [id, versionIds, answer, name]
+              properties:
+                id: {type: string, format: uuid, description: Made by the client.}
+                versionIds: {type: array, minItems: 1, maxItems: 200, items: {type: string, format: uuid}}
+                answer: {$ref: '#/components/schemas/AnswerKind'}
+                name: {type: string, minLength: 1, maxLength: 80}
+                note: {type: string, maxLength: 2000, description: Required with changes.}
+      responses:
+        '201':
+          description: Saved
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/VisitorAnswer'}
         default: {$ref: '#/components/responses/Error'}
   /v1/links/delivery/{token}/unlock:
     parameters:
@@ -6845,9 +6992,39 @@ components:
       required: [reason]
       properties:
         reason: {type: string, minLength: 1, maxLength: 500}
+    ReceiptFields:
+      type: object
+      required: [state, sentAt, by, expiresAt, asksForApproval, opened, downloaded]
+      properties:
+        state: {enum: [live, expired, ended]}
+        sentAt: {type: string, format: date-time}
+        by:
+          type: object
+          additionalProperties: false
+          required: [id, name]
+          properties: {id: {type: string, format: uuid}, name: {type: string}}
+        expiresAt: {type: string, format: date-time}
+        endedAt: {type: string, format: date-time, description: When it was withdrawn before its time.}
+        asksForApproval: {type: boolean}
+        opened:
+          type: object
+          additionalProperties: false
+          description: Openings of the page, reloads and the sender's own included.
+          properties:
+            count: {type: integer, minimum: 0, description: Missing for a link made before openings were counted.}
+            firstAt: {type: string, format: date-time}
+            lastAt: {type: string, format: date-time}
+        downloaded:
+          type: object
+          additionalProperties: false
+          required: [count]
+          properties:
+            count: {type: integer, minimum: 0}
+            firstAt: {type: string, format: date-time, description: Missing when the first one was before this was kept.}
+            lastAt: {type: string, format: date-time}
     DeliveryFields:
       type: object
-      required: [id, state, title, by, createdAt, expiresAt, hasPassword, downloads, fileCount, bytes]
+      required: [id, state, title, by, createdAt, expiresAt, hasPassword, answers, downloads, fileCount, bytes]
       properties:
         id: {type: string, format: uuid}
         state: {enum: [live, expired, ended]}
@@ -6863,6 +7040,8 @@ components:
         expiresAt: {type: string, format: date-time}
         endedAt: {type: string, format: date-time}
         hasPassword: {type: boolean}
+        answers: {type: boolean, description: Asks visitors for an answer.}
+        lastAnswer: {$ref: '#/components/schemas/AnswerKind'}
         downloads: {type: integer, minimum: 0, description: 'Visitors who downloaded something, each once a day.'}
         maxDownloads: {type: integer, minimum: 1}
         lastDownloadAt: {type: string, format: date-time}

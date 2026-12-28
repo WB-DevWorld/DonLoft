@@ -412,6 +412,13 @@ export async function purgeEntries(q: Queryable, scopeId: string, subtree: strin
   )
   await q.query(`DELETE FROM comment_thread WHERE scope_id = $1 AND file_id = ANY($2::uuid[])`, [scopeId, subtree])
   await q.query(`DELETE FROM link_answer WHERE scope_id = $1 AND file_id = ANY($2::uuid[])`, [scopeId, subtree])
+  const items = await q.query(`DELETE FROM delivery_answer_item WHERE scope_id = $1 AND file_id = ANY($2::uuid[])`, [scopeId, subtree])
+  if (items.rowCount)
+    await q.query(
+      `DELETE FROM delivery_answer a WHERE a.scope_id = $1
+         AND NOT EXISTS (SELECT 1 FROM delivery_answer_item i WHERE i.scope_id = a.scope_id AND i.answer_id = a.id)`,
+      [scopeId],
+    )
   await q.query(
     `UPDATE entry SET state = 'purged', trashed_at = NULL, revision = revision + 1, modified_at = now()
      WHERE scope_id = $1 AND id = ANY($2::uuid[])`,

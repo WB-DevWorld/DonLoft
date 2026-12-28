@@ -35,6 +35,8 @@ export type ActivityAction =
   | 'request.received'
   | 'delivery.sent'
   | 'delivery.ended'
+  | 'delivery.approved'
+  | 'delivery.changes'
   | 'comment.added'
   | 'team.created'
   | 'team.settings'

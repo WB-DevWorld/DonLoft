@@ -14,6 +14,8 @@ An end after 1, 7 or 30 days, and if they like a title, a message, a password an
 
 **One visitor counts once a day against the download limit**, however many of the files they take. This differs from a review link, which counts each version: a limit of 5 means five people, not five files.
 
+The sender can ask for approval (`answers`): whoever opens the link then [approves the files or asks for changes](client-approval.md). A [receipt](receipts.md) says when it was opened, downloaded, answered and ended.
+
 ## When it ends
 
 | What happens | The delivery |

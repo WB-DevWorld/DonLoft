@@ -6,9 +6,16 @@ import { Download, FolderClosed, LockKeyhole } from 'lucide-react'
 import { ApiProblem } from '../lib/api'
 import { sourceLine } from '../lib/about'
 import { downloadVersion } from '../lib/blobs'
-import { deliveryZip, loadDelivery, unlockLink, type Delivered } from '../lib/remote'
+import {
+  answerDelivery,
+  deliveryZip,
+  loadDelivery,
+  unlockLink,
+  type Delivered,
+} from '../lib/remote'
 import { bytes, latest, type Item } from '../lib/types'
 import { Recipient } from './FrontDoor'
+import { AnswerLink } from './LinkAnswer'
 import Preview from './Preview'
 import { ReportLink } from './Report'
 import { Logo, Thumb, TypeIcon } from './Visual'
@@ -93,7 +100,7 @@ export default function Delivery({
   const open = files.find((f) => f.item.id === view)?.item
   const row = (x: Item) => (
     <li key={x.id}>
-      <button className="dlv-open" onClick={() => setView(x.id)}>
+      <button className="dlv-open" disabled={sent.spent} onClick={() => setView(x.id)}>
         <span className="dlv-look" aria-hidden="true">
           {/* A small picture would be a way to look without being counted. */}
           {sent.limited ? <TypeIcon x={x} /> : <Thumb x={x} />}
@@ -108,7 +115,7 @@ export default function Delivery({
       </button>
       <button
         className="icon"
-        disabled={!!busy}
+        disabled={!!busy || sent.spent}
         aria-label={'Download ' + x.name}
         onClick={() => take(x.id, () => downloadVersion(latest(x)!, x.name))}
       >
@@ -135,11 +142,12 @@ export default function Delivery({
         </p>
         {sent.limited && (
           <p className="dlv-facts">
-            This link has a download limit. Opening or downloading counts once a day for each
-            person.
+            {sent.spent
+              ? 'All downloads of this link are used, so the files cannot be opened here again. You can still answer.'
+              : 'This link has a download limit. Opening or downloading counts once a day for each person.'}
           </p>
         )}
-        {several && (
+        {several && !sent.spent && (
           <button
             className="btn primary dlv-all"
             disabled={!!busy}
@@ -164,6 +172,26 @@ export default function Delivery({
             <ul>{files.filter((f) => f.folder === folder).map((f) => row(f.item))}</ul>
           </section>
         ))}
+        {sent.asks && (
+          <AnswerLink
+            about="files"
+            answered={sent.asks.answered}
+            send={async (answer) => {
+              try {
+                await answerDelivery(
+                  token,
+                  files.map((f) => latest(f.item)!.id),
+                  answer,
+                )
+              } catch (e) {
+                // The link ended or lost a file: show how it is now, with what was typed kept.
+                if (e instanceof ApiProblem && [403, 404, 409].includes(e.status)) await load()
+                throw e
+              }
+              await load()
+            }}
+          />
+        )}
       </main>
       <footer>
         <button className="btn" onClick={() => go(signed ? 'private' : 'start')}>

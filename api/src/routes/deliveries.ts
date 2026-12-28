@@ -25,6 +25,7 @@ import { hashPassword, passwordMatches, rememberCounted, rememberPassword, wasCo
 import { attachment } from '../media.ts'
 import { RateLimiter, clientIp, enforce } from '../ratelimit.ts'
 import { refuseSensitive } from '../sensitive.ts'
+import { deliveryAnswers, deliveryReceipt, noteOpening } from '../sent-receipts.ts'
 import { readObject } from '../storage.ts'
 import { blockedIn, refuseIfTakenDown, refuseTarget, type Blocked } from '../takedown.ts'
 import { publicTraffic } from '../traffic.ts'
@@ -50,6 +51,8 @@ const SendBody = z
     message: Message.optional(),
     password: Password.optional(),
     maxDownloads: Limit.optional(),
+    /** Ask whoever opens it to approve what was sent, or to ask for changes (answers.ts). */
+    answers: z.boolean().optional(),
   })
   .strict()
 const ChangeBody = z
@@ -164,9 +167,11 @@ interface SummaryRow extends DeliveryRow {
   files: number
   bytes: number
   by_name: string | null
+  last_answer: 'approved' | 'changes' | null
 }
 /** One delivery as its workspace sees it, with how many files are still in it. */
-const SUMMARY = `SELECT ${DELIVERY_COLUMNS}, p.display_name AS by_name, x.files, x.bytes FROM delivery d JOIN principal p ON p.id = d.created_by
+const SUMMARY = `SELECT ${DELIVERY_COLUMNS}, p.display_name AS by_name, x.files, x.bytes,
+    (SELECT a.answer FROM delivery_answer a WHERE a.scope_id = d.scope_id AND a.delivery_id = d.id ORDER BY a.created_at DESC, a.id LIMIT 1) AS last_answer FROM delivery d JOIN principal p ON p.id = d.created_by
   CROSS JOIN LATERAL (SELECT count(*)::int AS files, coalesce(sum(c.byte_length), 0)::bigint AS bytes FROM delivery_item i
     JOIN file_version v ON v.scope_id = i.scope_id AND v.id = i.version_id JOIN content c ON c.scope_id = v.scope_id AND c.id = v.content_id
     WHERE i.scope_id = d.scope_id AND i.delivery_id = d.id AND i.removed_at IS NULL) x`
@@ -187,6 +192,8 @@ const toSummary = (d: SummaryRow, blocked?: Blocked) => {
     expiresAt: iso(d.expires_at),
     ...(d.revoked_at ? { endedAt: iso(d.revoked_at) } : {}),
     hasPassword: !!d.password_hash,
+    answers: d.answers,
+    ...(d.last_answer ? { lastAnswer: d.last_answer } : {}),
     downloads: d.downloads,
     ...(d.max_downloads ? { maxDownloads: d.max_downloads } : {}),
     ...(d.last_download_at ? { lastDownloadAt: iso(d.last_download_at) } : {}),
@@ -262,6 +269,26 @@ export const deliveryRoutes =
       })
     })
 
+    app.get<{ Params: D }>(`${ALL}/:deliveryId/receipt`, async (req) => {
+      const actor = actorOf(req)
+      return db.tx(async (q) => {
+        await requireEditor(q, actor, req.params.scopeId, 'read')
+        const d = await load(q, actor, req.params)
+        const r = await deliveryReceipt(q, req.params.scopeId, d.id)
+        return {
+          deliveryId: d.id,
+          title: d.title,
+          sentAt: d.createdAt,
+          by: d.by,
+          ...r.ends,
+          asksForApproval: r.asksForApproval,
+          ...r.counts,
+          files: d.files.map((f) => ({ ...f, ...r.digests.get(f.versionId)! })),
+          answers: r.answers,
+        }
+      })
+    })
+
     app.post<{ Params: S }>(ALL, async (req, reply) => {
       const actor = actorOf(req)
       const { password, ...body } = parse(SendBody, req.body)
@@ -280,9 +307,9 @@ export const deliveryRoutes =
           const { files, leftOut } = await choose(q, actor, scopeId, body.items)
           const title = body.title ?? (await defaultTitle(q, scopeId, body.items))
           const d = await q.query<{ id: string }>(
-            `INSERT INTO delivery (scope_id, token, title, message, password_hash, max_downloads, created_by, expires_at)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, now() + make_interval(days => $8::int)) RETURNING id`,
-            [scopeId, randomBytes(18).toString('base64url'), title, body.message || null, hash, body.maxDownloads ?? null, actor.principalId, body.days],
+            `INSERT INTO delivery (scope_id, token, title, message, password_hash, max_downloads, created_by, expires_at, answers)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, now() + make_interval(days => $8::int), $9) RETURNING id`,
+            [scopeId, randomBytes(18).toString('base64url'), title, body.message || null, hash, body.maxDownloads ?? null, actor.principalId, body.days, body.answers ?? false],
           )
           const deliveryId = d.rows[0]!.id
           await q.query(
@@ -364,7 +391,7 @@ export const deliveryRoutes =
       }
       // The check is in the write, so visitors arriving together cannot pass the limit.
       const r = await db.query(
-        `UPDATE delivery SET downloads = downloads + 1, last_download_at = now()
+        `UPDATE delivery SET downloads = downloads + 1, last_download_at = now(), first_download_at = coalesce(first_download_at, now())
          WHERE scope_id = $1 AND id = $2 AND (max_downloads IS NULL OR downloads < max_downloads)`,
         [d.scope_id, d.id],
       )
@@ -384,15 +411,23 @@ export const deliveryRoutes =
       return reply.code(204).send()
     })
 
-    app.get<{ Params: T }>('/links/delivery/:token', async (req) => {
+    app.get<{ Params: T }>('/links/delivery/:token', async (req, reply) => {
       const { delivery: d, files } = await resolveDelivery(db, req, req.params.token)
-      if (full(d) && !wasCounted(req, passable(d), 'delivery')) throw usedUp()
+      const spent = full(d) && !wasCounted(req, passable(d), 'delivery')
+      // Someone who took the files earlier can still come back to answer. The files stay closed.
+      if (spent && !d.answers) throw usedUp()
+      const [answered] = d.answers ? await deliveryAnswers(db, d.scope_id, d.id) : []
+      await noteOpening(db, req, reply, secure, { table: 'delivery', scopeId: d.scope_id, id: d.id, pass: passable(d) })
       return {
         title: d.title,
         ...(d.message ? { message: d.message } : {}),
         sentAt: iso(d.created_at),
         expiresAt: iso(d.expires_at),
         ...(d.max_downloads !== null ? { limited: true } : {}),
+        ...(spent ? { spent: true } : {}),
+        ...(d.answers ? { answers: true } : {}),
+        // Not the note, which is for the sender.
+        ...(answered ? { answered: { answer: answered.answer, name: answered.name, createdAt: answered.createdAt } } : {}),
         zipBytes: zipSize(toZip(files)),
         files: files.map(({ item, version }) => ({
           versionId: version.id,

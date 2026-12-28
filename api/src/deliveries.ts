@@ -20,13 +20,14 @@ export interface DeliveryRow {
   max_downloads: number | null
   downloads: number
   last_download_at: Date | null
+  answers: boolean
   created_by: string
   created_at: Date
   expires_at: Date
   revoked_at: Date | null
 }
 export const DELIVERY_COLUMNS = `d.scope_id, d.id, d.token, d.title, d.message, d.password_hash, d.pass_key, d.max_downloads,
-  d.downloads, d.last_download_at, d.created_by, d.created_at, d.expires_at, d.revoked_at`
+  d.downloads, d.last_download_at, d.answers, d.created_by, d.created_at, d.expires_at, d.revoked_at`
 export const DELIVERY_LIVE = 'd.revoked_at IS NULL AND d.expires_at > now()'
 
 export interface DeliveryItemRow {

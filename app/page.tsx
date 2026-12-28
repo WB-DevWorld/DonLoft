@@ -143,6 +143,7 @@ const empty: Model = { items: [], events: [] }
 const Developers = dynamic(() => import('../components/Developers'), { ssr: false })
 const Webhooks = dynamic(() => import('../components/Webhooks'), { ssr: false })
 const Delivery = dynamic(() => import('../components/Delivery'), { ssr: false })
+const Receipt = dynamic(() => import('../components/Receipt'), { ssr: false })
 // Only the people who run DonLoft open these pages, so nobody else downloads them.
 const SharedIn = dynamic(() => import('../components/SharedIn'), { ssr: false })
 const Requests = dynamic(() => import('../components/Requests').then((m) => m.Requests), {
@@ -711,7 +712,13 @@ export default function Home() {
   }, [ready, signed, section])
   useEffect(() => {
     document.documentElement.dataset.mode =
-      dark && signed && !publicPages.includes(section) && !isRecipient(route) ? 'dark' : 'light'
+      dark &&
+      signed &&
+      section !== 'receipt' &&
+      !publicPages.includes(section) &&
+      !isRecipient(route)
+        ? 'dark'
+        : 'light'
     document.title =
       section === 'welcome'
         ? 'DonLoft · Store, share and publish files'
@@ -1055,6 +1062,8 @@ export default function Home() {
   }
   if (connected && section === 'delivery' && slug)
     return <Delivery key={slug} token={slug} signed={signed} go={go} />
+  if (connected && section === 'receipt' && slug && signed && remote.current)
+    return <Receipt key={resolved} at={resolved} session={remote.current} go={go} />
   if (connected && (section === 'drop' || section === 'gallery') && slug) {
     if (!outside?.done || outside.key !== section + '/' + slug)
       return (

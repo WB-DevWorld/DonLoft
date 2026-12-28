@@ -248,6 +248,9 @@ export default function ReviewLinks({ session, entry, item, notify, changed }: P
             )}
             <div className="dl-expires">Expires {dateTime(Date.parse(l.expiresAt))}</div>
             <LocalLink token={l.token} />
+            <a className="textbtn" href={'#receipt/link/' + entry.id + '/' + l.id}>
+              Receipt{l.label && ' for ' + l.label}
+            </a>
             {editing?.id === l.id ? (
               <form className="dl-link-limits" onSubmit={(e) => save(e, l)}>
                 <LimitFields
@@ -303,6 +306,11 @@ export default function ReviewLinks({ session, entry, item, notify, changed }: P
           </article>
         )
       })}
+      <p>
+        <a className="textbtn" href={'#receipt/link/' + entry.id}>
+          Receipts of all links, ended ones too
+        </a>
+      </p>
       <ClientAnswers load={answers} current={entry.versionId} refresh={links} />
       <form onSubmit={create} aria-label="New review link">
         <div className="dl-review-pick">

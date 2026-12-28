@@ -49,6 +49,45 @@ export interface VisitorAnswer {
   name: string
   createdAt: string
 }
+/** What became of something sent through a link (docs/receipts.md). Never who. */
+export interface ReceiptFields {
+  sentAt: string
+  by: { id: string; name: string }
+  state: 'live' | 'ended' | 'expired'
+  expiresAt: string
+  endedAt?: string
+  asksForApproval: boolean
+  /** Without `count`, the link is older than the counting. */
+  opened: { count?: number; firstAt?: string; lastAt?: string }
+  downloaded: { count: number; firstAt?: string; lastAt?: string }
+}
+export interface LinkReceipt extends ReceiptFields {
+  linkId: string
+  name: string
+  label?: string
+  mode: ReviewLink['mode']
+  version?: { id: string; number: number; sha256: string }
+  answers: ClientAnswer[]
+}
+export interface DeliveryReceipt extends ReceiptFields {
+  deliveryId: string
+  title: string
+  files: {
+    itemId: string
+    versionId: string
+    versionNumber: number
+    sha256: string
+    name: string
+    folder: string
+    bytes: number
+    mediaType: string
+  }[]
+  answers: (VisitorAnswer & {
+    id: string
+    note?: string
+    files: { itemId: string; versionId: string; sha256: string; name: string }[]
+  })[]
+}
 export interface ClientAnswer extends VisitorAnswer {
   id: string
   linkId: string
@@ -1404,6 +1443,11 @@ export function apiClient({ base, person, csrf, onEnded, fetch: f = fetch }: Api
     /** What clients answered about the file, newest first. */
     answers: async (s: string, id: string) =>
       (await json<{ items: ClientAnswer[] }>('GET', `/scopes/${s}/items/${id}/answers`)).items,
+    /** What became of the file's last 50 review links, newest first, those that ended included. */
+    linkReceipts: async (s: string, id: string) =>
+      (await json<{ items: LinkReceipt[] }>('GET', `/scopes/${s}/items/${id}/receipts`)).items,
+    deliveryReceipt: (s: string, id: string) =>
+      json<DeliveryReceipt>('GET', `/scopes/${s}/deliveries/${id}/receipt`),
     /** Null removes the password or the limit; what is left out stays. */
     changeReviewLink: (
       s: string,
