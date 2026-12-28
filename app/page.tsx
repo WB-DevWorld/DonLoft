@@ -182,7 +182,8 @@ export default function Home() {
     if (!stay) timer.current = setTimeout(() => message(''), Math.max(5000, 1500 + s.length * 65))
   }, [])
   const workspace = useWorkspace({
-    view,
+    // Sharing names versions by number, so it needs the history as much as the preview does.
+    view: view || (mode === 'share' && target.length === 1 ? target[0]! : ''),
     online,
     busy,
     notify,
@@ -225,7 +226,7 @@ export default function Home() {
         : nav.find(([n]) => n.toLowerCase() === section)?.[0] || 'Private'
   // shared/<access>[/<folder inside it>]
   const [, , inside] = resolved.split('/')
-  const { linked, linkNotes, outside, unlock } = useLinks(section, slug, notify)
+  const { linked, linkNotes, outside, unlock, answer } = useLinks(section, slug, notify)
   // An invitation link: once signed in, turn it into access and show it under Shared.
   const claiming = useRef('')
   const [inviteTrouble, setInviteTrouble] = useState<InviteTrouble>()
@@ -1038,6 +1039,7 @@ export default function Home() {
           item={linked.item}
           problem={linked.problem}
           unlock={unlock}
+          answer={answer}
           review={review}
           signed={signed}
           go={go}

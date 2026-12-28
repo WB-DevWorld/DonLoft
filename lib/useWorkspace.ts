@@ -42,7 +42,7 @@ import { ApiProblem, noAnswer, type Entry, type Revision } from './api'
 const empty: Model = { items: [], events: [] }
 
 type Page = {
-  /** The file open in the preview: its version history is loaded. */
+  /** The file open in the preview or being shared: its version history is loaded. */
   view: string
   online: boolean
   /** Whether files are being transferred. The workspace cannot be switched meanwhile. */

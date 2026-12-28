@@ -41,6 +41,7 @@ export const inUse = (v: string) => `(
   -- An app's record uses exactly this version. EXPIRED covers records that use the file as a whole.
   OR EXISTS (SELECT 1 FROM file_reference r WHERE r.app_scope_id = ${v}.scope_id AND r.file_id = ${v}.file_id AND r.version_id = ${v}.id)
   OR EXISTS (SELECT 1 FROM comment_thread t WHERE t.scope_id = ${v}.scope_id AND t.file_id = ${v}.file_id AND t.version_id = ${v}.id)
+  OR EXISTS (SELECT 1 FROM link_answer a WHERE a.scope_id = ${v}.scope_id AND a.file_id = ${v}.file_id AND a.version_id = ${v}.id)
   -- A copy to the owner's own storage still has to read it.
   OR EXISTS (SELECT 1 FROM export_item i JOIN export_job j ON j.scope_id = i.scope_id AND j.id = i.job_id
     WHERE i.scope_id = ${v}.scope_id AND i.ref = ${v}.id AND i.state = 'pending' AND j.state IN ('running', 'paused'))

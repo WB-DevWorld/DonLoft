@@ -3,6 +3,7 @@ import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify'
 import { z } from 'zod'
 import { withAbout } from '../about.ts'
 import { noteActivity } from '../activity.ts'
+import { lastAnswer } from '../answers.ts'
 import { actorOf, parse, type Deps } from '../app.ts'
 import { requireEditor, requireRole, requireSharing } from '../auth.ts'
 import type { Queryable } from '../db.ts'
@@ -38,6 +39,8 @@ const ReviewBody = z
     days: z.union([z.literal(1), z.literal(7), z.literal(30)]),
     versionId: z.uuid().optional(),
     comments: z.boolean().default(false),
+    /** Ask whoever opens it to approve the file or to ask for changes (answers.ts). */
+    answers: z.boolean().default(false),
     /** The owner's own note, such as who the link is for. Visitors never see it. */
     label: Label.optional(),
     password: Password.optional(),
@@ -60,6 +63,7 @@ export interface LinkRow {
   version_id: string | null
   name: string
   comments: boolean
+  answers: boolean
   expires_at: Date | null
   created_at: Date
   label: string | null
@@ -69,7 +73,7 @@ export interface LinkRow {
   last_download_at: Date | null
 }
 const iso = (d: Date | string) => new Date(d).toISOString()
-const LINK_COLUMNS = `l.id, l.file_id, l.kind, l.token, l.mode, l.version_id, l.name, l.comments, l.expires_at, l.created_at,
+const LINK_COLUMNS = `l.id, l.file_id, l.kind, l.token, l.mode, l.version_id, l.name, l.comments, l.answers, l.expires_at, l.created_at,
   l.label, l.password_hash, l.max_downloads, l.downloads, l.last_download_at`
 const LIVE = 'l.revoked_at IS NULL AND (l.expires_at IS NULL OR l.expires_at > now())'
 /** The link a file's listing shows, and the one the owner's new shared comments go to, comes first. */
@@ -81,6 +85,7 @@ const toReview = (l: LinkRow) => ({
   mode: l.mode,
   name: l.name,
   comments: l.comments,
+  answers: l.answers,
   expiresAt: iso(l.expires_at!),
   ...(l.version_id ? { versionId: l.version_id } : {}),
   ...(l.label ? { label: l.label } : {}),
@@ -240,8 +245,8 @@ export const linkRoutes =
         }
         const r = await q.query<LinkRow>(
           `INSERT INTO file_link AS l (scope_id, file_id, kind, token, mode, version_id, name, comments, created_by, expires_at,
-             label, password_hash, max_downloads)
-           VALUES ($1, $2, 'review', $3, $4, $5, $6, $7, $8, now() + make_interval(days => $9::int), $10, $11, $12)
+             label, password_hash, max_downloads, answers)
+           VALUES ($1, $2, 'review', $3, $4, $5, $6, $7, $8, now() + make_interval(days => $9::int), $10, $11, $12, $13)
            RETURNING ${LINK_COLUMNS}`,
           [
             scopeId,
@@ -256,6 +261,7 @@ export const linkRoutes =
             body.label || null,
             password,
             body.maxDownloads ?? null,
+            body.answers,
           ],
         )
         await noteActivity(q, scopeId, actor.principalId, 'review.created', file.id, { days: body.days })
@@ -432,7 +438,10 @@ export const linkRoutes =
     app.get<{ Params: { token: string } }>('/links/:token', async (req) => {
       const { link, version, name } = await resolveLink(db, req, req.params.token)
       const limited = link.max_downloads !== null
-      if (limited && link.downloads >= link.max_downloads! && !wasCounted(req, link, version.id)) throw usedUp()
+      const spent = limited && link.downloads >= link.max_downloads! && !wasCounted(req, link, version.id)
+      // Someone who read the file earlier can still come back to answer. Its contents stay closed.
+      if (spent && !link.answers) throw usedUp()
+      const answered = link.answers ? await lastAnswer(db, link.scope_id, link.id, version.id) : undefined
       // A public page shows its photo from the public sizes, never from the original.
       const sizes =
         link.kind === 'public' && link.version_id === version.id
@@ -447,6 +456,9 @@ export const linkRoutes =
         name,
         comments: link.comments,
         ...(limited ? { limited } : {}),
+        ...(spent ? { spent } : {}),
+        ...(link.answers ? { answers: true } : {}),
+        ...(answered ? { answered } : {}),
         ...(page?.title ? { title: page.title } : {}),
         ...(page?.description ? { description: page.description } : {}),
         ...(page?.alt ? { alt: page.alt } : {}),

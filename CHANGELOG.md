@@ -4,6 +4,11 @@ What changed for people, newest first. DonLoft has **no public release**: everyt
 
 ## Not released
 
+### 28 December 2026
+
+**Added**
+- A review link can ask for approval: whoever opens it approves the exact version they see, or says what should change, without an account ([guide](docs/client-approval.md))
+
 ### 26 December 2026
 
 **Added**

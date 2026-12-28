@@ -60,6 +60,9 @@ const LISTS: Record<string, Record<string, string>> = {
     links: `SELECT l.id AS key, json_build_object('fileId', l.file_id, 'kind', l.kind, 'shows', l.mode, 'versionId', l.version_id, 'name', l.name,
         'comments', l.comments, 'createdAt', l.created_at, 'endsAt', l.expires_at) AS row
       FROM file_link l WHERE l.scope_id = $1 AND l.file_id IN ${FILES} AND l.revoked_at IS NULL AND (l.expires_at IS NULL OR l.expires_at > now())`,
+    answers: `SELECT a.id AS key, json_build_object('fileId', a.file_id, 'versionId', a.version_id, 'sha256', encode(a.sha256, 'hex'),
+        'fileName', a.file_name, 'answer', a.answer, 'name', a.name, 'note', a.note, 'at', a.created_at) AS row
+      FROM link_answer a WHERE a.scope_id = $1 AND a.file_id IN ${FILES}`,
     collections: `SELECT c.id AS key, json_build_object('id', c.id, 'draft', c.draft, 'published', c.published, 'publishedAt', c.published_at) AS row
       FROM collection c WHERE c.scope_id = $1 AND $2::uuid IS NOT NULL`,
     fileRequests: `SELECT r.id AS key, json_build_object('title', r.title, 'folderId', r.folder_id, 'endsAt', r.expires_at, 'received', r.received) AS row

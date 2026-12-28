@@ -31,6 +31,7 @@ const sections: Section[] = [
         'Storage usage, so we can apply your storage limit.',
         'Security and service records: sign-in sessions, the IP address and browser of each request, errors and an audit trail of important actions, such as deleting a file or changing access.',
         'When you open a file that is marked as an identity, money or legal document: that you did, and when. The people who manage that workspace can see it.',
+        'When you approve a file or ask for changes through a link: the name and message you type, and when. The sender sees them, and anyone with the same link sees your name and answer.',
         'What you tell us when you contact support.',
         'Reports of harmful or unlawful content: what was reported and why, anything you add, and an email address if you give one. The owner is not told who reported it.',
       ],

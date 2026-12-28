@@ -16,6 +16,8 @@ export interface ReviewLink {
   mode: 'pinned' | 'latest' | 'approved'
   name: string
   comments: boolean
+  /** Asks whoever opens it to approve the version or to ask for changes. */
+  answers: boolean
   expiresAt: string
   versionId?: string
   /** The owner's own note. */
@@ -40,6 +42,23 @@ export interface PublicPageSettings {
 export interface ManagedLink extends ReviewLink {
   createdAt: string
   lastDownloadAt?: string
+}
+/** What a visitor said about one version through a review link. The name is as they typed it. */
+export interface VisitorAnswer {
+  answer: 'approved' | 'changes'
+  name: string
+  createdAt: string
+}
+export interface ClientAnswer extends VisitorAnswer {
+  id: string
+  linkId: string
+  /** The owner's note on the link. */
+  label?: string
+  versionId: string
+  versionNumber: number
+  sha256: string
+  fileName: string
+  note?: string
 }
 /** One time somebody opened a sensitive file, at most once an hour for the same version. */
 export type Opened = {
@@ -295,6 +314,8 @@ export type ServerActivity = {
     app?: string
     /** Who took over. */
     to?: string
+    /** The version a client answered. */
+    version?: number
     off?: boolean
     keepLatest?: number
     keepDays?: number
@@ -1211,11 +1232,15 @@ export function apiClient({ base, person, csrf, onEnded, fetch: f = fetch }: Api
         mode: ReviewLink['mode']
         days: number
         comments?: boolean
+        answers?: boolean
         label?: string
         password?: string
         maxDownloads?: number
       },
     ) => json<ManagedLink>('POST', `/scopes/${s}/items/${id}/review-links`, { body }),
+    /** What clients answered about the file, newest first. */
+    answers: async (s: string, id: string) =>
+      (await json<{ items: ClientAnswer[] }>('GET', `/scopes/${s}/items/${id}/answers`)).items,
     /** Null removes the password or the limit; what is left out stays. */
     changeReviewLink: (
       s: string,

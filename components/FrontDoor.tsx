@@ -7,7 +7,7 @@ import {
   SWITCHING_KEY,
 } from '../lib/api'
 import { faqsFor } from '../lib/help'
-import { connected, signInMode } from '../lib/remote'
+import { connected, signInMode, type SendAnswer } from '../lib/remote'
 import type { AnnotationAccess } from '../lib/annotations'
 import { Scenic } from './Scenic'
 import { CloudOff, CodeXml, BookOpen, Inbox, Library, HardDriveDownload } from 'lucide-react'
@@ -47,6 +47,7 @@ import { sourceLine } from '../lib/about'
 import { downloadVersion } from '../lib/blobs'
 import { peers } from './Actions'
 import { ReportLink } from './Report'
+import { AnswerLink } from './LinkAnswer'
 import './front.css'
 
 export type DoorProps = {
@@ -366,6 +367,7 @@ export function Recipient({
   item,
   problem,
   unlock,
+  answer,
   review,
   go,
   signed,
@@ -375,6 +377,8 @@ export function Recipient({
   /** Why the link did not open. */
   problem?: ApiProblem
   unlock?: (password: string) => Promise<void>
+  /** Sends an answer, on a link that asks for one. */
+  answer?: SendAnswer
   /** The link's own code, to report what it shows. */
   token?: string
   annotations?: AnnotationAccess
@@ -432,6 +436,7 @@ export function Recipient({
             <button
               className="cover-screen"
               aria-label={'Preview ' + item.name}
+              disabled={item.spent}
               onClick={() => set(true)}
             >
               {item.limited ? <TypeIcon x={item} /> : <Thumb x={item} />}
@@ -450,7 +455,11 @@ export function Recipient({
               {bytes(v.size)} · {connected ? 'Shared from DonLoft' : 'Local link preview'}
             </p>
             {item.limited && (
-              <p>This link has a download limit. Viewing the file counts as a download.</p>
+              <p>
+                {item.spent
+                  ? 'All downloads of this link are used, so the file cannot be opened here again. You can still answer.'
+                  : 'This link has a download limit. Viewing the file counts as a download.'}
+              </p>
             )}
             {review && annotations && (
               <p>
@@ -458,27 +467,30 @@ export function Recipient({
                 {connected ? '.' : ' in this browser profile.'}
               </p>
             )}
-            <div className="front-ctas">
-              <button className="fbtn" onClick={() => set(true)}>
-                {review && annotations ? 'View and comment' : 'View file'}
-              </button>
-              <button
-                className="fbtn line"
-                onClick={() =>
-                  downloadVersion(v, item.name).catch(() =>
-                    warn(
-                      connected
-                        ? 'Could not download the file. Try again.'
-                        : 'Could not find the file on this device.',
-                    ),
-                  )
-                }
-              >
-                <Download />
-                Download
-              </button>
-            </div>
+            {!item.spent && (
+              <div className="front-ctas">
+                <button className="fbtn" onClick={() => set(true)}>
+                  {review && annotations ? 'View and comment' : 'View file'}
+                </button>
+                <button
+                  className="fbtn line"
+                  onClick={() =>
+                    downloadVersion(v, item.name).catch(() =>
+                      warn(
+                        connected
+                          ? 'Could not download the file. Try again.'
+                          : 'Could not find the file on this device.',
+                      ),
+                    )
+                  }
+                >
+                  <Download />
+                  Download
+                </button>
+              </div>
+            )}
             {error && <p role="alert">{error}</p>}
+            {item.asks && answer && <AnswerLink send={answer} answered={item.asks.answered} />}
             {connected && token && <ReportLink what="file" path={token} hidden={review} />}
             {read && (
               <Reader

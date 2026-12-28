@@ -27,6 +27,7 @@ import {
   type ServerThread,
   type SharedEntry,
   type SharedItem,
+  type VisitorAnswer,
 } from './api'
 import {
   assertStay,
@@ -624,6 +625,9 @@ export type LinkInfo = {
   name: string
   comments: boolean
   limited?: boolean
+  spent?: boolean
+  answers?: true
+  answered?: VisitorAnswer
   /** A public page's own words. */
   title?: string
   description?: string
@@ -644,6 +648,25 @@ export async function unlockLink(token: string, password: string) {
     body: JSON.stringify({ password }),
   })
   if (!r.ok) throw await linkProblem(r)
+}
+/** What a visitor sends: approve the version shown, or ask for changes. */
+export type NewAnswer = { id: string; answer: VisitorAnswer['answer']; name: string; note?: string }
+export type SendAnswer = (a: NewAnswer) => Promise<unknown>
+/** Answer a review link about the version it was opened with. */
+export async function answerLink(token: string, versionId: string, answer: NewAnswer) {
+  const r = await fetch(`${configuredApi}/v1/links/${encodeURIComponent(token)}/answers`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ...answer, versionId }),
+    signal: AbortSignal.timeout(ANSWER_MS),
+  }).catch(() => {
+    throw unanswered()
+  })
+  if (r.ok) return (await r.json()) as VisitorAnswer
+  const e = await linkProblem(r)
+  if (linkChanged(e)) linkMoved?.(token)
+  throw e
 }
 /** A review link or public page as a recipient sees it: one version, no owner details. */
 export async function loadLink(token: string): Promise<Item> {
@@ -674,6 +697,8 @@ export async function loadLink(token: string): Promise<Item> {
     ...(l.title ? { pageTitle: l.title } : {}),
     ...(l.description ? { pageDescription: l.description } : {}),
     ...(l.limited ? { limited: true } : {}),
+    ...(l.spent ? { spent: true } : {}),
+    ...(l.answers ? { asks: l.answered ? { answered: l.answered } : {} } : {}),
     // A fixed-version review link with comments: the reviewer's panel works on this item.
     ...(l.kind === 'review' && l.mode === 'pinned' && l.comments && l.expiresAt
       ? {
@@ -987,6 +1012,8 @@ export function activityOf(a: ServerActivity, space: Space = 'personal'): Activi
     'invite.claimed': verb('accepted an invitation to ' + name),
     'review.created': verb('created a review link for ' + name),
     'review.ended': verb('ended the review link for ' + name),
+    'review.approved': 'A client approved version ' + a.detail.version + ' of ' + name,
+    'review.changes': 'A client asked for changes to version ' + a.detail.version + ' of ' + name,
     'page.published': verb('published ' + name),
     'page.withdrawn': verb('withdrew the public page of ' + name),
     'collection.published': verb('published collection ' + quoted),

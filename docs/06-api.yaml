@@ -2532,6 +2532,29 @@ paths:
       responses:
         '204': {description: Ended}
         default: {$ref: '#/components/responses/Error'}
+  /v1/scopes/{scopeId}/items/{itemId}/answers:
+    parameters:
+    - $ref: '#/components/parameters/scopeId'
+    - $ref: '#/components/parameters/itemId'
+    get:
+      operationId: listLinkAnswers
+      tags: [Links]
+      summary: What clients answered about the file, newest first
+      description: Editor. At most the last 500, those given through links that have ended included.
+      responses:
+        '200':
+          description: Answers
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: {$ref: '#/components/schemas/LinkAnswer'}
+        default: {$ref: '#/components/responses/Error'}
   /v1/scopes/{scopeId}/items/{itemId}/review-link:
     parameters:
     - $ref: '#/components/parameters/scopeId'
@@ -2957,7 +2980,7 @@ paths:
       summary: What a review link or public page shows
       description: >-
         Answers 403 password_required until the password was given (unlockLink), and 403 download_limit once the
-        link's downloads are used up.
+        link's downloads are used up, unless the link asks for an answer.
       security: []
       responses:
         '200':
@@ -2980,6 +3003,13 @@ paths:
                   limited:
                     type: boolean
                     description: The link has a download limit, so read the contents only when the visitor asks for them.
+                  spent:
+                    type: boolean
+                    description: The downloads are used up. Only on a link that asks for an answer, which can still be given.
+                  answers: {type: boolean, description: The link asks for an answer (answerLink).}
+                  answered:
+                    $ref: '#/components/schemas/VisitorAnswer'
+                    description: The last answer given through this link about this version.
                   title: {type: string, description: A public page's own title.}
                   description: {type: string}
                   alt: {type: string, description: What the picture shows.}
@@ -2994,6 +3024,40 @@ paths:
                       mediaType: {type: string}
                       createdAt: {type: string, format: date-time}
                       about: {$ref: '#/components/schemas/About'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/links/{token}/answers:
+    parameters:
+    - $ref: '#/components/parameters/token'
+    post:
+      operationId: answerLink
+      tags: [Links]
+      summary: Approve the version a review link shows, or ask for changes
+      description: >-
+        For links made with `answers`; others answer 404 answers_off. The answer is kept with the version's digest
+        and is never changed: another answer is added next to it. Sending the same id again returns the saved one.
+        409 version_changed when the link shows another version now. At most 30 an hour from one address and 200
+        for one link.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [id, versionId, answer, name]
+              properties:
+                id: {type: string, format: uuid, description: Made by the client.}
+                versionId: {type: string, format: uuid, description: The version the visitor was shown.}
+                answer: {$ref: '#/components/schemas/AnswerKind'}
+                name: {type: string, minLength: 1, maxLength: 80}
+                note: {type: string, maxLength: 2000, description: Required with changes.}
+      responses:
+        '201':
+          description: Saved
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/VisitorAnswer'}
         default: {$ref: '#/components/responses/Error'}
   /v1/links/{token}/unlock:
     parameters:
@@ -6321,21 +6385,51 @@ components:
           type: boolean
           default: false
           description: Let reviewers comment. Only for pinned.
+        answers:
+          type: boolean
+          default: false
+          description: Ask whoever opens it to approve the version they see or to ask for changes.
         label:
           type: string
           maxLength: 80
           description: Your own note, such as who the link is for. Visitors never see it.
         password: {type: string, minLength: 6, maxLength: 128}
         maxDownloads: {type: integer, minimum: 1, maximum: 100000}
+    AnswerKind: {enum: [approved, changes]}
+    VisitorAnswer:
+      type: object
+      additionalProperties: false
+      required: [answer, name, createdAt]
+      properties:
+        answer: {$ref: '#/components/schemas/AnswerKind'}
+        name: {type: string, description: As the visitor typed it. Not checked.}
+        createdAt: {type: string, format: date-time}
+    LinkAnswer:
+      type: object
+      additionalProperties: false
+      required: [id, linkId, versionId, versionNumber, sha256, fileName, answer, name, createdAt]
+      properties:
+        id: {type: string, format: uuid}
+        linkId: {type: string, format: uuid}
+        label: {type: string, description: The owner's note on the link.}
+        versionId: {type: string, format: uuid}
+        versionNumber: {type: integer, minimum: 1}
+        sha256: {type: string, pattern: '^[0-9a-f]{64}$', description: Digest of the version that was answered.}
+        fileName: {type: string, description: What the file was called on the page.}
+        answer: {$ref: '#/components/schemas/AnswerKind'}
+        name: {type: string, description: As the visitor typed it. Not checked.}
+        note: {type: string}
+        createdAt: {type: string, format: date-time}
     ReviewLinkFields:
       type: object
-      required: [id, token, mode, name, comments, expiresAt, hasPassword, downloads]
+      required: [id, token, mode, name, comments, answers, expiresAt, hasPassword, downloads]
       properties:
         id: {type: string, format: uuid}
         token: {type: string}
         mode: {$ref: '#/components/schemas/ReviewMode'}
         name: {type: string}
         comments: {type: boolean}
+        answers: {type: boolean, description: Asks visitors for an answer.}
         expiresAt: {type: string, format: date-time}
         versionId: {type: string, format: uuid, description: For pinned.}
         label: {type: string}
@@ -6515,6 +6609,7 @@ components:
       - grant.revoked
       - review.created
       - review.ended
+      - review.answered
       - page.published
       - page.withdrawn
       - upload.aborted

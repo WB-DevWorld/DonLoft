@@ -32,6 +32,7 @@ webhook-signature: v1,K5oZ…=   one or more signatures, separated by spaces
 | `grant.created`, `grant.revoked` | the file or folder | `accessId`, and `versionId` when only one version was shared |
 | `review.created` (replaces any earlier review link) | the file | `mode`, `versionId` when pinned |
 | `review.ended` | the file | |
+| `review.answered` | the file | `versionId`, `linkId`, `answer` (`approved` or `changes`). The name and the note are not in it |
 | `page.published` | the file | `versionId` |
 | `page.withdrawn` | the file | |
 | `handoff.created` | the received file | `replaces` when it takes the place of an earlier one, `pickId` when the app asked for it |

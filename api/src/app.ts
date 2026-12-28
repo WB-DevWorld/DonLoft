@@ -33,6 +33,7 @@ import { sharedRoutes } from './routes/shared.ts'
 import { accessRequestRoutes } from './routes/access-requests.ts'
 import { pageRoutes, publicPageRoutes } from './routes/pages.ts'
 import { linkRoutes } from './routes/links.ts'
+import { answerRoutes } from './routes/answers.ts'
 import { collectionRoutes } from './routes/collections.ts'
 import { commentRoutes } from './routes/comments.ts'
 import { receiptChecker } from './receipts.ts'
@@ -213,6 +214,7 @@ export function buildApp(deps: Deps, opts: AppOptions = {}): FastifyInstance {
       await v1.register(sensitiveRoutes(deps))
       await v1.register(accessRequestRoutes(deps))
       await v1.register(linkRoutes(deps, meter))
+      await v1.register(answerRoutes(deps))
       await v1.register(pageRoutes(deps))
       await v1.register(collectionRoutes(deps, meter))
       await v1.register(commentRoutes(deps))
