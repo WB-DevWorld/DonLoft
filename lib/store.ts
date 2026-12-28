@@ -4,6 +4,7 @@
 //   own key, never a file list, and never reads the demo's key or its sample data.
 // So demo data can't show up in a real account, and a real account's files never sit in
 // localStorage.
+import { clearSharedIn } from './sharedIn'
 import { clearBlobs } from './blobs'
 import { reconcileCollections } from './collections'
 import { reconcileRequests } from './requests'
@@ -117,6 +118,7 @@ export function undone(now: Model, before: Model, tried: Model): Model {
  */
 export async function resetLocalData() {
   await clearBlobs()
+  await clearSharedIn()
   for (const k of Object.keys(localStorage)) if (k.startsWith('dl33-')) localStorage.removeItem(k)
   forgetModels()
   sessionStorage.removeItem('donloft:transfers:v33')

@@ -329,6 +329,32 @@ try {
   await until(async () => (await list('collections')).some((c) => c.published), 'the gallery')
   const galleryUrl = WEB + '/#gallery/' + (await list('collections'))[0].published.token
 
+  // Files from the phone's share menu: the service worker keeps them, and the person says where to.
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.ready
+    const form = new FormData()
+    form.append('files', new File(['from the gallery'], 'gallery.jpg', { type: 'image/jpeg' }))
+    form.append('files', new File(['a clip'], 'clip.mp4', { type: 'video/mp4' }))
+    await fetch('/share', { method: 'POST', body: form })
+  })
+  const share = async (button) => {
+    await page.goto(WEB + '/?shared=1')
+    await page.waitForSelector('dialog[open]:has-text("These 2 files")')
+    assert.equal(new URL(page.url()).search, '')
+    await page.click(`dialog[open] button:has-text("${button}")`)
+  }
+  await share('Save files')
+  const arrived = async () =>
+    (await server()).filter((x) => ['gallery.jpg', 'clip.mp4'].includes(x.name))
+  await until(async () => (await arrived()).length === 2, 'the shared files')
+  assert.equal(await page.evaluate(() => caches.has('donloft-shared')), false)
+  for (const x of await arrived())
+    await fetch(`${API}/v1/scopes/${scope}/items/${x.id}/trash`, {
+      method: 'POST',
+      headers: { ...H, 'If-Match': `"${x.revision}"`, 'Idempotency-Key': randomUUID() },
+    })
+  await page.reload()
+
   // A file request: an upload-only link into a new folder.
   await page.evaluate("location.hash = 'requests'")
   await page.click('button:has-text("New request")')

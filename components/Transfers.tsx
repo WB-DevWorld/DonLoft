@@ -21,7 +21,7 @@ import './transfers.css'
 
 export type TransferRef = {
   pick: (kind: 'files' | 'folder', replaceId?: string) => void
-  add: (files: File[]) => void
+  add: (files: File[], target?: Target) => void
   show: () => void
 }
 type Target = { space: Space; parent: string | null; replaceId?: string }
