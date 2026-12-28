@@ -83,7 +83,7 @@ try {
     await page.goto(WEB + '/#signin')
     await page.fill('input', name)
     await page.click('button:has-text("Continue")')
-    await page.waitForSelector(`text=Welcome back, ${name}`)
+    await page.waitForSelector(`text=/Welcome( back)?, ${name}/`)
     return page
   }
   // An address set while the page is still starting is put back by the router in WebKit.
@@ -262,6 +262,29 @@ try {
   await late.click('text=Open link')
   await late.waitForSelector('h1:has-text("Download limit reached")')
 
+  // Somebody new: from Home to a link and to what the receiver sees, without looking for anything.
+  const yaw = await person('yaw')
+  await yaw.setViewportSize({ width: 390, height: 844 })
+  await yaw.waitForSelector('h1:has-text("Welcome, yaw")')
+  await shot(yaw, 'first-file')
+  const [chooser] = await Promise.all([
+    yaw.waitForEvent('filechooser'),
+    yaw.click('button:has-text("Choose files")'),
+  ])
+  await chooser.setFiles([
+    { name: 'First.txt', mimeType: 'text/plain', buffer: Buffer.from('My first file') },
+  ])
+  await yaw.click('dialog[open] button:has-text("Create link")')
+  await yaw.waitForSelector('dialog[open] >> text=Your link is ready')
+  const [theirs] = await Promise.all([
+    yaw.waitForEvent('popup'),
+    yaw.click('dialog[open] >> text=See what they see'),
+  ])
+  await theirs.waitForSelector('h1:has-text("First.txt")')
+  await yaw.click('dialog[open] >> text=Done')
+  await yaw.waitForSelector('h1:has-text("Welcome back, yaw")')
+  assert.equal(await yaw.locator('text=Send your first file').count(), 0)
+
   // Somebody can report it, and can start sending files too.
   await esi.click('button:has-text("Report this link")')
   await esi.check('dialog[open] input[type=radio] >> nth=0')
@@ -311,7 +334,7 @@ try {
 
   assert.deepEqual(errors, [])
   console.log(
-    'Delivery journey passed: sent from the Send panel once although the answer was lost, 20 files on a phone, one file and all as a ZIP, ended while open, password, limit, report, start sending.',
+    'Delivery journey passed: sent from the Send panel once although the answer was lost, 20 files on a phone, one file and all as a ZIP, ended while open, password, limit, report, a first file from Home.',
   )
 } finally {
   await browser?.close()

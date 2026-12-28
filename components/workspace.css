@@ -887,3 +887,23 @@
     display: none;
   }
 }
+
+.first-send {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px;
+  padding: 18px 20px;
+  border-radius: 16px;
+  background: var(--accent);
+}
+.first-send > div {
+  flex: 1 1 260px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.first-send p {
+  margin-top: 4px;
+  color: var(--text);
+}

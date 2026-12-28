@@ -14,6 +14,8 @@ A delivery is up to 200 files, or a folder, in one link that opens without an ac
 
 A sensitive document only offers "Invite a person". Review links, for comments or for following later changes, are in Manage access, and Send points there. "Anyone with the link" used to be the name of an invitation that only the first person could use; that one is now called "The first person who opens the link".
 
+Somebody new meets this first: with no files, Home says "Send your first file", and once the chosen files are uploaded the Send panel opens by itself. With up to five files and nothing shared yet, Home still offers it.
+
 Pressing "Create link" again after a lost answer finds the same link. A file in a live delivery counts as shared: its entry says in how many (`deliveries`), Manage access lists them, and Make private takes the file out of all of them.
 
 ## What is fixed when it is sent

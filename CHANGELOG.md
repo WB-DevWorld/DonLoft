@@ -13,6 +13,7 @@ What changed for people, newest first. DonLoft has **no public release**: everyt
 - Operators see in five weekly totals how many people send, and how much is opened and answered, without names of files or people
 - A review link can ask for approval: whoever opens it approves the exact version they see, or says what should change, without an account ([guide](docs/client-approval.md))
 - Send up to 200 files, or a folder, in one link that anyone can open without an account, on a phone too, file by file or all as one ZIP ([guide](docs/35-deliveries.md))
+- Home shows somebody new the first thing to do: choose a file, make a link, and see what the other side sees
 - On Android, with DonLoft installed on the home screen, photos and files can be sent to it from the phone's share menu. DonLoft asks before it saves them
 - With **Use less data**, a file over 2 MB shows its size and a small picture before it opens, and on Android uploads over 10 MB wait for Wi-Fi. One press goes ahead anyway
 

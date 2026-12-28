@@ -1404,7 +1404,8 @@ export default function Home() {
                   ? 'Search results'
                   : home
                     ? space === 'personal'
-                      ? 'Welcome back' + (connected ? (who ? ', ' + who : '') : ', Emmanuel')
+                      ? (connected && !items.some((x) => !x.from) ? 'Welcome' : 'Welcome back') +
+                        (connected ? (who ? ', ' + who : '') : ', Emmanuel')
                       : label(space) + ' workspace'
                     : page === 'Billing'
                       ? 'Plan & billing'
@@ -1570,6 +1571,16 @@ export default function Home() {
                 {...{ items, space, go, open, star, opened }}
                 create={() => ask('new', [])}
                 upload={() => picker('files')}
+                busy={busy}
+                send={
+                  connected && space === 'personal' && mayChange(undefined)
+                    ? (chosen) =>
+                        ask(
+                          'send',
+                          chosen.map((x) => x.id),
+                        )
+                    : undefined
+                }
                 access={(x) => ask('share', [x.id])}
                 menu={(x, opener) =>
                   pop({ kind: 'action', id: x.id, opener, rect: opener.getBoundingClientRect() })

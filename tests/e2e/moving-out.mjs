@@ -109,7 +109,7 @@ try {
   await page.goto(WEB + '/#signin')
   await page.fill('input', 'ama')
   await page.click('button:has-text("Continue")')
-  await page.waitForSelector('text=Welcome back, ama')
+  await page.waitForSelector('text=/Welcome( back)?, ama/')
   await go('private')
   for (const [name, text] of [
     ['receipt.txt', 'Paid'],

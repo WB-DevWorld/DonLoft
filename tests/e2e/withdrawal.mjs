@@ -73,7 +73,7 @@ try {
     await page.goto(WEB + '/#signin')
     await page.fill('input', person)
     await page.click('button:has-text("Continue")')
-    await page.waitForSelector(`text=Welcome back, ${person}`)
+    await page.waitForSelector(`text=/Welcome( back)?, ${person}/`)
     return page
   }
   const show = (page, hash) => page.evaluate((h) => (location.hash = h), hash)

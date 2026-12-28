@@ -126,7 +126,7 @@ try {
   await page.goto(WEB + '/#signin')
   await page.fill('input', who)
   await page.click('button:has-text("Continue")')
-  await page.waitForSelector(`text=Welcome back, ${who}`)
+  await page.waitForSelector(`text=/Welcome( back)?, ${who}/`)
   await page.click('button:has-text("Create folder")')
   await page.fill('dialog[open] input', 'Clients')
   await page.click('dialog[open] button.primary')
