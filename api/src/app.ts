@@ -5,7 +5,7 @@ import type { ZodType } from 'zod'
 import { appSignIn } from './apps.ts'
 import { authenticate, type Actor } from './auth.ts'
 import type { Config } from './config.ts'
-import type { Db } from './db.ts'
+import { DatabaseUnavailable, type Db } from './db.ts'
 import { heldError } from './holds.ts'
 import { clientIp, enforce, RateLimiter } from './ratelimit.ts'
 import { ApiError, badRequest } from './errors.ts'
@@ -161,6 +161,14 @@ export function buildApp(deps: Deps, opts: AppOptions = {}): FastifyInstance {
       const code = status === 413 ? 'too_large' : status === 415 ? 'unsupported_media_type' : 'invalid_request'
       req.errorCode = code
       return reply.code(status).send({ code, requestId: req.id, message: 'The request could not be read.' })
+    }
+    if (err instanceof DatabaseUnavailable) {
+      req.errorCode = 'unavailable'
+      req.log.error(err)
+      return reply
+        .code(503)
+        .header('Retry-After', '5')
+        .send({ code: 'unavailable', requestId: req.id, message: 'DonLoft cannot reach its records right now. Try again in a moment.' })
     }
     req.errorCode = 'internal'
     req.log.error(err)

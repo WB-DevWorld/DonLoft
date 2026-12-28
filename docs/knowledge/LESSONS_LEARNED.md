@@ -463,3 +463,11 @@ The five that would help another team most: [1](#1-build-one-real-journey-before
 - **Cause (INFERRED):** "after the launch" was written down as a date. The reason, a steady staging server in the days before, was easy to forget.
 - **Outcome:** the hourly look at the other teams' pages noticed it about two hours later. The owner got one question with a recommendation and chose to open with the shops. The six changes were joined, checked and merged within the hour.
 - **Do this:** beside each "wait until", write why and for whom. When the date changes, go through that list the same hour. If your date hangs on another team, read their page and ask them to tell you.
+
+### 57. An unused database connection can end the whole program
+
+- **From:** making the API outlive a restart of its database, 28 December.
+- **What happened:** when PostgreSQL restarted, the API process ended, although no request was running. Every test had passed, because in no test did the database go away.
+- **Cause (VERIFIED):** node-postgres reports a broken connection as an `error` event, and Node ends a process when nobody listens to one. The pool needs a listener, and so does each connection while a transaction has borrowed it.
+- **Outcome:** both listen now, connecting and waiting have time limits, and only what changed nothing yet is tried again. We restarted a real PostgreSQL under the old and the new version: the old one ended, the new one answered again at once.
+- **Do this:** in a Node service with `pg`, add `pool.on('error', ...)` and a listener on every client you check out. Then stop your database for a few seconds in a test, and look whether your program is still there.

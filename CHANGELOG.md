@@ -4,6 +4,11 @@ What changed for people, newest first. DonLoft has **no public release**: everyt
 
 ## Not released
 
+### 28 December 2026
+
+**Changed**
+- DonLoft stays up while its database restarts. For those seconds it asks you to try again, and then goes on by itself
+
 ### 26 December 2026
 
 **Added**

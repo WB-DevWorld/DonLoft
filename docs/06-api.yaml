@@ -4929,7 +4929,8 @@ components:
         409 conflict, 410 expired, 412 changed since, 413 too large or no storage left, 415 wrong type,
         422 SHA-256 mismatch or a refused file
         (disguised_program, archive_bomb), 428 If-Match missing, 429 too many requests (with Retry-After), 500 a fault in
-        DonLoft, 501 not available on this server, 503 storage unreachable.
+        DonLoft, 501 not available on this server, 503 storage or database unreachable (try again; with
+        Retry-After when it is the database: unavailable).
       content:
         application/json:
           schema: {$ref: '#/components/schemas/Problem'}

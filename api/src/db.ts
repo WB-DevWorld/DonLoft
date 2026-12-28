@@ -21,33 +21,138 @@ function parseBigint(v: string) {
 }
 pg.types.setTypeParser(20, parseBigint)
 
-/** A PostgreSQL pool. Without a connection string, node-postgres reads PGHOST, PGUSER, PGPASSWORD etc. */
-export function postgres(connectionString: string | undefined, max = 10): Db {
-  const pool = new pg.Pool({ ...(connectionString ? { connectionString } : {}), max })
-  const wrap = (c: pg.Pool | pg.PoolClient): Queryable => ({
-    async query(text, params) {
-      const r = await c.query(text, params as unknown[])
-      return { rows: r.rows, rowCount: r.rowCount ?? 0 }
-    },
+/** The database could not be reached, or the connection broke. The API answers 503: it may work in a moment. */
+export class DatabaseUnavailable extends Error {
+  override name = 'DatabaseUnavailable'
+  constructor(cause: unknown) {
+    super('The database cannot be reached', { cause })
+  }
+}
+
+const LOST_CODES = new Set([
+  // PostgreSQL stops, crashed or is starting, or has no connection left; class 08 is added below.
+  ...['57P01', '57P02', '57P03', '53300'],
+  ...['ECONNREFUSED', 'ECONNRESET', 'EPIPE', 'ETIMEDOUT', 'EHOSTUNREACH', 'ENETUNREACH', 'ENOTFOUND', 'EAI_AGAIN'],
+])
+/** node-postgres gives these no code. */
+const LOST_TEXT = /^(Connection terminated|timeout exceeded when trying to connect|timeout expired|Query read timeout|Client (has encountered a connection error|was closed))/
+function isLost(e: unknown) {
+  const { code, message } = (e ?? {}) as { code?: unknown; message?: unknown }
+  if (typeof code === 'string') return LOST_CODES.has(code) || /^08[0-9A-Z]{3}$/.test(code)
+  return typeof message === 'string' && LOST_TEXT.test(message)
+}
+
+/** A statement that changes nothing, so it can be sent again when its answer was lost. */
+const isRead = (sql: string) => /^\s*SELECT\b/i.test(sql) && !/\bFOR\s+(NO\s+KEY\s+)?UPDATE\b|\b(nextval|setval|set_config|pg_\w+)\s*\(/i.test(sql)
+
+export interface PostgresOptions {
+  /** Longest one statement may take, in milliseconds. 0: no limit, for migrations and commands run by hand. */
+  statementMs?: number
+  /** How long to wait for a connection, a free one in the pool included. */
+  connectMs?: number
+  /** How long to go on trying what is safe to repeat while the database is away. */
+  retryMs?: number
+  /** Told when a connection breaks while nobody uses it. */
+  onLost?: (e: Error) => void
+}
+
+/**
+ * A PostgreSQL pool. Without a connection string, node-postgres reads PGHOST, PGUSER, PGPASSWORD etc.
+ *
+ * It outlives the database: a restart breaks every connection, and new ones are made. Meanwhile
+ * whatever changed nothing yet is tried again for a few seconds: connecting, opening a transaction,
+ * and single reads. Anything else fails with DatabaseUnavailable, because it may have been saved.
+ */
+export function postgres(connectionString: string | undefined, max = 10, opts: PostgresOptions = {}): Db {
+  const { statementMs = 0, connectMs = 10_000, retryMs = 5_000, onLost } = opts
+  const pool = new pg.Pool({
+    ...(connectionString ? { connectionString } : {}),
+    max,
+    connectionTimeoutMillis: connectMs,
+    keepAlive: true,
+    // The server ends a slow statement itself; the second limit is for a server that no longer answers.
+    ...(statementMs ? { statement_timeout: statementMs, query_timeout: statementMs + 5_000 } : {}),
   })
-  return {
-    ...wrap(pool),
-    async tx(fn) {
-      const client = await pool.connect()
+  // Without a listener, Node ends the process when an unused connection breaks.
+  pool.on('error', (e) => onLost?.(e))
+
+  const send = async (c: pg.PoolClient, text: string, params?: unknown[]) => {
+    try {
+      return await c.query(text, params)
+    } catch (e) {
+      throw isLost(e) ? new DatabaseUnavailable(e) : e
+    }
+  }
+  /** Lend out a connection. One that broke, or whose state is unknown, is not used again. */
+  async function lend<T>(fn: (c: pg.PoolClient, discard: () => void) => Promise<T>): Promise<T> {
+    let client: pg.PoolClient
+    try {
+      client = await pool.connect()
+    } catch (e) {
+      throw isLost(e) ? new DatabaseUnavailable(e) : e
+    }
+    let broken = false
+    const discard = () => void (broken = true)
+    // It can break between two statements too, and the pool does not listen while it is lent out.
+    client.on('error', discard)
+    try {
+      return await fn(client, discard)
+    } catch (e) {
+      if (e instanceof DatabaseUnavailable) discard()
+      throw e
+    } finally {
+      client.release(broken)
+      client.off('error', discard)
+    }
+  }
+  /** Repeat `fn` while the database is away, for as long as `safe` says that nothing was done yet. */
+  async function retrying<T>(fn: () => Promise<T>, safe: () => boolean): Promise<T> {
+    const end = Date.now() + retryMs
+    for (let wait = 100; ; wait = Math.min(wait * 2, 1_000)) {
       try {
-        await client.query('BEGIN')
-        const out = await fn(wrap(client))
-        await client.query('COMMIT')
-        return out
+        return await fn()
       } catch (e) {
-        await client.query('ROLLBACK').catch(() => {})
-        throw e
-      } finally {
-        client.release()
+        if (!(e instanceof DatabaseUnavailable) || !safe() || Date.now() + wait > end) throw e
+        await new Promise((r) => setTimeout(r, wait))
       }
+    }
+  }
+  const run = (text: string, params?: unknown[]) => {
+    let sent = false
+    return retrying(
+      () =>
+        lend((c) => {
+          sent = true
+          return send(c, text, params)
+        }),
+      () => !sent || isRead(text),
+    )
+  }
+  const answer = (r: pg.QueryResult) => ({ rows: r.rows, rowCount: r.rowCount ?? 0 })
+  return {
+    query: async (text, params) => answer(await run(text, params)),
+    tx(fn) {
+      let begun = false
+      return retrying(
+        () =>
+          lend(async (c, discard) => {
+            await send(c, 'BEGIN')
+            begun = true
+            try {
+              const out = await fn({ query: async (text, params) => answer(await send(c, text, params)) })
+              await send(c, 'COMMIT')
+              return out
+            } catch (e) {
+              // A lost connection rolls back by itself, and a stuck one would keep this waiting.
+              if (!(e instanceof DatabaseUnavailable)) await send(c, 'ROLLBACK').catch(discard)
+              throw e
+            }
+          }),
+        () => !begun,
+      )
     },
     async exec(sql) {
-      await pool.query(sql)
+      await run(sql)
     },
     close: () => pool.end(),
   }
