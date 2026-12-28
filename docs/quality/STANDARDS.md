@@ -73,7 +73,7 @@ It certifies how an organization manages security, not a piece of software. What
 | Interaction capability | [Experience standard](EXPERIENCE-STANDARD.md) and [audit](EXPERIENCE-AUDIT.md) | Partly: no people observed |
 | Reliability | Retries, leases, restore checks | Partly: **files have no backup** |
 | Security | [Security and privacy](../guide/SECURITY_AND_PRIVACY.md) | Partly |
-| Maintainability | Types, tests, this knowledge base | Partly: `app/page.tsx` |
+| Maintainability | Types, tests, this knowledge base | Partly: `components/App.tsx` |
 | Flexibility | Storage can be exchanged; one Compose file | In place in tests |
 | Safety | Little physical risk; harmful content is handled by [moderation](../32-moderation.md) | Partly |
 

@@ -58,9 +58,10 @@ try {
   const button = page.locator('button:has-text("Continue with AccessLobby")')
   const alert = page.locator('.entry [role=alert]')
 
-  // A first visit leaves a copy of the site in the browser.
+  // An earlier signed-in visit left a copy of the site in the browser.
   await page.goto(SITE + '/#signin')
   await page.evaluate(async () => {
+    await navigator.serviceWorker.register('/sw.js')
     await navigator.serviceWorker.ready
     if (!navigator.serviceWorker.controller)
       await new Promise((done) =>

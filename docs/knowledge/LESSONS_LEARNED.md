@@ -503,3 +503,11 @@ The five that would help another team most: [1](#1-build-one-real-journey-before
 - **Cause (VERIFIED):** a name inside a sub-query hides the same name outside it, and PostgreSQL gives no warning.
 - **Outcome:** repaired before it was merged. A comment names the letter that is taken, and a test cleans up around an approved version. That test fails without the repair.
 - **Do this:** for every "keep this" rule, write a test that tries to remove the thing, and see it fail once without the rule. Give tables in a sub-query names of two letters or more.
+
+### 62. Showing something early lets people act before you are done
+
+- **From:** faster opening, 28 December.
+- **What happened:** the first files were shown while the rest of the workspace was still on its way. A file added in that moment appeared, and vanished again when the first, slower answer arrived with the older list. The file was safe on the server. The browser journeys found it, but not on every run.
+- **Cause (VERIFIED):** two readings of the same list ran at once, and the last to arrive won, not the last to start.
+- **Outcome:** repaired before it was merged. Every reading gets a number when it starts, and an older one never replaces a newer one. `tests/e2e/opening.mjs` holds the slow answer back on purpose, and fails without the repair.
+- **Do this:** when a page can be used before it is complete, number the requests that fill it. A journey that fails once and passes the next time is a question of order: hold back one answer and look.

@@ -31,7 +31,7 @@ Checked on 24 December 2026 against `main` at [`01b7bc1`](https://github.com/WB-
 | --- | --- | --- |
 | No real app uses app access or webhooks | The contracts are unproven | One team, one real call |
 | An app’s space for one shop cannot be removed, and webhooks do not cover spaces ([apps](../31-apps.md#keep-shops-or-customers-apart)) | A shop that leaves is emptied file by file; the app reads a space’s changes from the event list | Before the first shop leaves an app |
-| [`app/page.tsx`](../../app/page.tsx) still has about 1,700 lines (2,690 before). It holds sign-in, page choice and dialogs | Changes there need care | Move sign-in and starting up, then the pages for visitors, after launch |
+| [`components/App.tsx`](../../components/App.tsx) (`app/page.tsx` until 28 December 2026) still has about 2,300 lines. It holds sign-in, page choice and dialogs | Changes there need care | Move sign-in and starting up, then the pages for visitors, after launch |
 | One document service opens files of all customers one after the other | A file that took it over could see later files, but not send them out | A new container for each file, if customers ask for it |
 | Files shared from other workspaces, scans, and a name mixed with words inside are not found by their text ([text search](../text-search.md)) | A person may think that a file is not there | Real searches people make, then the most wanted one first |
 | Stored objects without a record are reported once a day, not removed ([storage](../ops/storage.md)) | Space may be used by leftovers | Read the first real report, then a decision on deletion |

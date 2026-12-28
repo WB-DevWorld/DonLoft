@@ -168,6 +168,7 @@ jobs:
       - run: node tests/e2e/team-workspace.mjs
       - run: node tests/e2e/waiting.mjs
       - run: node tests/e2e/close-account.mjs
+      - run: node tests/e2e/opening.mjs
       - run: node tests/e2e/shared-folder.mjs
       - run: node tests/e2e/sensitive.mjs
       - run: node tests/e2e/client-approval.mjs
@@ -232,6 +233,8 @@ jobs:
         run: node tests/e2e/waiting.mjs
       - if: ${{ !cancelled() }}
         run: node tests/e2e/close-account.mjs
+      - if: ${{ !cancelled() }}
+        run: node tests/e2e/opening.mjs
       - if: ${{ !cancelled() }}
         run: node tests/e2e/shared-folder.mjs
       - if: ${{ !cancelled() }}

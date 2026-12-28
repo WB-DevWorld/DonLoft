@@ -1,6 +1,6 @@
 // What a visitor sees through a link to this site: a review link, a public page, a published
 // collection or a file request. All come from the server, signed in or not. Moved out of
-// app/page.tsx unchanged.
+// the main page (App.tsx) unchanged.
 import { useEffect, useRef, useState } from 'react'
 import { Item, Model } from './types'
 import { annotationScope, applyAnnotation, type AnnotationAccess, type Thread } from './annotations'

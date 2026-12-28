@@ -1,5 +1,5 @@
-// The line under a page's title that says who can open what is on it. Moved out of app/page.tsx
-// unchanged.
+// The line under a page's title that says who can open what is on it. Moved out of the main page
+// (App.tsx) unchanged.
 import { Info } from 'lucide-react'
 import type { Space } from '../lib/types'
 import { label } from '../lib/model'

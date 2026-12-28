@@ -1,5 +1,5 @@
 // The files and folders on a page, as tiles or rows, with the order and layout buttons, and the bar
-// for a selection. Moved out of app/page.tsx unchanged.
+// for a selection. Moved out of the main page (App.tsx) unchanged.
 import type { MouseEvent, ReactNode } from 'react'
 import {
   Columns2,

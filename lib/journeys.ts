@@ -4,7 +4,7 @@ import { capacity, occupied, unique } from './model'
 import sizes from './sizes.json'
 
 export const sessionKey = 'donloft.v033.preview'
-export const workspaceKey = 'donloft.v033.space'
+export { WORKSPACE_KEY as workspaceKey } from './opening'
 export const publicPages = [
   'welcome',
   'signin',

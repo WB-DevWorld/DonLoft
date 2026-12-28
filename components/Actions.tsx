@@ -13,7 +13,7 @@ import {
   purposes,
   revokeHandoff,
 } from '../lib/usage'
-import type { Peer } from '../lib/usage'
+import { peers } from './peers'
 import { connected, publicAddress, type Op } from '../lib/remote'
 import {
   clearAccessIntent,
@@ -36,14 +36,9 @@ import {
   Trash2,
   UsersRound,
   LayoutGrid,
-  FolderOpen,
-  ImagePlus,
   ShieldCheck,
   Info,
   ExternalLink,
-  Box,
-  BookOpen,
-  ScanText,
   Layers3,
 } from 'lucide-react'
 import { Modal, Choice, FolderArt, TypeIcon } from './Visual'
@@ -89,19 +84,6 @@ type Props = {
   /** Connected mode: how the file's public page is found and shown. */
   page?: React.ReactNode
 }
-const icons = {
-  MindMesh: ScanText,
-  ResearchFlow: BookOpen,
-  POII: Layers3,
-  'AIM PIM': Box,
-  Records: FolderOpen,
-  Matlao: ImagePlus,
-}
-export const peers = (Object.keys(purposes) as Peer[]).map((name) => ({
-  name,
-  text: purposes[name],
-  icon: icons[name],
-}))
 export function Actions({
   mode,
   all,

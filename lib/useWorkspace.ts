@@ -1,6 +1,6 @@
 // The workspace a person has open: its files, the server session behind them, and every way to
 // change them. The demo keeps the same model in this browser and has no session. Pages read
-// `model` and change it through `save` or `patch`. Moved out of app/page.tsx unchanged.
+// `model` and change it through `save` or `patch`. Moved out of the main page (App.tsx) unchanged.
 import { useEffect, useRef, useState } from 'react'
 import { Item, Model, Space, Version, latest } from './types'
 import type { About } from './about'
@@ -113,18 +113,49 @@ export function useWorkspace({ page, view, online, busy, notify, closed, remembe
   const [waiting, setWaiting] = useState<Waiting[]>([]),
     mark = useRef<string | undefined>(undefined),
     looked = useRef(0)
+  /** The rest of a large workspace is still on its way. */
+  const [filling, setFilling] = useState(false)
+  // How many times the workspace is being read right now.
+  const reading = useRef(0),
+    // Readings get a number when they start, so that a slow one never replaces a newer list.
+    started = useRef(0),
+    shown = useRef(0)
   /**
    * Read the open workspace again. `quiet`: nobody asked for it, so a change made on this page
-   * meanwhile wins, and the next look tries again.
+   * meanwhile wins, and the next look tries again. `opened` is called as soon as the first files
+   * can be shown, before all of them are here.
    */
-  async function reload(quiet?: 'quiet') {
+  async function reload(how: { quiet?: boolean; opened?: () => void } = {}) {
+    reading.current++
+    try {
+      await load(how)
+    } finally {
+      reading.current--
+      if (how.opened) setFilling(false)
+    }
+  }
+  async function load({ quiet, opened }: { quiet?: boolean; opened?: () => void } = {}) {
     const s = remote.current
     if (!s) return
+    const turn = ++started.current
     const before = state.current
+    const known = new Set(history.current.keys())
     let loaded
     try {
       loaded = await Promise.all([
-        loadWorkspace(s, history.current, showKept),
+        loadWorkspace(
+          s,
+          history.current,
+          showKept,
+          opened &&
+            ((some, more) => {
+              if (remote.current !== s || turn < shown.current) return
+              entries.current = some.entries
+              putModel({ ...state.current, items: some.items })
+              setFilling(more)
+              opened()
+            }),
+        ),
         s.api.usage(s.scope).catch(() => undefined),
         // A team can let someone in, change what they may do, or end their access at any time.
         s.api.scopes().catch(() => undefined),
@@ -144,12 +175,14 @@ export function useWorkspace({ page, view, online, busy, notify, closed, remembe
           ? 'You can’t open the ' + name + ' workspace any more. See Team for details.'
           : (e as Error).message,
       )
-      return reload()
+      return load()
     }
     const [r, u, scopes, news] = loaded
     // Signed out, or signed in as someone else, while this was loading.
     if (remote.current !== s) return
     if (quiet && state.current !== before) return
+    if (turn < shown.current) return
+    shown.current = turn
     if (news) {
       looked.current = Date.now()
       setWaiting(news.items)
@@ -168,16 +201,25 @@ export function useWorkspace({ page, view, online, busy, notify, closed, remembe
         trashDays: u.trashDays,
       })
     entries.current = r.entries
+    // The versions of a file opened meanwhile arrived too late for this list: keep them.
+    const items = r.items.map((x) => {
+      const h = history.current.get(x.id),
+        e = r.entries.get(x.id)
+      if (!h || !e || known.has(x.id)) return x
+      if (h.some((v) => v.id === e.versionId)) return markKept([itemOf(e, h, s)])[0]!
+      history.current.delete(x.id)
+      return x
+    })
     const val = {
       ...state.current,
-      items: r.items,
+      items,
       collections: r.collections,
       requests: r.requests,
       threads: r.threads,
       events: r.events ?? state.current.events,
     }
     putModel(val)
-    rememberWorkspace(s, r.items).catch(() => {})
+    rememberWorkspace(s, items).catch(() => {})
     clearEndedCopies(s).catch(() => {})
   }
   /**
@@ -188,7 +230,7 @@ export function useWorkspace({ page, view, online, busy, notify, closed, remembe
   async function look(after: number) {
     const s = remote.current
     if (!s || document.visibilityState !== 'visible' || !navigator.onLine) return
-    if (syncing || saving || busy || Date.now() - looked.current < after) return
+    if (syncing || saving || busy || reading.current || Date.now() - looked.current < after) return
     looked.current = Date.now()
     try {
       const news = await s.api.waiting()
@@ -197,7 +239,7 @@ export function useWorkspace({ page, view, online, busy, notify, closed, remembe
       const now = news.scopes.find((x) => x.scopeId === s.scope)?.mark
       // Or let into a team since this page was opened.
       const joined = !s.team && news.scopes.some((x) => x.scopeId !== s.home)
-      if (now !== mark.current || joined) await reload('quiet')
+      if (now !== mark.current || joined) await reload({ quiet: true })
     } catch {
       // No answer: the page stays as it is, and the next look asks again.
     }
@@ -391,6 +433,12 @@ export function useWorkspace({ page, view, online, busy, notify, closed, remembe
     /** The server commands this action means; without them they are worked out from the change. */
     intents?: Op[] | string,
   ) {
+    if (filling) {
+      const msg = 'Your files are still loading. Try again in a moment.'
+      if (quiet) throw Error(msg)
+      notify(msg)
+      return false
+    }
     if (connected && !remote.current) {
       const msg = 'You’re offline. You can change files when DonLoft is back online.'
       if (quiet) throw Error(msg)
@@ -535,6 +583,7 @@ export function useWorkspace({ page, view, online, busy, notify, closed, remembe
   ) {
     const s = remote.current
     if (!s) throw Error('Sign in again to upload.')
+    if (filling) throw Error('Your files are still loading. Try again in a moment.')
     let name: string
     let saved: { fileId: string }
     if (target.replaceId) {
@@ -685,6 +734,7 @@ export function useWorkspace({ page, view, online, busy, notify, closed, remembe
     settled,
     saving: saving > 0 || unsure,
     unsure,
+    filling,
     save,
     patch,
     notes,

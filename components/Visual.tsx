@@ -2,7 +2,7 @@ import { hasActiveUse } from '../lib/usage'
 import { sharedByMe } from '../lib/access'
 import { useEffect, useState, useRef, ReactNode } from 'react'
 import { useLessData } from '../lib/dataUse'
-import { pictureWidth } from '../lib/pictures'
+import { pictureWidth } from '../lib/picture-size'
 import { useModalDialog } from '../lib/dialogFocus'
 import {
   Building2,
@@ -138,9 +138,15 @@ export function TypeIcon({ x }: { x: Item }) {
                 : [File, '#69788c']
   return <I className="typeIcon" color={color} size={19} strokeWidth={2} />
 }
+/** The sample pictures have a copy for lists of about a tenth to a third of the size. */
+export const smallSample = (src: string) =>
+  src.replace(
+    /^\/media\/(coast|hills|studio|brief|forma|campaign[123])\.(?:jpg|png)$/,
+    '/media/small/$1.webp',
+  )
 /** A photo, or with `without` the server's picture of a file that is none; `without` shows until then. */
 function Photo({ src, without }: { src: string; without?: ReactNode }) {
-  const [url, set] = useState(src.startsWith('/') ? src : '')
+  const [url, set] = useState(src.startsWith('/') ? smallSample(src) : '')
   // How wide its place is, once it has come near the screen.
   const [seen, setSeen] = useState(0)
   const place = useRef<SVGSVGElement & HTMLElement>(null)
@@ -178,7 +184,7 @@ function Photo({ src, without }: { src: string; without?: ReactNode }) {
   }, [src, seen, less, asked])
   return url ? (
     <img
-      className={'cover' + (url.endsWith('.png') ? ' pdfcover' : asked ? ' firstpage' : '')}
+      className={'cover' + (src.endsWith('.png') ? ' pdfcover' : asked ? ' firstpage' : '')}
       src={url}
       loading="lazy"
       alt=""

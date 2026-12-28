@@ -9,11 +9,7 @@ const WAITS = [2000, 4000, 8000, 15_000, 30_000, 30_000]
 type Pause = (ms: number) => Promise<unknown>
 const pause: Pause = (ms) => new Promise((r) => setTimeout(r, ms))
 
-/** Which of the server's sizes suits a place `css` pixels wide. "Use less data" takes the smallest. */
-export function pictureWidth(css: number, ratio: number, less: boolean) {
-  const need = less ? 0 : css * Math.min(ratio, 2)
-  return need <= 360 ? 360 : need <= 720 ? 720 : 1080
-}
+export { pictureWidth } from './picture-size'
 
 const noSize = () => new ApiProblem(404, 'no_size', 'This file has no small picture.')
 /** Whether the server has no small picture of this file, now or later. */

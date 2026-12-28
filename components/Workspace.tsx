@@ -30,7 +30,7 @@ import { Item, bytes, latest, Space, stamp } from '../lib/types'
 import { label, category, ancestry } from '../lib/model'
 import { audience, pinnedNumber } from '../lib/usage'
 import { Thumb, TypeIcon, FolderArt, Modal } from './Visual'
-import { peers } from './Actions'
+import { peers } from './peers'
 import './workspace.css'
 
 type Handlers = {

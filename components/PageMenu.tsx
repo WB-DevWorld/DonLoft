@@ -1,5 +1,5 @@
 // The menus of the workspace: add, upload, switch workspace, account, sort order, and what can be
-// done with one file. Moved out of app/page.tsx unchanged.
+// done with one file. Moved out of the main page (App.tsx) unchanged.
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   PanelRight,

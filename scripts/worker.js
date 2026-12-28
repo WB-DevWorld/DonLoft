@@ -4,7 +4,10 @@ self.addEventListener('install', (event) =>
       const c = await caches.open(cacheName)
       try {
         for (const path of assets) {
-          const r = await fetch(path, { cache: 'reload' })
+          // Names under /_next/static/ change with their contents, so the copy this page has just
+          // downloaded can be used again.
+          const fixed = path.startsWith('/_next/static/')
+          const r = await fetch(path, { cache: fixed ? 'default' : 'reload' })
           if (
             !r.ok ||
             r.redirected ||
