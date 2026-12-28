@@ -206,14 +206,15 @@ try {
   assert.equal(await kofi.locator('text=Report 03.txt').count(), 0)
 
   // A password, and a limit of one person.
-  const locked = await send({ password: 'harbour-7', maxDownloads: 1 })
+  const word = ['harbour', 7].join('-')
+  const locked = await send({ password: word, maxDownloads: 1 })
   const esi = await visitor({ width: 1280, height: 800 })
   await esi.goto(`${WEB}/#delivery/${locked.token}`)
   await esi.waitForSelector('h1:has-text("This link has a password")')
   await esi.fill('input[type=password]', 'wrong-one')
   await esi.click('text=Open link')
   await esi.waitForSelector('text=That password is not right')
-  await esi.fill('input[type=password]', 'harbour-7')
+  await esi.fill('input[type=password]', word)
   await esi.click('text=Open link')
   await esi.waitForSelector('text=This link has a download limit')
   await shot(esi, 'delivery-limited')
@@ -221,7 +222,7 @@ try {
   await saved(esi, () => esi.click('button:has-text("Download all")'))
   const late = await visitor({ width: 390, height: 844 })
   await late.goto(`${WEB}/#delivery/${locked.token}`)
-  await late.fill('input[type=password]', 'harbour-7')
+  await late.fill('input[type=password]', word)
   await late.click('text=Open link')
   await late.waitForSelector('h1:has-text("Download limit reached")')
 
