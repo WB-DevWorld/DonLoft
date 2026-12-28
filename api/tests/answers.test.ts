@@ -174,6 +174,22 @@ test('answers outlive their link, and go when the file is deleted for good', asy
   assert.equal((await t.db.query('SELECT 1 FROM link_answer WHERE scope_id = $1', [o.s])).rowCount, 0)
 })
 
+test('an approved version is kept when earlier versions are removed', async () => {
+  const o = await owner('tidy')
+  const link = await o.link()
+  const first = await o.version()
+  assert.equal((await answer(link.token, { versionId: first })).statusCode, 201)
+  assert.equal((await o.req('DELETE', `${o.at}/review-links/${link.id}`)).statusCode, 204)
+  await o.replace('second')
+  await o.replace('third')
+  const r = await o.req('POST', o.at + '/versions/remove', { keepLatest: 1, expectedVersions: 1 })
+  assert.ok(r.statusCode < 300, r.body)
+  const [a] = await o.answers()
+  assert.deepEqual([a.versionId, a.sha256], [first, sha('first')])
+  const left = await t.db.query<{ n: number }>('SELECT sequence::int AS n FROM file_version WHERE scope_id = $1 AND removed_at IS NULL ORDER BY sequence', [o.s])
+  assert.deepEqual(left.rows.map((v) => v.n), [1, 3])
+})
+
 test('one address cannot flood a link', async () => {
   const o = await owner('flood')
   const link = await o.link()
