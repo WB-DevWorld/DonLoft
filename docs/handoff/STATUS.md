@@ -2,7 +2,7 @@
 
 **Live copy: [on the working branch](https://github.com/WB-DevWorld/DonLoft/blob/claude/project-thread-95hy5z/docs/handoff/STATUS.md)**, updated every 15 minutes while work is under way. `main` gets a copy with each merge.
 
-**Updated: 28 December 2026, 07:32 UTC** · main `d0550e5`
+**Updated: 28 December 2026, 08:33 UTC** · main `d0550e5`
 
 **Opening day: not set. DonLoft opens when the Matlao and CETECH shops open** (the owner's answer on 26 December, 18:37 UTC; it was Monday 28 December). By the storefront team's note of 27 December, 17:30 UTC, the new CETECH shop opens in January 2028, with no day named. Matlao has no new date. The owner is asked whether DonLoft still waits for the shops; until the answer, the decision of 26 December stands.
 
@@ -138,7 +138,7 @@ Older and technical decisions: [technical decisions](../knowledge/TECHNICAL_DECI
 
 ## Other teams
 
-Main branches read on 28 December, 07:32 UTC, with the Medusa, ERPNext and Tool Tracker live status files searched for DonLoft.
+Main branches read on 28 December, 08:33 UTC, with the Medusa, ERPNext and Tool Tracker live status files searched for DonLoft.
 
 | Team | Read at | What it means for DonLoft |
 | --- | --- | --- |
@@ -164,6 +164,7 @@ Main branches read on 28 December, 07:32 UTC, with the Medusa, ERPNext and Tool 
 
 ## Update log
 
+- 28 December, 08:33 UTC: the outside check of staging passed again at 08:33 (ten of ten). Nothing new from the other teams.
 - 28 December, 07:32 UTC: nothing asked of DonLoft by the other teams.
 - 28 December, 06:33 UTC: the outside check of staging passed again at 06:33 (ten of ten). Nothing new from the other teams.
 - 28 December, 05:32 UTC: nothing new from the other teams, and nothing asked of DonLoft.
@@ -173,7 +174,6 @@ Main branches read on 28 December, 07:32 UTC, with the Medusa, ERPNext and Tool 
 - 28 December, 01:32 UTC: nothing asked of DonLoft by the other teams. After the quiet hours DonLoft merges only after Matlao and Tool Tracker, with a fresh reading of at least 13 GB and before 23:15.
 - 28 December, 00:33 UTC: the outside check of staging passed again at 00:33 (ten of ten). The quiet hours on the staging server now last until 28 December, 16:00 UTC, so DonLoft builds and switches nothing there before that. Nothing else asked of DonLoft.
 - 27 December, 23:32 UTC: nothing asked of DonLoft by the other teams.
-- 27 December, 22:33 UTC: the outside check of staging passed again at 22:33 (ten of ten). AccessLobby's monitoring now watches the shared staging server's disks, memory and stopped containers since 21:52. About 16 GB are free. Nothing asked of DonLoft.
 
 ## How this file is updated
 
