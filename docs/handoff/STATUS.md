@@ -2,7 +2,7 @@
 
 **Live copy: [on the working branch](https://github.com/WB-DevWorld/DonLoft/blob/claude/project-thread-95hy5z/docs/handoff/STATUS.md)**, updated every 15 minutes while work is under way. `main` gets a copy with each merge.
 
-**Updated: 28 December 2026, 14:58 UTC** · main `a6adaaa`
+**Updated: 28 December 2026, 15:50 UTC** · main `a6adaaa`
 
 **Opening day: not set. DonLoft opens on its own and no longer waits for the shops** (the owner's answer on 28 December, 09:13 UTC). It gets a date once the web address, server, storage keys, company details and the owner's signed-in test are done; see [Blocked on the owner](#blocked-on-the-owner).
 
@@ -31,7 +31,7 @@ On 24 December, 08:33 UTC, the owner asked for everything in ten design document
 
 | Work | State |
 | --- | --- |
-| Next release, one joined piece | What waits for a person on Home (149), one Send panel ([152](https://github.com/WB-DevWorld/DonLoft/pull/152)), a shorter menu ([154](https://github.com/WB-DevWorld/DonLoft/pull/154)), search inside files ([150](https://github.com/WB-DevWorld/DonLoft/pull/150)), receipts and a client page ([153](https://github.com/WB-DevWorld/DonLoft/pull/153)). With them come weekly totals that count links with several files ([155](https://github.com/WB-DevWorld/DonLoft/pull/155)). On a test machine the joined code passed 531 API tests, 285 web tests and the export check. GitHub's full checks come next; the release is planned for Tuesday or Wednesday |
+| Next release, one joined piece | What waits for a person on Home (149), one Send panel ([152](https://github.com/WB-DevWorld/DonLoft/pull/152)), a shorter menu ([154](https://github.com/WB-DevWorld/DonLoft/pull/154)), search inside files ([150](https://github.com/WB-DevWorld/DonLoft/pull/150)), receipts and a client page ([153](https://github.com/WB-DevWorld/DonLoft/pull/153)). With them come weekly totals that count links with several files ([155](https://github.com/WB-DevWorld/DonLoft/pull/155)). DonLoft also opens faster, and public pages have their own addresses ([157](https://github.com/WB-DevWorld/DonLoft/pull/157)). On a test machine the joined code passed 531 API tests, 290 web tests, 21 browser journeys in Chromium and 20 in WebKit. GitHub's full checks come next; the release is planned for Tuesday or Wednesday |
 | iPhone photos and HEVC video, off by default | [132](https://github.com/WB-DevWorld/DonLoft/pull/132): waits for the owner's answer on the licence |
 
 ### Signed-in check of staging
@@ -167,6 +167,7 @@ Main branches read on 28 December, 14:32 UTC, with the Medusa, ERPNext and Tool 
 
 ## Update log
 
+- 28 December, 15:50 UTC: the full checks of the next release found that "See comments" on Home opened the file on top of its comments. Repaired before release; three journeys that failed in WebKit were made steady.
 - 28 December, 14:58 UTC: the next release is joined from pull requests 149, 150, 152, 153, 154 and 155 and passed its tests on a test machine.
 - 28 December, 14:42 UTC: AccessLobby prepares DonLoft's production sign-in and asked three questions; answered on its issue 346. DonLoft's code `a6adaaa` passed all 25 steps with AccessLobby's newest code, `79b9883`, on a test machine.
 - 28 December, 14:10 UTC: release 145 merged at 13:49 and live on staging; the outside check passed at 13:55 (ten of ten). No DonLoft release on the shared server from 30 December, 23:15 UTC until the other teams end their quiet time.
@@ -176,7 +177,6 @@ Main branches read on 28 December, 14:32 UTC, with the Medusa, ERPNext and Tool 
 - 28 December, 06:33 UTC: the outside check of staging passed again at 06:33 (ten of ten). Nothing new from the other teams.
 - 28 December, 05:32 UTC: nothing new from the other teams, and nothing asked of DonLoft.
 - 28 December, 04:33 UTC: the outside check of staging passed again at 04:33 (ten of ten). Nothing new from the other teams.
-- 28 December, 03:32 UTC: nothing asked of DonLoft by the other teams.
 
 ## How this file is updated
 

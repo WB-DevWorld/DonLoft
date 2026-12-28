@@ -571,6 +571,8 @@ try {
   await page.click('button[aria-label="Account menu"]')
   await page.click('.popup >> text=Sign out')
   await page.click('dialog[open] button.primary')
+  // An address set before that is put back by the page on its way there, in WebKit.
+  await page.waitForSelector('text=Get started free')
   await page.goto(WEB + '/#private')
   await page.waitForSelector('text=Test name')
 
@@ -701,8 +703,9 @@ try {
   writeFileSync(join(work, 'poster.png'), PIXEL)
   await page.goto(WEB + '/')
   await page.evaluate("localStorage.setItem('donloft.server.person', 'about-owner')")
+  await page.goto('about:blank')
   await page.goto(WEB + '/#private')
-  await page.reload()
+  await page.waitForSelector('h1:has-text("Private")')
   await page.setInputFiles(
     'input[type="file"][multiple]:not([webkitdirectory])',
     join(work, 'poster.png'),
