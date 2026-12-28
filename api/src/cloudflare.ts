@@ -3,7 +3,7 @@ import { BlockList, isIP } from 'node:net'
 
 /**
  * Cloudflare's own addresses (https://www.cloudflare.com/ips/, read on 27 December 2026). They change
- * about once in several years. While one is missing here, the visitors who arrive through it share one
+ * rarely; scripts/check-cloudflare.mjs compares them once a week in CI. While one is missing here, the visitors who arrive through it share one
  * limit, that of the Cloudflare address.
  */
 const RANGES = [

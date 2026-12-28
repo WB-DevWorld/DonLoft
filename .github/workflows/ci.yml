@@ -39,6 +39,9 @@ jobs:
       # The media edge Worker against stand-ins for R2, KV and the cache
       - run: node --test deploy/media-edge/*.test.mjs
       - run: npm audit --omit=dev
+      # Cloudflare's published addresses against the list the API trusts (api/src/cloudflare.ts)
+      - if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        run: node scripts/check-cloudflare.mjs
 
   api:
     runs-on: ubuntu-latest
