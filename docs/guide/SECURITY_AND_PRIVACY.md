@@ -38,6 +38,8 @@
 | Search engines | API answers carry `noindex`, except public pages whose owner lets search engines in | `api/src/app.ts`, `api/src/routes/pages.ts` |
 | Other websites | No page may be framed, except `/embed` pages on the websites the owner allowed | `api/src/pages.ts` |
 | Uploaded files | The real type is read from the bytes; disguised programs and archive bombs are refused; a virus scanner can be switched on | [File safety](../33-file-safety.md) |
+| Office files | Opened only in a container without a network, keys or rights | [Document previews](../document-previews.md) |
+| Search inside files | Only what the person may open, never what is in a marked file | [Text search](../text-search.md) |
 | SQL | Parameters only | `api/src` |
 | Staff | See states and sizes, not contents or file names. Each action leaves a record | `api/src/routes/moderation.ts` |
 | Evidence | Held files cannot be deleted; the database refuses too | [Evidence](../32-evidence.md) |

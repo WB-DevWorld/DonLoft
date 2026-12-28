@@ -367,6 +367,18 @@ dialog.pv-root[open] {
   position: absolute;
   inset: 0;
 }
+.pv-first > p {
+  position: absolute;
+  top: 14px;
+  left: 12px;
+  right: 12px;
+  margin: 0;
+  text-align: center;
+  color: #e1eaff;
+}
+.pv-first .pv-photo {
+  top: 48px;
+}
 .pv-document .pv-photo {
   top: 67px;
 }

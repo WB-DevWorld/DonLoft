@@ -43,7 +43,7 @@ import { EmptyPage } from '../components/EmptyPage'
 import { Topbar } from '../components/Topbar'
 import { SignOutDialog } from '../components/SignOut'
 import { SearchFilters } from '../components/SearchFilters'
-import { BottomDock, Sidebar, nav } from '../components/Sidebar'
+import { BottomDock, PlaceTabs, Sidebar, nav, type Place } from '../components/Sidebar'
 import { Tile, Modal, Logo, IconDefs } from '../components/Visual'
 import { Actions, Action } from '../components/Actions'
 import Transfers, { TransferRef } from '../components/Transfers'
@@ -114,6 +114,8 @@ import {
   starIntent,
   tagsIntent,
 } from '../lib/intents'
+import { textResults, useTextSearch } from '../lib/textSearch'
+import { TextFound } from '../components/TextFound'
 import { isPublicView, listItems, shown, type Listing } from '../lib/listing'
 import { DEMO_KEY, openModel, resetLocalData } from '../lib/store'
 import { clearSharedIn, sharedWaiting } from '../lib/sharedIn'
@@ -184,7 +186,7 @@ export default function Home() {
     { search, filter, time, scope, extra, minSize, sort, asc, list, compact } = filters,
     { query, filterBy, since, setScope, setExtra, setMinSize } = filters,
     { sortBy, direction, layout, setCompact, hasFilters, searching } = filters
-  const [tab, group] = useState('All'),
+  const [chosen, group] = useState(''),
     [drag, hover] = useState(false)
   const [updated, setUpdated] = useState(false)
   const [toast, message] = useState(''),
@@ -260,7 +262,12 @@ export default function Home() {
       ? 'Operations'
       : section === 'webhooks'
         ? 'Webhooks'
-        : nav.find(([n]) => n.toLowerCase() === section)?.[0] || 'Private'
+        : section === 'sent'
+          ? 'Shared'
+          : nav.find(([n]) => n.toLowerCase() === section)?.[0] || 'Private'
+  const place: Place = section === 'sent' ? 'Sent' : page
+  // What I sent is the Shared page from my side. In a team nothing there is shared with me.
+  const tab = chosen || (place === 'Sent' && space === 'personal' ? 'By me' : 'All')
   // shared/<access>[/<folder inside it>]
   const [, , inside] = resolved.split('/')
   const { linked, linkNotes, outside, unlock, answer } = useLinks(section, slug, notify)
@@ -391,7 +398,7 @@ export default function Home() {
   function go(dest: string) {
     closed()
     clear()
-    group('All')
+    group('')
     expandSearch(false)
     setRoute(dest)
     visit(dest)
@@ -437,7 +444,7 @@ export default function Home() {
       return
     }
     if (w.kind === 'members') go('team')
-    else if (w.kind === 'access') go('shared')
+    else if (w.kind === 'access') go('sent')
     else if (w.kind === 'files') go('private/' + w.itemId)
     else if (state.current.items.some((x) => x.id === w.itemId)) {
       if (w.kind === 'answers') {
@@ -671,7 +678,7 @@ export default function Home() {
       setRoute(location.hash.slice(1))
       closed()
       clear()
-      group('All')
+      group('')
       expandSearch(false)
     }
     const online = () => network(navigator.onLine)
@@ -1076,7 +1083,10 @@ export default function Home() {
   }
   const publicView = isPublicView(listing)
   const display = (x: Item): Item => shown(x, publicView)
-  const { results, folders, files, ordered } = listItems(items, listing)
+  const { results, folders, files, ordered: named } = listItems(items, listing)
+  const wording = useTextSearch(connected && online ? remote.current : null, search)
+  const worded = textResults(items, listing, results, wording?.ids ?? [])
+  const ordered = [...named, ...worded]
   const chooseTile = (x: Item, range: boolean) => {
     const index = ordered.findIndex((y) => y.id === selected.at(-1)),
       at = ordered.indexOf(x)
@@ -1372,7 +1382,7 @@ export default function Home() {
       ? mediaOrder.current.map(file).filter((x): x is Item => !!x)
       : home
         ? items.filter((x) => !x.from && !x.folder).sort((a, b) => b.date - a.date)
-        : files
+        : [...files, ...worded]
   ).filter((x) => !x.trash)
   const markRead = () => {
     read({ ...notice, [space]: now })
@@ -1409,11 +1419,10 @@ export default function Home() {
       )}
       <Sidebar
         space={space}
-        page={page}
+        page={place}
+        over={side}
         searching={searching}
         waitingCount={asked.length}
-        sharedCount={items.filter((x) => x.from && !x.trash).length}
-        savedCount={saved.filter((v) => v.space === space).length}
         used={used}
         limit={limit}
         connected={connected}
@@ -1421,10 +1430,6 @@ export default function Home() {
         go={go}
         switchSpace={trigger('space')}
         openActivity={markRead}
-        openViews={() => {
-          sidebar(false)
-          show('views')
-        }}
         openSettings={() => show('settings')}
       />
       <div className="workspace-body" inert={side}>
@@ -1486,7 +1491,7 @@ export default function Home() {
                       : label(space) + ' workspace'
                     : page === 'Billing'
                       ? 'Plan & billing'
-                      : folder?.name || page}
+                      : folder?.name || place}
               </h1>
             </div>
             {manage && (
@@ -1559,6 +1564,15 @@ export default function Home() {
                 : 'Offline · Your changes are local to this browser.'}
             </div>
           )}
+          {!searching && !here && !sharedRoot && (
+            <PlaceTabs
+              at={place}
+              sharedCount={items.filter((x) => x.from && !x.trash).length}
+              savedCount={saved.filter((v) => v.space === space).length}
+              go={go}
+              openViews={() => show('views')}
+            />
+          )}
           {here && !searching && (
             <div className="crumb">
               <button onClick={() => go('private')}>Private</button>
@@ -1581,7 +1595,9 @@ export default function Home() {
             <div className="tabs">
               {(connected && space === 'cetech'
                 ? ['All', 'With apps']
-                : ['All', 'With me', 'By me', 'With apps']
+                : place === 'Sent'
+                  ? ['By me', 'With apps']
+                  : ['All', 'With me', 'By me', 'With apps']
               ).map((t) => (
                 <button
                   key={t}
@@ -1815,7 +1831,8 @@ export default function Home() {
               )}
               {results.length > 0 ? (
                 <FileList
-                  {...{ folders, files, ordered, list, compact, searching, sort }}
+                  {...{ folders, files, list, compact, searching, sort }}
+                  ordered={named}
                   tile={one}
                   collapsed={collapsed}
                   collapse={() => fold(!collapsed)}
@@ -1826,7 +1843,7 @@ export default function Home() {
                     remember('dl33-list', l)
                   }}
                 />
-              ) : (
+              ) : worded.length > 0 ? null : (
                 <EmptyPage
                   {...{ page, tab, searching, manage, clear }}
                   inFolder={!!here}
@@ -1836,12 +1853,20 @@ export default function Home() {
                   openPrivate={() => go('private')}
                 />
               )}
+              {searching && (
+                <TextFound
+                  files={worded}
+                  complete={wording?.complete ?? true}
+                  tile={one}
+                  {...{ list, compact }}
+                />
+              )}
             </>
           )}
         </main>
       </div>
 
-      <BottomDock page={page} searching={searching} inert={side} go={go} add={trigger('add')} />
+      <BottomDock page={place} searching={searching} inert={side} go={go} add={trigger('add')} />
       {menu && (
         <PageMenu
           menu={menu}

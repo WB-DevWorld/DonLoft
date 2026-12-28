@@ -1,6 +1,6 @@
 name: Release to production
 
-# By hand only. Production gets exactly what staging runs and has passed: the same API and backup images,
+# By hand only. Production gets exactly what staging runs and has passed: the same API, backup and document images,
 # and the same source of the site, built for production's address. Nothing is built on the server.
 # It moves the branch deploy-production. Nothing changes for people until somebody presses Deploy in
 # Dokploy, because Autodeploy stays off there. Set-up and going back: docs/ops/releases.md.
@@ -84,6 +84,7 @@ jobs:
           API: ${{ steps.staging.outputs.api }}
           WEB: ${{ steps.site.outputs.web }}
           BACKUP: ${{ steps.staging.outputs.backup }}
+          DOCUMENTS: ${{ steps.staging.outputs.documents }}
         run: |
-          if [ "$ACTION" = back ]; then now=$(node deploy/release/release.mjs back ${WANTED:+"$WANTED"}); else now=$(node deploy/release/release.mjs publish "$COMMIT" "$API" "$WEB" "$BACKUP"); fi
+          if [ "$ACTION" = back ]; then now=$(node deploy/release/release.mjs back ${WANTED:+"$WANTED"}); else now=$(node deploy/release/release.mjs publish "$COMMIT" "$API" "$WEB" "$BACKUP" "$DOCUMENTS"); fi
           echo "deploy-production now holds $now. Press Deploy in Dokploy to start it, then run Production smoke test." | tee -a "$GITHUB_STEP_SUMMARY"

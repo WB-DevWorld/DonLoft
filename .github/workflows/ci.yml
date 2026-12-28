@@ -119,6 +119,23 @@ jobs:
         working-directory: api
       - run: scripts/test-scanner.sh
 
+  # DonLoft against the real document service, closed in as the deploys close it in (deploy/documents.yml).
+  documents:
+    # Slow job: on PRs it runs only with the "full-ci" label; always on main, weekly and by hand.
+    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-ci')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: api/package-lock.json
+      - run: npm ci --no-audit --no-fund
+        working-directory: api
+      - run: scripts/test-documents.sh
+
   # The built frontend's Server page against the built API, in Chromium.
   e2e:
     # Slow job: on PRs it runs only with the "full-ci" label; always on main, weekly and by hand.
@@ -147,6 +164,7 @@ jobs:
       - run: npm install --no-save --no-audit --no-fund playwright@1.63.0 && npx playwright install --with-deps chromium
       - run: node tests/e2e/server-files.mjs
       - run: node tests/e2e/workspace-files.mjs
+      - run: node --import tsx tests/e2e/documents.mjs
       - run: node tests/e2e/team-workspace.mjs
       - run: node tests/e2e/waiting.mjs
       - run: node tests/e2e/close-account.mjs
@@ -269,9 +287,13 @@ jobs:
           test "$(docker compose config | grep -c published || true)" = 0
           # One switch starts the scanner and tells the API about it; without it there is neither.
           test "$(docker compose config --services | grep -c scanner || true)" = 0
-          docker compose config | grep -q 'DONLOFT_SCANNER: ""'
+          docker compose config | grep -q 'COMPOSE_PROFILES: ""'
           COMPOSE_PROFILES=scanner docker compose config --services | grep -x scanner
-          COMPOSE_PROFILES=scanner docker compose config | grep 'DONLOFT_SCANNER: scanner:3310'
+          COMPOSE_PROFILES=scanner docker compose config | grep 'COMPOSE_PROFILES: scanner'
+          # The document service has its own switch, and never a network.
+          test "$(COMPOSE_PROFILES=scanner docker compose config --services | grep -c documents || true)" = 0
+          COMPOSE_PROFILES=documents docker compose config --services | grep -x documents
+          COMPOSE_PROFILES=documents docker compose config documents | grep 'network_mode: none'
           rm .env
       - name: Every container has a log limit
         working-directory: .
@@ -387,7 +409,7 @@ jobs:
   # Open an issue when main or the weekly health check fails, so it does not go unnoticed
   # (the slow jobs are skipped on most PRs, so main is where they first run).
   report:
-    needs: [verify, api, backups, scanner, e2e, webkit, staging-kit, release-rehearsal]
+    needs: [verify, api, backups, scanner, documents, e2e, webkit, staging-kit, release-rehearsal]
     if: failure() && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 10

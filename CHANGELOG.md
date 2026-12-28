@@ -7,6 +7,8 @@ What changed for people, newest first. DonLoft has **no public release**: everyt
 ### 28 December 2026
 
 **Added**
+- Search finds files by the words inside them: text, Word, Excel, PowerPoint and PDF ([guide](docs/text-search.md))
+- Lists show the first page of PDFs and a picture of videos. With the new document service on, also of Word, Excel and PowerPoint files, which then open on their first page. The service is off until an operator switches it on ([guide](docs/document-previews.md))
 - Home starts with "Waiting for you": new files, comments without an answer, what clients approved or want changed, requests for access and people who want to join your team, from all your workspaces
 - Files and folders shared with you are on Home
 - With object storage, files deleted for good stay locked away at the storage provider for 30 days, so a serious mistake or an attack can be undone. Nobody can open them meanwhile. Off until DonLoft has its storage
@@ -24,6 +26,8 @@ What changed for people, newest first. DonLoft has **no public release**: everyt
 - One **Send** button with three ways: send a link, invite a person, or publish. Everything that was shared stays under Manage access, in the menu of every file
 - An invitation for "anyone with the link" is now called "the first person who opens the link", which is what it always was
 - An open page shows what other people did without being loaded again
+- The menu has five places: Home, Files, Sent, Requests and Team. Every other page is a tab at the top of Files or Sent, or under More
+- A file's menu starts with what people do most: Send, Download, Manage access, Rename, Move and Trash. The rest is under More
 - The dot on the bell lights only for what somebody else did
 - The browser's Back button closes an open window, preview or menu and stays on the page
 - Somebody who opens an invitation reads that they were invited before they sign in

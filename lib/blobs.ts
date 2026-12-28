@@ -126,7 +126,7 @@ export async function forgetDevice() {
   await transaction('readwrite', (s) => s.delete(IDBKeyRange.bound(OFFLINE, OFFLINE + '\uffff')))
   await removeBlob(SNAPSHOT)
 }
-type RemoteBlobs = (src: string, width?: number) => Promise<Blob>
+type RemoteBlobs = (src: string, width?: number, only?: boolean) => Promise<Blob>
 let remote: RemoteBlobs | undefined
 /** Where the browser can fetch a large file by itself; undefined when the page should. */
 let addressOf: ((src: string) => Promise<string | undefined>) | undefined
@@ -163,6 +163,14 @@ export async function getBlob(src: string, width?: number): Promise<Blob> {
   const b = await take(src)
   if (!b) throw Error('Local content is missing')
   return b
+}
+/**
+ * A picture of what is in a document or a video, made by the server. Never the file itself: without a
+ * picture this fails.
+ */
+export async function getPicture(src: string, width: number): Promise<Blob> {
+  if (!isRemoteSrc(src) || !remote) throw Error('No picture')
+  return remote(src, width, true)
 }
 function follow(href: string, name: string) {
   const a = document.createElement('a')

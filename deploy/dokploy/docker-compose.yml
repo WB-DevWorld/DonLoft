@@ -57,12 +57,17 @@ services:
       # Everyone let into this closed site may connect apps. Production must name people instead.
       DONLOFT_APP_DEVELOPERS: ${DONLOFT_APP_DEVELOPERS:-*}
       DONLOFT_SHARED_APPS: ${DONLOFT_SHARED_APPS:-}
-      # Set by the same switch that starts the scanner below, or to a scanner elsewhere.
-      DONLOFT_SCANNER: ${DONLOFT_SCANNER:-${COMPOSE_PROFILES:+scanner:3310}}
+      # The switch that starts the scanner and the document service below also tells the API about them
+      # (api/src/config.ts). DONLOFT_SCANNER is only for a scanner elsewhere.
+      COMPOSE_PROFILES: ${COMPOSE_PROFILES:-}
+      DONLOFT_SCANNER: ${DONLOFT_SCANNER:-}
+      DONLOFT_TEXT_SEARCH: ${DONLOFT_TEXT_SEARCH:-}
       # Only the backup service needs this key.
       BACKUP_S3_SECRET_ACCESS_KEY: ''
     volumes:
       - objects:/data/objects
+      # The socket of the document service.
+      - documents:/run/documents
     networks:
       default:
         # web also sits on the shared dokploy-network, where plain `api` may be another app.
@@ -112,6 +117,13 @@ services:
       service: scanner
     profiles: [scanner]
 
+  # Opens documents for their pictures, only with COMPOSE_PROFILES=documents (docs/document-previews.md).
+  documents:
+    extends:
+      file: ../documents.yml
+      service: documents
+    profiles: [documents]
+
   web:
     build:
       context: ../..
@@ -144,6 +156,7 @@ volumes:
   backups:
   backup-status:
   signatures:
+  documents:
 
 networks:
   dokploy-network:

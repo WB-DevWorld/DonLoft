@@ -161,6 +161,7 @@ try {
   // A viewer sees who owns the file and who added it, and can't add or change anything.
   assert.equal(await kojo.locator('main button[aria-label="Upload"]').count(), 0)
   await kojo.click('button[aria-label="Actions for plan.txt"]')
+  await kojo.click('.popup >> text="More"')
   await kojo.click('.popup >> text="Inspect file"')
   await kojo.click('.dlm-tabs >> text="Details"')
   await kojo.waitForSelector('text=CETECH · added by ama')

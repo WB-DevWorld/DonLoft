@@ -51,7 +51,7 @@ Needs somebody who may change the Dokploy service, and a time agreed with the ot
 [`release-production.yml`](../../.github/workflows/release-production.yml) is started by hand only, in GitHub under Actions, "Release to production", from `main`:
 
 1. It reads which release staging was given last, and checks staging from outside. If that fails, it stops.
-2. Production gets **the same API and backup images**. Only the site is built again from the same commit, because its address and settings are built in.
+2. Production gets **the same API, backup and document images**. Only the site is built again from the same commit, because its address and settings are built in.
    That stops while Terms or Privacy are drafts.
 3. It writes the branch `deploy-production`, in the same way as `deploy-staging`. Nothing changes for people yet.
 4. The owner, or somebody the owner asked, presses **Deploy** in Dokploy. Autodeploy stays off for production.

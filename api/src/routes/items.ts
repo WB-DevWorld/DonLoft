@@ -26,7 +26,9 @@ import { once } from '../idempotency.ts'
 import { heldBelow } from '../holds.ts'
 import { cleanName } from '../names.ts'
 import { mediaFor } from '../renditions.ts'
-import { assertSafe } from '../safety.ts'
+import { assertSafe, safeSql } from '../safety.ts'
+import { inScope, textQuery } from '../text-index.ts'
+import { plainWords } from '../words.ts'
 import { handoffsFor } from './handoffs.ts'
 import { linksFor } from './links.ts'
 import { deliveriesHolding } from '../delivery-ends.ts'
@@ -58,6 +60,10 @@ const ListQuery = z.object({
   cursor: z.string().min(1).max(4096).optional(),
   limit: z.coerce.number().int().min(1).max(200).default(50),
 })
+const SearchQuery = z.object({
+  query: z.string().trim().min(2).max(256),
+  limit: z.coerce.number().int().min(1).max(50).default(20),
+})
 const Marks = z
   .object({
     starred: z.boolean().optional(),
@@ -70,6 +76,13 @@ const NewFolder = z.object({ name: z.string().min(1).max(255), parentId: z.uuid(
 
 type ScopeParams = { scopeId: string }
 type ItemParams = { scopeId: string; itemId: string }
+
+/** SQL: entry e of workspace $1 is not under a folder that is in Trash or gone. */
+const NOT_IN_TRASH = `(e.parent_id IS NULL OR e.parent_id NOT IN (WITH RECURSIVE hidden AS (
+    SELECT id FROM entry WHERE scope_id = $1 AND kind = 'folder' AND state <> 'active'
+    UNION
+    SELECT c.id FROM hidden h JOIN entry c ON c.scope_id = $1 AND c.parent_id = h.id AND c.kind = 'folder'
+  ) SELECT id FROM hidden))`
 
 /** Escape LIKE wildcards so a search for "50%" means the literal text. */
 const likeText = (s: string) => s.replace(/[\\%_]/g, (m) => `\\${m}`)
@@ -102,11 +115,7 @@ export const itemRoutes =
           // off entry_live_in_order (0032), so the last page of a large workspace costs what the first does.
           from = ENTRY_FROM
           where.push('e.scope_id = $1', `e.state = 'active'`)
-          where.push(`(e.parent_id IS NULL OR e.parent_id NOT IN (WITH RECURSIVE hidden AS (
-              SELECT id FROM entry WHERE scope_id = $1 AND kind = 'folder' AND state <> 'active'
-              UNION
-              SELECT c.id FROM hidden h JOIN entry c ON c.scope_id = $1 AND c.parent_id = h.id AND c.kind = 'folder'
-            ) SELECT id FROM hidden))`)
+          where.push(NOT_IN_TRASH)
           if (p.query) {
             params.push(`%${likeText(p.query.trim().normalize('NFC').toLowerCase())}%`)
             where.push(`e.normalized_name LIKE $${params.length}`)
@@ -157,6 +166,49 @@ export const itemRoutes =
           ...(r.rows.length > p.limit && last
             ? { nextCursor: encodeCursor([last.kind === 'file' ? 1 : 0, last.normalized_name, last.id]) }
             : {}),
+        }
+      })
+    })
+
+    // By name and by the words inside (docs/text-search.md). Best first, and never more than `limit`:
+    // whoever does not see it there adds a word.
+    app.get<{ Params: ScopeParams; Querystring: Record<string, string> }>('/scopes/:scopeId/search', async (req) => {
+      const actor = actorOf(req)
+      const { scopeId } = req.params
+      const p = parse(SearchQuery, req.query)
+      return db.tx(async (q) => {
+        const role = await requireRole(q, actor, scopeId, 'viewer')
+        const mine = role === 'owner' ? 'true' : inDepartment('e.scope_id', 'e.department_id', '$2::uuid')
+        const live = `e.scope_id = $1 AND e.state = 'active' AND $2::uuid IS NOT NULL AND ${NOT_IN_TRASH} AND ${mine}`
+        const terms = p.query.normalize('NFC').toLowerCase().split(/\s+/).slice(0, 12).map((t) => `%${likeText(t)}%`)
+        const named = await q.query<EntryRow>(
+          `SELECT ${ENTRY_COLUMNS} FROM ${ENTRY_FROM} WHERE ${live} AND e.normalized_name LIKE ALL ($3::text[])
+           ORDER BY length(e.normalized_name), e.normalized_name, e.id LIMIT $4`,
+          [scopeId, actor.principalId, terms, p.limit],
+        )
+        // A labelled file is never found by its words: that would show what is in it without anyone
+        // opening it, and the opening is what its owner is told about (src/sensitive.ts).
+        const worded = !config.textSearch ? { rows: [] } : await q.query<EntryRow>(
+          `SELECT * FROM (
+             SELECT ${ENTRY_COLUMNS}, ts_rank_cd(t.words, wanted.q, 1) AS rank
+             FROM (SELECT ${textQuery('$3::text')} AS q) wanted, ${ENTRY_FROM}
+             JOIN content_text t ON t.scope_id = c.scope_id AND t.content_id = c.id AND t.state = 'done'
+             WHERE ${live} AND ${safeSql('c')} AND numnode(wanted.q) > 0 AND t.words @@ (wanted.q && ${inScope('$1::text')}) AND NOT e.id = ANY($5::uuid[])
+           ) found WHERE sensitive IS NULL ORDER BY rank DESC, modified_at DESC, id LIMIT $4`,
+          [scopeId, actor.principalId, plainWords(p.query), p.limit, named.rows.map((e) => e.id)],
+        )
+        // A few by name first, then by words, so neither hides the other.
+        const byName = named.rows.map((e) => ({ e, match: 'name' as const }))
+        const byText = worded.rows.map((e) => ({ e, match: 'text' as const }))
+        const rows = [...byName.slice(0, 3), ...byText, ...byName.slice(3)].slice(0, p.limit)
+        const marks = await decorate(q, scopeId, actor.principalId, rows.map((x) => x.e.id))
+        const media = await mediaFor(q, scopeId, rows.map((x) => x.e))
+        const roleIn = await rolesIn(q, scopeId, actor, role)
+        const reading = await q.query(`SELECT 1 FROM content_text WHERE scope_id = $1 AND state IN ('waiting', 'reading') LIMIT 1`, [scopeId])
+        return {
+          items: rows.map(({ e, match }) => ({ match, item: toEntry(e, roleIn(e), marks.get(e.id), media.get(e.id)) })),
+          // Files whose words are still being read may be missing.
+          complete: !config.textSearch || !reading.rowCount,
         }
       })
     })

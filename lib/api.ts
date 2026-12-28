@@ -245,9 +245,25 @@ export type Media = {
   })[]
 }
 
-/** The smallest size at least `width` pixels wide, else the largest there is. */
-export function pickVariant(media: Media | undefined, width: number): MediaVariant | null {
-  const v = media?.state === 'ready' ? (media.variants ?? []) : []
+/**
+ * The smallest size at least `width` pixels wide, else the largest there is: of the photo itself, or
+ * of what stands for the file, the first page of a document or one frame of a video.
+ */
+export function pickVariant(
+  media: Media | undefined,
+  width: number,
+): Pick<MediaVariant, 'url' | 'width'> | null {
+  const stands = (media?.others ?? []).filter(
+    (x): x is typeof x & { width: number } =>
+      !!x.width && (x.profile === 'page' || x.profile === 'poster'),
+  )
+  // The state is about the sizes of a photo; a document has none and still a picture.
+  const v =
+    media?.state === 'ready' && media.variants?.length
+      ? media.variants
+      : media?.state === 'none'
+        ? stands.sort((a, b) => a.width - b.width)
+        : []
   return v.find((x) => x.width >= width) ?? v.at(-1) ?? null
 }
 export type Marks = { starred?: boolean; color?: string | null; tags?: string[] }
@@ -1747,6 +1763,12 @@ export function apiClient({ base, person, csrf, onEnded, fetch: f = fetch }: Api
       } while (cursor)
       return items
     },
+    /** By name and by the words inside files, best first. */
+    search: (s: string, query: string) =>
+      json<{ items: { match: 'name' | 'text'; item: Entry }[]; complete: boolean }>(
+        'GET',
+        `/scopes/${s}/search?limit=50&query=${encodeURIComponent(query)}`,
+      ),
     /** The whole workspace with every version, Trash included, for taking a copy away. */
     async exportList(s: string) {
       const items: ExportEntry[] = []

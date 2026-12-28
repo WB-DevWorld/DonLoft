@@ -121,7 +121,7 @@ describe('what a file really is', () => {
       ['film.mov', '\0\0\0\x18ftypisom', 'video/quicktime'],
       ['song.mp3', 'no known start', 'audio/mpeg'],
       ['photo', png, 'image/png'],
-      ['a.odt', 'PK\x03\x04', 'application/octet-stream'],
+      ['a.odt', 'PK\x03\x04', 'application/vnd.oasis.opendocument.text'],
       ['a.heic', '\0\0\0\x18ftypheic', 'image/heic'],
       ['empty.jpg', '', 'image/jpeg'],
     ]

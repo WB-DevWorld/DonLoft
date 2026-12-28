@@ -87,6 +87,8 @@ Jobs are rows in `scheduled_job`. A copy of the API leases a job, so it runs in 
 | `prune-reports` | 1 minute | Removes what reporters wrote, 180 days after a case closes |
 | `file-checks` | 1 minute | Queues older files for the virus scanner, or lets waiting ones through when there is none |
 | `virus-scanner` | 10 minutes | Checks the scanner itself. Only when one is set |
+| `document-pictures` | 1 minute | Documents from before the [document service](../document-previews.md), or from while it was away. Only when there is one |
+| `file-words` | 10 minutes | Queues files whose words are missing and deletes those no file needs ([text search](../text-search.md)) |
 | `storage-report` | 1 day | Compares storage with the records. Never deletes |
 | `read-stored-files` | 1 day | Reads a sample of the stored files again and compares them with what was saved. Serves another copy when that one is good. Never deletes |
 | `remove-damaged-copies` | 1 minute | Deletes a damaged copy an operator asked to have deleted, after reading the good one again |

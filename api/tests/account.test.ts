@@ -386,6 +386,7 @@ test('with email off no address is kept', async () => {
 /** Tables that closing an account leaves alone, and why. */
 const STAYS: Record<string, string> = {
   comment_message: 'gone with the thread; on team files it belongs to the team, and the name is gone',
+  content_text: 'words go with the file (src/routes/lifecycle.ts), and within ten minutes in any case (src/text-index.ts)',
   event_feed: 'a number',
   file_hold: 'why a file was kept has to stay explainable',
   outbox: 'IDs only, deleted after 30 days',

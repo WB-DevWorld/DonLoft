@@ -26,9 +26,9 @@ import {
   ShieldAlert,
 } from 'lucide-react'
 import { Item, latest, stamp, bytes } from '../lib/types'
-import { category, mediaType } from '../lib/model'
+import { category, hasPicture, mediaType } from '../lib/model'
 import { deletesIn } from '../lib/cleanup'
-import { getBlob } from '../lib/blobs'
+import { getBlob, getPicture, isRemoteSrc } from '../lib/blobs'
 export function Logo() {
   return (
     <span className="logo">
@@ -138,12 +138,14 @@ export function TypeIcon({ x }: { x: Item }) {
                 : [File, '#69788c']
   return <I className="typeIcon" color={color} size={19} strokeWidth={2} />
 }
-function Photo({ src }: { src: string }) {
+/** A photo, or with `without` the server's picture of a file that is none; `without` shows until then. */
+function Photo({ src, without }: { src: string; without?: ReactNode }) {
   const [url, set] = useState(src.startsWith('/') ? src : '')
   // How wide its place is, once it has come near the screen.
   const [seen, setSeen] = useState(0)
-  const place = useRef<SVGSVGElement>(null)
+  const place = useRef<SVGSVGElement & HTMLElement>(null)
   const less = useLessData()
+  const asked = !!without
   // One that is far down the page waits.
   useEffect(() => {
     if (seen || !place.current) return
@@ -161,7 +163,7 @@ function Photo({ src }: { src: string }) {
     if (src.startsWith('/') || !seen) return
     let dead = false,
       u = ''
-    getBlob(src, pictureWidth(seen, window.devicePixelRatio || 1, less))
+    ;(asked ? getPicture : getBlob)(src, pictureWidth(seen, window.devicePixelRatio || 1, less))
       .then((b) => {
         if (!dead) {
           u = URL.createObjectURL(b)
@@ -173,14 +175,19 @@ function Photo({ src }: { src: string }) {
       dead = true
       if (u) URL.revokeObjectURL(u)
     }
-  }, [src, seen, less])
+  }, [src, seen, less, asked])
   return url ? (
     <img
-      className={'cover' + (url.endsWith('.png') ? ' pdfcover' : '')}
+      className={'cover' + (url.endsWith('.png') ? ' pdfcover' : asked ? ' firstpage' : '')}
       src={url}
       loading="lazy"
       alt=""
     />
+  ) : without ? (
+    <>
+      <i ref={place} className="cover" />
+      {without}
+    </>
   ) : (
     <Pic ref={place} />
   )
@@ -196,9 +203,11 @@ export function Thumb({ x }: { x: Item }) {
     /^\/media\/campaign[123]\.pdf$/.test(src)
   )
     return <Photo key={src} src={src.replace('.pdf', '.png')} />
+  const drawn = isRemoteSrc(src) && hasPicture(latest(x)?.mime ?? '')
   if (c === 'Video')
     return (
       <div className="film">
+        {drawn && <Photo key={src} src={src} without={<></>} />}
         {src === '/media/journey.mp4' && <Photo src="/media/hills.jpg" />}
         <span>
           <Play size={18} fill="white" />
@@ -247,12 +256,13 @@ export function Thumb({ x }: { x: Item }) {
         Photograph the bottle in open shade before moving into direct sunlight.
       </div>
     )
-  return (
+  const face = (
     <div className="fallback">
       <TypeIcon x={x} />
       {(x.name.includes('.') ? x.name.split('.').at(-1) : 'File')?.slice(0, 8).toUpperCase()}
     </div>
   )
+  return drawn ? <Photo key={src} src={src} without={face} /> : face
 }
 /** A small icon with its meaning, for a mouse resting on it and for a screen reader. */
 const Sign = ({ icon, says }: { icon: ReactNode; says: string }) => (

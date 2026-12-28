@@ -41,11 +41,11 @@ import {
   ZoomOut,
 } from 'lucide-react'
 import { bytes, latest, stamp, versionNumber, type Item, type Version } from '../lib/types'
-import { label } from '../lib/model'
+import { hasPicture, label } from '../lib/model'
 import { audience, appUses } from '../lib/usage'
 import { connected, isLook } from '../lib/remote'
 import { ApiProblem } from '../lib/api'
-import { getBlob, downloadVersion, hasOffline, saveAs } from '../lib/blobs'
+import { getBlob, getPicture, downloadVersion, hasOffline, isRemoteSrc, saveAs } from '../lib/blobs'
 import { ASK_FIRST_BYTES, useLessData } from '../lib/dataUse'
 import { pictureWidth } from '../lib/pictures'
 import { spoken, type About } from '../lib/about'
@@ -87,6 +87,8 @@ type Resource = {
   kind: ReturnType<typeof kindOf>
   text?: string
   limited?: boolean
+  /** The server's picture of the first page, not the file itself. */
+  first?: boolean
 }
 
 const TEXT_LIMIT = 512 * 1024
@@ -415,16 +417,21 @@ function Viewer({
   // Shared for viewing only: what comes is a copy to look at, with nothing to download.
   const look = isLook(version.src)
   const kind = kindOf(version, name)
+  // No browser shows an Office file, so the server's picture of its first page stands for it.
+  const office = kind === 'other' && isRemoteSrc(version.src) && hasPicture(version.mime)
   const Icon = glyph(kind)
   const less = useLessData()
   const [asked, setAsked] = useState('')
-  const waits =
+  // An office file without a picture of its first page.
+  const [bare, setBare] = useState('')
+  const heavy =
     less &&
     connected &&
     !look &&
     asked !== version.src &&
     version.size > ASK_FIRST_BYTES &&
     !hasOffline(version.src)
+  const waits = heavy && (!office || bare === version.src)
   useEffect(() => {
     if (waits) return
     let url = '',
@@ -434,8 +441,25 @@ function Viewer({
     setReason('')
     setResource(undefined)
     report(null)
-    getBlob(version.src)
-      .then(async (blob) => {
+    // One that is still being made is not waited for long: the file can be downloaded.
+    const picture =
+      office && !look
+        ? Promise.race([
+            getPicture(version.src, 1080).catch(() => null),
+            new Promise<null>((r) => setTimeout(r, 8000, null)),
+          ])
+        : Promise.resolve(null)
+    picture
+      .then(async (drawn) => {
+        if (!active) return
+        if (drawn) {
+          url = URL.createObjectURL(drawn)
+          setFailure(undefined)
+          setResource({ blob: drawn, url, kind: 'image', first: true })
+          return
+        }
+        if (heavy) return setBare(version.src)
+        const blob = await getBlob(version.src)
         if (!active) return
         setFailure(undefined)
         report(blob)
@@ -446,7 +470,7 @@ function Viewer({
           url = URL.createObjectURL(blob)
           // A photo to look at may come in another format than the original.
           const seen = look ? kindOf({ ...version, mime: blob.type || version.mime }, name) : kind
-          setResource({ blob, url, kind: seen })
+          setResource({ blob, url, kind: seen, first: office && seen === 'image' })
         }
       })
       .catch((e) => {
@@ -466,7 +490,7 @@ function Viewer({
       clearTimeout(later)
       if (url) URL.revokeObjectURL(url)
     }
-  }, [attempt, version.src, kind, report, waits])
+  }, [attempt, version.src, kind, office, report, waits, heavy])
 
   const fail = () => setFailure('format')
   if (failure === 'checking')
@@ -512,9 +536,16 @@ function Viewer({
         Loading preview…
       </div>
     )
-  const { url, blob, text, limited, kind: shown } = resource
+  const { url, blob, text, limited, kind: shown, first } = resource
   const heard = spoken(name, version.about)
   if (blob.size && !failure) {
+    if (first)
+      return (
+        <div className="pv-first">
+          <p>This is the first page.{!look && ' Download the file to see all of it.'}</p>
+          <Photo name={`First page of ${heard}`} url={url} onError={fail} />
+        </div>
+      )
     if (shown === 'image') return <Photo name={heard} url={url} onError={fail} />
     if (shown === 'video')
       return (

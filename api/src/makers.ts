@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import { Readable } from 'node:stream'
 import sharp from 'sharp'
+import { DocumentRefused, OFFICE_TYPES, PDF, type Documents } from './documents.ts'
 
 /**
  * DonLoft's own makers for clips, audio and page previews (docs/29-media.md). Small and
@@ -32,7 +33,6 @@ export class Unmakeable extends Error {}
 
 export const VIDEO_TYPES = new Set(['video/mp4', 'video/quicktime', 'video/webm'])
 export const AUDIO_TYPES = new Set(['audio/mpeg', 'audio/wav', 'audio/x-wav', 'audio/mp4', 'audio/x-m4a', 'audio/aac', 'audio/ogg', 'audio/webm'])
-export const DOCUMENT_TYPES = new Set(['application/pdf'])
 
 /**
  * The demuxer for each type. Always named, never guessed: a file that only claims to be a video
@@ -76,22 +76,35 @@ export function tools() {
   return found
 }
 
-/** Whether DonLoft can make sizes for this type here. */
-export function makerFor(type: string): 'clip' | 'audio' | 'document' | null {
+/** Whether DonLoft can make sizes for this type here. Office files need the document service. */
+export function makerFor(type: string, documents: Documents | null = null): 'clip' | 'audio' | 'document' | null {
   const t = tools()
+  if (documents && OFFICE_TYPES.has(type)) return 'document'
   if (VIDEO_TYPES.has(type) && t.ffmpeg) return 'clip'
   if (AUDIO_TYPES.has(type) && t.ffmpeg) return 'audio'
-  if (DOCUMENT_TYPES.has(type) && t.pdftoppm) return 'document'
+  if (type === PDF && (documents || t.pdftoppm)) return 'document'
   return null
 }
 
-function run(cmd: string, args: string[], seconds: number): Promise<{ stdout: Buffer; stderr: string }> {
+/** Runs a program on a file from a stranger. It ends after `seconds`, or once it has said `enough` bytes. */
+export function run(cmd: string, args: string[], seconds: number, enough = Infinity): Promise<{ stdout: Buffer; stderr: string }> {
   return new Promise((resolve, reject) => {
     // Lower priority than the API's answers, on a server shared with other teams.
-    const child = spawn('nice', ['-n', '10', cmd, ...args], { stdio: ['ignore', 'pipe', 'pipe'] })
+    const child = spawn('nice', ['-n', '10', cmd, ...args], {
+      stdio: ['ignore', 'pipe', 'pipe'],
+      // These read files from strangers: never hand them the keys in this process's surroundings.
+      env: { PATH: process.env.PATH, LANG: 'C.UTF-8' },
+    })
     const out: Buffer[] = []
     let err = ''
-    child.stdout.on('data', (d: Buffer) => out.push(d))
+    let size = 0
+    child.stdout.on('data', (d: Buffer) => {
+      if (size > enough) return
+      out.push(d)
+      size += d.length
+      // The rest is not needed.
+      if (size > enough) child.kill('SIGKILL')
+    })
     child.stderr.on('data', (d: Buffer) => {
       if (err.length < 4000) err += d.toString()
     })
@@ -99,7 +112,7 @@ function run(cmd: string, args: string[], seconds: number): Promise<{ stdout: Bu
     child.on('error', reject)
     child.on('close', (code, signal) => {
       clearTimeout(timer)
-      if (code === 0) resolve({ stdout: Buffer.concat(out), stderr: err })
+      if (code === 0 || size > enough) resolve({ stdout: Buffer.concat(out), stderr: err })
       else reject(new Unmakeable(signal ? `${cmd} took too long` : `${cmd} could not read this file: ${err.split('\n').filter(Boolean).at(-1) ?? code}`))
     })
   })
@@ -207,17 +220,31 @@ export async function makeAudio(type: string, file: string, dir: string): Promis
   ]
 }
 
-/** The first page as WebP at 720 and 1080 pixels wide. */
-export async function makePage(_type: string, file: string, dir: string): Promise<Made[]> {
-  await run('pdftoppm', ['-f', '1', '-l', '1', '-png', '-scale-to', '1600', file, join(dir, 'page')], PAGE_SECONDS)
-  const name = (await readdir(dir)).find((f) => f.startsWith('page') && f.endsWith('.png'))
-  if (!name) throw new Unmakeable('This document has no pages')
-  const png = await readFile(join(dir, name))
+/** The first page as WebP at 720 and 1080 pixels wide. In the closed service when there is one. */
+export async function makePage(type: string, file: string, dir: string, documents: Documents | null = null): Promise<Made[]> {
+  const png = documents ? await pageElsewhere(documents, type, file) : await pageHere(file, dir)
+  const by = documents ? 'document service v1' : `pdftoppm ${tools().pdftoppm}`
   const out: Made[] = []
   for (const w of [720, 1080]) {
     const r = await sharp(png, { limitInputPixels: 100_000_000 }).resize({ width: w, withoutEnlargement: true }).webp({ quality: 80 }).toBuffer({ resolveWithObject: true })
-    out.push({ profile: 'page', variant: `w${w}`, mediaType: 'image/webp', ext: 'webp', width: r.info.width, height: r.info.height, durationMs: null, body: r.data, processor: `pdftoppm ${tools().pdftoppm}; sharp webp q80; v1` })
+    out.push({ profile: 'page', variant: `w${w}`, mediaType: 'image/webp', ext: 'webp', width: r.info.width, height: r.info.height, durationMs: null, body: r.data, processor: `${by}; sharp webp q80; v1` })
     if (r.info.width < w) break
   }
   return out
+}
+
+async function pageHere(file: string, dir: string) {
+  await run('pdftoppm', ['-f', '1', '-l', '1', '-png', '-scale-to', '1600', file, join(dir, 'page')], PAGE_SECONDS)
+  const name = (await readdir(dir)).find((f) => f.startsWith('page') && f.endsWith('.png'))
+  if (!name) throw new Unmakeable('This document has no pages')
+  return readFile(join(dir, name))
+}
+
+async function pageElsewhere(documents: Documents, type: string, file: string) {
+  const png = await documents.page(type, file).catch((e) => {
+    throw e instanceof DocumentRefused ? new Unmakeable(e.message) : e
+  })
+  // Only ever a PNG: no other decoder gets to see what came back.
+  if (!png.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex'))) throw new Unmakeable('The document service sent no picture')
+  return png
 }

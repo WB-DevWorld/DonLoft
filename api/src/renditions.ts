@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import sharp, { type Metadata } from 'sharp'
 import type { Db, Queryable } from './db.ts'
+import { DocumentsAway, OFFICE_TYPES, PDF, type Documents } from './documents.ts'
 import { withdraw, withdrawalKeysFor } from './media-addresses.ts'
 import { makeAudio, makeClip, makePage, makerFor, MAX_AUDIO_BYTES, MAX_DOCUMENT_BYTES, MAX_VIDEO_BYTES, Unmakeable, withSource, type Made } from './makers.ts'
 import { accountsOf, allStores, readObject, type BlobStore } from './storage.ts'
@@ -32,8 +33,12 @@ const MAX_PIXELS = 100_000_000
 const MAX_ATTEMPTS = 3
 /** Recorded with each size, so a change of tool or settings can be found and rebuilt. */
 export const PHOTO_PROCESSOR = `sharp ${sharp.versions.sharp ?? 'unknown'}; webp q78 e4; source type kept; v2`
-/** The one size profile so far; video, audio and documents will add their own. */
 export const PHOTO_PROFILE = 'photo'
+/**
+ * What stands for a file in a list: a photo's own sizes, the first page of a document, one frame of
+ * a video. A file has at most one of these.
+ */
+export const PICTURE_PROFILES = [PHOTO_PROFILE, 'page', 'poster']
 
 // One image at a time: staging shares its server with other apps.
 sharp.concurrency(1)
@@ -122,8 +127,8 @@ let running: Promise<number> | null = null
  * Work through due media jobs, one at a time. Every copy of the API runs this and each job goes to
  * one of them; within one process calls share a single run.
  */
-export function processMediaJobs(db: Db, store: BlobStore, limit = 100): Promise<number> {
-  running ??= runJobs(db, store, limit).finally(() => {
+export function processMediaJobs(db: Db, store: BlobStore, limit = 100, documents: Documents | null = null): Promise<number> {
+  running ??= runJobs(db, store, limit, documents).finally(() => {
     running = null
   })
   return running
@@ -168,7 +173,27 @@ export async function finishMediaJob(db: Db, job: ClaimedJob, state: string, rea
   return r.rowCount === 1
 }
 
-async function runJobs(db: Db, store: BlobStore, limit: number) {
+/** Why a document waits: nothing here opens it, or the service that does was away. */
+const WAITS_FOR_SERVICE = ['unsupported', 'documents_away']
+
+/**
+ * Documents that came before the document service, or while it was away, get their picture now. A
+ * few at a time, so a new file never waits behind a thousand old ones for long.
+ */
+export async function queueDocuments(db: Db, documents: Documents, limit = 50) {
+  if (!(await documents.up())) return 0
+  const r = await db.query(
+    `UPDATE processing_job j SET state = 'pending', attempts = 0, reason = NULL, next_attempt_at = now(), updated_at = now()
+     FROM (SELECT p.scope_id, p.content_id FROM processing_job p JOIN content c ON c.scope_id = p.scope_id AND c.id = p.content_id
+           WHERE p.state = 'skipped' AND p.reason = ANY($1::text[]) AND c.media_type = ANY($2::text[])
+           ORDER BY p.created_at DESC LIMIT $3 FOR UPDATE OF p SKIP LOCKED) old
+     WHERE j.scope_id = old.scope_id AND j.content_id = old.content_id`,
+    [WAITS_FOR_SERVICE, [...OFFICE_TYPES, PDF], limit],
+  )
+  return r.rowCount
+}
+
+async function runJobs(db: Db, store: BlobStore, limit: number, documents: Documents | null) {
   let n = 0
   for (; n < limit; n++) {
     const job = await claimMediaJob(db)
@@ -183,12 +208,13 @@ async function runJobs(db: Db, store: BlobStore, limit: number) {
         .catch(() => {})
     }, 60_000)
     try {
-      const made = await renderOne(db, store, job.scope_id, job.content_id)
+      const made = await renderOne(db, store, job.scope_id, job.content_id, documents)
       await finishMediaJob(db, job, made ? 'done' : 'skipped', made ? null : 'unsupported')
     } catch (e) {
       const state =
-        e instanceof Unrenderable || e instanceof Unmakeable ? 'skipped' : job.attempts >= MAX_ATTEMPTS ? 'failed' : 'pending'
-      await finishMediaJob(db, job, state, (e as Error).message.slice(0, 200))
+        e instanceof Unrenderable || e instanceof Unmakeable || e instanceof DocumentsAway ? 'skipped' : job.attempts >= MAX_ATTEMPTS ? 'failed' : 'pending'
+      // queueDocuments() takes it up again once the service is back.
+      await finishMediaJob(db, job, state, e instanceof DocumentsAway ? 'documents_away' : (e as Error).message.slice(0, 200))
     } finally {
       clearInterval(keep)
     }
@@ -201,6 +227,7 @@ async function renderOne(
   store: BlobStore,
   scopeId: string,
   contentId: string,
+  documents: Documents | null,
 ): Promise<boolean> {
   const r = await db.query<{ media_type: string; byte_length: number; account_id: string; locator: string }>(
     `SELECT c.media_type, c.byte_length, p.account_id, p.locator FROM content c
@@ -210,7 +237,7 @@ async function renderOne(
   )
   const c = r.rows[0]
   if (!c) return false
-  if (!PHOTO_TYPES.has(c.media_type)) return renderOther(db, store, scopeId, contentId, c)
+  if (!PHOTO_TYPES.has(c.media_type)) return renderOther(db, store, scopeId, contentId, c, documents)
   if (c.byte_length > MAX_SOURCE_BYTES)
     throw new Unrenderable('Original is too large to make sizes from')
   const chunks: Buffer[] = []
@@ -401,13 +428,14 @@ async function renderOther(
   scopeId: string,
   contentId: string,
   c: { media_type: string; byte_length: number; account_id: string; locator: string },
+  documents: Documents | null,
 ): Promise<boolean> {
-  const kind = makerFor(c.media_type)
+  const kind = makerFor(c.media_type, documents)
   if (!kind) return false
   const limit = kind === 'clip' ? MAX_VIDEO_BYTES : kind === 'audio' ? MAX_AUDIO_BYTES : MAX_DOCUMENT_BYTES
   if (c.byte_length > limit) throw new Unmakeable('Original is too large to make sizes from')
-  const make = kind === 'clip' ? makeClip : kind === 'audio' ? makeAudio : makePage
-  const made: Made[] = await withSource(await readObject(store, c), (file, dir) => make(c.media_type, file, dir))
+  const make: typeof makePage = kind === 'clip' ? makeClip : kind === 'audio' ? makeAudio : makePage
+  const made: Made[] = await withSource(await readObject(store, c), (file, dir) => make(c.media_type, file, dir, documents))
   const to = await chooseStore(db, store, { what: 'previews', scopeId })
   await db.query(`INSERT INTO provider_account (id, adapter) VALUES ($1, $2) ON CONFLICT (id) DO NOTHING`, [to.account, to.adapter])
   for (const m of made) {
