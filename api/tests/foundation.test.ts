@@ -1,4 +1,9 @@
 import assert from 'node:assert/strict'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { inspect } from 'node:util'
+import { pathToFileURL } from 'node:url'
 import { after, before, describe, test } from 'node:test'
 import { loadConfig } from '../src/config.ts'
 import { migrate, splitSql } from '../src/db.ts'
@@ -17,6 +22,31 @@ describe('database', () => {
     assert.deepEqual(await migrate(t.db), [])
     const r = await t.db.query<{ n: number }>('SELECT count(*)::int AS n FROM schema_migration')
     assert.ok(r.rows[0]!.n >= 1)
+  })
+
+  test('a migration that fails says where, and never repeats what people wrote', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'migrations-'))
+    const file = join(dir, '9999_fails.sql')
+    const failure = async (sql: string) => {
+      await writeFile(file, sql)
+      const e = await migrate(t.db, pathToFileURL(`${dir}/`)).then(
+        () => assert.fail('it did not fail'),
+        (x: unknown) => x,
+      )
+      return inspect(e, { depth: 9 }) // what Node prints when it ends the program
+    }
+    try {
+      const table = `CREATE TABLE note (body text);\nINSERT INTO note VALUES ('ama@example.com'), ('ama@example.com');\n`
+      const twice = await failure(`${table}CREATE UNIQUE INDEX one ON note (body);\n`)
+      assert.match(twice, /9999_fails\.sql, statement 3 failed: 23505, note, one/)
+      const number = await failure(`${table}ALTER TABLE note ALTER body TYPE int USING body::int;\n`)
+      assert.match(number, /statement 3 failed: 22P02/)
+      for (const said of [twice, number]) assert.ok(!said.includes('ama@'), said)
+      assert.match(await failure('SELECT missing_column FROM schema_migration;\n'), /42703, column "missing_column" does not exist/)
+    } finally {
+      await rm(dir, { recursive: true })
+    }
+    assert.deepEqual(await migrate(t.db), [], 'and nothing of it stayed')
   })
 
   test('splitSql keeps a function body in one piece', () => {

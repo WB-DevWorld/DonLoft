@@ -478,7 +478,8 @@ The five that would help another team most: [1](#1-build-one-real-journey-before
 - **What happened:** they stopped the loading of a backup on purpose, and real rows of people's data ended in a log. We tried ours with one invented row that the database refuses, and it was the same: `pg_restore` printed the whole row, and our script passed it on to the container's log.
 - **Cause (VERIFIED):** PostgreSQL adds the refused row to its error message. Our tests checked that a failed restore stops and changes nothing, but not what it says.
 - **Outcome:** the script now shows only the table, the line and the error's code. During a restore, the live server doesn't write the refused row to its own log either. The backup test holds an invented row like this and fails with the old script.
-- **Do this:** make each import and restore fail once with invented rows, then search every log for one of them. Let codes and names of tables through, never the message itself.
+- **Later that day:** the Matlao team found the same in failed migrations (same page). It was true for us as well: Node prints the whole error when the API stops at its start. A failed migration now names only its file, the statement, the error's code and the table.
+- **Do this:** make each import, restore and migration fail once with invented rows, then search every log for one of them. Let codes and names of tables through, never the message itself.
 
 ### 59. One switch for two things turns on the wrong one
 
