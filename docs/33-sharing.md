@@ -1,6 +1,6 @@
 # Sharing with people
 
-How a person outside a workspace gets a file or folder. Server: `api/src/shares.ts`, `api/src/routes/shared.ts`, `sharing.ts` and `invites.ts`. Tables: `access_grant`, and from migration 0054 `share_cut`.
+How a person outside a workspace gets a file or folder. Several files in one link, without an account: [deliveries](35-deliveries.md). Server: `api/src/shares.ts`, `api/src/routes/shared.ts`, `sharing.ts` and `invites.ts`. Tables: `access_grant`, and from migration 0054 `share_cut`.
 
 ## What can be given
 
@@ -46,7 +46,7 @@ The organization owns the files, so they stay, and the person loses access at on
 
 - Files and folders get a new person who looks after them (`entry.responsible_id`). Who added them does not change.
 - Open file requests and live outside shares carry the new name. Emails about a request stay off until the new person turns them on.
-- **Review links, unused invitations and files offered to apps end when someone leaves and are not handed over**: the person who left knows their addresses.
+- **Review links, [deliveries](35-deliveries.md), unused invitations and files offered to apps end when someone leaves and are not handed over**: the person who left knows their addresses.
 - A handover gives and takes no access.
 
 ## For code that adds a way in

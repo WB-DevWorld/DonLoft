@@ -653,12 +653,12 @@ export type ReportBody = {
   versionId?: string
   allowOpen?: boolean
 }
-export type TargetKind = 'file' | 'collection' | 'request'
+export type TargetKind = 'file' | 'collection' | 'request' | 'delivery'
 export type Report = {
   id: string
   workspaceId: string
   kind: TargetKind
-  via: 'public' | 'review' | 'gallery' | 'request' | 'shared'
+  via: 'public' | 'review' | 'gallery' | 'request' | 'shared' | 'delivery'
   reason: ReportReason
   state: 'open' | 'closed'
   outcome?: 'taken_down' | 'no_action'
@@ -728,7 +728,7 @@ export type AuditRecord = {
 export type Lookup = {
   workspace: SupportWorkspace
   file?: SupportFile
-  place?: { kind: 'collection' | 'request'; id: string }
+  place?: { kind: 'collection' | 'request' | 'delivery'; id: string }
   uploads: {
     id: string
     fileId: string

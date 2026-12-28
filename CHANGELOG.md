@@ -10,6 +10,7 @@ What changed for people, newest first. DonLoft has **no public release**: everyt
 - With object storage, files deleted for good stay locked away at the storage provider for 30 days, so a serious mistake or an attack can be undone. Nobody can open them meanwhile. Off until DonLoft has its storage
 - One script makes the storage for production ([guide](docs/ops/production-storage.md))
 - Operators see in five weekly totals how many people send, and how much is opened and answered, without names of files or people
+- A page for links with several files: open or download each one, or all as one ZIP, on a phone too and without an account. The screen to send them follows; apps and scripts can already send up to 200 files, or a folder, in one link that opens without an account and downloads as one ZIP ([guide](docs/35-deliveries.md))
 
 **Changed**
 - DonLoft stays up while its database restarts. For those seconds it asks you to try again, and then goes on by itself

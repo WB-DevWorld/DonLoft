@@ -164,6 +164,8 @@ share~access_grant~id~''~revoked_at is null and (expires_at is null or expires_a
 shared-item~share_reach~grant_id || '/' || entry_id~''~true~deleted~insert into public.share_cut (scope_id, grant_id, entry_id) select scope_id, grant_id, entry_id from public.share_reach where grant_id || '/' || entry_id in (CLOSING) on conflict do nothing
 invitation~access_invite~id~''~revoked_at is null and claimed_at is null and expires_at > now()~kept~update public.access_invite set revoked_at = now() where id::text in (CLOSING)
 link~file_link~id~coalesce(version_id::text, 'latest') || coalesce(' ' || md5(to_jsonb(file_link) ->> 'password_hash'), '')~revoked_at is null and (expires_at is null or expires_at > now()) and coalesce((to_jsonb(file_link) ->> 'downloads')::int < (to_jsonb(file_link) ->> 'max_downloads')::int, true)~kept~update public.file_link set revoked_at = now() where id::text in (CLOSING)
+delivery~delivery~id~'open' || coalesce(' ' || md5(password_hash), '')~revoked_at is null and expires_at > now() and coalesce(downloads < max_downloads, true)~kept~update public.delivery set revoked_at = now() where id::text in (CLOSING)
+delivery-file~delivery_item~delivery_id || '/' || position~''~removed_at is null~kept~update public.delivery_item set removed_at = now() where delivery_id || '/' || position in (CLOSING)
 page-in-search~public_page~token~''~searchable~deleted~update public.public_page set searchable = false where token in (CLOSING)
 page-on-other-sites~public_page~token~embed || ' ' || sites::text~embed <> 'off'~deleted~update public.public_page set embed = 'off', sites = '{}' where token in (CLOSING)
 gallery~collection~token~concat(jsonb_array_elements(coalesce(published -> 'pins', '[]') || '[{}]') ->> 'itemId', '/', jsonb_array_elements(coalesce(published -> 'pins', '[]') || '[{}]') ->> 'versionId')~token is not null~deleted~update public.collection c set draft = coalesce(draft, published), published = jsonb_set(published, '{pins}', coalesce((select jsonb_agg(p order by n) from jsonb_array_elements(published -> 'pins') with ordinality x (p, n) where not exists (select 1 from pg_temp.closing k where k.kind = 'gallery' and k.row = c.token and k.detail = (p ->> 'itemId') || '/' || (p ->> 'versionId'))), '[]')) where token in (CLOSING); update public.collection set published = null, token = null, published_at = null where published -> 'pins' = '[]'
@@ -445,6 +447,14 @@ update public.access_invite i set revoked_at = now() from pg_temp.outside_depart
   where i.scope_id = o.scope_id and i.file_id = o.id and i.created_by = o.principal_id and i.revoked_at is null and i.claimed_at is null;
 update public.file_link l set revoked_at = now() from pg_temp.outside_department o
   where l.scope_id = o.scope_id and l.file_id = o.id and l.created_by = o.principal_id and l.kind = 'review' and l.revoked_at is null;
+do \$\$ begin
+  -- A copy from before deliveries has no such table.
+  if to_regclass('public.delivery') is not null then
+    update public.delivery_item i set removed_at = now() from pg_temp.outside_department o, public.delivery d
+      where i.scope_id = o.scope_id and i.file_id = o.id and i.removed_at is null
+        and d.scope_id = i.scope_id and d.id = i.delivery_id and d.created_by = o.principal_id;
+  end if;
+end \$\$;
 update public.file_handoff h set ended_at = now() from pg_temp.outside_department o
   where h.scope_id = o.scope_id and h.file_id = o.id and h.created_by = o.principal_id and h.ended_at is null;
 \\endif

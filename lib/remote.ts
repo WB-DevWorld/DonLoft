@@ -399,6 +399,78 @@ export async function loadGallery(
   }
 }
 
+/** Several files behind one link, as whoever opens it sees them (docs/35-deliveries.md). */
+export type Delivered = {
+  title: string
+  message?: string
+  expires: number
+  limited: boolean
+  zipBytes: number
+  files: { folder: string; item: Item }[]
+}
+export async function loadDelivery(token: string): Promise<Delivered> {
+  const r = await visit(`delivery/${encodeURIComponent(token)}`)
+  if (!r.ok) throw await linkProblem(r)
+  const d = (await r.json()) as {
+    title: string
+    message?: string
+    expiresAt: string
+    limited?: boolean
+    zipBytes: number
+    files: {
+      versionId: string
+      name: string
+      folder: string
+      bytes: number
+      mediaType: string
+      createdAt: string
+      about?: About
+    }[]
+  }
+  return {
+    title: d.title,
+    message: d.message,
+    expires: Date.parse(d.expiresAt),
+    limited: !!d.limited,
+    zipBytes: d.zipBytes,
+    files: d.files.map((f) => {
+      const src = `delivery:${token}/files/${f.versionId}`
+      sizes.set(src, f.bytes)
+      // A link that counts downloads gives no small pictures.
+      if (d.limited) plain.add(src)
+      const date = Date.parse(f.createdAt)
+      const version = { id: f.versionId, src, mime: f.mediaType, size: f.bytes, date, by: '' }
+      return {
+        folder: f.folder,
+        item: {
+          id: 'd-' + f.versionId,
+          space: 'personal',
+          parent: null,
+          name: f.name,
+          date,
+          versions: [{ ...version, about: f.about }],
+        },
+      }
+    }),
+  }
+}
+/** Download every file of a delivery as one ZIP, straight to disk. A refusal comes back as an error. */
+export async function deliveryZip(token: string) {
+  const url = `${configuredApi}/v1/links/delivery/${encodeURIComponent(token)}/zip`
+  const r = await fetch(url, { method: 'HEAD', credentials: 'include' }).catch(() => {
+    throw unanswered()
+  })
+  // An answer to HEAD has no words, so ask the link itself what is wrong.
+  if (!r.ok) {
+    await loadDelivery(token)
+    throw new ApiProblem(r.status, 'error', 'The download did not start. Try again later.')
+  }
+  const a = document.createElement('a')
+  a.href = url
+  a.download = ''
+  a.click()
+}
+
 /** A file request as its sender sees it: a title, an expiry and one folder to fill. */
 export async function loadDrop(token: string): Promise<Model | null> {
   const r = await visit(`drop/${encodeURIComponent(token)}`)
@@ -484,6 +556,8 @@ async function browserAddress(src: string): Promise<string | undefined> {
       if (linkChanged(e)) linkMoved?.(a!)
       throw e
     })
+  if (kind === 'delivery')
+    return contentAddress(configuredApi, `/links/delivery/${src.slice('delivery:'.length)}`)
   // Test sign-in is a header, which the browser cannot send by itself.
   if (current?.mode !== 'oidc') return
   if (kind === 'api')
@@ -522,6 +596,7 @@ async function readWhole(session: RemoteSession | null, src: string): Promise<Bl
     return linkContent(token!, versionId!)
   }
   if (src.startsWith('gallery:')) return anonBlob(`/v1/links/gallery/${src.slice(8)}`)
+  if (src.startsWith('delivery:')) return anonBlob(`/v1/links/delivery/${src.slice(9)}`)
   if (!session) throw Error('Sign in to open this file')
   if (src.startsWith('api:')) {
     const [fileId, versionId] = src.slice(4).split('/')
@@ -550,6 +625,8 @@ async function readPicture(
   }
   if (src.startsWith('gallery:'))
     return whenMade(() => anonPicture(`/v1/links/gallery/${src.slice(8)}`, width))
+  if (src.startsWith('delivery:'))
+    return whenMade(() => anonPicture(`/v1/links/delivery/${src.slice(9)}`, width))
   if (!session) throw Error('Sign in to open this file')
   if (src.startsWith('api:')) {
     const [fileId, versionId] = src.slice(4).split('/')
@@ -635,9 +712,11 @@ export type LinkInfo = {
 export const publicAddress = (token: string, embed = false) =>
   `${configuredApi || location.origin}/${embed ? 'embed' : 'p'}/${token}`
 
-/** Give a link's password. The server remembers it in a cookie for that link only. */
+/** Give a link's password. The server remembers it in a cookie for that link only. A link with
+ * several files is `delivery/` and its token. */
 export async function unlockLink(token: string, password: string) {
-  const r = await fetch(`${configuredApi}/v1/links/${encodeURIComponent(token)}/unlock`, {
+  const path = token.split('/').map(encodeURIComponent).join('/')
+  const r = await fetch(`${configuredApi}/v1/links/${path}/unlock`, {
     method: 'POST',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
@@ -950,6 +1029,7 @@ const staffNoun: Record<string, string> = {
   workspace: 'DonLoft suspended this workspace',
   collection: 'DonLoft blocked collection ',
   request: 'DonLoft blocked file request ',
+  delivery: 'DonLoft blocked the link to ',
 }
 /** One line of the workspace history, in the words the Activity page shows. */
 export function activityOf(a: ServerActivity, space: Space = 'personal'): Activity {
@@ -995,13 +1075,15 @@ export function activityOf(a: ServerActivity, space: Space = 'personal'): Activi
     'request.closed': verb('closed file request ' + quoted),
     'request.received':
       'Received ' + name + (a.detail.title ? ' through “' + a.detail.title + '”' : ''),
+    'delivery.sent': verb('sent ' + quoted + ' as a link'),
+    'delivery.ended': verb('ended the link to ' + quoted),
     'handoff.created': verb('gave ' + name + ' to ' + (a.detail.app ?? 'an app')),
     'handoff.ended': verb('stopped ' + (a.detail.app ?? 'an app') + ' from downloading ' + name),
     'export.started': verb('started copying this workspace to another storage'),
     'export.finished': verb('finished copying this workspace to another storage'),
     'staff.blocked':
       (staffNoun[String(a.detail.kind)] ?? 'DonLoft blocked ' + name) +
-      (a.detail.kind === 'collection' || a.detail.kind === 'request' ? quoted : '') +
+      (['collection', 'request', 'delivery'].includes(String(a.detail.kind)) ? quoted : '') +
       '. ' +
       (a.detail.message ?? ''),
     'staff.unblocked':
