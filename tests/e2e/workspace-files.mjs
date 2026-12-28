@@ -728,6 +728,13 @@ try {
   await page.waitForSelector('.ab-note:has-text("Made with AI")')
   if (process.env.E2E_SHOT) await page.screenshot({ path: process.env.E2E_SHOT })
 
+  // An example from the website becomes a real file of one's own.
+  await page.goto(WEB + '/#save/example-0')
+  await page.click('button:has-text("Save to Private")')
+  await page.waitForSelector('text=Saved Coastline.jpg to Personal / Private')
+  await page.reload()
+  await page.waitForSelector('.tile-main[title="Coastline.jpg"]')
+
   storage.check()
   assert.deepEqual(errors, [])
   console.log(

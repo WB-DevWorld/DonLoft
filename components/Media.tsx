@@ -314,8 +314,7 @@ function Processing({ x }: { x: Item }) {
         <div className="dlm-recipe">
           <h3>Make a smaller image</h3>
           <p>
-            Choose a maximum edge. This local copy keeps the proportions and leaves the original
-            unchanged.
+            Choose a maximum edge. The copy keeps the proportions and leaves the original unchanged.
           </p>
           <div className="dlm-buttons">
             {busy ? (
@@ -375,7 +374,7 @@ function Processing({ x }: { x: Item }) {
           )}
         </div>
       )}
-      <h3>Matlao delivery simulation</h3>
+      <h3>{connected ? 'Practice a delivery to Matlao' : 'Matlao delivery simulation'}</h3>
       <p>
         Rehearse preparing a{' '}
         {category(x) === 'Audio'
@@ -390,12 +389,12 @@ function Processing({ x }: { x: Item }) {
         <b role="status">{trial === 'Ready' ? 'Ready for review' : trial}</b>
         {(trial === 'Idle' || trial === 'Interrupted') && (
           <button className="btn" onClick={() => transition(advanceTrial(trial, 'start'))}>
-            {trial === 'Idle' ? 'Simulate processing' : 'Retry'}
+            {trial !== 'Idle' ? 'Retry' : connected ? 'Start practice' : 'Simulate processing'}
           </button>
         )}
         {trial === 'Processing' && (
           <button className="btn" onClick={() => transition(advanceTrial(trial, 'interrupt'))}>
-            Simulate failure
+            {connected ? 'Make it fail' : 'Simulate failure'}
           </button>
         )}
         {(trial === 'Processing' || trial === 'Ready' || trial === 'Interrupted') && (
@@ -405,7 +404,7 @@ function Processing({ x }: { x: Item }) {
         )}
         {trial === 'Withdrawn' && (
           <button className="btn" onClick={() => transition('Idle')}>
-            Reset demo
+            {connected ? 'Start again' : 'Reset demo'}
           </button>
         )}
       </div>

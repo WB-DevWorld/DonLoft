@@ -72,6 +72,7 @@ import {
   publicPages,
   destination,
   isRecipient,
+  sampleFiles,
   saveSample,
 } from '../lib/journeys'
 import { Collections, Gallery } from '../components/Collections'
@@ -393,7 +394,32 @@ export default function Home() {
     changeSpace(v)
     go(page === 'Home' ? 'home' : 'private')
   }
+  /** Save an example from the website as a file of one's own. */
+  async function collectRemote(id: string) {
+    go('private')
+    if (!mayEdit) {
+      notify(viewOnly)
+      return
+    }
+    try {
+      const x = sampleFiles.find((x) => x.id === id)
+      if (!x) throw Error('This example is no longer available.')
+      const answer = await fetch(x.versions[0].src)
+      if (!answer.ok)
+        throw Error('Could not open the example. Check your connection and try again.')
+      const copy = new File([await answer.blob()], x.name, { type: x.versions[0].mime })
+      const target = { parent: null, path: x.name }
+      await sendFile(copy, target, () => {}, new AbortController().signal)
+      notify('Saved ' + x.name + ' to ' + label(space) + ' / Private')
+    } catch (e) {
+      notify((e as Error).message)
+    }
+  }
   function collect(id: string, dest: Space) {
+    if (connected) {
+      void collectRemote(id)
+      return
+    }
     try {
       const next = saveSample(state.current.items, id, dest)
       const x = next[next.length - 1]

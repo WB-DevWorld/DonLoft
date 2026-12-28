@@ -4,6 +4,7 @@ import fs from 'node:fs'
 import { runInNewContext } from 'node:vm'
 import { createHash } from 'node:crypto'
 import { gzipSync } from 'node:zlib'
+import { demoWords } from './demoWords.mjs'
 
 const sw = fs.readFileSync('out/sw.js', 'utf8')
 const first = sw.split('\n')[0]
@@ -61,6 +62,15 @@ assert.deepEqual(
 for (const [file, size] of Object.entries(JSON.parse(fs.readFileSync('lib/sizes.json', 'utf8')))) {
   assert.equal(fs.statSync('out/media/' + file).size, size, file)
 }
+// Nor may any page of it speak of the browser preview, in its words or its description.
+if (process.env.NEXT_PUBLIC_API_URL)
+  for (const file of fs
+    .readdirSync('out', { recursive: true })
+    .filter((x) => x.endsWith('.html'))) {
+    const page = fs.readFileSync('out/' + file, 'utf8').replace(/<script[\s\S]*?<\/script>/g, '')
+    const found = page.match(demoWords)
+    assert.ok(!found, `Preview wording "${found?.[0]}" in ${file}`)
+  }
 // A build connected to a server must not make people download the demo's samples.
 if (process.env.NEXT_PUBLIC_API_URL)
   for (const file of ['journey.mp4', 'drift.mp3', 'campaign2.pdf'])
