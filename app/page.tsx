@@ -29,6 +29,8 @@ import {
 import { removeBlob, isRemoteSrc } from '../lib/blobs'
 import { publication, linkItem } from '../lib/access'
 import { download } from '../lib/download'
+import { useBackCloses, visit } from '../lib/back'
+import { WaitingList } from '../components/WaitingList'
 import { FileList, SelectionBar } from '../components/FileList'
 import { PageMenu, type MenuState } from '../components/PageMenu'
 import SharedFolder from '../components/SharedFolder'
@@ -46,7 +48,6 @@ import { Tile, Modal, Logo, IconDefs } from '../components/Visual'
 import { Actions, Action } from '../components/Actions'
 import Transfers, { TransferRef } from '../components/Transfers'
 import { canCompare, comparisonChange } from '../lib/compare'
-import Costs from '../components/Costs'
 import AppsPage, { HandOver } from '../components/AppsPage'
 import PickPage from '../components/PickPage'
 import RemotePeople from '../components/RemotePeople'
@@ -78,7 +79,6 @@ import {
 } from '../lib/journeys'
 import { Collections, Gallery } from '../components/Collections'
 import { collectionUses } from '../lib/collections'
-import { ConsoleView } from '../components/Console'
 import { CloseAccount, ClosingNotice } from '../components/CloseAccount'
 import { operatorViews } from '../lib/operator'
 import { Media, Inspector } from '../components/Media'
@@ -124,6 +124,7 @@ import {
   signOut,
   unanswered,
   type EndedShare,
+  type Waiting,
 } from '../lib/api'
 
 /** Browser tab names for addresses whose first word is not the name of the page. */
@@ -155,6 +156,10 @@ const Requests = dynamic(() => import('../components/Requests').then((m) => m.Re
   ssr: false,
 })
 const Drop = dynamic(() => import('../components/Requests').then((m) => m.Drop), { ssr: false })
+const Costs = dynamic(() => import('../components/Costs'), { ssr: false })
+const ConsoleView = dynamic(() => import('../components/Console').then((m) => m.ConsoleView), {
+  ssr: false,
+})
 const Operator = dynamic(() => import('../components/Operator'), { ssr: false })
 
 export default function Home() {
@@ -189,7 +194,8 @@ export default function Home() {
     [shell, installed] = useState(false)
   const [collapsed, fold] = useState(false),
     [mobileSearch, expandSearch] = useState(false),
-    [notice, read] = useState(0)
+    // When this person last looked at the activity of each workspace.
+    [notice, read] = useState<Record<Space, number>>({ personal: 0, cetech: 0 })
   /** Show a short message. `stay` keeps it until it is dismissed or replaced. */
   const notify = useCallback((s: string, stay = false) => {
     clearTimeout(timer.current)
@@ -198,6 +204,7 @@ export default function Home() {
     if (!stay) timer.current = setTimeout(() => message(''), Math.max(5000, 1500 + s.length * 65))
   }, [])
   const workspace = useWorkspace({
+    page: route,
     // Sharing names versions by number, so it needs the history as much as the preview does.
     view: view || (mode === 'share' && target.length === 1 ? target[0]! : ''),
     online,
@@ -219,7 +226,7 @@ export default function Home() {
       history,
     } = workspace,
     { who, setWho, syncing, setSyncing, stranded, strand } = workspace,
-    { quota, team, setTeam, attach, knowTeam, reload, openSpace } = workspace,
+    { quota, team, setTeam, attach, knowTeam, reload, openSpace, waiting, seen } = workspace,
     {
       settled,
       saving,
@@ -333,6 +340,11 @@ export default function Home() {
     window.history.replaceState(window.history.state, '', '#private/' + folder.id)
     setRoute('private/' + folder.id)
   }, [folder, slug])
+  // Files that arrived in the open folder are seen now.
+  const arrived = here && waiting.find((w) => w.kind === 'files' && w.itemId === here)
+  useEffect(() => {
+    if (arrived && !syncing) seen(arrived)
+  })
   const file = (id?: string) => items.find((x) => x.id === id)
   const comparisonDemo =
     section === 'compare'
@@ -366,6 +378,8 @@ export default function Home() {
     see('')
     choose([])
   }
+  useBackCloses(!!menu, () => pop(undefined))
+  useBackCloses(side, () => sidebar(false))
   const clear = () => {
     select([])
     filters.clearFilters()
@@ -376,7 +390,7 @@ export default function Home() {
     group('All')
     expandSearch(false)
     setRoute(dest)
-    location.hash = dest
+    visit(dest)
     window.scrollTo(0, 0)
   }
   function remember(name: string, value: string) {
@@ -399,6 +413,38 @@ export default function Home() {
     remember(workspaceKey, v)
     changeSpace(v)
     go(page === 'Home' ? 'home' : 'private')
+  }
+  // What waits for this person, in the workspaces they can open here.
+  const spaceOf = (scope: string): Space | undefined =>
+    scope === remote.current?.home
+      ? 'personal'
+      : scope === remote.current?.team?.scope
+        ? 'cetech'
+        : undefined
+  const asked = connected ? waiting.filter((w) => spaceOf(w.scopeId)) : []
+  /** Open what waits, in the workspace it is in. */
+  async function attend(w: Waiting) {
+    const its = spaceOf(w.scopeId)
+    if (!its) return
+    try {
+      if (its !== space) await openSpace(its)
+    } catch (e) {
+      notify((e as Error).message)
+      return
+    }
+    if (w.kind === 'members') go('team')
+    else if (w.kind === 'access') go('shared')
+    else if (w.kind === 'files') go('private/' + w.itemId)
+    else if (state.current.items.some((x) => x.id === w.itemId)) {
+      if (w.kind === 'answers') {
+        ask('share', [w.itemId!])
+        // Wanted changes stay on the list until there is a newer version.
+        if (w.answer === 'approved') seen(w)
+      } else {
+        show('comments')
+        see(w.itemId!)
+      }
+    } else notify('That file is not here any more.')
   }
   /** Save an example from the website as a file of one's own. */
   async function collectRemote(id: string) {
@@ -604,7 +650,11 @@ export default function Home() {
         changeSpace(localStorage.getItem(workspaceKey) === 'cetech' ? 'cetech' : 'personal')
       layout(['yes', 'compact'].includes(localStorage.getItem('dl33-list') || ''))
       theme(localStorage.getItem('dl33-dark') === 'yes')
-      read(Number(localStorage.getItem('dl33-read')) || 0)
+      const looked = Number(localStorage.getItem('dl33-read')) || 0
+      read({
+        personal: looked,
+        cetech: Number(localStorage.getItem('dl33-read-team')) || looked,
+      })
     } catch {
       fail(true)
       init(true)
@@ -957,7 +1007,7 @@ export default function Home() {
       notify('Uploading a new version of ' + x.name)
       s.api
         .uploadShared(access, file, { replace: { id: item, revision } })
-        .then(reload)
+        .then(() => reload())
         .then(
           () => notify('Updated ' + x.name),
           (e) => notify((e as Error).message),
@@ -1311,8 +1361,8 @@ export default function Home() {
         : files
   ).filter((x) => !x.trash)
   const markRead = () => {
-    read(now)
-    remember('dl33-read', String(now))
+    read({ ...notice, [space]: now })
+    remember(space === 'cetech' ? 'dl33-read-team' : 'dl33-read', String(now))
     go('activity')
   }
   return (
@@ -1347,6 +1397,7 @@ export default function Home() {
         space={space}
         page={page}
         searching={searching}
+        waitingCount={asked.length}
         sharedCount={items.filter((x) => x.from && !x.trash).length}
         savedCount={saved.filter((v) => v.space === space).length}
         used={used}
@@ -1370,7 +1421,7 @@ export default function Home() {
           who={who}
           online={online}
           busy={busy}
-          unread={events[0]?.date > notice}
+          unread={(events.find((e) => !connected || e.others)?.date ?? 0) > notice[space]}
           searchRef={searchRef}
           search={search}
           searching={searching}
@@ -1554,13 +1605,16 @@ export default function Home() {
               trashDays={quota?.trashDays}
             />
           )}
-          {connected && (shared || home) && remote.current && !syncing && (
+          {connected && shared && remote.current && !syncing && (
             <AccessRequests
               key={remote.current.scope + page}
               session={remote.current}
               notify={notify}
               changed={() => void reload().catch(() => {})}
-              brief={home ? () => go('shared') : undefined}
+              news={
+                waiting.find((w) => w.kind === 'access' && w.scopeId === remote.current?.scope)
+                  ?.at ?? ''
+              }
             />
           )}
           {sharedRoot && remote.current ? (
@@ -1597,7 +1651,16 @@ export default function Home() {
                 menu={(x, opener) =>
                   pop({ kind: 'action', id: x.id, opener, rect: opener.getBoundingClientRect() })
                 }
-              />
+              >
+                <WaitingList
+                  items={asked}
+                  place={(scope) =>
+                    scope === remote.current?.scope ? undefined : label(spaceOf(scope)!)
+                  }
+                  open={(w) => void attend(w)}
+                  done={seen}
+                />
+              </Overview>
             ) : connected && (page === 'Operations' || operatorViews.includes(section)) ? (
               <Operator session={remote.current} view={section} {...{ space, go, notify }} />
             ) : section === 'costs' ||
@@ -2025,6 +2088,7 @@ export default function Home() {
           annotations={publicView ? undefined : notes(active)}
           initialVersions={modal === 'versions'}
           initialCompare={modal === 'compare'}
+          initialComments={modal === 'comments'}
           onCompareAction={async (snapshot, ids, target, kind, days, comments) => {
             const item = state.current.items.find((x) => x.id === active.id && x.space === space)
             if (!item || publicView) throw Error('Return to the original file to continue.')

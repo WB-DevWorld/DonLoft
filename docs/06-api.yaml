@@ -1923,6 +1923,75 @@ paths:
             application/json:
               schema: {type: object, additionalProperties: false, required: [received], properties: {received: {const: true}}}
         default: {$ref: '#/components/responses/Error'}
+  /v1/waiting:
+    get:
+      operationId: listWaiting
+      tags: [Sharing]
+      summary: What waits for you, in every workspace you are in
+      description: >-
+        Files that arrived through a file request, comments from reviewers that nobody answered, clients'
+        answers about a file's current version, people asking for access and people to let into a team, from the last 30 days, newest first. In a team, files and comments wait for
+        whoever looks after the file, or for the managers when that person has left. Only for people, not for apps. Each
+        workspace also has a mark that changes when something in it changed, so a page can ask this and read the
+        workspace again only then.
+      responses:
+        '200':
+          description: What waits, and a mark for each workspace
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [items, scopes]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [kind, scopeId, count, at]
+                      properties:
+                        kind: {enum: [files, comments, answers, access, members]}
+                        scopeId: {type: string, format: uuid}
+                        itemId: {type: string, format: uuid, description: 'The folder the files are in, the file with comments or answers, or the item asked for most recently.'}
+                        name: {type: string, description: The name of that item.}
+                        who: {type: string, description: 'The person who asked, joined or answered most recently. A client typed their own name; DonLoft did not check it.'}
+                        answer: {enum: [approved, changes], description: 'For answers: the newest one.'}
+                        count: {type: integer, minimum: 1}
+                        at: {type: string, format: date-time, description: The newest of them.}
+                  scopes:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [scopeId, mark]
+                      properties:
+                        scopeId: {type: string, format: uuid}
+                        mark: {type: string}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/waiting/seen:
+    post:
+      operationId: markWaitingSeen
+      tags: [Sharing]
+      summary: Take files, comments or answers off your own list, up to a moment
+      description: What arrives later waits again. It changes only your own list. An item you cannot see is ignored.
+      security: *change
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [scopeId, kind, itemId, until]
+              properties:
+                scopeId: {type: string, format: uuid}
+                kind: {enum: [files, comments, answers]}
+                itemId: {type: string, format: uuid}
+                until: {type: string, format: date-time, description: The at of the item you saw.}
+      responses:
+        '204': {description: Noted}
+        default: {$ref: '#/components/responses/Error'}
   /v1/scopes/{scopeId}/access-requests:
     parameters:
     - $ref: '#/components/parameters/scopeId'

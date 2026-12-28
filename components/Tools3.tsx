@@ -15,7 +15,7 @@ export function HomeTools({
 }) {
   const [dest, set] = useState(start),
     [skip, hide] = useState(hidden)
-  const sections = ['Quick access', 'Folders', 'Recent files', 'Access reminders']
+  const sections = ['Quick access', 'Folders', 'Recent files', 'Shared with me', 'Access reminders']
   return (
     <Modal title="Customize Home" close={close}>
       <div className="row">
@@ -33,7 +33,7 @@ export function HomeTools({
             type="checkbox"
             checked={!skip.includes(s)}
             disabled={
-              s !== sections[3] &&
+              sections.indexOf(s) < 3 &&
               !skip.includes(s) &&
               sections.slice(0, 3).filter((k) => !skip.includes(k)).length === 1
             }

@@ -2,7 +2,7 @@ import { attention } from '../lib/views'
 import { appUses, hasActiveUse } from '../lib/usage'
 import { sharedByMe } from '../lib/access'
 import { connected } from '../lib/remote'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   ArrowDownToLine,
   ChevronRight,
@@ -74,7 +74,10 @@ export function Overview({
   hidden,
   describe,
   inspect,
+  children,
 }: Handlers & {
+  /** What waits for this person, at the top. */
+  children?: ReactNode
   hidden: string[]
   describe: (x: Item) => string[]
   inspect: (x: Item) => void
@@ -91,6 +94,10 @@ export function Overview({
   const [kind, filter] = useState('All files')
   const pending = attention(items)
   const owned = items.filter((x) => !x.trash && !x.from)
+  const received = items
+    .filter((x) => !x.trash && x.from)
+    .sort((a, b) => b.date - a.date)
+    .slice(0, 6)
   const dirs = owned
     .filter((x) => x.folder && !x.parent)
     .sort((a, b) => b.date - a.date)
@@ -110,14 +117,24 @@ export function Overview({
     firstFiles.current = true
     upload()
   }
-  // Someone who has a few files and has let nobody see one yet has not met what DonLoft is for.
-  const first = send && files.length <= 5 && files.every((x) => !describe(x).length) && files[0]
+  // Someone who has a few files, has let nobody see one yet and got none from others, has not met
+  // what DonLoft is for.
+  const first =
+    send &&
+    !received.length &&
+    files.length <= 5 &&
+    files.every((x) => !describe(x).length) &&
+    files[0]
   const recent = files.filter((x) => kind === 'All files' || category(x) === kind).slice(0, 8)
   return (
     <div className="overview">
-      {(!owned.length ||
-        (!files.length && hidden.includes('Folders')) ||
-        (!dirs.length && hidden.includes('Recent files') && hidden.includes('Quick access'))) && (
+      {children}
+      {((!owned.length && !received.length) ||
+        (!!owned.length && !files.length && hidden.includes('Folders')) ||
+        (!!owned.length &&
+          !dirs.length &&
+          hidden.includes('Recent files') &&
+          hidden.includes('Quick access'))) && (
         <div className="empty">
           <div>
             <FolderOpen />
@@ -162,6 +179,42 @@ export function Overview({
             </button>
           ))}
         </details>
+      )}
+      {!!received.length && !hidden.includes('Shared with me') && (
+        <section>
+          <div className="desk-section">
+            <h2>Shared with me</h2>
+            <button aria-label="View all shared with me" onClick={() => go('shared')}>
+              View all
+              <ChevronRight />
+            </button>
+          </div>
+          <ul className="received">
+            {received.map((x) => (
+              <li key={x.id}>
+                <button className="file-named" onClick={() => open(x)}>
+                  <span>
+                    <TypeIcon x={x} />
+                  </span>
+                  <span>
+                    <b>{x.name}</b>
+                    <small>From {x.from}</small>
+                  </span>
+                </button>
+                <span className="changed" title={stamp(x.date)}>
+                  {relative(x.date)}
+                </span>
+                <button
+                  aria-label={'More options for ' + x.name}
+                  className="icon"
+                  onClick={(e) => menu(x, e.currentTarget)}
+                >
+                  <Ellipsis />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
       {!!quick.length && !hidden.includes('Quick access') && (
         <section>

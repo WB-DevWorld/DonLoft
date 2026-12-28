@@ -63,6 +63,8 @@ export function Sidebar(p: {
   space: Space
   page: Page
   searching: boolean
+  /** Lines in the list of what waits for this person. */
+  waitingCount: number
   /** Files shared with me that are not in Trash. */
   sharedCount: number
   /** Saved views in this workspace. */
@@ -117,6 +119,12 @@ export function Sidebar(p: {
                 >
                   <Icon />
                   {name}
+                  {name === 'Home' && p.waitingCount > 0 && (
+                    <span className="badge">
+                      {p.waitingCount}
+                      <span className="sr-only"> waiting for you</span>
+                    </span>
+                  )}
                   {name === 'Shared' && <span className="badge">{p.sharedCount || ''}</span>}
                 </button>
               ))}

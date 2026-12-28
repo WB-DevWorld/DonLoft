@@ -1,6 +1,6 @@
 # DonLoft experience standard
 
-**Version 2.1.0 · 28 December 2026 · Kept by DonLoft's maintainers**
+**Version 2.2.0 · 28 December 2026 · Kept by DonLoft's maintainers**
 
 A new promise or a removed one changes the first number. A new rule changes the second. Clearer wording changes the third.
 
@@ -79,6 +79,8 @@ One word for one thing, in the menu, the dialog title, the button and the messag
 - Saturated blue is for the action, the place and the focus. Red is for what cannot be undone.
 - The person's own files are the loudest thing on the screen.
 - Everything works with a keyboard. Closing a dialog returns the focus to what opened it.
+- The browser's Back button closes what is open, one thing at a time, and stays on the page (`lib/back.ts`; a new dialog gets this from `useModalDialog`).
+- An open page shows what others did when the person comes back to it or uses it, without loading it again. The bell lights only for what somebody else did.
 - An icon that means something has words for a screen reader.
 - WCAG 2.2 level AA is the floor. `tests/e2e/accessibility.mjs` refuses new failures. Passing it does not prove that the pages are accessible.
 - Dates and times follow the person's device. The text is English only for now.
@@ -92,7 +94,7 @@ One word for one thing, in the menu, the dialog title, the button and the messag
 
 | Budget | Limit | On 24 December | Kept by |
 | --- | --- | --- | --- |
-| Scripts for the first page, compressed | 370 KB | 348 KB | `tests/export.mjs` |
+| Scripts for the first page, compressed | 370 KB | 342 KB | `tests/export.mjs` |
 | Styles for the first page, compressed | 42 KB | 37 KB | `tests/export.mjs` |
 | Demo samples downloaded by a real build | None | None | `tests/export.mjs` |
 
@@ -107,3 +109,4 @@ Change it in the pull request that changes the behaviour, raise the version and 
 | 1.0.0 | 24 December 2026 | First version |
 | 2.0.0 | 24 December 2026 | New promise: people can close their account |
 | 2.1.0 | 28 December 2026 | Sending to a file request, and uploads, outlast a lost connection. Less data asks before a large file |
+| 2.2.0 | 28 December 2026 | New rules: what others did shows without reloading, and Back closes what is open |

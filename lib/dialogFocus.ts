@@ -1,5 +1,6 @@
 // Where the keyboard goes when a dialog closes: back to the control that opened it.
 import { useLayoutEffect, useSyncExternalStore, type RefObject } from 'react'
+import { useBackCloses } from './back'
 
 // The control last used on the page. Menus close as their dialog opens, so a menu row is never
 // remembered: focus returns to the button that opened the menu.
@@ -53,6 +54,8 @@ export const useTopDialog = () =>
  * a passive one runs after the dialog has left the page, too late for focus to return.
  */
 export function useModalDialog(ref: RefObject<HTMLDialogElement | null>) {
+  // The Back button does what Escape does: the dialog itself decides what that closes.
+  useBackCloses(true, () => ref.current?.dispatchEvent(new Event('cancel', { cancelable: true })))
   useLayoutEffect(() => {
     const d = ref.current!
     const back = rememberFocus()

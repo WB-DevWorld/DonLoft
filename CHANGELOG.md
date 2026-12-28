@@ -6,8 +6,9 @@ What changed for people, newest first. DonLoft has **no public release**: everyt
 
 ### 28 December 2026
 
-
 **Added**
+- Home starts with "Waiting for you": new files, comments without an answer, what clients approved or want changed, requests for access and people who want to join your team, from all your workspaces
+- Files and folders shared with you are on Home
 - With object storage, files deleted for good stay locked away at the storage provider for 30 days, so a serious mistake or an attack can be undone. Nobody can open them meanwhile. Off until DonLoft has its storage
 - One script makes the storage for production ([guide](docs/ops/production-storage.md))
 - Operators see in five weekly totals how many people send, and how much is opened and answered, without names of files or people
@@ -20,6 +21,10 @@ What changed for people, newest first. DonLoft has **no public release**: everyt
 **Changed**
 - One **Send** button with three ways: send a link, invite a person, or publish. Everything that was shared stays under Manage access, in the menu of every file
 - An invitation for "anyone with the link" is now called "the first person who opens the link", which is what it always was
+- An open page shows what other people did without being loaded again
+- The dot on the bell lights only for what somebody else did
+- The browser's Back button closes an open window, preview or menu and stays on the page
+- Somebody who opens an invitation reads that they were invited before they sign in
 - DonLoft stays up while its database restarts. For those seconds it asks you to try again, and then goes on by itself
 - A broken page link or unusable text is refused with a reason, instead of "something went wrong"
 - Limits on too many requests count visitors who go past Cloudflare by their real address

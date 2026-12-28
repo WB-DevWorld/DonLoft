@@ -172,8 +172,10 @@ try {
   await box.getByText('Changes asked for by Kofi Mensah').waitFor()
 
   // Ama reads it, and sends the next version through the same link.
+  await go(ama, 'home')
   await ama.reload()
-  await menu(ama, 'logo.txt', '/^(Share|Manage access)$/')
+  await ama.waitForSelector('.wt >> text=Kofi Mensah asks for changes to logo.txt')
+  await ama.click('.wt >> text=Read answer')
   const said = ama.locator('dialog[open] section[aria-label="Answers from clients"]')
   await said.getByText('Changes asked for · v1').waitFor()
   await said.getByText('A darker blue, please').waitFor()

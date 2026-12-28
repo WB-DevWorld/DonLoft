@@ -212,6 +212,19 @@ export type Access = {
 }
 /** Access that comes from a shared folder above the item. It is ended on that folder. */
 export type Inherited = Access & { folderName: string }
+/** Something other people did that needs this person, in one of their workspaces. */
+export type Waiting = {
+  kind: 'files' | 'comments' | 'answers' | 'access' | 'members'
+  scopeId: string
+  /** The folder files arrived in, the file with comments or answers, or the item last asked for. */
+  itemId?: string
+  name?: string
+  who?: string
+  /** The newest answer of a client about the current version. */
+  answer?: 'approved' | 'changes'
+  count: number
+  at: string
+}
 /** Someone outside the workspace who asks for access to an item in it. */
 export type AccessRequest = {
   id: string
@@ -1761,6 +1774,14 @@ export function apiClient({ base, person, csrf, onEnded, fetch: f = fetch }: Api
         message?: string
       },
     ) => call('POST', '/access-requests', { body: ask }),
+    /** What waits for me, and for each workspace a mark that changes when something in it did. */
+    waiting: () =>
+      json<{ items: Waiting[]; scopes: { scopeId: string; mark: string }[] }>('GET', '/waiting'),
+    /** I saw this, or am done with it: take it off my list. */
+    waitingSeen: (w: Waiting) =>
+      call('POST', '/waiting/seen', {
+        body: { scopeId: w.scopeId, kind: w.kind, itemId: w.itemId, until: w.at },
+      }),
     accessRequests: async (s: string) =>
       (await json<{ items: AccessRequest[] }>('GET', `/scopes/${s}/access-requests`)).items,
     approveAccess: (s: string, id: string, role: ShareRole) =>
