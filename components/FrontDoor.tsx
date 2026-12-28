@@ -107,6 +107,9 @@ function ConnectedEntry({
       window.removeEventListener('online', ask)
     }
   }, [])
+  // Where they are going says why they are here: an invitation, or a link to one item.
+  const invited = !!pending?.startsWith('invite/'),
+    linked = !signup && !!pending?.startsWith('open/')
   const refusal = (() => {
     try {
       return new URLSearchParams(location.search).get('signin') ?? ''
@@ -135,11 +138,17 @@ function ConnectedEntry({
           }}
         >
           <span className="kicker">{signup ? 'Create your account' : 'Secure sign-in'}</span>
-          <h1>{title}</h1>
+          <h1>{invited ? 'You were invited' : title}</h1>
           <p>
-            {signup
-              ? 'DonLoft uses AccessLobby for accounts. Create one, then come straight back to your files.'
-              : 'Sign in with your AccessLobby account to reach your files.'}
+            {invited
+              ? signup
+                ? 'Someone shared a file or folder with you on DonLoft. Create a free AccessLobby account to open it. You come straight back to it.'
+                : 'Someone shared a file or folder with you on DonLoft. Sign in with your AccessLobby account to open it.'
+              : linked
+                ? 'This link opens a file or folder on DonLoft. Sign in with your AccessLobby account to open it.'
+                : signup
+                  ? 'DonLoft uses AccessLobby for accounts. Create one, then come straight back to your files.'
+                  : 'Sign in with your AccessLobby account to reach your files.'}
           </p>
           {refusal && SIGN_IN_REFUSALS[refusal] && <p role="alert">{SIGN_IN_REFUSALS[refusal]}</p>}
           {mode === 'dev' && (

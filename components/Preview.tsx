@@ -9,6 +9,7 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from 'react'
+import { useBackCloses } from '../lib/back'
 import { useModalDialog } from '../lib/dialogFocus'
 import {
   AlertCircle,
@@ -61,6 +62,8 @@ type Props = {
   initialCompare?: boolean
   onCompareAction?: CommitComparison
   initialVersions?: boolean
+  /** Open with the comments that wait for an answer. */
+  initialComments?: boolean
   item: Item
   onClose: () => void
   onShare: () => void
@@ -674,6 +677,7 @@ function FileDialog({
   initialCompare,
   onCompareAction,
   initialVersions,
+  initialComments,
   item,
   onClose,
   onShare,
@@ -687,7 +691,13 @@ function FileDialog({
   readOnly,
 }: Props) {
   const dialog = useRef<HTMLDialogElement>(null)
-  const [reviewId, openReview] = useState('')
+  const [reviewId, openReview] = useState(() => {
+    if (!initialComments || !annotations) return ''
+    const asked = annotations.threads.findLast(
+      (t) => !t.resolved && t.messages.at(-1)?.author === 'Reviewer',
+    )
+    return (item.versions.find((v) => v.id === asked?.versionId) ?? latest(item))?.id ?? ''
+  })
   const reviewing = item.versions.find((v) => v.id === reviewId)
   const annotate = annotations
     ? (v: Version) => {
@@ -737,6 +747,10 @@ function FileDialog({
     else onClose()
   }
   useModalDialog(dialog)
+  // Each of these is a step of its own for the Back button, on top of the preview.
+  useBackCloses(previous, () => setSelectedId(''))
+  useBackCloses(!!panel, () => setPanel(null))
+  useBackCloses(!!pair, () => pair && back(pair[0]))
   function keyDown(e: KeyboardEvent<HTMLDialogElement>) {
     e.stopPropagation()
     if (e.key === 'Escape') {

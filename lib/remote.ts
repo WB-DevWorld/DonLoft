@@ -1031,6 +1031,8 @@ export function activityOf(a: ServerActivity, space: Space = 'personal'): Activi
     message: lines[a.action] ?? verb('changed ' + name),
     date: Date.parse(a.at),
     ...(a.itemId ? { fileId: a.itemId } : {}),
+    // Old versions cleaned up by a limit the workspace set itself are nobody's news.
+    ...(a.by !== 'you' && a.action !== 'versions.removed' ? { others: true } : {}),
   }
 }
 

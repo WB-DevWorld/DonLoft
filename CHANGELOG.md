@@ -4,6 +4,18 @@ What changed for people, newest first. DonLoft has **no public release**: everyt
 
 ## Not released
 
+### 28 December 2026
+
+**Added**
+- Home starts with "Waiting for you": new files, comments without an answer, requests for access and people who want to join your team, from all your workspaces
+- Files and folders shared with you are on Home
+
+**Changed**
+- An open page shows what other people did without being loaded again
+- The dot on the bell lights only for what somebody else did
+- The browser's Back button closes an open window, preview or menu and stays on the page
+- Somebody who opens an invitation reads that they were invited before they sign in
+
 ### 26 December 2026
 
 **Added**

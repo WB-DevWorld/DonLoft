@@ -37,11 +37,17 @@ import {
   type Op,
 } from './remote'
 import { type Additions, changedModel, changedElsewhere, keepModel, undone } from './store'
-import { ApiProblem, noAnswer, type Entry, type Revision } from './api'
+import { ApiProblem, noAnswer, type Entry, type Revision, type Waiting } from './api'
 
 const empty: Model = { items: [], events: [] }
 
+/** How often a page in use asks whether something changed, and at least how long after the last. */
+const LOOK_MS = 30_000,
+  OPENED_MS = 3_000
+
 type Page = {
+  /** The address of the open page. */
+  page: string
   /** The file open in the preview: its version history is loaded. */
   view: string
   online: boolean
@@ -54,7 +60,7 @@ type Page = {
   remember: (name: string, value: string) => void
 }
 
-export function useWorkspace({ view, online, busy, notify, closed, remember }: Page) {
+export function useWorkspace({ page, view, online, busy, notify, closed, remember }: Page) {
   const [model, setModel] = useState<Model>(empty),
     // The same model for code that runs after a wait, when `model` may be out of date.
     state = useRef<Model>(empty)
@@ -101,9 +107,20 @@ export function useWorkspace({ view, online, busy, notify, closed, remember }: P
     putModel(val)
     if (remote.current) rememberWorkspace(remote.current, val.items).catch(() => {})
   }
-  async function reload() {
+  // Changes the server has not answered yet. Links made here have no real address until then.
+  const [saving, setSaving] = useState(0)
+  // What waits for this person everywhere, and the state the open workspace was loaded in.
+  const [waiting, setWaiting] = useState<Waiting[]>([]),
+    mark = useRef<string | undefined>(undefined),
+    looked = useRef(0)
+  /**
+   * Read the open workspace again. `quiet`: nobody asked for it, so a change made on this page
+   * meanwhile wins, and the next look tries again.
+   */
+  async function reload(quiet?: 'quiet') {
     const s = remote.current
     if (!s) return
+    const before = state.current
     let loaded
     try {
       loaded = await Promise.all([
@@ -111,6 +128,7 @@ export function useWorkspace({ view, online, busy, notify, closed, remember }: P
         s.api.usage(s.scope).catch(() => undefined),
         // A team can let someone in, change what they may do, or end their access at any time.
         s.api.scopes().catch(() => undefined),
+        s.api.waiting().catch(() => undefined),
       ])
     } catch (e) {
       if (remote.current !== s) return
@@ -128,9 +146,15 @@ export function useWorkspace({ view, online, busy, notify, closed, remember }: P
       )
       return reload()
     }
-    const [r, u, scopes] = loaded
+    const [r, u, scopes, news] = loaded
     // Signed out, or signed in as someone else, while this was loading.
     if (remote.current !== s) return
+    if (quiet && state.current !== before) return
+    if (news) {
+      looked.current = Date.now()
+      setWaiting(news.items)
+      mark.current = news.scopes.find((x) => x.scopeId === s.scope)?.mark
+    }
     if (scopes && (s.space === 'personal' || teamIn(scopes))) knowTeam(s, teamIn(scopes))
     // Asked, or kept after all, perhaps on another device.
     const own = scopes?.find((x) => x.id === s.home)
@@ -155,6 +179,56 @@ export function useWorkspace({ view, online, busy, notify, closed, remember }: P
     putModel(val)
     rememberWorkspace(s, r.items).catch(() => {})
     clearEndedCopies(s).catch(() => {})
+  }
+  /**
+   * Has someone else changed anything? One small question; the workspace is read again only when
+   * the answer is yes. It is asked when the person opens a page or uses this one, never on a timer:
+   * that would keep an unused sign-in alive.
+   */
+  async function look(after: number) {
+    const s = remote.current
+    if (!s || document.visibilityState !== 'visible' || !navigator.onLine) return
+    if (syncing || saving || busy || Date.now() - looked.current < after) return
+    looked.current = Date.now()
+    try {
+      const news = await s.api.waiting()
+      if (remote.current !== s) return
+      setWaiting(news.items)
+      const now = news.scopes.find((x) => x.scopeId === s.scope)?.mark
+      // Or let into a team since this page was opened.
+      const joined = !s.team && news.scopes.some((x) => x.scopeId !== s.home)
+      if (now !== mark.current || joined) await reload('quiet')
+    } catch {
+      // No answer: the page stays as it is, and the next look asks again.
+    }
+  }
+  const lookNow = useRef(look)
+  useEffect(() => {
+    lookNow.current = look
+  })
+  useEffect(() => {
+    if (!connected || !signed) return
+    const used = () => void lookNow.current(LOOK_MS)
+    const events = ['focus', 'pointerdown', 'pointermove', 'keydown'] as const
+    for (const e of events) window.addEventListener(e, used, { passive: true })
+    document.addEventListener('visibilitychange', used)
+    return () => {
+      for (const e of events) window.removeEventListener(e, used)
+      document.removeEventListener('visibilitychange', used)
+    }
+  }, [signed])
+  /** The person opened another page of the workspace: show it as it is now. */
+  useEffect(() => {
+    if (connected && signed) void lookNow.current(OPENED_MS)
+  }, [page, signed])
+  /** Take something off my list, everything up to what was shown. */
+  function seen(w: Waiting) {
+    setWaiting((all) => all.filter((x) => x !== w))
+    remote.current?.api.waitingSeen(w).catch(() => {
+      // It was not kept: the list says so again at the next look.
+      looked.current = 0
+      mark.current = undefined
+    })
   }
   // Connected mode lists only each file's current version; load its history when it is opened.
   useEffect(() => {
@@ -288,8 +362,6 @@ export function useWorkspace({ view, online, busy, notify, closed, remember }: P
    * what went wrong, or '' when the change was made.
    */
   const settled = useRef<Promise<string>>(Promise.resolve(''))
-  // Changes the server has not answered yet. Links made here have no real address until then.
-  const [saving, setSaving] = useState(0)
   // The list could not be read again after a change, so what is on the screen may be out of date.
   const [unsure, setUnsure] = useState(false)
   useEffect(() => {
@@ -598,6 +670,8 @@ export function useWorkspace({ view, online, busy, notify, closed, remember }: P
     knowTeam,
     showKept,
     reload,
+    waiting,
+    seen,
     openSpace,
     settled,
     saving: saving > 0 || unsure,
