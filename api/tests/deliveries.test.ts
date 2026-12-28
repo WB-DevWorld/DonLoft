@@ -278,6 +278,21 @@ describe('the link', () => {
     assert.equal(said.filter((x: string) => x === 'delivery.ended').length, 1)
   })
 
+  test('a plan can leave out the invitation to send files too', async () => {
+    const ama = await personal('plan-ama')
+    const { token } = await ama.send([(await ama.file('a.txt')).id])
+    const invites = async () => (await visitor().go('GET', token)).json().invitation
+    assert.equal(await invites(), true)
+    const id = randomUUID()
+    const save = async (more: object) =>
+      (await call('staff', 'PUT', `/v1/operator/plans/${id}`, { name: 'Starter', storageBytes: 9000, maxUploadBytes: null, ...more })).json().hideInvitation
+    assert.equal(await save({}), false)
+    await t.db.query('UPDATE quota SET plan_id = $1 WHERE scope_id = $2', [id, ama.S.split('/')[3]])
+    assert.equal(await invites(), true)
+    assert.equal(await save({ hideInvitation: true }), true)
+    assert.equal(await save({}), true, 'left out: unchanged')
+    assert.equal(await invites(), false)
+  })
   test('counts against the daily ceiling for links', async () => {
     const small = await setup({ publicDailyBytes: 1 })
     try {

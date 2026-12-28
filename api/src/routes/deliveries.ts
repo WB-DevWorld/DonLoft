@@ -413,9 +413,12 @@ export const deliveryRoutes =
     app.get<{ Params: T }>('/links/delivery/:token', async (req) => {
       const { delivery: d, files } = await resolveDelivery(db, req, req.params.token)
       if (full(d) && !wasCounted(req, passable(d), 'delivery')) throw usedUp()
+      const plan = await db.query('SELECT 1 FROM quota q JOIN plan p ON p.id = q.plan_id WHERE q.scope_id = $1 AND p.hide_invitation', [d.scope_id])
       return {
         title: d.title,
         ...(d.message ? { message: d.message } : {}),
+        // Whether the page ends with "Send your own files like this" (migration 0078).
+        invitation: !plan.rowCount,
         sentAt: iso(d.created_at),
         expiresAt: iso(d.expires_at),
         ...(d.max_downloads !== null ? { limited: true } : {}),

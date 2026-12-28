@@ -655,6 +655,8 @@ export type PlanLimits = {
   maxUploadBytes: number | null
   /** Days in Trash; null means the server's own number. */
   trashDays: number | null
+  /** Leave "Send your own files like this" off the page of its links. */
+  hideInvitation: boolean
 }
 export type PlanRecord = PlanLimits & { id: string; workspaces: number }
 export type PlanList = {

@@ -51,7 +51,7 @@ when an account closes, its part leaves the past weeks too.
 
 ## Plan limits
 
-A plan has a name, a storage limit, an optional largest file and an optional number of days in Trash. A workspace without one has the
+A plan has a name, a storage limit, an optional largest file and an optional number of days in Trash. It can also leave "Send your own files like this" off the [links its workspaces send](35-deliveries.md). A workspace without one has the
 server's `DONLOFT_DEFAULT_QUOTA_BYTES` and `DONLOFT_MAX_UPLOAD_BYTES`; a plan never lifts the latter.
 Without days in Trash the server's `DONLOFT_TRASH_RETENTION_DAYS` applies (30).
 

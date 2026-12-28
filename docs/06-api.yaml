@@ -3433,13 +3433,14 @@ paths:
               schema:
                 type: object
                 additionalProperties: false
-                required: [title, sentAt, expiresAt, zipBytes, files]
+                required: [title, invitation, sentAt, expiresAt, zipBytes, files]
                 properties:
                   title: {type: string}
                   message: {type: string}
                   sentAt: {type: string, format: date-time}
                   expiresAt: {type: string, format: date-time}
                   limited: {const: true, description: Downloads are counted against a limit and small pictures are not given.}
+                  invitation: {type: boolean, description: Whether the page should invite its reader to send files too.}
                   zipBytes: {allOf: [{$ref: '#/components/schemas/Bytes'}], description: Size of the ZIP with everything.}
                   files:
                     type: array
@@ -5828,16 +5829,18 @@ components:
         storageBytes: {$ref: '#/components/schemas/Bytes'}
         maxUploadBytes: {type: [integer, 'null'], minimum: 1, description: 'Largest single file. null, or anything higher, means the server''s own limit.'}
         trashDays: {type: [integer, 'null'], minimum: 1, maximum: 3650, description: 'Days in Trash. null means the server''s own number. Left out, it stays as it was.'}
+        hideInvitation: {type: boolean, description: 'Leave "Send your own files like this" off the page of its deliveries. Left out, it stays as it was; a new plan starts without.'}
     Plan:
       type: object
       additionalProperties: false
-      required: [id, name, storageBytes, maxUploadBytes, trashDays, workspaces]
+      required: [id, name, storageBytes, maxUploadBytes, trashDays, hideInvitation, workspaces]
       properties:
         id: {type: string, format: uuid}
         name: {type: string}
         storageBytes: {$ref: '#/components/schemas/Bytes'}
         maxUploadBytes: {type: [integer, 'null'], minimum: 1}
         trashDays: {type: [integer, 'null'], minimum: 1}
+        hideInvitation: {type: boolean}
         workspaces: {type: integer, minimum: 0}
     StorageRule:
       type: object

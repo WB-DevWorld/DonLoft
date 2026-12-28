@@ -407,6 +407,8 @@ export type Delivered = {
   message?: string
   expires: number
   limited: boolean
+  /** Whether the page invites its reader to send files too. */
+  invitation: boolean
   zipBytes: number
   files: { folder: string; item: Item }[]
 }
@@ -418,6 +420,7 @@ export async function loadDelivery(token: string): Promise<Delivered> {
     message?: string
     expiresAt: string
     limited?: boolean
+    invitation: boolean
     zipBytes: number
     files: {
       versionId: string
@@ -434,6 +437,7 @@ export async function loadDelivery(token: string): Promise<Delivered> {
     message: d.message,
     expires: Date.parse(d.expiresAt),
     limited: !!d.limited,
+    invitation: d.invitation,
     zipBytes: d.zipBytes,
     files: d.files.map((f) => {
       const src = `delivery:${token}/files/${f.versionId}`

@@ -102,7 +102,7 @@ A **scope** is a workspace. An **entry** is a file or folder. A **version** poin
 | `usage_entry` | 0001 | Each change in used space |
 | `usage_transfer` | 0026, 0046 | What was downloaded, by workspace, day and kind (`media` for media addresses) |
 | `usage_processing` | 0046 | What the media makers made, by workspace, month and profile: count, seconds, bytes |
-| `plan` | 0026, 0063 | Limits an operator can give, and days in Trash |
+| `plan` | 0026, 0063, 0078 | Limits an operator can give, days in Trash, and whether the links it sends invite their readers |
 | `running_cost` | 0026 | Bills the operators typed in |
 | **Trust and safety** | | |
 | `audit_event` | 0001, 0051 | Who did what. Never file names or links |
