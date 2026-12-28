@@ -338,34 +338,37 @@ try {
   const galleryUrl = WEB + '/#gallery/' + (await list('collections'))[0].published.token
 
   // Files from the phone's share menu: the service worker keeps them, and the person says where to.
-  await page.evaluate(async () => {
-    await navigator.serviceWorker.ready
-    const form = new FormData()
-    form.append('files', new File(['from the gallery'], 'gallery.jpg', { type: 'image/jpeg' }))
-    form.append('files', new File(['a clip'], 'clip.mp4', { type: 'video/mp4' }))
-    await fetch('/share', { method: 'POST', body: form })
-  })
-  const share = async (button) => {
-    await page.goto(WEB + '/?shared=1')
-    await page.waitForSelector('dialog[open]:has-text("These 2 files")')
-    assert.equal(new URL(page.url()).search, '')
-    await page.click(`dialog[open] button:has-text("${button}")`)
-  }
-  await share('Save files')
-  const arrived = async () =>
-    (await server()).filter((x) => ['gallery.jpg', 'clip.mp4'].includes(x.name))
-  await until(async () => (await arrived()).length === 2, 'the shared files')
-  assert.equal(await page.evaluate(() => caches.has('donloft-shared')), false)
-  for (const x of await arrived())
-    await fetch(`${API}/v1/scopes/${scope}/items/${x.id}/trash`, {
-      method: 'POST',
-      headers: { ...H, 'If-Match': `"${x.revision}"`, 'Idempotency-Key': randomUUID() },
+  // Only Android's Chromium browsers offer this, and in WebKit this page has no service worker.
+  if (browserType.name() === 'chromium') {
+    await page.evaluate(async () => {
+      await navigator.serviceWorker.ready
+      const form = new FormData()
+      form.append('files', new File(['from the gallery'], 'gallery.jpg', { type: 'image/jpeg' }))
+      form.append('files', new File(['a clip'], 'clip.mp4', { type: 'video/mp4' }))
+      await fetch('/share', { method: 'POST', body: form })
     })
-  await page.reload()
+    const share = async (button) => {
+      await page.goto(WEB + '/?shared=1')
+      await page.waitForSelector('dialog[open]:has-text("These 2 files")')
+      assert.equal(new URL(page.url()).search, '')
+      await page.click(`dialog[open] button:has-text("${button}")`)
+    }
+    await share('Save files')
+    const arrived = async () =>
+      (await server()).filter((x) => ['gallery.jpg', 'clip.mp4'].includes(x.name))
+    await until(async () => (await arrived()).length === 2, 'the shared files')
+    assert.equal(await page.evaluate(() => caches.has('donloft-shared')), false)
+    for (const x of await arrived())
+      await fetch(`${API}/v1/scopes/${scope}/items/${x.id}/trash`, {
+        method: 'POST',
+        headers: { ...H, 'If-Match': `"${x.revision}"`, 'Idempotency-Key': randomUUID() },
+      })
+    await page.reload()
+  }
 
   // The owner's own upload: paused, the page closed, the file chosen again, and only the rest sent.
   // With less data on a mobile network a large one waits, and "Upload now" goes ahead.
-  const network = await browser.newContext()
+  const network = await browser.newContext(ownAnswers)
   await network.addInitScript(() => {
     const c = Object.assign(new EventTarget(), { type: 'wifi', saveData: false })
     Object.defineProperty(navigator, 'connection', { value: c })
