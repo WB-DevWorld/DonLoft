@@ -6,6 +6,7 @@ import { Meter } from '../src/meter.ts'
 import { isOperator } from '../src/routes/operator.ts'
 import { monthOf, usageIn } from '../src/usage.ts'
 import { recordInventory } from '../src/inventory.ts'
+import { weeklyTotals } from '../src/weeks.ts'
 import { setup } from './helpers.ts'
 
 let s: Awaited<ReturnType<typeof setup>>
@@ -44,6 +45,7 @@ test('company figures are for the named operators only', async () => {
     ['GET', '/v1/operator/overview'],
     ['GET', '/v1/operator/usage'],
     ['GET', '/v1/operator/plans'],
+    ['GET', '/v1/operator/weeks'],
     ['GET', '/v1/operator/costs'],
     ['PUT', '/v1/operator/public-limit'],
     ['PUT', `/v1/operator/plans/${id}`],
@@ -199,4 +201,71 @@ test('the overview shows storage, uploads and background work without file names
   await recordInventory(s.db, s.store)
   const { check } = (await s.as('jane').get('/v1/operator/overview')).json().accounts[0]
   assert.deepEqual({ ...check, at: '' }, { at: '', leftovers: 0, leftoverBytes: 0, missing: 0, wrongSize: 0 })
+})
+
+test('weekly totals count who sends for the first time and again, what is opened and answered, and name nobody', async () => {
+  const w = await setup({ operators: ['jane'] })
+  // Wednesday 16 December; the weeks begin on the 14th, the 7th and so on.
+  const now = new Date('2026-12-16T12:00:00Z')
+  await w.db.query(`UPDATE schema_migration SET applied_at = '2026-12-08T10:00:00Z' WHERE name = '0076_weekly_totals.sql'`)
+  const who = async (name: string) => {
+    const scope = await w.as(name).scope()
+    const r = await w.db.query<{ id: string }>('SELECT principal_id AS id FROM scope_binding WHERE scope_id = $1', [scope])
+    return { scope, id: r.rows[0]!.id }
+  }
+  const [ama, kofi, esi] = [await who('ama'), await who('kofi'), await who('esi')]
+  const note = (p: { scope: string; id: string }, action: string, at: string, by: string | null = p.id, item: string | null = null, title?: string) =>
+    w.db.query(`INSERT INTO activity (scope_id, actor_id, action, at, item_id, item_name, detail) VALUES ($1, $2, $3, $4, $5, 'payroll.pdf', $6)`, [
+      p.scope,
+      by,
+      action,
+      at,
+      item,
+      JSON.stringify(title ? { title } : {}),
+    ])
+  // Ama: first in November, again after 14 days. Kofi: again the next day. Esi: twice on one day, the last minute of a Sunday first.
+  await note(ama, 'review.created', '2026-11-18T09:00:00Z')
+  await note(ama, 'review.created', '2026-12-10T09:00:00Z')
+  await note(kofi, 'file.uploaded', '2026-11-02T09:00:00Z')
+  await note(kofi, 'access.granted', '2026-12-08T09:00:00Z')
+  await note(kofi, 'page.published', '2026-12-09T08:00:00Z')
+  await note(esi, 'invite.created', '2026-12-13T23:59:00Z')
+  await note(esi, 'invite.created', '2026-12-13T23:59:30Z')
+  // One file with two comments, and one request that received three files.
+  const file = randomUUID()
+  await note(ama, 'comment.added', '2026-12-14T00:00:00Z', null, file)
+  await note(ama, 'comment.added', '2026-12-15T00:00:00Z', null, file)
+  for (const _ of [1, 2, 3]) await note(ama, 'request.received', '2026-12-15T00:00:00Z', null, randomUUID(), 'Papers')
+
+  const r = await weeklyTotals(w.db, now)
+  assert.equal(r.weeks.length, 12)
+  const week = (from: string) => r.weeks.find((x) => x.from === from)!
+  assert.deepEqual(r.weeks[0], {
+    ...{ from: '2026-12-14', complete: false, firstSends: 0, opened: 0, answered: 2 },
+    ...{ sentAgain: 0, sentAgainFinal: false, payingStayed: null },
+  })
+  assert.deepEqual([week('2026-12-07').firstSends, week('2026-12-07').sentAgain, week('2026-12-07').complete], [2, 1, true])
+  assert.deepEqual([week('2026-11-16').firstSends, week('2026-11-16').sentAgain, week('2026-11-16').sentAgainFinal], [1, 0, true])
+  assert.equal(week('2026-12-07').opened, 0, 'counting began in this week')
+  assert.equal(week('2026-11-30').opened, null, 'not counted is not none')
+
+  const answer = await w.as('jane').get('/v1/operator/weeks')
+  assert.equal(answer.statusCode, 200, answer.body)
+  assert.doesNotMatch(answer.body, /payroll|Papers|ama|kofi/)
+  for (const p of [ama, kofi, esi]) assert.ok(!answer.body.includes(p.id) && !answer.body.includes(p.scope))
+  await w.close()
+})
+
+test('a review link counts as opened once, whoever opens it', async () => {
+  const f = await addFile('linker', 'to look at')
+  const opened = async () => (await s.as('jane').get('/v1/operator/weeks')).json().weeks[0].opened as number
+  const before = await opened()
+  const made = await s.as('linker').post(`/v1/scopes/${f.scope}/items/${f.fileId}/review-links`, { versionId: f.versionId, mode: 'latest', days: 7 })
+  assert.equal(made.statusCode, 201, made.body)
+  assert.equal(await opened(), before)
+  const at = `/v1/links/${made.json().token}`
+  await s.app.inject({ method: 'HEAD', url: at })
+  assert.equal(await opened(), before, 'asking whether it is there is not opening it')
+  for (const _ of [1, 2]) assert.equal((await s.app.inject(at)).statusCode, 200)
+  assert.equal(await opened(), before + 1)
 })

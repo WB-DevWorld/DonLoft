@@ -4,7 +4,14 @@
 // who is not an operator; hiding it here is only tidiness.
 import { useCallback, useState, type FormEvent, type ReactNode } from 'react'
 import { CircleCheck, Plus, TriangleAlert } from 'lucide-react'
-import type { Bill, Operations, OperatorUsage, PlanList, PlanRecord } from '../lib/api'
+import type {
+  Bill,
+  Operations,
+  OperatorUsage,
+  PlanList,
+  PlanRecord,
+  WeeklyTotals,
+} from '../lib/api'
 import { estimate } from '../lib/costs'
 import {
   ago,
@@ -13,6 +20,7 @@ import {
   costShare,
   countedFrom,
   currencies,
+  dayName,
   inGB,
   jobWords,
   kindWords,
@@ -54,6 +62,7 @@ const tabs = [
   ['support', 'Support'],
   ['records', 'Audit records'],
   ['limits', 'Workspaces and plans'],
+  ['weeks', 'Weekly use'],
   ['placement', 'Where files go'],
   ['costs', 'Costs'],
   ['profit', 'Profit'],
@@ -108,6 +117,8 @@ export default function Operator({ session, view, space, go, notify }: Props) {
         <Records {...shared} />
       ) : view === 'limits' ? (
         <Workspaces {...shared} />
+      ) : view === 'weeks' ? (
+        <WeeklyUse {...shared} />
       ) : view === 'placement' ? (
         <StorageRules {...shared} />
       ) : view === 'costs' ? (
@@ -303,6 +314,64 @@ function Health({ api, go, notify }: PageProps) {
         </section>
       </div>
     </>
+  )
+}
+
+const shortDay = (iso: string) =>
+  new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })
+
+function WeeklyUse({ api }: PageProps) {
+  const read = useCallback(() => api.weeklyTotals(), [api])
+  const { data, error, reload } = useServer<WeeklyTotals>(read)
+  if (!data) return <Waiting {...{ error, reload }} />
+  return (
+    <section className="op-card">
+      <h2>What people do each week</h2>
+      <div className="op-scroll" tabIndex={0} role="region" aria-label="What people do each week">
+        <table className="op-table">
+          <thead>
+            <tr>
+              <th scope="col">Week from</th>
+              <th scope="col">Sent for the first time</th>
+              <th scope="col">Sent again</th>
+              <th scope="col">Opened</th>
+              <th scope="col">Answered</th>
+              <th scope="col">Paying and stayed</th>
+            </tr>
+          </thead>
+          <tbody>
+            {data.weeks.map((w) => (
+              <tr key={w.from}>
+                <th scope="row">
+                  <span className="op-day">{shortDay(w.from)}</span>
+                  {!w.complete && <small>so far</small>}
+                </th>
+                <td>{w.firstSends.toLocaleString()}</td>
+                <td>
+                  {w.sentAgain.toLocaleString()}
+                  {!w.sentAgainFinal && w.firstSends > 0 && <small>so far</small>}
+                </td>
+                <td>{w.opened === null ? 'Not counted' : w.opened.toLocaleString()}</td>
+                <td>{w.answered.toLocaleString()}</td>
+                <td>Not known</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="op-note">
+        Sent for the first time: people who shared or published something for the first time. Sent
+        again: how many of those did so on a later day, within 14 days. Opened: links, invitations
+        and public pages opened for the first time, by anyone, the sender included. Opened links are
+        counted from {dayName(data.openedSince)}. Answered: files a visitor commented on, and file
+        requests that received files.
+      </p>
+      <p className="op-note">
+        Only totals: DonLoft shows no names of people or files here. When someone closes their
+        account, their part of these numbers goes too. Paying customers are not known until DonLoft
+        receives payment records.
+      </p>
+    </section>
   )
 }
 

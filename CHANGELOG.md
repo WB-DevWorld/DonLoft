@@ -6,6 +6,9 @@ What changed for people, newest first. DonLoft has **no public release**: everyt
 
 ### 28 December 2026
 
+**Added**
+- Operators see in five weekly totals how many people send, and how much is opened and answered, without names of files or people
+
 **Changed**
 - DonLoft stays up while its database restarts. For those seconds it asks you to try again, and then goes on by itself
 - A broken page link or unusable text is refused with a reason, instead of "something went wrong"
