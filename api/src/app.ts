@@ -8,7 +8,7 @@ import type { Config } from './config.ts'
 import { DatabaseUnavailable, type Db } from './db.ts'
 import { heldError } from './holds.ts'
 import { clientIp, enforce, RateLimiter } from './ratelimit.ts'
-import { ApiError, badRequest } from './errors.ts'
+import { ApiError, badRequest, notFound } from './errors.ts'
 import { Meter, meterTransfers } from './meter.ts'
 import { createMetrics, logOptions, metricsRoute, observeRequests } from './observe.ts'
 import { oidcRoutes, readCookie, SESSION_COOKIE } from './oidc.ts'
@@ -134,6 +134,12 @@ export function buildApp(deps: Deps, opts: AppOptions = {}): FastifyInstance {
     if (req.url.startsWith('/auth/login')) await enforce(signIns, ip)
   })
 
+  // Bodies are checked in parse(). No address of anything holds this character.
+  app.addHook('onRequest', async (req) => {
+    if (hasNul(req.params)) throw notFound()
+    if (hasNul(req.query)) throw unusableText()
+  })
+
   app.addHook('onSend', async (req, reply) => {
     reply.header('Request-ID', req.id)
     // Immutable sizes set their own caching; everything else is never stored.
@@ -247,11 +253,33 @@ export function actorOf(req: FastifyRequest): Actor {
   return req.actor
 }
 
+/** Whether any text in what a caller sent, names of fields included, is like that. */
+function inText(v: unknown, like: (text: string) => boolean): boolean {
+  if (typeof v === 'string') return like(v)
+  return typeof v === 'object' && v !== null && !Buffer.isBuffer(v) && Object.entries(v).some(([k, x]) => like(k) || inText(x, like))
+}
+/** PostgreSQL cannot keep the character with the number 0. */
+const hasNul = (v: unknown) => inText(v, (t) => t.includes('\0'))
+/**
+ * Half of an emoji, left where a program cut a text by its length. Saved as text it becomes the
+ * replacement character by itself; inside JSON, PostgreSQL refuses it. So it always becomes that.
+ */
+const HALF = /\p{Surrogate}/u
+function mend(v: unknown): unknown {
+  if (typeof v === 'string') return v.replace(/\p{Surrogate}/gu, '\ufffd')
+  if (Array.isArray(v)) return v.map(mend)
+  if (typeof v !== 'object' || v === null || Object.getPrototypeOf(v) !== Object.prototype) return v
+  return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, mend(x)]))
+}
+const unusableText = () => badRequest('invalid_request', 'The text holds a character that cannot be saved.')
+
 export function parse<T>(schema: ZodType<T>, value: unknown): T {
   const r = schema.safeParse(value)
   if (!r.success) {
     const issue = r.error.issues[0]
     throw badRequest('invalid_request', issue ? `${issue.path.join('.') || 'body'}: ${issue.message}` : 'Invalid request.')
   }
-  return r.data
+  // After the check above, which keeps what is walked here small.
+  if (hasNul(r.data)) throw unusableText()
+  return inText(r.data, (t) => HALF.test(t)) ? (mend(r.data) as T) : r.data
 }

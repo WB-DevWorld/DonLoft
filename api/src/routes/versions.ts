@@ -111,11 +111,11 @@ export const versionRoutes =
           await requireRole(q, actor, req.params.scopeId, 'viewer')
           const file = await liveEntry(q, req.params.scopeId, req.params.itemId, member(actor, 'viewer'))
           if (file.kind !== 'file') throw notFound()
-          const after = decodeCursor(p.cursor)
+          const after = decodeCursor(p.cursor, z.tuple([z.number().int().min(0)]))
           const r = await q.query<VersionRow>(
             `${VERSION_SELECT} WHERE v.scope_id = $1 AND v.file_id = $2 AND v.removed_at IS NULL AND ($3::bigint IS NULL OR v.sequence < $3::bigint)
              ORDER BY v.sequence DESC LIMIT $4`,
-            [file.scope_id, file.id, after ? Number(after[0]) : null, p.limit + 1],
+            [file.scope_id, file.id, after?.[0] ?? null, p.limit + 1],
           )
           const rows = r.rows.slice(0, p.limit)
           const last = rows.at(-1)

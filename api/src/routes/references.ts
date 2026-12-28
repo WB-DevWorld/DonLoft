@@ -4,7 +4,7 @@ import { actorOf, parse, type Deps } from '../app.ts'
 import { requireRole } from '../auth.ts'
 import type { Queryable } from '../db.ts'
 import { member } from '../departments.ts'
-import { decodeCursor, encodeCursor, liveEntry } from '../entries.ts'
+import { AfterTime, decodeCursor, encodeCursor, liveEntry } from '../entries.ts'
 import { ApiError, badRequest, conflict, notFound } from '../errors.ts'
 import { liveVersion } from './versions.ts'
 
@@ -36,7 +36,6 @@ const Query = z.object({
   cursor: z.string().min(1).max(4096).optional(),
   limit: z.coerce.number().int().min(1).max(200).default(50),
 })
-const After = z.tuple([z.string().regex(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{6}Z$/), z.uuid()])
 /** Records one file can be used by. */
 const MAX_PER_FILE = 200
 
@@ -151,9 +150,7 @@ export const referenceRoutes =
     app.get<{ Params: S; Querystring: Record<string, string> }>('/scopes/:scopeId/references', async (req) => {
       const actor = actorOf(req)
       const p = parse(Query, req.query)
-      const c = decodeCursor(p.cursor)
-      const after = c && After.safeParse(c)
-      if (after && !after.success) throw badRequest('invalid_cursor', 'This page link is no longer valid.')
+      const after = decodeCursor(p.cursor, AfterTime)
       return db.tx(async (q) => {
         // For the app: what it uses other people's files for is not for whoever connected it.
         if (!actor.app) throw notFound()
@@ -169,8 +166,8 @@ export const referenceRoutes =
             p.record ?? null,
             p.fileId ?? null,
             p.receivedId ?? null,
-            after?.data?.[0] ?? null,
-            after?.data?.[1] ?? null,
+            after?.[0] ?? null,
+            after?.[1] ?? null,
             p.limit + 1,
           ],
         )
