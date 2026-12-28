@@ -933,6 +933,7 @@ export function itemOf(e: Entry, history?: Revision[], whose?: Partial<Whose>): 
     ...(e.sensitive ? { sensitive: e.sensitive } : {}),
     ...(e.department ? { department: true } : {}),
     ...(space === 'cetech' && e.actions ? { edit: e.actions.includes('manage') } : {}),
+    ...(e.deliveries ? { sent: e.deliveries } : {}),
     grants: e.sharedWith?.map((name) => ({ email: name, role: 'Viewer' as const })),
     ...(e.review
       ? {
@@ -1791,8 +1792,9 @@ export async function run(s: RemoteSession, entries: Map<string, Entry>, ops: Op
         for (const i of await s.api.invites(s.scope, fileId))
           if (i.state === 'pending') await s.api.withdrawInvite(s.scope, fileId, i.id)
         // Asked for again: this browser's list may miss an app that got the file elsewhere.
-        for (const h of (await s.api.item(s.scope, fileId)).handoffs ?? [])
-          await s.api.endHandoff(s.scope, h.id)
+        const now = await s.api.item(s.scope, fileId)
+        for (const h of now.handoffs ?? []) await s.api.endHandoff(s.scope, h.id)
+        if (now.deliveries) await s.api.leaveSentLinks(s.scope, fileId)
         break
       }
       case 'endHandoff':

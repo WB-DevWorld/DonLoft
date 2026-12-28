@@ -132,7 +132,7 @@ try {
     false,
   )
   await shot(ama, 'share-folder')
-  await ama.click('dialog[open] >> text=Anyone with the link')
+  await ama.click('dialog[open] >> text=The first person who opens the link')
   await ama.click('dialog[open] button:has-text("Create link")')
   const link = await ama.inputValue('dialog[open] input[aria-label="Invitation link"]')
   await ama.click('dialog[open] >> text=Done')

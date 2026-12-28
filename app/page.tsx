@@ -53,6 +53,7 @@ import RemotePeople from '../components/RemotePeople'
 import SensitiveDialog from '../components/SensitiveDialog'
 import { departmentOf } from '../lib/departments'
 import DepartmentDialog from '../components/DepartmentDialog'
+import SendPanel, { SendWays, SentLinks, waysFor } from '../components/Send'
 import ReviewLinks from '../components/ReviewLinks'
 import PageSettings from '../components/PageSettings'
 import { ReportDialog } from '../components/Report'
@@ -1886,9 +1887,43 @@ export default function Home() {
           }}
         />
       )}
+      {connected &&
+        (mode === 'send' || mode === 'invite') &&
+        remote.current &&
+        acting.length > 0 && (
+          <SendPanel
+            session={remote.current}
+            chosen={acting}
+            way={waysFor(acting).includes(mode) ? mode : 'invite'}
+            change={(w) =>
+              ask(
+                w,
+                acting.map((x) => x.id),
+              )
+            }
+            people={
+              entries.current.get(acting[0].id) && (
+                <RemotePeople
+                  department={departmentOf(items, acting[0].id)?.name}
+                  session={remote.current}
+                  entry={entries.current.get(acting[0].id)!}
+                  item={acting[0]}
+                  notify={notify}
+                  changed={() => void reload().catch(() => {})}
+                />
+              )
+            }
+            manage={() => ask('share', [acting[0].id])}
+            notify={notify}
+            changed={() => void reload().catch(() => {})}
+            close={closeAction}
+          />
+        )}
       {mode &&
         mode !== 'sensitive' &&
         mode !== 'department' &&
+        mode !== 'send' &&
+        mode !== 'invite' &&
         !(connected && mode === 'peer') &&
         (mode === 'new' || acting.length > 0) && (
           <Actions
@@ -1916,6 +1951,25 @@ export default function Home() {
                   name={acting[0].publishedName || acting[0].name}
                   picture={category(acting[0]) === 'Images'}
                   notify={notify}
+                />
+              ) : undefined
+            }
+            sent={
+              connected && remote.current && acting[0]?.sent ? (
+                <SentLinks
+                  session={remote.current}
+                  itemId={acting[0].id}
+                  notify={notify}
+                  changed={() => void reload().catch(() => {})}
+                />
+              ) : undefined
+            }
+            ways={
+              connected && !publicView && acting[0] ? (
+                <SendWays
+                  ways={waysFor(acting)}
+                  now="publish"
+                  change={(w) => ask(w, [acting[0].id])}
                 />
               ) : undefined
             }
@@ -1983,7 +2037,7 @@ export default function Home() {
           }}
           onShare={() => {
             show('')
-            ask('share', [active.id])
+            ask(connected ? 'send' : 'share', [active.id])
           }}
           onStar={() => star(active)}
           // A connected file's history says what is there already: no editing before it is known.

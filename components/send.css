@@ -1,0 +1,104 @@
+.snd-ways {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 13px;
+  background: var(--soft);
+}
+.snd-ways button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 44px;
+  padding: 6px;
+  border-radius: 10px;
+  font-size: 0.875rem;
+  font-weight: 560;
+  color: var(--text);
+}
+.snd-ways button[aria-pressed='true'] {
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 1px 4px #152c4924;
+}
+.snd-ways svg {
+  flex: none;
+}
+.snd-form,
+.snd-made {
+  padding: 16px 0;
+  outline: none;
+}
+.snd-form > p,
+.snd-made > p,
+.snd-sent p {
+  color: var(--text);
+}
+.snd-made > p,
+.snd-sent p {
+  margin-top: 5px;
+}
+.snd-go {
+  display: flex;
+  gap: 10px;
+  margin: 16px 0;
+}
+.snd-go .btn.primary {
+  flex: 1;
+  min-height: 46px;
+}
+.snd-form textarea {
+  width: 100%;
+  resize: vertical;
+  font: inherit;
+}
+.snd-form .textbtn {
+  padding: 0;
+  text-decoration: underline;
+}
+.snd-link {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+.snd-link input {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+.snd-link .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  text-decoration: none;
+}
+.snd-left {
+  margin-top: 14px;
+  padding: 11px 13px;
+  border-radius: 10px;
+  background: var(--accent);
+}
+.snd-left ul {
+  margin: 5px 0 0;
+  padding-left: 18px;
+}
+.snd-sent {
+  padding: 13px 0;
+}
+.snd-sent + .snd-sent {
+  border-top: 1px solid var(--line);
+}
+.snd-sent strong,
+.snd-left {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 480px) {
+  .snd-ways button {
+    flex-direction: column;
+    gap: 3px;
+    font-size: 0.8rem;
+  }
+}

@@ -29,6 +29,7 @@ import { mediaFor } from '../renditions.ts'
 import { assertSafe } from '../safety.ts'
 import { handoffsFor } from './handoffs.ts'
 import { linksFor } from './links.ts'
+import { deliveriesHolding } from '../delivery-ends.ts'
 import { blockedIn } from '../takedown.ts'
 import { commit, reserve } from '../quota.ts'
 import { labelOf } from '../sensitive.ts'
@@ -42,6 +43,8 @@ export async function decorate(q: Queryable, scopeId: string, principalId: strin
     marks.set(id, { ...(marks.get(id) ?? { starred: false, color: null, tags: [] }), ...l })
   for (const [id, handoffs] of await handoffsFor(q, scopeId, ids))
     marks.set(id, { ...(marks.get(id) ?? { starred: false, color: null, tags: [] }), handoffs })
+  for (const [id, deliveries] of await deliveriesHolding(q, scopeId, ids))
+    marks.set(id, { ...(marks.get(id) ?? { starred: false, color: null, tags: [] }), deliveries })
   for (const [id, takenDown] of await blockedIn(q, scopeId, 'file', ids))
     marks.set(id, { ...(marks.get(id) ?? { starred: false, color: null, tags: [] }), takenDown })
   return marks

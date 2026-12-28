@@ -279,8 +279,8 @@ try {
       await look('file menu')
       await page.keyboard.press('Escape')
       for (const item of [
-        'Share',
-        'Publish',
+        'Send',
+        'Manage access',
         'Inspect file',
         'Details & tags',
         'Move',

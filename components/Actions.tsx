@@ -54,6 +54,8 @@ export type Action =
   | 'rename'
   | 'move'
   | 'copy'
+  | 'send'
+  | 'invite'
   | 'share'
   | 'publish'
   | 'peer'
@@ -80,6 +82,10 @@ type Props = {
   people?: React.ReactNode
   /** Connected mode: the file's review links on the server, in place of the local one. */
   links?: React.ReactNode
+  /** Connected mode: links with several files that hold it. */
+  sent?: React.ReactNode
+  /** Connected mode: the other ways to send it, above the public page. */
+  ways?: React.ReactNode
   /** Connected mode: how the file's public page is found and shown. */
   page?: React.ReactNode
 }
@@ -109,6 +115,8 @@ export function Actions({
   collections = [],
   people,
   links,
+  sent,
+  ways,
   page,
 }: Props) {
   const x = chosen[0],
@@ -133,8 +141,10 @@ export function Actions({
     rename: 'Rename',
     move: 'Move to',
     copy: 'Copy to',
+    send: 'Send',
+    invite: 'Send',
     share: 'Manage access',
-    publish: x?.publicId ? 'Manage publication' : 'Publish',
+    publish: ways ? 'Send' : x?.publicId ? 'Manage publication' : 'Publish',
     peer: 'Use in another app',
     purge: 'Delete forever?',
     details: 'Details',
@@ -403,6 +413,7 @@ export function Actions({
           kept.length > 0,
           true,
         )}
+      {mode === 'publish' && ways}
       {(mode === 'share' || mode === 'publish') && (
         <AccessInspector
           key={mode + x.id}
@@ -415,6 +426,7 @@ export function Actions({
           close={close}
           people={people}
           links={links}
+          sent={sent}
           page={page}
         />
       )}
@@ -672,8 +684,9 @@ function AccessInspector({
   close,
   people,
   links,
+  sent,
   page,
-}: Pick<Props, 'patch' | 'saving' | 'settled' | 'close' | 'people' | 'links' | 'page'> & {
+}: Pick<Props, 'patch' | 'saving' | 'settled' | 'close' | 'people' | 'links' | 'sent' | 'page'> & {
   item: Item
   publishOnly: boolean
   collections: Collection[]
@@ -845,6 +858,7 @@ function AccessInspector({
             </section>
           )}
 
+          {!x.folder && !x.sensitive && sent}
           {!x.folder && !x.sensitive && links}
           {!x.folder && x.sensitive && (
             <section aria-label="Links">
@@ -1045,7 +1059,9 @@ function AccessInspector({
               ? 'Publish version ' +
                 current +
                 ' to a fixed download page. Future edits stay off the page until you publish them.'
-              : 'Not published. Choose Publish in the file’s menu to put one version on a public page.'}
+              : connected
+                ? 'Not published. Choose Send in the file’s menu, then Publish, to put one version on a public page.'
+                : 'Not published. Choose Publish in the file’s menu to put one version on a public page.'}
           </p>
         )}
         {publishOnly && !!x.publicId && (pinned !== current || renamed) && (

@@ -920,9 +920,13 @@ function FileDialog({
                 </Tool>
               )}
               {allowManage && !previous && (
-                <button className="pv-primary pv-share" aria-label="Share" onClick={onShare}>
+                <button
+                  className="pv-primary pv-share"
+                  aria-label={connected ? 'Send' : 'Share'}
+                  onClick={onShare}
+                >
                   <Share2 />
-                  <span>Share</span>
+                  <span>{connected ? 'Send' : 'Share'}</span>
                 </button>
               )}
             </div>

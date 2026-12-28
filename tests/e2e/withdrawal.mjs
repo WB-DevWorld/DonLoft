@@ -152,7 +152,8 @@ try {
   await owner.click('dialog[open] >> text=Done')
   // A page that could not be published says why inside the dialog, until it is read.
   await owner.click('button[aria-label="Actions for offer.txt"]')
-  await owner.click('.popup >> text="Publish"')
+  await owner.click('.popup >> text="Send"')
+  await owner.click('dialog[open] .snd-ways >> text=Publish')
   await owner.route(API + '/**', (r) => r.abort())
   await owner.click('dialog[open] button:has-text("Publish v1")')
   await owner.waitForSelector('dialog[open] .toast >> text=DonLoft did not answer')

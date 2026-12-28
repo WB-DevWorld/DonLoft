@@ -87,6 +87,8 @@ export type Item = {
   tags?: string[]
   apps?: string[]
   appUses?: AppUse[]
+  /** How many links with several files hold it now. */
+  sent?: number
   note?: string
   /** What DonLoft's staff say about blocking it from being shared. */
   takenDown?: import('./api').Blocked

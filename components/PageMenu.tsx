@@ -26,6 +26,7 @@ import {
   LogOut,
   PenLine,
   RotateCcw,
+  Send,
   Settings,
   Star,
   Trash2,
@@ -257,17 +258,20 @@ export function PageMenu(p: {
               {!cur.from && !publicView && (
                 <>
                   <hr />
-                  {cur.folder &&
-                    connected &&
-                    menuBtn(<UsersRound />, p.shared ? 'Manage access' : 'Share', () =>
-                      p.ask('share', [cur.id]),
-                    )}
+                  {connected && (
+                    <>
+                      {menuBtn(<Send />, 'Send', () => p.ask('send', [cur.id]))}
+                      {menuBtn(<UsersRound />, 'Manage access', () => p.ask('share', [cur.id]))}
+                    </>
+                  )}
                   {!cur.folder && (
                     <>
-                      {menuBtn(<UsersRound />, p.shared ? 'Manage access' : 'Share', () =>
-                        p.ask('share', [cur.id]),
-                      )}
+                      {!connected &&
+                        menuBtn(<UsersRound />, p.shared ? 'Manage access' : 'Share', () =>
+                          p.ask('share', [cur.id]),
+                        )}
                       {!cur.sensitive &&
+                        (!connected || cur.publicId) &&
                         menuBtn(<Globe2 />, cur.publicId ? 'Manage publication' : 'Publish', () =>
                           p.ask('publish', [cur.id]),
                         )}

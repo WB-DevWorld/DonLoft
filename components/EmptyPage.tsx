@@ -36,7 +36,7 @@ export function emptyWords(
           : tab === 'By me'
             ? {
                 title: 'You haven’t shared anything yet',
-                text: 'Open a file’s menu in Private and choose Share.',
+                text: `Open a file’s menu in Private and choose ${connected ? 'Send' : 'Share'}.`,
               }
             : tab === 'With apps'
               ? {
@@ -46,9 +46,9 @@ export function emptyWords(
               : {
                   title: 'Nothing shared yet',
                   text: team
-                    ? 'A file appears here once someone outside the workspace opens your invitation, or while it has a review link.'
+                    ? 'A file appears here once someone outside the workspace opens your invitation, or while it has a link.'
                     : connected
-                      ? 'Files people share with you appear here. A file you share appears once someone opens your invitation, or while it has a review link.'
+                      ? 'Files people share with you appear here. A file you send appears while its link works, or once someone opens your invitation.'
                       : 'Files you share, and files people share with you, appear here.',
                 }),
       }
@@ -56,7 +56,9 @@ export function emptyWords(
       return {
         icon: <Globe2 />,
         title: 'Nothing is public',
-        text: 'To publish one version of a file, open its menu in Private and choose Publish.',
+        text: connected
+          ? 'To publish one version of a file, open its menu in Private, choose Send and then Publish.'
+          : 'To publish one version of a file, open its menu in Private and choose Publish.',
       }
     case 'Recent':
       return {

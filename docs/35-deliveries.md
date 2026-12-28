@@ -2,11 +2,25 @@
 
 A delivery is up to 200 files, or a folder, in one link that opens without an account. It is for sending finished work: whoever opens it sees one page with every file and can take one, or all as a ZIP. Server: `api/src/deliveries.ts`, `api/src/routes/deliveries.ts`, `api/src/zip.ts`. Tables: `delivery` and `delivery_item`, migration 0077. Every address is in the [API document](06-api.yaml), under "Deliveries".
 
+## How people send
+
+**Send** is in the menu of a file or folder, in the bar for a selection, and on an open file (`components/Send.tsx`). It has three ways, and nothing else to learn first:
+
+| Way | Who gets in | For |
+| --- | --- | --- |
+| Send a link | Anyone with the link, no account | One file, several, or a folder: a delivery |
+| Invite a person | One person, signed in | One file or folder ([sharing](33-sharing.md)) |
+| Publish | Everyone, on a public page | One file |
+
+A sensitive document only offers "Invite a person". Review links, for comments or for following later changes, are in Manage access, and Send points there. "Anyone with the link" used to be the name of an invitation that only the first person could use; that one is now called "The first person who opens the link".
+
+Pressing "Create link" again after a lost answer finds the same link. A file in a live delivery counts as shared: its entry says in how many (`deliveries`), Manage access lists them, and Make private takes the file out of all of them.
+
 ## What is fixed when it is sent
 
 - **The exact version, name and folder of each file.** A newer version, a new name or a file added to the folder later never changes a delivery. To send something newer, send again.
 - A folder means what is in it at that moment, with its folders inside. A folder with more than 200 files is refused; nothing is left out silently.
-- Files that may not leave are left out, and the answer names each one with the reason (`leftOut`): marked as an identity, money or legal document, still being checked, or blocked. The sender must be told. If nothing remains, nothing is sent.
+- Files that may not leave are left out, and the answer names each one with the reason (`leftOut`): marked as an identity, money or legal document, still being checked, or blocked. The Send panel shows them. A single file or folder that may not leave is refused, and if nothing remains, nothing is sent.
 
 ## What the sender chooses
 

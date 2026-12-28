@@ -209,10 +209,10 @@ export default function RemotePeople({ session, entry, item, department, notify,
                 }}
               />
               <span>
-                Anyone with the link
+                The first person who opens the link
                 <small>
-                  The first person to sign in with the link gets the {folder ? 'folder' : 'file'},
-                  whoever it is.
+                  For when you do not know the email. Whoever signs in with the link first gets the{' '}
+                  {folder ? 'folder' : 'file'}, and nobody after them.
                 </small>
               </span>
             </label>
@@ -428,8 +428,8 @@ export default function RemotePeople({ session, entry, item, department, notify,
               {i.label}
               <small>
                 {ROLES[i.role].toLowerCase()},{' '}
-                {i.email ? 'only this email can open it' : 'anyone with the link, once'}, not used
-                yet, ends {day(i.expiresAt)}
+                {i.email ? 'only this email can open it' : 'the first person with the link'}, not
+                used yet, ends {day(i.expiresAt)}
                 {i.emailed && ' · ' + MAIL[i.emailed]}
               </small>
             </span>
@@ -453,7 +453,9 @@ export default function RemotePeople({ session, entry, item, department, notify,
           <p className="muted">
             {team
               ? 'Nobody outside the workspace can open it here.'
-              : `Only you can open this ${folder ? 'folder' : 'file'} here.`}
+              : item.sent || item.link || item.publicId
+                ? 'Nobody has access by name.'
+                : `Only you can open this ${folder ? 'folder' : 'file'} here.`}
           </p>
         )}
       </section>
