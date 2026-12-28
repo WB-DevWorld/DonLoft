@@ -1,5 +1,5 @@
 import type { Metadata } from 'next'
-import { BACKUP_DAYS, CLOSING_DAYS, LEGAL, type Section } from '../details'
+import { BACKUP_DAYS, KEPT_DELETED_DAYS, CLOSING_DAYS, LEGAL, type Section } from '../details'
 import { LegalPage } from '../LegalPage'
 
 export const metadata: Metadata = {
@@ -76,7 +76,7 @@ const sections: Section[] = [
         'AccessLobby, for sign-in and your account identity.',
         'Hetzner Online GmbH (Germany), which hosts our servers and database.',
         'Cloudflare, which delivers the website and protects it from attacks.',
-        '[STORAGE PROVIDER], which stores the files you upload (encrypted at rest).',
+        'Backblaze, which stores the files you upload (encrypted at rest).',
         '[EMAIL PROVIDER], which delivers the emails DonLoft sends: invitations, notices you ask for, and messages about closing your account.',
       ],
       'We may also disclose data when the law requires it, to protect people from harm, or as part of a merger or sale of the business, in which case this notice continues to protect your data.',
@@ -96,6 +96,7 @@ const sections: Section[] = [
       [
         'Files and their versions: until you delete them. The owner of a workspace can also set a limit on how long earlier versions stay.',
         'Items in Trash: deleted for good 30 days after you trash them, unless the Storage page shows another time, or sooner if you empty Trash.',
+        `Deleted files: for up to ${KEPT_DELETED_DAYS} more days our storage provider keeps them locked away, so that we can undo a serious mistake or an attack. Nobody can open them in DonLoft during that time.`,
         'Temporary files an app stores in its own space: until the time the app set.',
         `Database backups: 14 days on our server, and up to ${BACKUP_DAYS} days in a protected copy elsewhere. They hold records, such as names of files and who could open them, not the files. If we ever restore one, accounts that were closed stay closed.`,
         'Sign-in sessions: until you sign out or they expire.',

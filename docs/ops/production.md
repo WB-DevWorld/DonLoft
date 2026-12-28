@@ -33,14 +33,15 @@ Each gate needs evidence, not a promise.
    Evidence: sign-in, Join, refusal without a grant, both sign-outs, back-channel logout pass on
    staging first. Team workspaces and connected apps also need a newer AccessLobby release than the
    14 December one its production runs; everything else works without it.
-3. **Object storage**: a private, encrypted bucket and a key limited to that bucket.
+3. **Object storage**: a private, encrypted bucket and a key limited to that bucket, made in one step together
+   with gate 4 ([production storage](production-storage.md)).
    Evidence: the S3 adapter tests pass against it, and an upload/download round trip on staging.
 4. **Backups off the server**: built (`deploy/backup/offsite.sh`), needs its bucket. Make a second
    private bucket with encryption on, a rule that removes files after 90 days (every version gone within 97 days, because [old copies of
    moved files](storage.md#several-storages-at-once) stay that long), and versioning or object
    lock. Its key may list, read and write files in that bucket, and must not delete. The
    backup service then copies every backup there and restores one copy a week into a scratch
-   database. Evidence: `/health/backups` says `"offsite":"ok"`, or `offsite.sh check` passes.
+   database. Evidence: `offsite.sh ready` passes in the `backup` container, and later `/health/backups` says `"offsite":"ok"`, or `offsite.sh check` passes.
 5. **Legal pages approved**: placeholders in `app/legal/details.ts` filled and `DRAFT = false`.
 6. **Domain and DNS**: production host in Cloudflare (proxied), certificate issued by Dokploy.
 7. **Monitoring**: built (`.github/workflows/production-smoke.yml`). After the first deploy, set the

@@ -32,6 +32,7 @@ s3() {
   RCLONE_CONFIG=/dev/null RCLONE_CONFIG_T_TYPE=s3 RCLONE_CONFIG_T_PROVIDER=Other RCLONE_CONFIG_T_ENDPOINT=$BACKUP_S3_ENDPOINT \
     RCLONE_CONFIG_T_ACCESS_KEY_ID=test RCLONE_CONFIG_T_SECRET_ACCESS_KEY=testsecret RCLONE_CONFIG_T_REGION=us-east-1 rclone "$@"
 }
+says() { grep -q -- "$1" /tmp/out || fail "expected: $1"; echo "ok   says: $1"; }
 copies() { offsite.sh list | wc -l; }
 
 sql -c "create table note (id int primary key, body text)" -c "insert into note values (1, 'kept')"
@@ -39,13 +40,24 @@ sql -c "create table note (id int primary key, body text)" -c "insert into note 
 loop
 is "a bucket that does not exist is reported" "$(published status) $(published offsite)" "failing failing"
 s3 mkdir t:offsite-test
+refuses "a bucket that forgets what is written over is refused" "FAIL the bucket keeps a file that is written over" offsite.sh ready
+s3 backend versioning t:offsite-test Enabled >/dev/null
+# The test server's only key may do everything, so the last point must fail; what a refusal looks like is
+# tried with a stand-in for rclone that refuses to delete, as the provider does.
+refuses "a key that can delete for good is refused" "FAIL this key cannot delete anything for good" offsite.sh ready
+says "ok   the bucket keeps a file that is written over"
+mkdir -p /tmp/nodelete
+printf '#!/bin/sh\ncase " $* " in *" deletefile "*) echo AccessDenied >&2; exit 1 ;; esac\nexec %s "$@"\n' "$(command -v rclone)" >/tmp/nodelete/rclone
+chmod +x /tmp/nodelete/rclone
+passes "a key without that right passes" env PATH="/tmp/nodelete:$PATH" offsite.sh ready
+is "with all four points" "$(grep -c '^ok   ' /tmp/out)" 4
 refuses "a restore check without copies fails" "there are no copies" offsite.sh check
 rm -f "$BACKUP_DIR/OFFSITE_CHECK_FAILED"
 
 loop
 is "the loop copies the backup and restores the copy" "$(published status) $(published offsite)" "ok ok"
 is "one copy is there" "$(copies)" 1
-is "with its checksum and fingerprints" "$(s3 lsf t:offsite-test/donloft | wc -l)" 3
+is "with its checksum and fingerprints" "$(s3 lsf t:offsite-test/donloft --include 'donloft-*' | wc -l)" 3
 
 sleep 1
 sql -c "insert into note values (2, 'newer')"

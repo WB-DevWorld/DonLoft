@@ -18,6 +18,7 @@ trap cleanup EXIT
 sed -E -e "s#^DONLOFT_SECRETS_KEY=\$#DONLOFT_SECRETS_KEY=$(openssl rand -hex 32)#" \
   -e "s#^DONLOFT_MEDIA_SIGNING_SECRET=\$#DONLOFT_MEDIA_SIGNING_SECRET=$(openssl rand -hex 32)#" \
   -e 's#^SITE_HOST=$#SITE_HOST=app.example.com#' -e "s#^POSTGRES_PASSWORD=\$#POSTGRES_PASSWORD=$(openssl rand -hex 16)#" \
+  -e 's#^DONLOFT_S3_KEEP_DELETED=1$#DONLOFT_S3_KEEP_DELETED=#' `# the throwaway key may do everything; tested in api/tests/s3.test.ts` \
   -e 's#^DONLOFT_S3_BUCKET=$#DONLOFT_S3_BUCKET=files#' -e 's#^BACKUP_S3_BUCKET=$#BACKUP_S3_BUCKET=backups#' \
   -e 's#^(DONLOFT|BACKUP)_S3_ENDPOINT=$#\1_S3_ENDPOINT=http://storage:7070#' -e 's#^(DONLOFT|BACKUP)_S3_REGION=$#\1_S3_REGION=us-east-1#' \
   -e 's#^(DONLOFT|BACKUP)_S3_ACCESS_KEY_ID=$#\1_S3_ACCESS_KEY_ID=test#' \

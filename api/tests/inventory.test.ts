@@ -147,4 +147,36 @@ describe('storage report', () => {
     const [r] = await takeInventory(t.db, store, undefined, later())
     assert.deepEqual(r, { ...NONE, account: 'b', objects: 2, bytes: 10, leftovers: 1, leftoverBytes: 5, hidden: 1, hiddenBytes: 3, unfinished: 1 })
   })
+
+  test('files deleted by mistake come back with one command', { skip: !process.env.TEST_S3_ENDPOINT || !process.env.TEST_DATABASE_URL }, async () => {
+    const endpoint = process.env.TEST_S3_ENDPOINT!
+    const credentials = { accessKeyId: 'test', secretAccessKey: 'testsecret' }
+    const Bucket = `back-${randomUUID().slice(0, 8)}`
+    const client = new S3Client({ region: 'us-east-1', endpoint, forcePathStyle: true, credentials })
+    await client.send(new CreateBucketCommand({ Bucket }))
+    await client.send(new PutBucketVersioningCommand({ Bucket, VersioningConfiguration: { Status: 'Enabled' } }))
+    const store = s3Store({ account: 's3-primary', bucket: Bucket, region: 'us-east-1', endpoint, ...credentials, forcePathStyle: true, keepDeleted: true })
+    const t = await withFiles(store)
+    await t.save('a.txt', Buffer.from('hello'))
+    await t.save('b.txt', Buffer.from('other'))
+    const files = await t.locators()
+    for (const f of files) await store.remove(f)
+    const unknown = `content/${t.scope}/${randomUUID()}`
+    await store.put(unknown, Buffer.from('deleted by its owner'))
+    await store.remove(unknown)
+    const run = () =>
+      new Promise<{ code: unknown; out: string }>((done) =>
+        execFile(process.execPath, ['--import', 'tsx', 'src/storage-cli.ts', 'bring-back'],
+          { env: { ...process.env, DATABASE_URL: t.url, DONLOFT_S3_BUCKET: Bucket, DONLOFT_S3_ENDPOINT: endpoint, DONLOFT_S3_REGION: 'us-east-1', DONLOFT_S3_PATH_STYLE: '1',
+            DONLOFT_S3_ACCESS_KEY_ID: 'test', DONLOFT_S3_SECRET_ACCESS_KEY: 'testsecret', DONLOFT_S3_KEEP_DELETED: '1' } },
+          (e, out, err) => done({ code: e?.code ?? 0, out: out + err })))
+    assert.deepEqual(await run(), { code: 0, out: 'Brought back: 2. Run "report" now: it compares every size.\n' })
+    for (const f of files) assert.equal(await store.size(f), 5)
+    assert.equal(await store.size(unknown), null, 'what people deleted stays deleted')
+    // An object the provider no longer has either is named, and the command says it failed.
+    await store.destroy!(files[0]!)
+    const second = await run()
+    assert.equal(second.code, 1)
+    assert.match(second.out, new RegExp(`No earlier copy: s3-primary ${files[0]}\\nBrought back: 0`))
+  })
 })

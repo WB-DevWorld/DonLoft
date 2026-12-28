@@ -4,6 +4,15 @@ What changed for people, newest first. DonLoft has **no public release**: everyt
 
 ## Not released
 
+### 28 December 2026
+
+**Added**
+- With object storage, files deleted for good stay locked away at the storage provider for 30 days, so a serious mistake or an attack can be undone. Nobody can open them meanwhile. Off until DonLoft has its storage
+- One script makes the storage for production ([guide](docs/ops/production-storage.md))
+
+**Fixed**
+- A database restore that fails no longer writes people's data into the log
+
 ### 26 December 2026
 
 **Added**
