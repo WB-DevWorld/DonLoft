@@ -293,7 +293,8 @@ test('links with several files count as sent, opened and answered; one thing ans
   assert.deepEqual(await week(), [1, 1, 3])
 
   const names = (text: string) => [...text.matchAll(/'([a-z]+\.[a-z]+)'/g)].map((m) => m[1]).sort()
-  const index = await w.db.query<{ indexdef: string }>(`SELECT indexdef FROM pg_indexes WHERE indexname = 'activity_sending'`)
+  // Only this schema's index: the list of all of them breaks while another test drops its own.
+  const index = await w.db.query<{ indexdef: string }>(`SELECT pg_get_indexdef('activity_sending'::regclass) AS indexdef`)
   assert.deepEqual(names(index.rows[0]!.indexdef), names(SENT + ANSWERED), 'the index holds what the totals read')
   await w.close()
 })

@@ -120,7 +120,6 @@ Older and technical decisions: [technical decisions](../knowledge/TECHNICAL_DECI
 
 ## Outstanding
 
-- One API test failed once on 28 December on a test machine, while browser tests had just run there. Its name was not kept. Every full run after it passed. If it happens again, keep the error text.
 - Payments are not built: plans have limits, no prices.
 - Uploaded files on staging's disk are not backed up; only the database is.
 - **Space on the shared staging server:** 16 GB free on 28 December, 16:04 UTC (Tool Tracker's reading). All teams keep to one plan in [AccessLobby issue 367](https://github.com/WB-DevWorld/AccessLobby/issues/367). The nightly clean-up removes every unused image, so going back on staging means building the older version again.
