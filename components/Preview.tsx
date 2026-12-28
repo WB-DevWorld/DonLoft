@@ -779,7 +779,11 @@ function FileDialog({
     )
     return (item.versions.find((v) => v.id === asked?.versionId) ?? latest(item))?.id ?? ''
   })
-  const reviewing = item.versions.find((v) => v.id === reviewId)
+  // The comments open on top of the preview, so the preview has to be open first: React runs the
+  // effects of a child before those of its parent.
+  const [ready, setReady] = useState(false)
+  useEffect(() => setReady(true), [])
+  const reviewing = ready ? item.versions.find((v) => v.id === reviewId) : undefined
   const annotate = annotations
     ? (v: Version) => {
         dialog.current

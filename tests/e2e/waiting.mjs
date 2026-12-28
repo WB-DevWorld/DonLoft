@@ -127,9 +127,17 @@ try {
     await page.mouse.move(200, 300)
     await page.mouse.move(240, 320)
   }
-  // What just opened gets its step in the history a moment later. A person is never faster than that.
+  // What just opened gets its step in the history a moment later, and a menu that closes for a
+  // dialog may take its own out first. So the step has to stay for a third of a second before Back
+  // is pressed. A person is never faster than that.
   const backCloses = async (page) => {
-    await page.waitForFunction(() => history.state?.layers)
+    await page.waitForFunction(() => {
+      const now = Date.now()
+      if (!history.state?.layers) window.stepSince = undefined
+      else window.stepSince ??= now
+      return now - (window.stepSince ?? now) > 330
+    })
+    await page.evaluate(() => (window.stepSince = undefined))
     await page.goBack()
   }
   const waits = (page, text) => page.locator('.wt li', { hasText: text })
@@ -255,9 +263,13 @@ try {
   await waits(ama, 'A comment on march.txt waits for an answer').waitFor()
   await ama.click('button[aria-label^="See comments"]')
   await ama.waitForSelector('dialog[open] >> text=Is this final?')
+  // They are on top of the file, and Back closes them first and the file after that.
+  await ama.click('button[aria-label="Back to preview"]', { trial: true })
   await shot(ama, 'waiting-comment')
-  await ama.goBack()
-  await ama.goBack()
+  await backCloses(ama)
+  await ama.waitForSelector('dialog[open] >> text=Is this final?', { state: 'detached' })
+  await ama.click('dialog[open] button:has-text("Annotate")', { trial: true })
+  await backCloses(ama)
   await ama.waitForSelector('dialog[open]', { state: 'detached' })
   await ama.waitForSelector('h1:has-text("Welcome")')
   await ama.click('button[aria-label^="Take off this list"]')

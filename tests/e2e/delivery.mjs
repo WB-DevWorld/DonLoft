@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os'
 import { extname, join, resolve } from 'node:path'
 import assert from 'node:assert/strict'
 import { unzipSync } from 'fflate'
-import { browserType, isFault, savedName } from './browser.mjs'
+import { browserType, isFault, ownAnswers, savedName } from './browser.mjs'
 import { cspWithApi } from '../../scripts/csp.mjs'
 
 // Where to put screenshots, when asked for.
@@ -73,7 +73,11 @@ try {
   browser = await browserType.launch()
   const errors = []
   async function person(name, viewport = { width: 1280, height: 800 }) {
-    const context = await browser.newContext({ viewport, deviceScaleFactor: SHOTS ? 2 : 1 })
+    const context = await browser.newContext({
+      viewport,
+      deviceScaleFactor: SHOTS ? 2 : 1,
+      ...ownAnswers,
+    })
     const page = await context.newPage()
     page.setDefaultTimeout(12000)
     page.on('pageerror', (e) => isFault(e) && errors.push(name + ': ' + e))
