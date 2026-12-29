@@ -1,4 +1,4 @@
-# Release a6adaaa0701c52db700f17d70a828df1f467e680. Written by deploy/release/release.mjs: do not edit.
+# Release 575ce5ae80c0ee942a66ab90c6638a7ab97d60d5. Written by deploy/release/release.mjs: do not edit.
 # DonLoft staging as a Dokploy "Docker Compose" service.
 #
 # Dokploy settings:
@@ -33,7 +33,7 @@ services:
       retries: 20
 
   api:
-    image: ghcr.io/wb-devworld/donloft@sha256:933e3b62d53c43b89d0aaf535a09df1d2f7074bfdfec11c8fd6547decbf1dfc9
+    image: ghcr.io/wb-devworld/donloft@sha256:5bd39ad15e69cbcce57ccb0472013ce133ac84191c611ccf7bb571351cfb58a9
     restart: unless-stopped
     logging: *logging
     depends_on:
@@ -60,12 +60,17 @@ services:
       # Everyone let into this closed site may connect apps. Production must name people instead.
       DONLOFT_APP_DEVELOPERS: ${DONLOFT_APP_DEVELOPERS:-*}
       DONLOFT_SHARED_APPS: ${DONLOFT_SHARED_APPS:-}
-      # Set by the same switch that starts the scanner below, or to a scanner elsewhere.
-      DONLOFT_SCANNER: ${DONLOFT_SCANNER:-${COMPOSE_PROFILES:+scanner:3310}}
+      # The switch that starts the scanner and the document service below also tells the API about them
+      # (api/src/config.ts). DONLOFT_SCANNER is only for a scanner elsewhere.
+      COMPOSE_PROFILES: ${COMPOSE_PROFILES:-}
+      DONLOFT_SCANNER: ${DONLOFT_SCANNER:-}
+      DONLOFT_TEXT_SEARCH: ${DONLOFT_TEXT_SEARCH:-}
       # Only the backup service needs this key.
       BACKUP_S3_SECRET_ACCESS_KEY: ''
     volumes:
       - objects:/data/objects
+      # The socket of the document service.
+      - documents:/run/documents
     networks:
       default:
         # web also sits on the shared dokploy-network, where plain `api` may be another app.
@@ -84,7 +89,7 @@ services:
   # Nightly database dumps into the `backups` volume (deploy/backup/backup.sh), newest 14 kept,
   # and a weekly restore of the newest and oldest into a throwaway server inside this container.
   backup:
-    image: ghcr.io/wb-devworld/donloft@sha256:825401f05371bc186fed52ee67d0a3048f2666fa4470192f54014bf58c406bc1
+    image: ghcr.io/wb-devworld/donloft@sha256:a56f7c7ebc5c82c9dbfba9c16a34da0f0ae0b14c1e7ab44accca05567509ef71
     restart: unless-stopped
     logging: *logging
     depends_on:
@@ -115,8 +120,15 @@ services:
       service: scanner
     profiles: [scanner]
 
+  # Opens documents for their pictures, only with COMPOSE_PROFILES=documents (docs/document-previews.md).
+  documents:
+    extends:
+      file: ../documents.yml
+      service: documents
+    profiles: [documents]
+
   web:
-    image: ghcr.io/wb-devworld/donloft@sha256:6af1e9b968213252469516302b8a800321afd41a8f325139838a6343d0bf5188
+    image: ghcr.io/wb-devworld/donloft@sha256:7aa91b196929cd3dcc911c893d03894436d027e21302bbf201c264afc9db44c5
     restart: unless-stopped
     logging: *logging
     depends_on:
@@ -139,8 +151,8 @@ services:
 
   # Saves the database before this release touches it. If that fails, the API does not start.
   before-update:
-    image: ghcr.io/wb-devworld/donloft@sha256:825401f05371bc186fed52ee67d0a3048f2666fa4470192f54014bf58c406bc1
-    command: [before-update, 'a6adaaa0701c52db700f17d70a828df1f467e680']
+    image: ghcr.io/wb-devworld/donloft@sha256:a56f7c7ebc5c82c9dbfba9c16a34da0f0ae0b14c1e7ab44accca05567509ef71
+    command: [before-update, '575ce5ae80c0ee942a66ab90c6638a7ab97d60d5']
     logging: *logging
     depends_on:
       db:
@@ -159,6 +171,7 @@ volumes:
   backups:
   backup-status:
   signatures:
+  documents:
 
 networks:
   dokploy-network:

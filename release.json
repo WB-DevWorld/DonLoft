@@ -1,6 +1,7 @@
 {
-  "commit": "a6adaaa0701c52db700f17d70a828df1f467e680",
-  "api": "ghcr.io/wb-devworld/donloft@sha256:933e3b62d53c43b89d0aaf535a09df1d2f7074bfdfec11c8fd6547decbf1dfc9",
-  "web": "ghcr.io/wb-devworld/donloft@sha256:6af1e9b968213252469516302b8a800321afd41a8f325139838a6343d0bf5188",
-  "backup": "ghcr.io/wb-devworld/donloft@sha256:825401f05371bc186fed52ee67d0a3048f2666fa4470192f54014bf58c406bc1"
+  "commit": "575ce5ae80c0ee942a66ab90c6638a7ab97d60d5",
+  "api": "ghcr.io/wb-devworld/donloft@sha256:5bd39ad15e69cbcce57ccb0472013ce133ac84191c611ccf7bb571351cfb58a9",
+  "web": "ghcr.io/wb-devworld/donloft@sha256:7aa91b196929cd3dcc911c893d03894436d027e21302bbf201c264afc9db44c5",
+  "backup": "ghcr.io/wb-devworld/donloft@sha256:a56f7c7ebc5c82c9dbfba9c16a34da0f0ae0b14c1e7ab44accca05567509ef71",
+  "documents": "ghcr.io/wb-devworld/donloft@sha256:4470ca03618358157ee92e3166c58826818373ac8b269de7317ce4ff3d2ab970"
 }
