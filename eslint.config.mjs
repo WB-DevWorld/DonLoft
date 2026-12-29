@@ -40,6 +40,7 @@ export default tseslint.config(
         fetch: 'readonly',
         Buffer: 'readonly',
         setTimeout: 'readonly',
+        clearTimeout: 'readonly',
         self: 'readonly',
         caches: 'readonly',
         Response: 'readonly',

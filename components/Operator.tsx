@@ -363,8 +363,8 @@ function WeeklyUse({ api }: PageProps) {
         Sent for the first time: people who shared or published something for the first time. Sent
         again: how many of those did so on a later day, within 14 days. Opened: links, invitations
         and public pages opened for the first time, by anyone, the sender included. Opened links are
-        counted from {dayName(data.openedSince)}. Answered: files a visitor commented on, and file
-        requests that received files.
+        counted from {dayName(data.openedSince)}. Answered: files and links that a visitor commented
+        on, approved or wants changed, and file requests that received files.
       </p>
       <p className="op-note">
         Only totals: DonLoft shows no names of people or files here. When someone closes their
@@ -665,6 +665,7 @@ function PlanEditor({
   const [name, setName] = useState(plan?.name ?? '')
   const [storage, setStorage] = useState(plan ? inGB(plan.storageBytes) : '')
   const [largest, setLargest] = useState(plan?.maxUploadBytes ? inGB(plan.maxUploadBytes) : '')
+  const [hideInvitation, hide] = useState(plan?.hideInvitation ?? false)
   const [kept, setKept] = useState(plan?.trashDays ? String(plan.trashDays) : '')
   const [error, fail] = useState('')
   const [busy, setBusy] = useState(false)
@@ -690,7 +691,14 @@ function PlanEditor({
     if (trashDays !== null && !(Number.isInteger(trashDays) && trashDays >= 1 && trashDays <= 3650))
       return fail('Give the days in Trash as a whole number from 1 to 3650, or leave it empty.')
     void run(
-      () => api.savePlan(id, { name: name.trim(), storageBytes, maxUploadBytes, trashDays }),
+      () =>
+        api.savePlan(id, {
+          name: name.trim(),
+          storageBytes,
+          maxUploadBytes,
+          trashDays,
+          hideInvitation,
+        }),
       'Plan saved',
     )
   }
@@ -729,6 +737,14 @@ function PlanEditor({
             Empty means the server’s number: {inTrash(server.trashDays)}. Items already in Trash
             never get less time than they were promised.
           </small>
+        </label>
+        <label className="confirm">
+          <input
+            type="checkbox"
+            checked={hideInvitation}
+            onChange={(e) => hide(e.target.checked)}
+          />
+          <span>Leave “Send your own files like this” off the links they send</span>
         </label>
         {plan && plan.workspaces > 0 && (
           <p>

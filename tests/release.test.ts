@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
-import { render, target, TARGETS } from '../deploy/release/release.mjs'
+import { render, renderDocuments, target, TARGETS } from '../deploy/release/release.mjs'
 
 const compose = readFileSync('deploy/dokploy/docker-compose.yml', 'utf8')
 const commit = 'a'.repeat(40)
@@ -38,6 +38,19 @@ test('a release that is not exact, or a changed compose file, stops', () => {
   assert.throws(
     () => render(compose.replace('  db:\n', '  extra:\n    build: x\n  db:\n'), release),
     /still be built/,
+  )
+})
+
+test('the document service is released with its exact image, still without a network', () => {
+  const text = readFileSync('deploy/documents.yml', 'utf8')
+  const out = renderDocuments(text, image('4'))
+  assert.match(out, / {4}image: \S+@sha256:4{64}\n/)
+  assert.doesNotMatch(out, /^\s+build:/m)
+  assert.match(out, /network_mode: none/)
+  assert.throws(() => renderDocuments(text, ''), /exact image/)
+  assert.throws(
+    () => renderDocuments(text.replace('./documents\n', './x\n'), image('4')),
+    /changed/,
   )
 })
 

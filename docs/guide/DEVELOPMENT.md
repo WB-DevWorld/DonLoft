@@ -83,6 +83,7 @@ Where to put things is in the [guide for AI agents](../knowledge/AI_AGENT_GUIDE.
 | `api` | Always | API checks on PostgreSQL 16 and an S3 server that checks signatures |
 | `backups` | Always | A backup restores, damaged ones are refused |
 | `scanner` | `main`, weekly, or label `full-ci` | The real virus scanner finds the harmless test virus |
+| `documents` | `main`, weekly, or label `full-ci` | The real document service, closed in as deployed, draws and reads a few files |
 | `e2e` | `main`, weekly, or label `full-ci` | Journeys and accessibility in Chromium |
 | `webkit` | Same | Journeys in Safari's engine |
 | `release-rehearsal` | Same | Staging's releases with real images: update, failed backup, failed start, going back |

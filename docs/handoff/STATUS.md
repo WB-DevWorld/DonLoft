@@ -2,7 +2,7 @@
 
 **Live copy: [on the working branch](https://github.com/WB-DevWorld/DonLoft/blob/claude/project-thread-95hy5z/docs/handoff/STATUS.md)**, updated every 15 minutes while work is under way. `main` gets a copy with each merge.
 
-**Updated: 28 December 2026, 10:42 UTC** · main `d0550e5`
+**Updated: 28 December 2026, 16:12 UTC** · main `a6adaaa`
 
 **Opening day: not set. DonLoft opens on its own and no longer waits for the shops** (the owner's answer on 28 December, 09:13 UTC). It gets a date once the web address, server, storage keys, company details and the owner's signed-in test are done; see [Blocked on the owner](#blocked-on-the-owner).
 
@@ -16,14 +16,14 @@ The file workspace (private files, versions, sharing, links, galleries, file req
 
 | Environment | Running | Evidence |
 | --- | --- | --- |
-| Staging (`staging.donloft.com`, password gate, AccessLobby sign-in) | `d0550e5` (`main`), deployed by Dokploy on each merge | The [outside check](https://github.com/WB-DevWorld/DonLoft/actions/runs/52035565494) passed all ten points on 27 December, 01:12 UTC: the API and the site run `d0550e5`, sign-in is on, and the backups restore. Not read on the server itself |
+| Staging (`staging.donloft.com`, password gate, AccessLobby sign-in) | `a6adaaa` (`main`), deployed by Dokploy on each merge | The [outside check](https://github.com/WB-DevWorld/DonLoft/actions/runs/52308410161) passed all ten points on 28 December, 13:55 UTC: the API and the site run `a6adaaa`, sign-in is on, and the backups restore. Not read on the server itself |
 | Production | Nothing deployed | [Production kit](../ops/production.md) is prepared; none of its nine gates is closed |
 
 ## Completed
 
 On the real server and tested in CI: AccessLobby sign-in, resumable uploads, versions, trash, sharing, invitation and review links, public pages, galleries, file requests, comments, activity, photo sizes, offline copies, full export, version credits, webhooks, limits, metrics, nightly backups with a weekly restore check, team workspaces, storage for other apps, usage, plan limits, costs and profit. Details: [implementation status](IMPLEMENTATION_STATUS.md).
 
-CI on `main` passed for `d0550e5`: web and API tests, browser journeys, backup tests, the staging stack and the production rehearsal.
+All eight full checks passed on `4aa2dfb`, the same files as `a6adaaa`. CI on `main` for `a6adaaa` failed once in one of 481 API tests, a test of media addresses that breaks when the clock passes a second at the wrong moment, and passed when that job ran again. The test is corrected on the working branch.
 
 ## In progress
 
@@ -31,7 +31,7 @@ On 24 December, 08:33 UTC, the owner asked for everything in ten design document
 
 | Work | State |
 | --- | --- |
-| **Evening release of 28 December**, [145](https://github.com/WB-DevWorld/DonLoft/pull/145) | Seven finished pieces joined, so staging is built once: production's storage in one step and deleted files recoverable for 30 days, a failed restore no longer writes people's data to a log, the API survives a database restart ([143](https://github.com/WB-DevWorld/DonLoft/pull/143)), large files in file requests ([144](https://github.com/WB-DevWorld/DonLoft/pull/144)), several files in one link ([146](https://github.com/WB-DevWorld/DonLoft/pull/146)), client approval ([147](https://github.com/WB-DevWorld/DonLoft/pull/147)) and no demo wording on a connected site ([148](https://github.com/WB-DevWorld/DonLoft/pull/148)). On a test machine the joined code passed 481 API tests, 283 web tests and the backup tests. GitHub's full checks come next. The merge follows after 16:00 UTC, when staging has switched to finished images and has at least 13 GB free |
+| Next release, one joined piece | What waits for a person on Home (149), one Send panel ([152](https://github.com/WB-DevWorld/DonLoft/pull/152)), a shorter menu ([154](https://github.com/WB-DevWorld/DonLoft/pull/154)), search inside files ([150](https://github.com/WB-DevWorld/DonLoft/pull/150)), receipts and a client page ([153](https://github.com/WB-DevWorld/DonLoft/pull/153)). With them come weekly totals that count links with several files ([155](https://github.com/WB-DevWorld/DonLoft/pull/155)). DonLoft also opens faster, and public pages have their own addresses ([157](https://github.com/WB-DevWorld/DonLoft/pull/157)). On a test machine the joined code passed 531 API tests, 290 web tests, 21 browser journeys in Chromium and 20 in WebKit. GitHub's full checks come next; the release is planned for Tuesday or Wednesday |
 | iPhone photos and HEVC video, off by default | [132](https://github.com/WB-DevWorld/DonLoft/pull/132): waits for the owner's answer on the licence |
 
 ### Signed-in check of staging
@@ -44,7 +44,7 @@ The owner began connecting and checking AccessLobby sign-in on staging at 12:01 
 | DonLoft's code at `4c8fdae` with AccessLobby's own API code at `c35e2fb3`, the versions staging runs, on a test machine | All 25 steps passed on 27 December, 06:34 UTC: sign-in, refusal without access, team workspaces, leaving, suspension, apps, operators and sign-out |
 | What that test does not prove | The sign-in server was a stand-in, not Keycloak, and nothing was clicked. Some of AccessLobby's records were written straight into its test database |
 
-## Merged from 23 to 27 December
+## Merged from 23 to 28 December
 
 | Pull request | What | Evidence |
 | --- | --- | --- |
@@ -89,6 +89,7 @@ The owner began connecting and checking AccessLobby sign-in on staging at 12:01 
 | [130](https://github.com/WB-DevWorld/DonLoft/pull/130) | [116](https://github.com/WB-DevWorld/DonLoft/pull/116), [119](https://github.com/WB-DevWorld/DonLoft/pull/119) and [124](https://github.com/WB-DevWorld/DonLoft/pull/124) to [129](https://github.com/WB-DevWorld/DonLoft/pull/129) in one build: previews of videos, sound and PDFs for apps; withdrawn access stays closed even when the database was lost; moved files stay as long as backups need them; emails when an account closes, once email is on; small pictures for all photos; a size limit on every log. Images built in GitHub and a way back are prepared, not switched on | All eight full checks passed on `c1989d3`. CI on `main` and the staging check passed for `b017a5f` |
 | [140](https://github.com/WB-DevWorld/DonLoft/pull/140) | [131](https://github.com/WB-DevWorld/DonLoft/pull/131), [133](https://github.com/WB-DevWorld/DonLoft/pull/133), [134](https://github.com/WB-DevWorld/DonLoft/pull/134), [135](https://github.com/WB-DevWorld/DonLoft/pull/135), [138](https://github.com/WB-DevWorld/DonLoft/pull/138) and [139](https://github.com/WB-DevWorld/DonLoft/pull/139) in one build: stricter rules for sensitive files; department folders; a damaged file is served from its good second copy; AccessLobby is asked who closed their account, off until its key is set; the shops of one connected app kept apart; lessons and product files. Also: an email address never becomes the name others see, and the whole file menu fits a laptop screen | All eight full checks passed on `68b3782`. The [outside check](https://github.com/WB-DevWorld/DonLoft/actions/runs/51996473253) of staging passed all ten points for `4c8fdae`. No signed-in person has used it on staging |
 | [142](https://github.com/WB-DevWorld/DonLoft/pull/142) | [141](https://github.com/WB-DevWorld/DonLoft/pull/141): a started sign-in lasts 45 minutes, so a new person has time to open the confirmation email. The [steps against robots](../ops/production.md#robots), a load test with many addresses, and new lessons | All eight full checks passed on `14439a1`. CI on `main` and the [outside check](https://github.com/WB-DevWorld/DonLoft/actions/runs/52035565494) of staging passed for `d0550e5` |
+| [145](https://github.com/WB-DevWorld/DonLoft/pull/145) | [143](https://github.com/WB-DevWorld/DonLoft/pull/143), [144](https://github.com/WB-DevWorld/DonLoft/pull/144), [146](https://github.com/WB-DevWorld/DonLoft/pull/146), [147](https://github.com/WB-DevWorld/DonLoft/pull/147) and [148](https://github.com/WB-DevWorld/DonLoft/pull/148) in one build: the API survives a database restart; large files in file requests; several files in one link; client approval; no demo wording on a connected site. Also production's storage in one step, deleted files recoverable for 30 days, and a failed restore no longer writes people's data to a log | All eight full checks passed on `4aa2dfb`, and all 25 steps with AccessLobby's code at `c35e2fb`. The [outside check](https://github.com/WB-DevWorld/DonLoft/actions/runs/52308410161) of staging passed for `a6adaaa`. No signed-in person has used it on staging; storage was not tried on real Backblaze B2 |
 
 ## Next steps
 
@@ -96,7 +97,7 @@ The owner began connecting and checking AccessLobby sign-in on staging at 12:01 
 2. Read the other teams' records and answer what they ask of DonLoft.
 3. Once the owner has given the web address, server and keys: send the AccessLobby production request, set up storage and off-server backups, then deploy production by its [nine gates](../ops/production.md).
 4. After the signed-in walk through staging, fix what it shows.
-5. On 28 December after 16:00 UTC, with at least 13 GB free: let staging fetch images built in GitHub instead of building them (the owner said yes), and practise one step back. The backup repair is merged after that.
+5. Let staging fetch images built in GitHub instead of building them (the owner said yes), and practise one step back. It needs about ten minutes of the owner in Dokploy, an agreed turn on the server, and at least 13 GB free. It did not happen in the turn of 28 December, 13:35 UTC.
 
 6. When AccessLobby's production has them: lead a refused person to its page for asking to be let in (`/apps/enter/…`), and "Use another account" to its new page for switching accounts (`/accounts`). Both are on its staging only, and today's way keeps working.
 
@@ -121,7 +122,7 @@ Older and technical decisions: [technical decisions](../knowledge/TECHNICAL_DECI
 
 - Payments are not built: plans have limits, no prices.
 - Uploaded files on staging's disk are not backed up; only the database is.
-- **Space on the shared staging server:** 15 GB free on 27 December, 03:58 UTC (Tool Tracker's reading). All teams keep to one plan in [AccessLobby issue 367](https://github.com/WB-DevWorld/AccessLobby/issues/367). The nightly clean-up removes every unused image, so going back on staging means building the older version again.
+- **Space on the shared staging server:** 16 GB free on 28 December, 16:04 UTC (Tool Tracker's reading). All teams keep to one plan in [AccessLobby issue 367](https://github.com/WB-DevWorld/AccessLobby/issues/367). The nightly clean-up removes every unused image, so going back on staging means building the older version again.
 - **Networks on the shared staging server:** Docker has no free address range left for a new network (AccessLobby read it on 26 December). DonLoft's network exists and stays when it is updated. If it is ever removed, it needs a fixed range to start again.
 - *Not checked:* the new sign-in behaviour by a signed-in person on staging, real phones, Safari itself, a multi-gigabyte export, storage on real Backblaze B2, a real app, a real email, a team workspace with a real organization.
 
@@ -139,14 +140,14 @@ Older and technical decisions: [technical decisions](../knowledge/TECHNICAL_DECI
 
 ## Other teams
 
-Main branches read on 28 December, 09:13 UTC, with the Medusa, ERPNext and Tool Tracker live status files searched for DonLoft.
+Main branches read on 28 December, 16:07 UTC, with the Medusa, ERPNext and Tool Tracker live status files searched for DonLoft.
 
 | Team | Read at | What it means for DonLoft |
 | --- | --- | --- |
-| AccessLobby | `c35e2fb` | Guests and suppliers of an organization now have an end date; DonLoft asks AccessLobby who belongs to a team, so an ended guest loses the team. Also offers 12-hour session receipts and one chosen organization per app (memberships v0.3). A move of its production to three servers is prepared, not installed. Its production still runs the 14 December release and refuses v0.3. |
-| Matlao (ContentDomains) | `d4d79da` | Now has code to take plan payments through Medusa. Uses its own media storage. No DonLoft dependency for the launch. |
+| AccessLobby | `79b9883` | Guests and suppliers of an organization now have an end date; DonLoft asks AccessLobby who belongs to a team, so an ended guest loses the team. Also offers 12-hour session receipts and one chosen organization per app (memberships v0.3). A move of its production to three servers is prepared, not installed. Its production still runs the 14 December release and refuses v0.3. |
+| Matlao (ContentDomains) | `280e4e8` | Now has code to take plan payments through Medusa. Uses its own media storage. No DonLoft dependency for the launch. |
 | [CETECH_Medusa](https://github.com/WB-DevWorld/CETECH_Medusa/blob/claude/project-thread-vemhgr/docs/handover/LAUNCH-STATUS.md) | `80c54d5` | Its record says the owner moved the opening of the Matlao and CETECH shops to Monday 28 December (17:21 UTC, 24 December); On 26 December its record changed: neither shop opens on Monday, and the new date is not set. DonLoft no longer waits for them (the owner, 28 December). The shop launches on three new production servers, which are set up and passed their crash tests; the shop itself is not open yet. Asks nothing of DonLoft. |
-| [ERPNext](https://github.com/WB-DevWorld/CETECH-ERPNext/blob/claude/launch-status/docs/status/LAUNCH_STATUS.md), commerce bridge, PIM | `c2555f0`, `df3a27e`, `56c01e9` | Shop launch. Product pictures now go to their own shared picture store on Cloudflare R2, not to DonLoft. No dependency found. |
+| [ERPNext](https://github.com/WB-DevWorld/CETECH-ERPNext/blob/claude/launch-status/docs/status/LAUNCH_STATUS.md), commerce bridge, PIM | `eaa7794`, `0f83f80`, `56c01e9` | Shop launch. Product pictures now go to their own shared picture store on Cloudflare R2, not to DonLoft. No dependency found. |
 | [Tool Tracker](https://github.com/WB-DevWorld/Tool-Tracker/blob/claude/project-thread-7tqevz/docs/handoff/LAUNCH-STATUS.md) | `f73d803` | By its own record, the owner signed in to its staging with AccessLobby at 13:04 UTC on 24 December, and it worked. Its file attachments through DonLoft are merged, off until connected, and not part of its launch. Next for DonLoft: its registration as a service, then the connection on our Developers page. |
 | POII, Monitoring-Stack | `0c41042`, `24a29f6` | No dependency found. Monitoring does not watch DonLoft. |
 
@@ -155,6 +156,7 @@ Main branches read on 28 December, 09:13 UTC, with the Medusa, ERPNext and Tool 
 | Team | Needed | Asked |
 | --- | --- | --- |
 | AccessLobby | A production release with memberships v0.3 (team workspaces) and sign-in for services (connected apps). Its 14 December release has neither; personal workspaces work without them. Later: a notice when a membership ends, so that review links close at once | [Issue 346](https://github.com/WB-DevWorld/AccessLobby/issues/346), 24 December. AccessLobby answered at 12:34 UTC: both will be in its next production release, which had no date then |
+| AccessLobby | Its next production release before DonLoft opens to everyone: the rule that only listed people may enter can't be changed there before it (AccessLobby, 28 December, 14:12 UTC). We asked for a day | [Issue 346](https://github.com/WB-DevWorld/AccessLobby/issues/346), 28 December |
 | AccessLobby | A production client for DonLoft. The [request](../ops/accesslobby.md#register-donloft-on-accesslobby-production) is written; the owner sends it once the web address is known | Same issue |
 | AccessLobby | A way to learn that an account ended for good, or that a membership ended: their check is on staging since 25 December ([PR 374](https://github.com/WB-DevWorld/AccessLobby/pull/374)). DonLoft's side is built (134) and merged, off until its key is set. It then needs a service registered by the owner | [Issue 346](https://github.com/WB-DevWorld/AccessLobby/issues/346) |
 | Tool Tracker | For file storage: a key made on its staging server, registration as a service with Read and change access by the account that owns DonLoft in AccessLobby staging, approval by a second person who reviews there, then the owner connects its ID on the Developers page. Its own sign-in is separate and works on staging | [Comment on its PR 65](https://github.com/WB-DevWorld/Tool-Tracker/pull/65#issuecomment-8017410162), 24 December |
@@ -165,16 +167,16 @@ Main branches read on 28 December, 09:13 UTC, with the Medusa, ERPNext and Tool 
 
 ## Update log
 
+- 28 December, 15:50 UTC: the full checks of the next release found that "See comments" on Home opened the file on top of its comments. Repaired before release; three journeys that failed in WebKit were made steady.
+- 28 December, 14:58 UTC: the next release is joined from pull requests 149, 150, 152, 153, 154 and 155 and passed its tests on a test machine.
+- 28 December, 14:42 UTC: AccessLobby prepares DonLoft's production sign-in and asked three questions; answered on its issue 346. DonLoft's code `a6adaaa` passed all 25 steps with AccessLobby's newest code, `79b9883`, on a test machine.
+- 28 December, 14:10 UTC: release 145 merged at 13:49 and live on staging; the outside check passed at 13:55 (ten of ten). No DonLoft release on the shared server from 30 December, 23:15 UTC until the other teams end their quiet time.
 - 28 December, 09:13 UTC: the owner decided at 09:13 that DonLoft opens on its own date and no longer waits for the shops, and at 09:12 that staging may switch to finished images after the quiet hours.
 - 28 December, 08:33 UTC: the outside check of staging passed again at 08:33 (ten of ten). Nothing new from the other teams.
 - 28 December, 07:32 UTC: nothing asked of DonLoft by the other teams.
 - 28 December, 06:33 UTC: the outside check of staging passed again at 06:33 (ten of ten). Nothing new from the other teams.
 - 28 December, 05:32 UTC: nothing new from the other teams, and nothing asked of DonLoft.
 - 28 December, 04:33 UTC: the outside check of staging passed again at 04:33 (ten of ten). Nothing new from the other teams.
-- 28 December, 03:32 UTC: nothing asked of DonLoft by the other teams.
-- 28 December, 02:33 UTC: the outside check of staging passed again at 02:33 (ten of ten). Nothing asked of DonLoft by the other teams.
-- 28 December, 01:32 UTC: nothing asked of DonLoft by the other teams. After the quiet hours DonLoft merges only after Matlao and Tool Tracker, with a fresh reading of at least 13 GB and before 23:15.
-- 28 December, 00:33 UTC: the outside check of staging passed again at 00:33 (ten of ten). The quiet hours on the staging server now last until 28 December, 16:00 UTC, so DonLoft builds and switches nothing there before that. Nothing else asked of DonLoft.
 
 ## How this file is updated
 

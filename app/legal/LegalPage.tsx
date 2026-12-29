@@ -15,13 +15,13 @@ export function LegalPage({
   return (
     <div className="legal">
       <header>
-        <a href="/#welcome" className="logo">
+        <a href="/" className="logo">
           <img src="/mark.svg" alt="" />
           DonLoft
         </a>
         <a href="/legal/terms/">Terms</a>
         <a href="/legal/privacy/">Privacy</a>
-        <a href="/#help-center">Help center</a>
+        <a href="/help-center/">Help center</a>
       </header>
       <main>
         {DRAFT && (

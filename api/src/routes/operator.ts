@@ -42,7 +42,7 @@ export function operatorsOnly(app: FastifyInstance, config: Config) {
 
 const Bytes = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER)
 const PlanBody = z
-  .object({ name: z.string().trim().min(1).max(60), storageBytes: Bytes, maxUploadBytes: Bytes.min(1).nullable(), trashDays: z.number().int().min(1).max(3650).nullable().optional() })
+  .object({ name: z.string().trim().min(1).max(60), storageBytes: Bytes, maxUploadBytes: Bytes.min(1).nullable(), trashDays: z.number().int().min(1).max(3650).nullable().optional(), hideInvitation: z.boolean().optional() })
   .strict()
 const PublicLimitBody = z.object({ dailyBytes: Bytes }).strict()
 const AssignBody = z.object({ planId: z.uuid().nullable() }).strict()
@@ -66,6 +66,7 @@ interface PlanRow {
   storage_bytes: number
   max_upload_bytes: number | null
   trash_days: number | null
+  hide_invitation: boolean
   workspaces: number
 }
 const toPlan = (p: PlanRow) => ({
@@ -74,9 +75,10 @@ const toPlan = (p: PlanRow) => ({
   storageBytes: p.storage_bytes,
   maxUploadBytes: p.max_upload_bytes,
   trashDays: p.trash_days,
+  hideInvitation: p.hide_invitation,
   workspaces: p.workspaces,
 })
-const PLANS = `SELECT p.id, p.name, p.storage_bytes, p.max_upload_bytes, p.trash_days,
+const PLANS = `SELECT p.id, p.name, p.storage_bytes, p.max_upload_bytes, p.trash_days, p.hide_invitation,
   (SELECT count(*)::int FROM quota q WHERE q.plan_id = p.id) AS workspaces FROM plan p`
 
 interface HealthRow {
@@ -352,12 +354,13 @@ export const operatorRoutes =
           const taken = await q.query('SELECT 1 FROM plan WHERE lower(name) = lower($2) AND id <> $1', [id, p.name])
           if (taken.rowCount) throw conflict('name_taken', 'Another plan has this name.')
           await q.query(
-            `INSERT INTO plan (id, name, storage_bytes, max_upload_bytes, trash_days) VALUES ($1, $2, $3, $4, $5)
+            `INSERT INTO plan (id, name, storage_bytes, max_upload_bytes, trash_days, hide_invitation) VALUES ($1, $2, $3, $4, $5, coalesce($7, false))
              ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, storage_bytes = EXCLUDED.storage_bytes,
                max_upload_bytes = EXCLUDED.max_upload_bytes,
                -- Left out: unchanged.
-               trash_days = CASE WHEN $6 THEN EXCLUDED.trash_days ELSE plan.trash_days END, updated_at = now()`,
-            [id, p.name, p.storageBytes, p.maxUploadBytes, p.trashDays ?? null, p.trashDays !== undefined],
+               trash_days = CASE WHEN $6 THEN EXCLUDED.trash_days ELSE plan.trash_days END,
+               hide_invitation = coalesce($7, plan.hide_invitation), updated_at = now()`,
+            [id, p.name, p.storageBytes, p.maxUploadBytes, p.trashDays ?? null, p.trashDays !== undefined, p.hideInvitation ?? null],
           )
           // Workspaces above a lowered limit keep their files and can read them; they cannot add more.
           await q.query(

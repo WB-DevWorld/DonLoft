@@ -2,9 +2,9 @@ import type { Queryable } from './db.ts'
 import { countingSince } from './usage.ts'
 
 /** Ways to give a file to somebody else. An app that gets a file is not a person who opens it. */
-const SENT = `('access.granted', 'invite.created', 'review.created', 'page.published', 'collection.published')`
-/** A visitor's comment, or files sent to a file request. The workspace's own comments are not in the history. */
-const ANSWERED = `('comment.added', 'request.received')`
+export const SENT = `('access.granted', 'invite.created', 'review.created', 'page.published', 'collection.published', 'delivery.sent')`
+/** A visitor's comment, approval or wish for changes, or files sent to a file request. The workspace's own comments are not in the history. */
+export const ANSWERED = `('comment.added', 'request.received', 'review.approved', 'review.changes', 'delivery.approved', 'delivery.changes')`
 const WEEKS = 12
 
 export interface Week {
@@ -15,7 +15,7 @@ export interface Week {
   firstSends: number
   /** Things sent that somebody opened for the first time. Null for weeks before this was counted. */
   opened: number | null
-  /** Things sent that a visitor commented on, and requests that received files. */
+  /** Things sent that a visitor commented on, approved or wants changed, and requests that received files. */
   answered: number
   /** Of firstSends: those who sent again on a later day, within 14 days. */
   sentAgain: number
@@ -45,14 +45,16 @@ export async function weeklyTotals(q: Queryable, now = new Date()): Promise<{ op
        FROM first f GROUP BY 1
      ), opening AS (
        SELECT first_opened_at AT TIME ZONE 'UTC' AS at FROM file_link WHERE first_opened_at IS NOT NULL
+       UNION ALL SELECT first_opened_at AT TIME ZONE 'UTC' FROM delivery WHERE first_opened_at IS NOT NULL
        UNION ALL SELECT claimed_at AT TIME ZONE 'UTC' FROM access_invite WHERE claimed_at IS NOT NULL
        UNION ALL SELECT min(day)::timestamp FROM page_view GROUP BY token
      ), opened AS (
        SELECT date_trunc('week', at) AS w, count(*)::int AS n FROM opening GROUP BY 1
      ), answered AS (
-       -- One request is one answer a week, however many files came. Its title stands for it in the history.
+       -- One thing sent is one answer a week, however many comments, approvals or files came. A request has only its title in the history.
        SELECT date_trunc('week', at AT TIME ZONE 'UTC') AS w,
-         count(DISTINCT (scope_id, action, CASE WHEN action = 'request.received' THEN detail->>'title' ELSE item_id::text END))::int AS n
+         count(DISTINCT (scope_id, CASE WHEN action = 'request.received' THEN 'request ' || (detail->>'title')
+           WHEN action LIKE 'delivery.%' THEN 'delivery ' || (detail->>'delivery') ELSE item_id::text END))::int AS n
        FROM activity WHERE action IN ${ANSWERED} GROUP BY 1
      )
      SELECT to_char(week.w, 'YYYY-MM-DD') AS week, coalesce(started.n, 0) AS first_sends, coalesce(started.again, 0) AS again,

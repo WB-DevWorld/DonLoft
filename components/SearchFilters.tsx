@@ -1,4 +1,4 @@
-// The "Search filters" dialog. Moved out of app/page.tsx unchanged.
+// The "Search filters" dialog. Moved out of the main page (App.tsx) unchanged.
 import { types } from '../lib/model'
 import { Choice, Modal } from './Visual'
 

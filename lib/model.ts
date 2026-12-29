@@ -32,6 +32,11 @@ export function category(x: Item) {
     return 'Documents'
   return 'Other'
 }
+/** Kinds that the server draws a picture of: the first page, or one frame. */
+export const hasPicture = (mime: string) =>
+  /^video\/|^application\/(pdf|rtf|msword|vnd\.(ms-(excel|powerpoint)$|openxmlformats-officedocument\.|oasis\.opendocument\.))/.test(
+    mediaType(mime),
+  )
 // The browser's immutable blob key identifies retained content. A restore reuses
 // that key. Another logical file (including a copy) has its own allowance.
 export function retainedBytes(item: Item) {

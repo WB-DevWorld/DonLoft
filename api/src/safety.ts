@@ -4,6 +4,7 @@ import { ApiError, conflict } from './errors.ts'
 import { emit } from './events.ts'
 import { mediaSafety } from './media-addresses.ts'
 import { queueMedia } from './renditions.ts'
+import { queueWords } from './text-index.ts'
 import { listDate, ScannerDown, Unreadable, type Scanner, type Verdict } from './scanner.ts'
 import { storeOf, type BlobStore } from './storage.ts'
 
@@ -51,7 +52,10 @@ export async function saveContent(
     [c.scopeId, c.id, c.bytes, c.sha256, c.mediaType, c.basis ?? 'whole', safety, reason ?? null],
   )
   if (safety === 'pending') await q.query(`INSERT INTO scan_job (scope_id, content_id) VALUES ($1, $2)`, [c.scopeId, c.id])
-  else await queueMedia(q, c.scopeId, c.id)
+  else {
+    await queueMedia(q, c.scopeId, c.id)
+    await queueWords(q, c.scopeId, c.id)
+  }
   return safety
 }
 
@@ -105,9 +109,14 @@ export async function setSafety(
   )
   const opened = !isSafe(was) && isSafe(now.safety)
   const closed = was !== 'blocked' && now.safety === 'blocked'
-  if (opened) await queueMedia(q, scopeId, contentId)
-  if (closed) await mediaSafety(q, scopeId, contentId, true)
-  else if (was === 'blocked' && now.safety !== 'blocked') await mediaSafety(q, scopeId, contentId, false)
+  if (opened) {
+    await queueMedia(q, scopeId, contentId)
+    await queueWords(q, scopeId, contentId)
+  }
+  if (closed) {
+    await mediaSafety(q, scopeId, contentId, true)
+    await q.query('DELETE FROM content_text WHERE scope_id = $1 AND content_id = $2', [scopeId, contentId])
+  } else if (was === 'blocked' && now.safety !== 'blocked') await mediaSafety(q, scopeId, contentId, false)
   if (opened || closed) {
     const versions = await q.query<{ id: string; file_id: string }>(
       `SELECT v.id, v.file_id FROM file_version v JOIN entry e ON e.scope_id = v.scope_id AND e.id = v.file_id AND e.state <> 'purged'

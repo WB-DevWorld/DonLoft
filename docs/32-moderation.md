@@ -4,7 +4,7 @@ How DonLoft handles a complaint about something people can open, and how its sta
 
 ## Reporting
 
-Anyone who can open something can report it: a public page, a review link, a gallery or one file in it, a [delivery](35-deliveries.md) or one file in it, a file request, or a file shared with them. No account is needed for links. The reporter chooses a reason and may add details and a way to reach them.
+Anyone who can open something can report it: a public page, a review link, a gallery or one file in it, a [delivery](35-deliveries.md) or one file in it, a file request, a [client page](client-pages.md), or a file shared with them. No account is needed for links. The reporter chooses a reason and may add details and a way to reach them.
 
 - A report changes nothing by itself. Staff decide.
 - The owner is never told who reported or what they wrote.

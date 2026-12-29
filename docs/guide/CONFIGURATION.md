@@ -70,7 +70,9 @@ How to register and test: [AccessLobby runbook](../ops/accesslobby.md).
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
-| `DONLOFT_MEDIA_MAKERS` | on when ffmpeg and pdftoppm are installed | `off`: make no clips, audio or page previews |
+| `DONLOFT_MEDIA_MAKERS` | on when ffmpeg and pdftoppm are installed | `off`: make no clips or audio, and no page previews outside the closed service |
+| `DONLOFT_DOCUMENTS` | off | Path of the socket of the [closed document service](../document-previews.md). In the deploy kits `COMPOSE_PROFILES=documents` starts it and sets this |
+| `DONLOFT_TEXT_SEARCH` | on | `off`: find files by name only, and delete the words kept for [searching](../text-search.md) |
 | `DONLOFT_STORAGE_DIR` | `./.data/objects` | Files on disk. Still read after a bucket is set |
 | `DONLOFT_S3_BUCKET` | | Setting it sends new files to a bucket |
 | `DONLOFT_S3_ENDPOINT`, `DONLOFT_S3_REGION` | , `auto` | The provider's address and region |
@@ -120,7 +122,8 @@ Order of steps: [storage runbook](../ops/storage.md#turning-it-on).
 | `STAGING_USER`, `STAGING_PASSWORD_HASH` 🔑 | Staging | The password gate |
 | `BACKUP_INTERVAL_SECONDS`, `BACKUP_KEEP` | Staging | One day, 14 copies |
 | `BACKUP_S3_BUCKET`, `BACKUP_S3_ENDPOINT`, `BACKUP_S3_REGION`, `BACKUP_S3_ACCESS_KEY_ID` 🔑, `BACKUP_S3_SECRET_ACCESS_KEY` 🔑 | Both | Copies of backups off the server. This key must not be able to delete |
-| `COMPOSE_PROFILES` | Both | `scanner` starts the virus scanner. Look at the server's free memory first |
+| `DONLOFT_DOCUMENTS_IMAGE` | Both | Another image for the document service. Not read in a release, which names its own |
+| `COMPOSE_PROFILES` | Both | `scanner` starts the virus scanner, `documents` the [document service](../document-previews.md); `scanner,documents` both. Look at the server's free memory first |
 | `PRODUCTION_URL` | GitHub repository variable | Switches on the hourly production check |
 
 The media edge has its own settings in its [README](../../deploy/media-edge/README.md).

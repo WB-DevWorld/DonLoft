@@ -1,5 +1,5 @@
 // The workspace top bar: mobile menu and brand, search box, transfers, activity, settings and the
-// account menu. Moved out of app/page.tsx unchanged.
+// account menu. Moved out of the main page (App.tsx) unchanged.
 import type { MouseEvent, RefObject } from 'react'
 import {
   Bell,

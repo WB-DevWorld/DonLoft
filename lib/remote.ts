@@ -45,15 +45,17 @@ import {
 } from './blobs'
 import { isNoSize, ownPicture, TINY_BYTES, whenMade } from './pictures'
 import type { About } from './about'
+import { connected } from './site'
+import { DEV_PERSON_KEY, earlyFetch } from './opening'
 import { latest, type Activity, type Item, type Model, type Space, type Version } from './types'
 import type { Collection } from './collections'
 import type { FileRequest } from './requests'
 import type { Anchor, Thread } from './annotations'
 
-export const connected = Boolean(configuredApi)
+export { connected }
 
 /** Test sign-in name on servers without AccessLobby (shared with the Server page). */
-export const DEV_PERSON_KEY = 'donloft.server.person'
+export { DEV_PERSON_KEY }
 
 /** The workspace of the person's organization ('cetech' in the app's own names for spaces). */
 export type TeamSpace = { scope: string; name: string; role: Role; suspended?: Blocked }
@@ -140,19 +142,20 @@ export const teamClosed = (e: unknown) =>
 /** The signed-in session, or null when nobody is signed in on this browser. */
 export async function openSession(space: Space = 'personal'): Promise<RemoteSession | null> {
   const stay = deviceStay()
-  const s = await authSession(configuredApi)
+  const f = earlyFetch()
+  const s = await authSession(configuredApi, f)
   let api: Api, csrf: string | undefined
   if (s.mode === 'oidc') {
     if (!s.signedIn) return null
     csrf = s.csrfToken
-    api = apiClient({ base: configuredApi, csrf, onEnded: () => sessionEnded?.(api) })
+    api = apiClient({ base: configuredApi, csrf, onEnded: () => sessionEnded?.(api), fetch: f })
   } else {
     let person = ''
     try {
       person = localStorage.getItem(DEV_PERSON_KEY) ?? ''
     } catch {}
     if (!person) return null
-    api = apiClient({ base: configuredApi, person })
+    api = apiClient({ base: configuredApi, person, fetch: f })
   }
   const [me, scopes, access] = await Promise.all([
     api.me(),
@@ -402,11 +405,42 @@ export async function loadGallery(
 }
 
 /** Several files behind one link, as whoever opens it sees them (docs/35-deliveries.md). */
+/** What a client sees on their own page (docs/client-pages.md). */
+export type ForClient = {
+  name: string
+  sender: string
+  message?: string
+  logo: boolean
+  expiresAt: string
+  deliveries: {
+    token: string
+    title: string
+    sentAt: string
+    expiresAt: string
+    files: number
+    answers: boolean
+    lastAnswer?: VisitorAnswer['answer']
+  }[]
+  requests: { token: string; title: string; expiresAt: string }[]
+}
+export async function loadClientPage(token: string): Promise<ForClient> {
+  const r = await visit(`client/${encodeURIComponent(token)}`)
+  if (!r.ok) throw await linkProblem(r)
+  return r.json()
+}
+export const clientLogo = (token: string) =>
+  anonBlob(`/v1/links/client/${encodeURIComponent(token)}/logo`)
 export type Delivered = {
   title: string
   message?: string
   expires: number
   limited: boolean
+  /** The downloads are used up; the page is open only for an answer. */
+  spent: boolean
+  /** Asks for an answer, with the last one given. */
+  asks?: { answered?: VisitorAnswer }
+  /** Whether the page invites its reader to send files too. */
+  invitation: boolean
   zipBytes: number
   files: { folder: string; item: Item }[]
 }
@@ -418,6 +452,10 @@ export async function loadDelivery(token: string): Promise<Delivered> {
     message?: string
     expiresAt: string
     limited?: boolean
+    spent?: boolean
+    answers?: true
+    answered?: VisitorAnswer
+    invitation: boolean
     zipBytes: number
     files: {
       versionId: string
@@ -434,6 +472,9 @@ export async function loadDelivery(token: string): Promise<Delivered> {
     message: d.message,
     expires: Date.parse(d.expiresAt),
     limited: !!d.limited,
+    spent: !!d.spent,
+    ...(d.answers ? { asks: d.answered ? { answered: d.answered } : {} } : {}),
+    invitation: d.invitation,
     zipBytes: d.zipBytes,
     files: d.files.map((f) => {
       const src = `delivery:${token}/files/${f.versionId}`
@@ -699,15 +740,15 @@ async function readPicture(
   return whenMade(() => session.api.sharedPreview(access!, itemId!, deviceId(true), width))
 }
 if (connected)
-  setRemoteBlobs(async (src, width) => {
+  setRemoteBlobs(async (src, width, only) => {
     const session = current
     if (src.startsWith('export:')) {
       if (!session) throw Error('Sign in to export your files')
       // Read once into the ZIP, so not worth a place in the page's cache.
       return patiently(() => session.api.exportContent(session.scope, src.slice(7)))
     }
-    if (width && !cache.has(src)) {
-      if (!plain.has(src) && (sizes.get(src) ?? Infinity) > TINY_BYTES) {
+    if (width && (only || !cache.has(src))) {
+      if (!plain.has(src) && (only || (sizes.get(src) ?? Infinity) > TINY_BYTES)) {
         // Starts with the file's own name, so it leaves this page together with the file.
         const key = `${src}#${width}`
         try {
@@ -717,6 +758,7 @@ if (connected)
           plain.add(src)
         }
       }
+      if (only) throw Error('This file has no picture')
       if ((sizes.get(src) ?? 0) > (lessData() ? LESS_DATA_MAX_BYTES : THUMB_MAX_BYTES))
         throw Error('Too large for a thumbnail')
     }
@@ -789,22 +831,31 @@ export async function unlockLink(token: string, password: string) {
 /** What a visitor sends: approve the version shown, or ask for changes. */
 export type NewAnswer = { id: string; answer: VisitorAnswer['answer']; name: string; note?: string }
 export type SendAnswer = (a: NewAnswer) => Promise<unknown>
-/** Answer a review link about the version it was opened with. */
-export async function answerLink(token: string, versionId: string, answer: NewAnswer) {
-  const r = await fetch(`${configuredApi}/v1/links/${encodeURIComponent(token)}/answers`, {
+async function sendAnswer(path: string, body: object) {
+  const r = await fetch(`${configuredApi}/v1/links/${path}/answers`, {
     method: 'POST',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ ...answer, versionId }),
+    body: JSON.stringify(body),
     signal: AbortSignal.timeout(ANSWER_MS),
   }).catch(() => {
     throw unanswered()
   })
   if (r.ok) return (await r.json()) as VisitorAnswer
-  const e = await linkProblem(r)
-  if (linkChanged(e)) linkMoved?.(token)
-  throw e
+  throw await linkProblem(r)
 }
+/** Answer a review link about the version it was opened with. */
+export async function answerLink(token: string, versionId: string, answer: NewAnswer) {
+  try {
+    return await sendAnswer(encodeURIComponent(token), { ...answer, versionId })
+  } catch (e) {
+    if (e instanceof ApiProblem && linkChanged(e)) linkMoved?.(token)
+    throw e
+  }
+}
+/** Answer a link with several files, about exactly the files its page shows. */
+export const answerDelivery = (token: string, versionIds: string[], answer: NewAnswer) =>
+  sendAnswer('delivery/' + encodeURIComponent(token), { ...answer, versionIds })
 /** A review link or public page as a recipient sees it: one version, no owner details. */
 export async function loadLink(token: string): Promise<Item> {
   const r = await visit(encodeURIComponent(token))
@@ -933,6 +984,7 @@ export function itemOf(e: Entry, history?: Revision[], whose?: Partial<Whose>): 
     ...(e.sensitive ? { sensitive: e.sensitive } : {}),
     ...(e.department ? { department: true } : {}),
     ...(space === 'cetech' && e.actions ? { edit: e.actions.includes('manage') } : {}),
+    ...(e.deliveries ? { sent: e.deliveries } : {}),
     grants: e.sharedWith?.map((name) => ({ email: name, role: 'Viewer' as const })),
     ...(e.review
       ? {
@@ -1060,9 +1112,31 @@ export async function loadWorkspace(
   s: RemoteSession,
   history: Map<string, Revision[]>,
   kept?: () => void,
+  /**
+   * Called once with the files that can be shown before the rest of the workspace has arrived:
+   * the first page of the list and the top folder. `more`: there are files that are not in it.
+   */
+  early?: (some: { items: Item[]; entries: Map<string, Entry> }, more: boolean) => void,
 ) {
+  let whole = false
+  const showSome =
+    early &&
+    ((some: Entry[], more: boolean) => {
+      if (!some.length) return
+      const show = (list: Entry[]) => {
+        if (whole) return
+        const found = new Map(list.map((e) => [e.id, e]))
+        early(
+          { items: [...found.values()].map((e) => itemOf(e, undefined, s)), entries: found },
+          more,
+        )
+      }
+      if (!more) show(some)
+      else
+        s.api.list(s.scope, { view: 'private' }, (top) => show([...top, ...some])).catch(() => {})
+    })
   const [live, trashed, shared, cols, reqs, notes, log] = await Promise.all([
-    s.api.list(s.scope, { view: 'all' }),
+    s.api.list(s.scope, { view: 'all' }, showSome),
     s.api.list(s.scope, { view: 'trash' }),
     // Files other people shared belong to the person, so a team's workspace doesn't list them.
     s.space === 'personal' ? sharedNow(s) : [],
@@ -1071,6 +1145,7 @@ export async function loadWorkspace(
     s.api.threads(s.scope).catch(() => [] as ServerThread[]),
     s.api.activity(s.scope).catch(() => undefined),
   ])
+  whole = true
   const collections: Collection[] = cols.map((c) => ({
     id: c.id,
     space: s.space,
@@ -1113,6 +1188,7 @@ const staffNoun: Record<string, string> = {
   collection: 'DonLoft blocked collection ',
   request: 'DonLoft blocked file request ',
   delivery: 'DonLoft blocked the link to ',
+  client: 'DonLoft blocked the client page for ',
 }
 /** One line of the workspace history, in the words the Activity page shows. */
 export function activityOf(a: ServerActivity, space: Space = 'personal'): Activity {
@@ -1162,13 +1238,19 @@ export function activityOf(a: ServerActivity, space: Space = 'personal'): Activi
       'Received ' + name + (a.detail.title ? ' through “' + a.detail.title + '”' : ''),
     'delivery.sent': verb('sent ' + quoted + ' as a link'),
     'delivery.ended': verb('ended the link to ' + quoted),
+    'delivery.approved': 'A client approved ' + quoted,
+    'delivery.changes': 'A client asked for changes to ' + quoted,
+    'client.opened': verb('made a client page for ' + quoted),
+    'client.ended': verb('withdrew the client page for ' + quoted),
     'handoff.created': verb('gave ' + name + ' to ' + (a.detail.app ?? 'an app')),
     'handoff.ended': verb('stopped ' + (a.detail.app ?? 'an app') + ' from downloading ' + name),
     'export.started': verb('started copying this workspace to another storage'),
     'export.finished': verb('finished copying this workspace to another storage'),
     'staff.blocked':
       (staffNoun[String(a.detail.kind)] ?? 'DonLoft blocked ' + name) +
-      (['collection', 'request', 'delivery'].includes(String(a.detail.kind)) ? quoted : '') +
+      (['collection', 'request', 'delivery', 'client'].includes(String(a.detail.kind))
+        ? quoted
+        : '') +
       '. ' +
       (a.detail.message ?? ''),
     'staff.unblocked':
@@ -1198,6 +1280,8 @@ export function activityOf(a: ServerActivity, space: Space = 'personal'): Activi
     message: lines[a.action] ?? verb('changed ' + name),
     date: Date.parse(a.at),
     ...(a.itemId ? { fileId: a.itemId } : {}),
+    // Old versions cleaned up by a limit the workspace set itself are nobody's news.
+    ...(a.by !== 'you' && a.action !== 'versions.removed' ? { others: true } : {}),
   }
 }
 
@@ -1791,8 +1875,9 @@ export async function run(s: RemoteSession, entries: Map<string, Entry>, ops: Op
         for (const i of await s.api.invites(s.scope, fileId))
           if (i.state === 'pending') await s.api.withdrawInvite(s.scope, fileId, i.id)
         // Asked for again: this browser's list may miss an app that got the file elsewhere.
-        for (const h of (await s.api.item(s.scope, fileId)).handoffs ?? [])
-          await s.api.endHandoff(s.scope, h.id)
+        const now = await s.api.item(s.scope, fileId)
+        for (const h of now.handoffs ?? []) await s.api.endHandoff(s.scope, h.id)
+        if (now.deliveries) await s.api.leaveSentLinks(s.scope, fileId)
         break
       }
       case 'endHandoff':

@@ -32,7 +32,8 @@
 .front h1 {
   font-size: clamp(2.5rem, 4.3vw, 4.35rem);
 }
-.front h2 {
+.front h2,
+.front .walk-copy h1 {
   font-size: clamp(2rem, 3.45vw, 3.25rem);
 }
 .public-mast {
@@ -69,7 +70,7 @@
   gap: clamp(18px, 2.7vw, 46px);
   margin-left: 3%;
 }
-.front-nav > button,
+.front-nav > :is(button, .to),
 .nav-slot > button,
 .mast-actions > button:not(.fbtn) {
   font-size: 0.98rem;
@@ -77,14 +78,17 @@
   min-height: 44px;
   gap: 6px;
 }
-.front-nav > button:hover,
+.front-nav > :is(button, .to):hover,
 .front-nav > div > button:hover,
 .mast-actions > button:not(.fbtn):hover,
-.front-footer > button:hover {
+.front-footer > :is(button, .to):hover {
   color: var(--blue);
 }
 .nav-slot {
   position: relative;
+}
+.front .front-pop[hidden] {
+  display: none;
 }
 .front-pop {
   position: absolute;
@@ -97,7 +101,7 @@
   border: 1px solid var(--line);
   border-radius: 17px;
 }
-.front-pop button {
+.front-pop :is(button, .to) {
   width: 100%;
   justify-content: flex-start;
   padding: 12px;
@@ -111,7 +115,7 @@
 .front-pop svg {
   color: var(--blue);
 }
-.front-pop button:hover,
+.front-pop :is(button, .to):hover,
 .space-choices button:hover {
   background: var(--soft);
 }
@@ -216,7 +220,7 @@
   padding: clamp(38px, 4vw, 68px) 0 clamp(42px, 5vw, 86px);
   border-bottom: 1px solid var(--line);
 }
-.benefits button {
+.benefits :is(button, .to) {
   display: flex;
   align-items: flex-start;
   gap: 18px;
@@ -224,16 +228,16 @@
   text-align: left;
   justify-content: flex-start;
 }
-.benefits button:first-child {
+.benefits :is(button, .to):first-child {
   padding-left: 0;
 }
-.benefits button:last-child {
+.benefits :is(button, .to):last-child {
   padding-right: 0;
 }
-.benefits button + button {
+.benefits :is(button, .to) + :is(button, .to) {
   border-left: 1px solid var(--line);
 }
-.benefits button > span + span {
+.benefits :is(button, .to) > span + span {
   display: grid;
   gap: 7px;
 }
@@ -265,14 +269,14 @@
   height: 27px;
   stroke-width: 1.9;
 }
-.benefits button:hover .front-symbol {
+.benefits :is(button, .to):hover .front-symbol {
   transform: translateY(-3px);
 }
-.benefits button:nth-child(2) .front-symbol {
+.benefits :is(button, .to):nth-child(2) .front-symbol {
   background: #f1eaff;
   color: #8152e1;
 }
-.benefits button:nth-child(3) .front-symbol {
+.benefits :is(button, .to):nth-child(3) .front-symbol {
   background: #dbf7f1;
   color: #08856b;
 }
@@ -759,7 +763,7 @@
     font-size: 1.1rem;
     max-width: 44%;
   }
-  .benefits button {
+  .benefits :is(button, .to) {
     gap: 12px;
     padding: 0 22px;
   }
@@ -816,7 +820,7 @@
     flex-direction: column;
     align-items: stretch !important;
   }
-  .front-nav.expanded button {
+  .front-nav.expanded :is(button, .to) {
     justify-content: space-between;
   }
   .front-pop {
@@ -826,7 +830,7 @@
     background: var(--soft);
     width: 100%;
   }
-  .front-pop button {
+  .front-pop :is(button, .to) {
     justify-content: flex-start !important;
   }
   .front .sky-copy h1 {
@@ -846,7 +850,7 @@
     font-size: 0.94rem;
     padding: 0 14px;
   }
-  .benefits button {
+  .benefits :is(button, .to) {
     flex-direction: column;
     justify-content: flex-start;
     padding: 0 18px;
@@ -986,19 +990,19 @@
     padding: 27px 0 36px;
     gap: 26px;
   }
-  .benefits button {
+  .benefits :is(button, .to) {
     display: grid;
     grid-template-columns: auto 1fr;
     gap: 16px;
     padding: 0;
   }
-  .benefits button + button {
+  .benefits :is(button, .to) + :is(button, .to) {
     border: none;
   }
   .benefits b + span {
     font-size: 0.96rem;
   }
-  .benefits button > span + span {
+  .benefits :is(button, .to) > span + span {
     gap: 4px;
   }
   .walk,
@@ -1027,7 +1031,7 @@
     flex-direction: column;
     gap: 10px;
   }
-  .front-footer > button {
+  .front-footer > :is(button, .to) {
     min-height: 36px;
   }
   .front-footer .logo {

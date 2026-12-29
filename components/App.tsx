@@ -1,6 +1,4 @@
-'use client'
-import './release.css'
-import dynamic from 'next/dynamic'
+// The app itself: everything but the website. Entry.tsx downloads it when it is needed.
 import { useState, useRef, useEffect, useCallback } from 'react'
 import {
   Library,
@@ -12,7 +10,6 @@ import {
   CloudUpload,
   FolderPlus,
   Upload,
-  X,
 } from 'lucide-react'
 import { Item, Model, Space, uid } from '../lib/types'
 import {
@@ -28,44 +25,29 @@ import {
 } from '../lib/model'
 import { removeBlob, isRemoteSrc } from '../lib/blobs'
 import { publication, linkItem } from '../lib/access'
-import { download } from '../lib/download'
-import { FileList, SelectionBar } from '../components/FileList'
-import { PageMenu, type MenuState } from '../components/PageMenu'
-import SharedFolder from '../components/SharedFolder'
-import { AccessRequests } from '../components/AccessRequests'
-import { AskAccess, type Wanted } from '../components/AskAccess'
-import { LeaveShared } from '../components/LeaveShared'
-import { PageNote } from '../components/PageNote'
-import { SaveView } from '../components/SaveView'
-import { EmptyPage } from '../components/EmptyPage'
-import { Topbar } from '../components/Topbar'
-import { SignOutDialog } from '../components/SignOut'
-import { SearchFilters } from '../components/SearchFilters'
-import { BottomDock, Sidebar, nav } from '../components/Sidebar'
-import { Tile, Modal, Logo, IconDefs } from '../components/Visual'
-import { Actions, Action } from '../components/Actions'
-import Transfers, { TransferRef } from '../components/Transfers'
+import { useBackCloses, visit } from '../lib/back'
+import { WaitingList } from './WaitingList'
+import { FileList, SelectionBar } from './FileList'
+import { PageMenu, type MenuState } from './PageMenu'
+import { AccessRequests } from './AccessRequests'
+import { PageNote } from './PageNote'
+import { EmptyPage } from './EmptyPage'
+import { Topbar } from './Topbar'
+import { BottomDock, PlaceTabs, Sidebar, nav, type Place } from './Sidebar'
+import { Tile, Modal, Logo, IconDefs } from './Visual'
+import type { Action } from './Actions'
+import type { Wanted } from './AskAccess'
+import type { InviteTrouble } from './InviteProblem'
+import { late, loadParts } from './Late'
+import { Opening } from './Entry'
+import Website from './Website'
+import Transfers, { TransferRef } from './Transfers'
 import { canCompare, comparisonChange } from '../lib/compare'
-import Costs from '../components/Costs'
-import AppsPage, { HandOver } from '../components/AppsPage'
-import PickPage from '../components/PickPage'
-import RemotePeople from '../components/RemotePeople'
-import SensitiveDialog from '../components/SensitiveDialog'
 import { departmentOf } from '../lib/departments'
-import DepartmentDialog from '../components/DepartmentDialog'
-import ReviewLinks from '../components/ReviewLinks'
-import PageSettings from '../components/PageSettings'
-import { ReportDialog } from '../components/Report'
-import { StaffNotice } from '../components/StaffNotice'
-import Team from '../components/Team'
-import { RestoredDialog } from '../components/EndedSharing'
-import { InviteProblem, type InviteTrouble } from '../components/InviteProblem'
-import Preview from '../components/Preview'
-import { SettingsContent, ActivityPage } from '../components/Pages'
-import { Toast } from '../components/Toast'
-import FrontDoor, { Recipient } from '../components/FrontDoor'
-import { Overview, AppsHub } from '../components/Workspace'
-import StoragePlan from '../components/StoragePlan'
+import { waysFor } from '../lib/send'
+import { StaffNotice } from './StaffNotice'
+import { Toast } from './Toast'
+import { Overview, AppsHub } from './Workspace'
 import {
   sessionKey,
   workspaceKey,
@@ -75,15 +57,11 @@ import {
   sampleFiles,
   saveSample,
 } from '../lib/journeys'
-import { Collections, Gallery } from '../components/Collections'
 import { collectionUses } from '../lib/collections'
-import { ConsoleView } from '../components/Console'
-import { CloseAccount, ClosingNotice } from '../components/CloseAccount'
-import { operatorViews } from '../lib/operator'
-import { Media, Inspector } from '../components/Media'
+import { operatorViews } from '../lib/operator-views'
 import type { FileRequest } from '../lib/requests'
 import { startPage, type SavedView } from '../lib/views'
-import { HomeTools, ViewLibrary } from '../components/Tools3'
+import { installOffer, rememberSigned } from '../lib/opening'
 import { useWorkspace } from '../lib/useWorkspace'
 import { useLinks } from '../lib/useLinks'
 import { sorts, useFilters } from '../lib/useFilters'
@@ -113,6 +91,7 @@ import {
   starIntent,
   tagsIntent,
 } from '../lib/intents'
+import { textResults, useTextSearch } from '../lib/textSearch'
 import { isPublicView, listItems, shown, type Listing } from '../lib/listing'
 import { DEMO_KEY, openModel, resetLocalData } from '../lib/store'
 import { clearSharedIn, sharedWaiting } from '../lib/sharedIn'
@@ -123,6 +102,7 @@ import {
   signOut,
   unanswered,
   type EndedShare,
+  type Waiting,
 } from '../lib/api'
 
 /** Browser tab names for addresses whose first word is not the name of the page. */
@@ -131,6 +111,7 @@ const pageTitles: Record<string, string> = {
   drop: 'Send files',
   gallery: 'Collection',
   delivery: 'Files for you',
+  client: 'Your page',
   integrations: 'Connected apps',
   limits: 'Workspaces and plans',
   pick: 'Choose a file',
@@ -139,19 +120,60 @@ const pageTitles: Record<string, string> = {
   tour: 'How it works',
 }
 const empty: Model = { items: [], events: [] }
-// Pages few people open, and what a link with several files shows: downloaded when they are needed.
-const Developers = dynamic(() => import('../components/Developers'), { ssr: false })
-const Webhooks = dynamic(() => import('../components/Webhooks'), { ssr: false })
-const Delivery = dynamic(() => import('../components/Delivery'), { ssr: false })
 // Only the people who run DonLoft open these pages, so nobody else downloads them.
-const SharedIn = dynamic(() => import('../components/SharedIn'), { ssr: false })
-const Requests = dynamic(() => import('../components/Requests').then((m) => m.Requests), {
-  ssr: false,
-})
-const Drop = dynamic(() => import('../components/Requests').then((m) => m.Drop), { ssr: false })
-const Operator = dynamic(() => import('../components/Operator'), { ssr: false })
+const Operator = late(() => import('./Operator'), true)
+// What a link shows to a visitor.
+const Recipient = late(() => import('./FrontDoor').then((m) => m.Recipient))
+const Gallery = late(() => import('./Collections').then((m) => m.Gallery))
+const Delivery = late(() => import('./Delivery'))
+const ClientPage = late(() => import('./ClientPage'))
+const Drop = late(() => import('./Requests').then((m) => m.Drop))
+// Pages and dialogs are downloaded when they are first opened, or once the file list is on the
+// screen, so that opening DonLoft does not wait for them.
+const SharedIn = late(() => import('./SharedIn'))
+const Preview = late(() => import('./Preview'))
+const SendPanel = late(() => import('./Send'))
+const SendWays = late(() => import('./Send').then((m) => m.SendWays))
+const SentLinks = late(() => import('./Send').then((m) => m.SentLinks))
+const Receipt = late(() => import('./Receipt'))
+const ClientPages = late(() => import('./ClientPages'))
+const TextFound = late(() => import('./TextFound').then((m) => m.TextFound))
+const SharedFolder = late(() => import('./SharedFolder'))
+const Costs = late(() => import('./Costs'))
+const PickPage = late(() => import('./PickPage'))
+const RemotePeople = late(() => import('./RemotePeople'))
+const SensitiveDialog = late(() => import('./SensitiveDialog'))
+const DepartmentDialog = late(() => import('./DepartmentDialog'))
+const ReviewLinks = late(() => import('./ReviewLinks'))
+const PageSettings = late(() => import('./PageSettings'))
+const Team = late(() => import('./Team'))
+const Developers = late(() => import('./Developers'))
+const Webhooks = late(() => import('./Webhooks'))
+const StoragePlan = late(() => import('./StoragePlan'))
+const AppsPage = late(() => import('./AppsPage'))
+const HandOver = late(() => import('./AppsPage').then((m) => m.HandOver))
+const Actions = late(() => import('./Actions').then((m) => m.Actions))
+const Collections = late(() => import('./Collections').then((m) => m.Collections))
+const ConsoleView = late(() => import('./Console').then((m) => m.ConsoleView))
+const CloseAccount = late(() => import('./CloseAccount').then((m) => m.CloseAccount))
+const ClosingNotice = late(() => import('./CloseAccount').then((m) => m.ClosingNotice))
+const Media = late(() => import('./Media').then((m) => m.Media))
+const Inspector = late(() => import('./Media').then((m) => m.Inspector))
+const Requests = late(() => import('./Requests').then((m) => m.Requests))
+const ReportDialog = late(() => import('./Report').then((m) => m.ReportDialog))
+const RestoredDialog = late(() => import('./EndedSharing').then((m) => m.RestoredDialog))
+const AskAccess = late(() => import('./AskAccess').then((m) => m.AskAccess))
+const InviteProblem = late(() => import('./InviteProblem').then((m) => m.InviteProblem))
+const SettingsContent = late(() => import('./Pages').then((m) => m.SettingsContent))
+const ActivityPage = late(() => import('./Pages').then((m) => m.ActivityPage))
+const HomeTools = late(() => import('./Tools3').then((m) => m.HomeTools))
+const ViewLibrary = late(() => import('./Tools3').then((m) => m.ViewLibrary))
+const SaveView = late(() => import('./SaveView').then((m) => m.SaveView))
+const SearchFilters = late(() => import('./SearchFilters').then((m) => m.SearchFilters))
+const SignOutDialog = late(() => import('./SignOut').then((m) => m.SignOutDialog))
+const LeaveShared = late(() => import('./LeaveShared').then((m) => m.LeaveShared))
 
-export default function Home() {
+export default function App() {
   const [route, setRoute] = useState(''),
     [ready, init] = useState(false),
     [failed, fail] = useState(false)
@@ -169,7 +191,7 @@ export default function Home() {
     { search, filter, time, scope, extra, minSize, sort, asc, list, compact } = filters,
     { query, filterBy, since, setScope, setExtra, setMinSize } = filters,
     { sortBy, direction, layout, setCompact, hasFilters, searching } = filters
-  const [tab, group] = useState('All'),
+  const [chosen, group] = useState(''),
     [drag, hover] = useState(false)
   const [updated, setUpdated] = useState(false)
   const [toast, message] = useState(''),
@@ -183,7 +205,8 @@ export default function Home() {
     [shell, installed] = useState(false)
   const [collapsed, fold] = useState(false),
     [mobileSearch, expandSearch] = useState(false),
-    [notice, read] = useState(0)
+    // When this person last looked at the activity of each workspace.
+    [notice, read] = useState<Record<Space, number>>({ personal: 0, cetech: 0 })
   /** Show a short message. `stay` keeps it until it is dismissed or replaced. */
   const notify = useCallback((s: string, stay = false) => {
     clearTimeout(timer.current)
@@ -192,6 +215,7 @@ export default function Home() {
     if (!stay) timer.current = setTimeout(() => message(''), Math.max(5000, 1500 + s.length * 65))
   }, [])
   const workspace = useWorkspace({
+    page: route,
     // Sharing names versions by number, so it needs the history as much as the preview does.
     view: view || (mode === 'share' && target.length === 1 ? target[0]! : ''),
     online,
@@ -213,7 +237,7 @@ export default function Home() {
       history,
     } = workspace,
     { who, setWho, syncing, setSyncing, stranded, strand } = workspace,
-    { quota, team, setTeam, attach, knowTeam, reload, openSpace } = workspace,
+    { quota, team, setTeam, attach, knowTeam, reload, openSpace, waiting, seen } = workspace,
     {
       settled,
       saving,
@@ -243,7 +267,12 @@ export default function Home() {
       ? 'Operations'
       : section === 'webhooks'
         ? 'Webhooks'
-        : nav.find(([n]) => n.toLowerCase() === section)?.[0] || 'Private'
+        : section === 'sent'
+          ? 'Shared'
+          : nav.find(([n]) => n.toLowerCase() === section)?.[0] || 'Private'
+  const place: Place = section === 'sent' ? 'Sent' : page
+  // What I sent is the Shared page from my side. In a team nothing there is shared with me.
+  const tab = chosen || (place === 'Sent' && space === 'personal' ? 'By me' : 'All')
   // shared/<access>[/<folder inside it>]
   const [, , inside] = resolved.split('/')
   const { linked, linkNotes, outside, unlock, answer } = useLinks(section, slug, notify)
@@ -327,6 +356,11 @@ export default function Home() {
     window.history.replaceState(window.history.state, '', '#private/' + folder.id)
     setRoute('private/' + folder.id)
   }, [folder, slug])
+  // Files that arrived in the open folder are seen now.
+  const arrived = here && waiting.find((w) => w.kind === 'files' && w.itemId === here)
+  useEffect(() => {
+    if (arrived && !syncing) seen(arrived)
+  })
   const file = (id?: string) => items.find((x) => x.id === id)
   const comparisonDemo =
     section === 'compare'
@@ -360,6 +394,8 @@ export default function Home() {
     see('')
     choose([])
   }
+  useBackCloses(!!menu, () => pop(undefined))
+  useBackCloses(side, () => sidebar(false))
   const clear = () => {
     select([])
     filters.clearFilters()
@@ -367,10 +403,10 @@ export default function Home() {
   function go(dest: string) {
     closed()
     clear()
-    group('All')
+    group('')
     expandSearch(false)
     setRoute(dest)
-    location.hash = dest
+    visit(dest)
     window.scrollTo(0, 0)
   }
   function remember(name: string, value: string) {
@@ -393,6 +429,38 @@ export default function Home() {
     remember(workspaceKey, v)
     changeSpace(v)
     go(page === 'Home' ? 'home' : 'private')
+  }
+  // What waits for this person, in the workspaces they can open here.
+  const spaceOf = (scope: string): Space | undefined =>
+    scope === remote.current?.home
+      ? 'personal'
+      : scope === remote.current?.team?.scope
+        ? 'cetech'
+        : undefined
+  const asked = connected ? waiting.filter((w) => spaceOf(w.scopeId)) : []
+  /** Open what waits, in the workspace it is in. */
+  async function attend(w: Waiting) {
+    const its = spaceOf(w.scopeId)
+    if (!its) return
+    try {
+      if (its !== space) await openSpace(its)
+    } catch (e) {
+      notify((e as Error).message)
+      return
+    }
+    if (w.kind === 'members') go('team')
+    else if (w.kind === 'access') go('sent')
+    else if (w.kind === 'files') go('private/' + w.itemId)
+    else if (state.current.items.some((x) => x.id === w.itemId)) {
+      if (w.kind === 'answers') {
+        ask('share', [w.itemId!])
+        // Wanted changes stay on the list until there is a newer version.
+        if (w.answer === 'approved') seen(w)
+      } else {
+        show('comments')
+        see(w.itemId!)
+      }
+    } else notify('That file is not here any more.')
   }
   /** Save an example from the website as a file of one's own. */
   async function collectRemote(id: string) {
@@ -553,7 +621,12 @@ export default function Home() {
             if (!s) return
             attach(s)
             setWho(s.name)
-            await reload()
+            await reload({
+              opened: () => {
+                setSigned(true)
+                setSyncing(false)
+              },
+            })
             setSigned(true)
             if (last !== s.space) {
               remember(workspaceKey, s.space)
@@ -566,6 +639,9 @@ export default function Home() {
             const s = remote.current
             if (!mayOpenSnapshot(e, last, s && { scope: s.home }) || !last) {
               remote.current = null
+              // The first files may be on the screen already.
+              setSigned(false)
+              putModel({ ...state.current, items: [] })
               // The sign-in page explains this one, and what to do.
               if (e instanceof ApiProblem && e.code === 'site_password') return
               notify(
@@ -598,7 +674,11 @@ export default function Home() {
         changeSpace(localStorage.getItem(workspaceKey) === 'cetech' ? 'cetech' : 'personal')
       layout(['yes', 'compact'].includes(localStorage.getItem('dl33-list') || ''))
       theme(localStorage.getItem('dl33-dark') === 'yes')
-      read(Number(localStorage.getItem('dl33-read')) || 0)
+      const looked = Number(localStorage.getItem('dl33-read')) || 0
+      read({
+        personal: looked,
+        cetech: Number(localStorage.getItem('dl33-read-team')) || looked,
+      })
     } catch {
       fail(true)
       init(true)
@@ -611,7 +691,7 @@ export default function Home() {
       setRoute(location.hash.slice(1))
       closed()
       clear()
-      group('All')
+      group('')
       expandSearch(false)
     }
     const online = () => network(navigator.onLine)
@@ -659,25 +739,13 @@ export default function Home() {
     hash()
     online()
     init(true)
-    if ('serviceWorker' in navigator && process.env.NODE_ENV === 'production') {
-      // A new version takes over open tabs at once. Offer a reload, so this tab does not keep
-      // running old code against the new offline files.
-      const hadController = Boolean(navigator.serviceWorker.controller)
-      navigator.serviceWorker.addEventListener('controllerchange', () => {
-        if (hadController) setUpdated(true)
-      })
-      navigator.serviceWorker
-        .register('/sw.js')
-        .then(() => navigator.serviceWorker.ready)
-        .then(() => installed(true))
-        .catch(() => installed(false))
-    }
     window.addEventListener('hashchange', hash)
     window.addEventListener('online', online)
     window.addEventListener('offline', online)
     window.addEventListener('storage', sync)
     window.addEventListener('keydown', keydown)
     window.addEventListener('beforeinstallprompt', before)
+    setInstall(installOffer() ?? null)
     return () => {
       window.removeEventListener('hashchange', hash)
       window.removeEventListener('online', online)
@@ -702,6 +770,34 @@ export default function Home() {
     // Only when the page opens and when somebody signs in or out.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, syncing, signed])
+  // The next visit opens the app at once when someone is signed in, and the website when not.
+  useEffect(() => {
+    if (connected && !syncing) rememberSigned(signed)
+  }, [signed, syncing])
+  // Keeping DonLoft on the device downloads all of it, so that waits until the files are shown.
+  const settledIn = connected ? signed && !syncing && !workspace.filling : ready
+  useEffect(() => {
+    if (!settledIn) return
+    if (!('serviceWorker' in navigator) || process.env.NODE_ENV !== 'production') {
+      loadParts()
+      return
+    }
+    // A new version takes over open tabs at once. Offer a reload, so this tab does not keep
+    // running old code against the new offline files.
+    const hadController = Boolean(navigator.serviceWorker.controller)
+    const changed = () => {
+      if (hadController) setUpdated(true)
+    }
+    navigator.serviceWorker.addEventListener('controllerchange', changed)
+    navigator.serviceWorker
+      .register('/sw.js')
+      .then(() => navigator.serviceWorker.ready)
+      .then(() => installed(true))
+      .catch(() => installed(false))
+      // From the copy on the device, so this costs no second download.
+      .finally(loadParts)
+    return () => navigator.serviceWorker.removeEventListener('controllerchange', changed)
+  }, [settledIn])
   useEffect(() => {
     // Settings and Help open over a page, so their addresses lead there and open them.
     if (!ready || !signed || (section !== 'settings' && section !== 'help')) return
@@ -711,7 +807,13 @@ export default function Home() {
   }, [ready, signed, section])
   useEffect(() => {
     document.documentElement.dataset.mode =
-      dark && signed && !publicPages.includes(section) && !isRecipient(route) ? 'dark' : 'light'
+      dark &&
+      signed &&
+      section !== 'receipt' &&
+      !publicPages.includes(section) &&
+      !isRecipient(route)
+        ? 'dark'
+        : 'light'
     document.title =
       section === 'welcome'
         ? 'DonLoft · Store, share and publish files'
@@ -785,6 +887,13 @@ export default function Home() {
     choose(ids)
     action(a)
   }
+  // Files that were uploaded to be sent: once they are here and no other dialog is open, go on to the link.
+  const [uploaded, sendNext] = useState<string[]>()
+  useEffect(() => {
+    if (!uploaded || mode || !uploaded.every((id) => items.some((x) => x.id === id))) return
+    sendNext(undefined)
+    ask('send', uploaded)
+  })
   const finish = () => {
     prefer('')
     action(undefined)
@@ -925,7 +1034,8 @@ export default function Home() {
       )
       return
     }
-    download(items.map(display), chosen.map(display))
+    import('../lib/download')
+      .then((m) => m.download(items.map(display), chosen.map(display)))
       .then(() => notify('Download requested'))
       .catch((e) => notify(e.message))
   }
@@ -944,7 +1054,7 @@ export default function Home() {
       notify('Uploading a new version of ' + x.name)
       s.api
         .uploadShared(access, file, { replace: { id: item, revision } })
-        .then(reload)
+        .then(() => reload())
         .then(
           () => notify('Updated ' + x.name),
           (e) => notify((e as Error).message),
@@ -1003,7 +1113,10 @@ export default function Home() {
   }
   const publicView = isPublicView(listing)
   const display = (x: Item): Item => shown(x, publicView)
-  const { results, folders, files, ordered } = listItems(items, listing)
+  const { results, folders, files, ordered: named } = listItems(items, listing)
+  const wording = useTextSearch(connected && online ? remote.current : null, search)
+  const worded = textResults(items, listing, results, wording?.ids ?? [])
+  const ordered = [...named, ...worded]
   const chooseTile = (x: Item, range: boolean) => {
     const index = ordered.findIndex((y) => y.id === selected.at(-1)),
       at = ordered.indexOf(x)
@@ -1026,24 +1139,9 @@ export default function Home() {
           connect(dest, o.testName, o.join),
       }
     : {}
-  if (ready && syncing && !publicPages.includes(section))
-    return (
-      <main className="center" aria-busy="true">
-        <p>Opening your files…</p>
-      </main>
-    )
-  if (!ready)
-    return (
-      <FrontDoor
-        route="welcome"
-        signed={false}
-        space="personal"
-        go={go}
-        enter={enter}
-        collect={collect}
-        {...doorSignIn}
-      />
-    )
+  // The address as it was asked for: until the sign-in is known, `section` would be the sign-in page.
+  if (!ready || (syncing && !(route && publicPages.includes(route.split('/')[0]!))))
+    return <Opening says={signed ? 'Opening your files…' : undefined} />
   const requestProps = {
     model,
     space,
@@ -1055,6 +1153,10 @@ export default function Home() {
   }
   if (connected && section === 'delivery' && slug)
     return <Delivery key={slug} token={slug} signed={signed} go={go} />
+  if (connected && section === 'client' && slug)
+    return <ClientPage key={slug} token={slug} signed={signed} go={go} />
+  if (connected && section === 'receipt' && slug && signed && remote.current)
+    return <Receipt key={resolved} at={resolved} session={remote.current} go={go} />
   if (connected && (section === 'drop' || section === 'gallery') && slug) {
     if (!outside?.done || outside.key !== section + '/' + slug)
       return (
@@ -1161,7 +1263,7 @@ export default function Home() {
     )
   if (publicPages.includes(section) || !signed || failed)
     return (
-      <FrontDoor
+      <Website
         key={resolved + route}
         route={failed && section === 'home' ? 'welcome' : resolved}
         signed={signed}
@@ -1295,11 +1397,11 @@ export default function Home() {
       ? mediaOrder.current.map(file).filter((x): x is Item => !!x)
       : home
         ? items.filter((x) => !x.from && !x.folder).sort((a, b) => b.date - a.date)
-        : files
+        : [...files, ...worded]
   ).filter((x) => !x.trash)
   const markRead = () => {
-    read(now)
-    remember('dl33-read', String(now))
+    read({ ...notice, [space]: now })
+    remember(space === 'cetech' ? 'dl33-read-team' : 'dl33-read', String(now))
     go('activity')
   }
   return (
@@ -1332,10 +1434,10 @@ export default function Home() {
       )}
       <Sidebar
         space={space}
-        page={page}
+        page={place}
+        over={side}
         searching={searching}
-        sharedCount={items.filter((x) => x.from && !x.trash).length}
-        savedCount={saved.filter((v) => v.space === space).length}
+        waitingCount={asked.length}
         used={used}
         limit={limit}
         connected={connected}
@@ -1343,10 +1445,6 @@ export default function Home() {
         go={go}
         switchSpace={trigger('space')}
         openActivity={markRead}
-        openViews={() => {
-          sidebar(false)
-          show('views')
-        }}
         openSettings={() => show('settings')}
       />
       <div className="workspace-body" inert={side}>
@@ -1357,7 +1455,7 @@ export default function Home() {
           who={who}
           online={online}
           busy={busy}
-          unread={events[0]?.date > notice}
+          unread={(events.find((e) => !connected || e.others)?.date ?? 0) > notice[space]}
           searchRef={searchRef}
           search={search}
           searching={searching}
@@ -1403,11 +1501,12 @@ export default function Home() {
                   ? 'Search results'
                   : home
                     ? space === 'personal'
-                      ? 'Welcome back' + (connected ? (who ? ', ' + who : '') : ', Emmanuel')
+                      ? (connected && !items.some((x) => !x.from) ? 'Welcome' : 'Welcome back') +
+                        (connected ? (who ? ', ' + who : '') : ', Emmanuel')
                       : label(space) + ' workspace'
                     : page === 'Billing'
                       ? 'Plan & billing'
-                      : folder?.name || page}
+                      : folder?.name || place}
               </h1>
             </div>
             {manage && (
@@ -1468,6 +1567,11 @@ export default function Home() {
               </button>
             )}
           </div>
+          {workspace.filling && (
+            <div className="hint" role="status">
+              Showing your first files. The rest are still loading.
+            </div>
+          )}
           {workspace.unsure && online && !stranded && (
             <div className="hint" role="status">
               DonLoft stopped answering, so this list may be out of date. Checking again.
@@ -1479,6 +1583,15 @@ export default function Home() {
                 ? 'Offline · Showing your files from your last visit. Files kept offline still open.'
                 : 'Offline · Your changes are local to this browser.'}
             </div>
+          )}
+          {!searching && !here && !sharedRoot && (
+            <PlaceTabs
+              at={place}
+              sharedCount={items.filter((x) => x.from && !x.trash).length}
+              savedCount={saved.filter((v) => v.space === space).length}
+              go={go}
+              openViews={() => show('views')}
+            />
           )}
           {here && !searching && (
             <div className="crumb">
@@ -1502,7 +1615,9 @@ export default function Home() {
             <div className="tabs">
               {(connected && space === 'cetech'
                 ? ['All', 'With apps']
-                : ['All', 'With me', 'By me', 'With apps']
+                : place === 'Sent'
+                  ? ['By me', 'With apps']
+                  : ['All', 'With me', 'By me', 'With apps']
               ).map((t) => (
                 <button
                   key={t}
@@ -1540,13 +1655,16 @@ export default function Home() {
               trashDays={quota?.trashDays}
             />
           )}
-          {connected && (shared || home) && remote.current && !syncing && (
+          {connected && shared && remote.current && !syncing && (
             <AccessRequests
               key={remote.current.scope + page}
               session={remote.current}
               notify={notify}
               changed={() => void reload().catch(() => {})}
-              brief={home ? () => go('shared') : undefined}
+              news={
+                waiting.find((w) => w.kind === 'access' && w.scopeId === remote.current?.scope)
+                  ?.at ?? ''
+              }
             />
           )}
           {sharedRoot && remote.current ? (
@@ -1569,11 +1687,30 @@ export default function Home() {
                 {...{ items, space, go, open, star, opened }}
                 create={() => ask('new', [])}
                 upload={() => picker('files')}
+                busy={busy}
+                send={
+                  connected && space === 'personal' && mayChange(undefined)
+                    ? (chosen) =>
+                        ask(
+                          'send',
+                          chosen.map((x) => x.id),
+                        )
+                    : undefined
+                }
                 access={(x) => ask('share', [x.id])}
                 menu={(x, opener) =>
                   pop({ kind: 'action', id: x.id, opener, rect: opener.getBoundingClientRect() })
                 }
-              />
+              >
+                <WaitingList
+                  items={asked}
+                  place={(scope) =>
+                    scope === remote.current?.scope ? undefined : label(spaceOf(scope)!)
+                  }
+                  open={(w) => void attend(w)}
+                  done={seen}
+                />
+              </Overview>
             ) : connected && (page === 'Operations' || operatorViews.includes(section)) ? (
               <Operator session={remote.current} view={section} {...{ space, go, notify }} />
             ) : section === 'costs' ||
@@ -1608,11 +1745,21 @@ export default function Home() {
                 upload={() => picker('files')}
               />
             ) : page === 'Requests' ? (
-              <Requests
-                key={space}
-                {...requestProps}
-                email={remote.current?.sendsEmail ? remote.current.email : undefined}
-              />
+              <>
+                <Requests
+                  key={space}
+                  {...requestProps}
+                  email={remote.current?.sendsEmail ? remote.current.email : undefined}
+                />
+                {connected && remote.current && mayEdit && (
+                  <ClientPages
+                    key={'clients-' + space}
+                    session={remote.current}
+                    requests={(model.requests ?? []).filter((r) => r.space === space)}
+                    {...{ items, notify }}
+                  />
+                )}
+              </>
             ) : page === 'Collections' ? (
               <Collections
                 key={space}
@@ -1704,7 +1851,8 @@ export default function Home() {
               )}
               {results.length > 0 ? (
                 <FileList
-                  {...{ folders, files, ordered, list, compact, searching, sort }}
+                  {...{ folders, files, list, compact, searching, sort }}
+                  ordered={named}
                   tile={one}
                   collapsed={collapsed}
                   collapse={() => fold(!collapsed)}
@@ -1715,7 +1863,7 @@ export default function Home() {
                     remember('dl33-list', l)
                   }}
                 />
-              ) : (
+              ) : worded.length > 0 ? null : (
                 <EmptyPage
                   {...{ page, tab, searching, manage, clear }}
                   inFolder={!!here}
@@ -1725,12 +1873,20 @@ export default function Home() {
                   openPrivate={() => go('private')}
                 />
               )}
+              {searching && (
+                <TextFound
+                  files={worded}
+                  complete={wording?.complete ?? true}
+                  tile={one}
+                  {...{ list, compact }}
+                />
+              )}
             </>
           )}
         </main>
       </div>
 
-      <BottomDock page={page} searching={searching} inert={side} go={go} add={trigger('add')} />
+      <BottomDock page={place} searching={searching} inert={side} go={go} add={trigger('add')} />
       {menu && (
         <PageMenu
           menu={menu}
@@ -1886,9 +2042,43 @@ export default function Home() {
           }}
         />
       )}
+      {connected &&
+        (mode === 'send' || mode === 'invite') &&
+        remote.current &&
+        acting.length > 0 && (
+          <SendPanel
+            session={remote.current}
+            chosen={acting}
+            way={waysFor(acting).includes(mode) ? mode : 'invite'}
+            change={(w) =>
+              ask(
+                w,
+                acting.map((x) => x.id),
+              )
+            }
+            people={
+              entries.current.get(acting[0].id) && (
+                <RemotePeople
+                  department={departmentOf(items, acting[0].id)?.name}
+                  session={remote.current}
+                  entry={entries.current.get(acting[0].id)!}
+                  item={acting[0]}
+                  notify={notify}
+                  changed={() => void reload().catch(() => {})}
+                />
+              )
+            }
+            manage={() => ask('share', [acting[0].id])}
+            notify={notify}
+            changed={() => void reload().catch(() => {})}
+            close={closeAction}
+          />
+        )}
       {mode &&
         mode !== 'sensitive' &&
         mode !== 'department' &&
+        mode !== 'send' &&
+        mode !== 'invite' &&
         !(connected && mode === 'peer') &&
         (mode === 'new' || acting.length > 0) && (
           <Actions
@@ -1916,6 +2106,25 @@ export default function Home() {
                   name={acting[0].publishedName || acting[0].name}
                   picture={category(acting[0]) === 'Images'}
                   notify={notify}
+                />
+              ) : undefined
+            }
+            sent={
+              connected && remote.current && acting[0]?.sent ? (
+                <SentLinks
+                  session={remote.current}
+                  itemId={acting[0].id}
+                  notify={notify}
+                  changed={() => void reload().catch(() => {})}
+                />
+              ) : undefined
+            }
+            ways={
+              connected && !publicView && acting[0] ? (
+                <SendWays
+                  ways={waysFor(acting)}
+                  now="publish"
+                  change={(w) => ask(w, [acting[0].id])}
                 />
               ) : undefined
             }
@@ -1948,6 +2157,7 @@ export default function Home() {
           annotations={publicView ? undefined : notes(active)}
           initialVersions={modal === 'versions'}
           initialCompare={modal === 'compare'}
+          initialComments={modal === 'comments'}
           onCompareAction={async (snapshot, ids, target, kind, days, comments) => {
             const item = state.current.items.find((x) => x.id === active.id && x.space === space)
             if (!item || publicView) throw Error('Return to the original file to continue.')
@@ -1983,7 +2193,7 @@ export default function Home() {
           }}
           onShare={() => {
             show('')
-            ask('share', [active.id])
+            ask(connected ? 'send' : 'share', [active.id])
           }}
           onStar={() => star(active)}
           // A connected file's history says what is there already: no editing before it is known.
@@ -2150,6 +2360,14 @@ export default function Home() {
             transfers.current?.add(files, { space, parent: null })
             go('private')
           }}
+          send={
+            connected
+              ? (files) => {
+                  transfers.current?.add(files, { space, parent: null }, sendNext)
+                  go('private')
+                }
+              : undefined
+          }
           close={() => setSharedIn(false)}
         />
       )}

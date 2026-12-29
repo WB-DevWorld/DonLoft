@@ -70,7 +70,7 @@ export function endReview(): Partial<Item> {
 }
 
 export function sharedByMe(x: Item, now = Date.now()) {
-  return !x.trash && (!!x.grants?.length || liveReview(x, now))
+  return !x.trash && (!!x.grants?.length || !!x.sent || liveReview(x, now))
 }
 
 // Keep thumbnail, sort fields, inline preview and downloads on the exact same revision.

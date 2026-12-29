@@ -1,4 +1,5 @@
 import { closeDueAccounts } from './account.ts'
+import { documentsAt } from './documents.ts'
 import { buildApp } from './app.ts'
 import { applyVersionRules } from './cleanup.ts'
 import { loadConfig } from './config.ts'
@@ -17,7 +18,8 @@ import { removeDamaged, rereadFiles } from './reread.ts'
 import { emptyExpiredTrash, removeExpiredFiles, removeRetired } from './routes/lifecycle.ts'
 import { pruneReports } from './routes/moderation.ts'
 import { expireUploads } from './routes/uploads.ts'
-import { processMediaJobs, removeOrphanRenditions } from './renditions.ts'
+import { followFiles, readDueWords } from './text-index.ts'
+import { processMediaJobs, queueDocuments, removeOrphanRenditions } from './renditions.ts'
 import { pruneWithdrawals, removeWithdrawnPublic } from './media-addresses.ts'
 import { storeFromEnv } from './s3.ts'
 import { checkStores } from './store-health.ts'
@@ -50,7 +52,12 @@ const track = (work: Promise<unknown>) => {
   underWay.add(p)
 }
 // Sizes are made one image at a time, right after each upload and once a minute.
-const makeSizes = () => track(processMediaJobs(db, store))
+// Documents are opened in a closed service of their own, when there is one (docs/document-previews.md).
+const documents = config.documents ? documentsAt(config.documents) : null
+const makeSizes = () => {
+  track(processMediaJobs(db, store, 100, documents))
+  if (config.textSearch) track(readDueWords(db, store, documents))
+}
 // New files wait for the virus scanner, when there is one, and photos get their sizes once they pass.
 const scanner = config.scanner && clamd(config.scanner.host, config.scanner.port)
 let scannerDown = false
@@ -101,6 +108,12 @@ const jobs = [
   // With no scanner nothing may be left waiting for one.
   minutely('file-checks', () => (scanner ? queueUnscanned(db, config) : releaseWaiting(db))),
   ...(scanner ? [{ name: 'virus-scanner', everyMs: 600_000, run: () => checkScanner(scanner) }] : []),
+  // Documents from before the service, or from while it was away.
+  ...(documents ? [minutely('document-pictures', () => queueDocuments(db, documents))] : []),
+  // The words in files, for searching. Switched off, none are kept.
+  config.textSearch
+    ? { name: 'file-words', everyMs: 10 * 60_000, run: () => followFiles(db, documents) }
+    : { name: 'file-words', everyMs: 10 * 60_000, run: () => db.query('DELETE FROM content_text') },
   minutely('prune-exports', () => pruneExports(db)),
   // Accounts whose waiting time is over, and accounts a restored backup brought back.
   minutely('close-accounts', () => closeDueAccounts(db, store, config)),
@@ -135,6 +148,7 @@ const jobs = [
 ]
 await registerJobs(db, jobs)
 if (!scanner) await db.query(`DELETE FROM scheduled_job WHERE name = 'virus-scanner'`)
+if (!documents) await db.query(`DELETE FROM scheduled_job WHERE name = 'document-pictures'`)
 if (!standingToken) await db.query(`DELETE FROM scheduled_job WHERE name = 'check-standing'`)
 const runner = jobRunner(db, jobs, { onError: (err, job) => app.log.error({ err, job }, 'timed job failed') })
 const sweep = setInterval(() => void runner.tick().catch((e) => app.log.error(e)), 5_000)

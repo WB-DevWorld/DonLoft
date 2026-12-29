@@ -23,7 +23,8 @@ import './transfers.css'
 
 export type TransferRef = {
   pick: (kind: 'files' | 'folder', replaceId?: string) => void
-  add: (files: File[], target?: Target) => void
+  /** `saved` hears the new files' ids once every file of this call is saved or given up. */
+  add: (files: File[], target?: Target, saved?: (ids: string[]) => void) => void
   show: () => void
 }
 type Target = { space: Space; parent: string | null; replaceId?: string }
@@ -47,7 +48,7 @@ type Props = Target & {
     onProgress: (sent: number) => void,
     signal: AbortSignal,
     carry: Carry,
-  ) => Promise<void>
+  ) => Promise<string>
   /** Connected mode: remove what arrived of an upload that was cancelled. */
   forget?: (uploadId: string) => void
   /** Connected mode: the largest file this workspace may add, once known. */
@@ -82,6 +83,8 @@ type Job = Ticket & {
   /** Paused by DonLoft until there is Wi-Fi, and whether the person said to go ahead anyway. */
   held?: boolean
   anyway?: boolean
+  /** The files added with this one: the ids of the saved ones, and who waits for them. */
+  batch?: { ids: string[]; saved: (ids: string[]) => void }
 }
 const KEY = 'donloft:transfers:v33'
 const CHUNK = 4 * 1024 * 1024
@@ -216,6 +219,13 @@ const Transfers = forwardRef<TransferRef, Props>(function Transfers(props, ref) 
         }
       }
     }
+    for (const { batch } of queue.current) {
+      if (!batch) continue
+      const all = queue.current.filter((j) => j.batch === batch)
+      if (!all.every((j) => finished(j) || j.status === 'rejected')) continue
+      for (const j of all) j.batch = undefined
+      if (batch.ids.length) batch.saved(batch.ids)
+    }
     const nextBusy = queue.current.some((j) => running(j) || j.status === 'paused')
     if (nextBusy !== busy.current) {
       busy.current = nextBusy
@@ -288,8 +298,9 @@ const Transfers = forwardRef<TransferRef, Props>(function Transfers(props, ref) 
     input.click()
   }
 
-  function add(files: File[], target: Target = latest.current) {
+  function add(files: File[], target: Target = latest.current, saved?: (ids: string[]) => void) {
     if (!files.length) return
+    const together = saved && { ids: [], saved }
     const { space, parent, replaceId } = target
     const batch = replaceId ? files.slice(0, 1) : files
     for (const file of batch) {
@@ -315,6 +326,7 @@ const Transfers = forwardRef<TransferRef, Props>(function Transfers(props, ref) 
         file: error ? undefined : file,
         read: 0,
         parts: [],
+        batch: together,
       })
     }
     reveal()
@@ -348,7 +360,7 @@ const Transfers = forwardRef<TransferRef, Props>(function Transfers(props, ref) 
           try {
             j.status = 'reading'
             publish(false)
-            await send(
+            const itemId = await send(
               file,
               { space: j.space, parent: j.parent, replaceId: j.replaceId, path: j.path },
               (sent) => {
@@ -370,6 +382,7 @@ const Transfers = forwardRef<TransferRef, Props>(function Transfers(props, ref) 
                 },
               },
             )
+            j.batch?.ids.push(itemId)
             // Saved, even if someone pressed Pause or Cancel as the last part arrived.
             j.status = 'done'
             j.held = false

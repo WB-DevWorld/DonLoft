@@ -1,4 +1,4 @@
-// Which items a workspace page or a search shows, and in what order. Moved out of app/page.tsx
+// Which items a workspace page or a search shows, and in what order. Moved out of the main page (App.tsx)
 // unchanged, so it can be tested on its own.
 import { publication, sharedByMe } from './access'
 import { collectionUses, type Collection } from './collections'

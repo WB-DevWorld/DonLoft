@@ -1,6 +1,6 @@
 # DonLoft experience standard
 
-**Version 2.1.0 · 28 December 2026 · Kept by DonLoft's maintainers**
+**Version 2.3.0 · 28 December 2026 · Kept by DonLoft's maintainers**
 
 A new promise or a removed one changes the first number. A new rule changes the second. Clearer wording changes the third.
 
@@ -79,6 +79,9 @@ One word for one thing, in the menu, the dialog title, the button and the messag
 - Saturated blue is for the action, the place and the focus. Red is for what cannot be undone.
 - The person's own files are the loudest thing on the screen.
 - Everything works with a keyboard. Closing a dialog returns the focus to what opened it.
+- The menu has five places. A new page becomes a tab of one of them or goes under More (`components/Sidebar.tsx`); a new file action goes under More. No page may be reachable by its address only.
+- The browser's Back button closes what is open, one thing at a time, and stays on the page (`lib/back.ts`; a new dialog gets this from `useModalDialog`).
+- An open page shows what others did when the person comes back to it or uses it, without loading it again. The bell lights only for what somebody else did.
 - An icon that means something has words for a screen reader.
 - WCAG 2.2 level AA is the floor. `tests/e2e/accessibility.mjs` refuses new failures. Passing it does not prove that the pages are accessible.
 - Dates and times follow the person's device. The text is English only for now.
@@ -90,13 +93,20 @@ One word for one thing, in the menu, the dialog title, the button and the messag
 - An upload, or a file sent to a file request, outlasts a lost connection: the page says that it is waiting, carries on by itself, and after it was closed sends only what is missing. An unfinished file is kept for a day.
 - An answer that has not come after 45 seconds is treated as no answer. Uploads and downloads have no such limit.
 
-| Budget | Limit | On 24 December | Kept by |
+| Budget, compressed | Limit | On 28 December | Kept by |
 | --- | --- | --- | --- |
-| Scripts for the first page, compressed | 370 KB | 348 KB | `tests/export.mjs` |
-| Styles for the first page, compressed | 42 KB | 37 KB | `tests/export.mjs` |
+| Scripts for the first page | 185 KB | 162 KB (348 KB on 24 December) | `tests/export.mjs` |
+| Styles for the first page | 20 KB | 14 KB | `tests/export.mjs` |
+| Scripts that opening the app adds | 65 KB | 61 KB | `tests/export.mjs` |
+| Styles that opening the app adds | 10 KB | 6 KB | `tests/export.mjs` |
+| Main picture of the website on a phone | 70 KB | 61 KB | `tests/export.mjs` |
 | Demo samples downloaded by a real build | None | None | `tests/export.mjs` |
 
-There is no budget for time yet, because nobody has measured DonLoft on real phones and connections ([DL-020](EXPERIENCE-AUDIT.md)).
+Scripts for browsers from before 2018 are not counted: other browsers do not download them.
+
+Someone signed in never downloads the website's pictures, and a visitor of the website never downloads the app. A page or dialog that is not needed to show the file list comes later (`late()` in `components/Late.tsx`).
+
+**Time.** Goal: the main content within 2.5 seconds on a phone, at 1.6 Mbit/s with 150 ms delay and a processor slowed 4 times. VERIFIED on 28 December 2026 in Chromium on a development machine, first visit without copies on the device: signed in with a few files 2.2 to 2.5 seconds; a new, empty workspace 2.4 to 2.5 (6.5 before); the website 2.4 to 2.5; a workspace of 2,000 items 2.8 to 2.9 (7.6 before), which is above the goal. No automatic check measures time yet, and nobody has measured on real phones and connections ([DL-020](EXPERIENCE-AUDIT.md)).
 
 ## Changing this standard
 
@@ -107,3 +117,5 @@ Change it in the pull request that changes the behaviour, raise the version and 
 | 1.0.0 | 24 December 2026 | First version |
 | 2.0.0 | 24 December 2026 | New promise: people can close their account |
 | 2.1.0 | 28 December 2026 | Sending to a file request, and uploads, outlast a lost connection. Less data asks before a large file |
+| 2.2.0 | 28 December 2026 | New rules: what others did shows without reloading, and Back closes what is open |
+| 2.3.0 | 28 December 2026 | Opening in 2.5 seconds on a slow phone connection is a goal, with smaller limits on what a first visit downloads |

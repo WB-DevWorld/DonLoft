@@ -278,6 +278,21 @@ describe('the link', () => {
     assert.equal(said.filter((x: string) => x === 'delivery.ended').length, 1)
   })
 
+  test('a plan can leave out the invitation to send files too', async () => {
+    const ama = await personal('plan-ama')
+    const { token } = await ama.send([(await ama.file('a.txt')).id])
+    const invites = async () => (await visitor().go('GET', token)).json().invitation
+    assert.equal(await invites(), true)
+    const id = randomUUID()
+    const save = async (more: object) =>
+      (await call('staff', 'PUT', `/v1/operator/plans/${id}`, { name: 'Starter', storageBytes: 9000, maxUploadBytes: null, ...more })).json().hideInvitation
+    assert.equal(await save({}), false)
+    await t.db.query('UPDATE quota SET plan_id = $1 WHERE scope_id = $2', [id, ama.S.split('/')[3]])
+    assert.equal(await invites(), true)
+    assert.equal(await save({ hideInvitation: true }), true)
+    assert.equal(await save({}), true, 'left out: unchanged')
+    assert.equal(await invites(), false)
+  })
   test('counts against the daily ceiling for links', async () => {
     const small = await setup({ publicDailyBytes: 1 })
     try {
@@ -321,6 +336,24 @@ describe('files that may no longer be seen', () => {
     assert.equal((await me.ok('GET', `/deliveries/${d.id}`)).state, 'ended')
   })
 
+  test('the owner sees which files are out, and can take one out of everything', async () => {
+    const ama = await personal('out-ama')
+    const [a, b] = [await ama.file('a.txt'), await ama.file('b.txt')]
+    const both = await ama.send([a.id, b.id])
+    const alone = await ama.send([a.id])
+    const other = await ama.send([b.id])
+    assert.equal((await ama.ok('GET', `/items/${a.id}`)).deliveries, 2)
+    const listed = async (id: string) => (await ama.ok('GET', `/deliveries?itemId=${id}`)).items.map((d: { id: string }) => d.id)
+    assert.deepEqual(await listed(a.id), [alone.id, both.id])
+    assert.equal((await call('out-kofi', 'DELETE', `${ama.S}/items/${a.id}/deliveries`)).statusCode, 404)
+    await ama.ok('DELETE', `/items/${a.id}/deliveries`)
+    assert.equal((await ama.ok('GET', `/items/${a.id}`)).deliveries, undefined)
+    assert.deepEqual(await listed(a.id), [])
+    assert.deepEqual(await listed(b.id), [other.id, both.id])
+    assert.equal((await visitor().go('GET', alone.token)).statusCode, 404)
+    const left = (await visitor().go('GET', both.token)).json()
+    assert.deepEqual(left.files.map((f: { name: string }) => f.name), ['b.txt'])
+  })
   test('sensitive files are never sent, and leave when they are marked', async () => {
     const me = await personal('private')
     const folder = await me.folder('Papers')
@@ -330,7 +363,9 @@ describe('files that may no longer be seen', () => {
     await mark(pass.id, 'identity')
     const v = visitor()
     assert.deepEqual(await v.names(early.token), ['Papers/note.txt'])
-    assert.deepEqual(code(await me.call('POST', '/deliveries', { items: [{ itemId: note.id }, { itemId: pass.id }], days: 7 })), [403, 'sensitive_item'])
+    const mixed = await me.send([note.id, pass.id])
+    assert.deepEqual([mixed.fileCount, mixed.leftOut], [1, [{ name: pass.name, reason: 'sensitive' }]])
+    assert.deepEqual(code(await me.call('POST', '/deliveries', { items: [{ itemId: pass.id }], days: 7 })), [403, 'sensitive_item'])
     const sent = await me.send([folder])
     assert.deepEqual(sent.leftOut, [{ name: 'passport.txt', reason: 'sensitive' }])
     assert.deepEqual(await v.names(sent.token), ['Papers/note.txt'])

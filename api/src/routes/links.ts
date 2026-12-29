@@ -20,6 +20,7 @@ import { pageSettings } from '../pages.ts'
 import { publicTraffic } from '../traffic.ts'
 import { safeSql } from '../safety.ts'
 import { refuseSensitive } from '../sensitive.ts'
+import { linkReceipts, noteOpening } from '../sent-receipts.ts'
 import { outsideVersion, refuseIfTakenDown } from '../takedown.ts'
 import { liveVersion, noSize, sendPicture, sendVersion, smallPicture, WIDTH } from './versions.ts'
 
@@ -281,6 +282,15 @@ export const linkRoutes =
         return { items: await reviewLinks(q, req.params.scopeId, file.id) }
       })
     })
+    // What became of the file's review links, those that ended included.
+    app.get<{ Params: P }>('/scopes/:scopeId/items/:itemId/receipts', async (req) => {
+      const actor = actorOf(req)
+      return db.tx(async (q) => {
+        await requireEditor(q, actor, req.params.scopeId, 'read')
+        const file = await liveEntry(q, req.params.scopeId, req.params.itemId, member(actor, 'editor'))
+        return { items: await linkReceipts(q, req.params.scopeId, file.id) }
+      })
+    })
     app.post<{ Params: P }>(LINKS, async (req, reply) => reply.code(201).send(toManaged(await addReviewLink(req, false))))
 
     app.patch<{ Params: L }>(`${LINKS}/:linkId`, async (req) => {
@@ -416,7 +426,7 @@ export const linkRoutes =
       }
       // The check is in the write, so visitors arriving together cannot pass the limit.
       const r = await db.query(
-        `UPDATE file_link SET downloads = downloads + 1, last_download_at = now()
+        `UPDATE file_link SET downloads = downloads + 1, last_download_at = now(), first_download_at = coalesce(first_download_at, now())
          WHERE scope_id = $1 AND id = $2 AND (max_downloads IS NULL OR downloads < max_downloads)`,
         [l.scope_id, l.id],
       )
@@ -436,15 +446,15 @@ export const linkRoutes =
       return reply.code(204).send()
     })
 
-    app.get<{ Params: { token: string } }>('/links/:token', async (req) => {
+    app.get<{ Params: { token: string } }>('/links/:token', async (req, reply) => {
       const { link, version, name } = await resolveLink(db, req, req.params.token)
       const limited = link.max_downloads !== null
       const spent = limited && link.downloads >= link.max_downloads! && !wasCounted(req, link, version.id)
       // Someone who read the file earlier can still come back to answer. Its contents stay closed.
       if (spent && !link.answers) throw usedUp()
-      // For the weekly totals (src/weeks.ts): once in the life of a link, and not who.
-      if (link.kind === 'review' && !link.first_opened_at && req.method !== 'HEAD')
-        await db.query('UPDATE file_link SET first_opened_at = now() WHERE scope_id = $1 AND id = $2 AND first_opened_at IS NULL', [link.scope_id, link.id])
+      // Also what the weekly totals count by (src/weeks.ts). Never who.
+      if (link.kind === 'review')
+        await noteOpening(db, req, reply, secure, { table: 'file_link', scopeId: link.scope_id, id: link.id, pass: link })
       const answered = link.answers ? await lastAnswer(db, link.scope_id, link.id, version.id) : undefined
       // A public page shows its photo from the public sizes, never from the original.
       const sizes =

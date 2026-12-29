@@ -1,5 +1,5 @@
-// The line under a page's title that says who can open what is on it. Moved out of app/page.tsx
-// unchanged.
+// The line under a page's title that says who can open what is on it. Moved out of the main page
+// (App.tsx) unchanged.
 import { Info } from 'lucide-react'
 import type { Space } from '../lib/types'
 import { label } from '../lib/model'
@@ -44,7 +44,7 @@ export function PageNote(p: {
             ? connected
               ? space === 'cetech'
                 ? 'Files this team shared outside its workspace. Files shared with you are in Personal.'
-                : 'Files people shared with you, and files you shared. Remove access from a file’s Share panel.'
+                : 'Files people shared with you, and files you shared. Remove access from Manage access in a file’s menu.'
               : 'Sharing is simulated in this browser. No invitations are sent.'
             : trash
               ? connected

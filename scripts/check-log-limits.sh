@@ -4,7 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-[ $# -gt 0 ] || set -- deploy/*/docker-compose.yml deploy/scanner.yml
+[ $# -gt 0 ] || set -- deploy/*/docker-compose.yml deploy/scanner.yml deploy/documents.yml
 for file in "$@"; do
   # Missing settings stay empty here: this looks at the log limit and nothing else.
   open=$(docker compose --profile '*' -f "$file" config --no-interpolate --no-env-resolution --format json |

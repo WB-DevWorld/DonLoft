@@ -6,29 +6,46 @@ What changed for people, newest first. DonLoft has **no public release**: everyt
 
 ### 28 December 2026
 
-
 **Added**
+- Search finds files by the words inside them: text, Word, Excel, PowerPoint and PDF ([guide](docs/text-search.md))
+- Lists show the first page of PDFs and a picture of videos. With the new document service on, also of Word, Excel and PowerPoint files, which then open on their first page. The service is off until an operator switches it on ([guide](docs/document-previews.md))
+- Home starts with "Waiting for you": new files, comments without an answer, what clients approved or want changed, requests for access and people who want to join your team, from all your workspaces
+- Files and folders shared with you are on Home
 - With object storage, files deleted for good stay locked away at the storage provider for 30 days, so a serious mistake or an attack can be undone. Nobody can open them meanwhile. Off until DonLoft has its storage
 - One script makes the storage for production ([guide](docs/ops/production-storage.md))
-- Operators see in five weekly totals how many people send, and how much is opened and answered, without names of files or people
+- Operators see in five weekly totals how many people send, and how much is opened and answered, without names of files or people. Links with several files and clients' answers count too
 - A review link can ask for approval: whoever opens it approves the exact version they see, or says what should change, without an account ([guide](docs/client-approval.md))
-- A page for links with several files: open or download each one, or all as one ZIP, on a phone too and without an account. The screen to send them follows; apps and scripts can already send up to 200 files, or a folder, in one link that opens without an account and downloads as one ZIP ([guide](docs/35-deliveries.md))
-- On Android, with DonLoft installed on the home screen, photos and files can be sent to it from the phone's share menu. DonLoft asks before it saves them
+- Plans, How it works, the Help center and the other pages of the website have addresses of their own, such as `/plans/`, with a title, a description and a picture for shared links. Search engines get a list of them in `sitemap.xml`; staging stays closed to search engines
+- A private page for each client, under your own name and logo: the files you sent them and the files you ask for, at one address and without an account ([guide](docs/client-pages.md))
+- A receipt for everything sent through a link: when it was sent, opened, downloaded, answered and ended, and the exact files, to print or save as a PDF. It never says who opened it ([guide](docs/receipts.md))
+- Send up to 200 files, or a folder, in one link that anyone can open without an account, on a phone too, file by file or all as one ZIP ([guide](docs/35-deliveries.md))
+- Home shows somebody new the first thing to do: choose a file, make a link, and see what the other side sees
+- On Android, with DonLoft installed on the home screen, photos and files can be sent to it from the phone's share menu. DonLoft asks before it saves them, and can go straight on to a link to them
 - With **Use less data**, a file over 2 MB shows its size and a small picture before it opens, and on Android uploads over 10 MB wait for Wi-Fi. One press goes ahead anyway
 
 **Changed**
+- One **Send** button with three ways: send a link, invite a person, or publish. Everything that was shared stays under Manage access, in the menu of every file
+- An invitation for "anyone with the link" is now called "the first person who opens the link", which is what it always was
+- An open page shows what other people did without being loaded again
+- The menu has five places: Home, Files, Sent, Requests and Team. Every other page is a tab at the top of Files or Sent, or under More
+- A file's menu starts with what people do most: Send, Download, Manage access, Rename, Move and Trash. The rest is under More
+- The dot on the bell lights only for what somebody else did
+- The browser's Back button closes an open window, preview or menu and stays on the page
+- Somebody who opens an invitation reads that they were invited before they sign in
 - DonLoft stays up while its database restarts. For those seconds it asks you to try again, and then goes on by itself
 - A broken page link or unusable text is refused with a reason, instead of "something went wrong"
 - Limits on too many requests count visitors who go past Cloudflare by their real address
 - A file request takes large files, up to the size the owner's plan allows instead of 25 MB, and more kinds: phone photos, video, Word, Excel, PowerPoint, design files and ZIP. The page shows how far each file is, waits when the connection is lost, and carries on where it stopped, even after it was closed
 - Your own uploads wait when the connection is lost and carry on where they stopped. After the page was closed, choose the same file again and only the rest is sent. The 200 MB limit in Transfers is gone: your plan's limit counts
 - Files with programs or macros inside are refused in file requests ([what is checked](docs/33-file-safety.md))
+- DonLoft opens faster on a slow phone connection: about 2.5 seconds instead of 6.5 for a signed-in person. A large workspace shows its first files while the rest load
 - A site connected to a DonLoft server no longer speaks of samples, simulations or a local workspace. Its guides, release notes and description say what it really does
 
 **Fixed**
 - A database restore that fails no longer writes people's data into the log
 - "Save a copy" in the example collection saves the file to your workspace
 - The "Use less data" setting is readable again
+- The sign-in page no longer appears for a moment when a signed-in person opens a page of DonLoft
 
 ### 26 December 2026
 

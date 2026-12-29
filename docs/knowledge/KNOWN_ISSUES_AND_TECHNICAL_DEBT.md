@@ -20,6 +20,7 @@ Checked on 24 December 2026 against `main` at [`01b7bc1`](https://github.com/WB-
 | Someone who leaves an organization is noticed only when they next use DonLoft | Their review links stay open until then, or until a manager removes them | A message from AccessLobby when a membership ends |
 | New sign-in behaviour ([PR 76](https://github.com/WB-DevWorld/DonLoft/pull/76)) not tried by a signed-in person | Unknown | A two-minute check on staging |
 | The virus scanner is off on staging ([file safety](../33-file-safety.md)) | Files are not scanned for viruses | Check the server has 2 GB of free memory, then set `COMPOSE_PROFILES=scanner` |
+| The document service is off on staging and was never tried there ([document previews](../document-previews.md)) | Office files show an icon and those from before 2007 are found by name only | 1.5 GB of free memory, then `COMPOSE_PROFILES=documents` |
 | The secret that signs media addresses is stored readable in the database unless `DONLOFT_MEDIA_SIGNING_SECRET` is set | Whoever gets a database backup can sign addresses of picture sizes | Set it in the settings before real users ([settings](../guide/CONFIGURATION.md#api-storage-and-file-safety)) |
 | Many robots at once, from many addresses, all reach the API: its limits count one address or one person | Pages could become slow for everybody | The [Cloudflare rules](../ops/production.md#robots), before opening |
 | Terms and privacy are drafts | Production refuses to build with them | The company's details and approval |
@@ -30,7 +31,9 @@ Checked on 24 December 2026 against `main` at [`01b7bc1`](https://github.com/WB-
 | --- | --- | --- |
 | No real app uses app access or webhooks | The contracts are unproven | One team, one real call |
 | An app’s space for one shop cannot be removed, and webhooks do not cover spaces ([apps](../31-apps.md#keep-shops-or-customers-apart)) | A shop that leaves is emptied file by file; the app reads a space’s changes from the event list | Before the first shop leaves an app |
-| [`app/page.tsx`](../../app/page.tsx) still has about 1,700 lines (2,690 before). It holds sign-in, page choice and dialogs | Changes there need care | Move sign-in and starting up, then the pages for visitors, after launch |
+| [`components/App.tsx`](../../components/App.tsx) (`app/page.tsx` until 28 December 2026) still has about 2,300 lines. It holds sign-in, page choice and dialogs | Changes there need care | Move sign-in and starting up, then the pages for visitors, after launch |
+| One document service opens files of all customers one after the other | A file that took it over could see later files, but not send them out | A new container for each file, if customers ask for it |
+| Files shared from other workspaces, scans, and a name mixed with words inside are not found by their text ([text search](../text-search.md)) | A person may think that a file is not there | Real searches people make, then the most wanted one first |
 | Stored objects without a record are reported once a day, not removed ([storage](../ops/storage.md)) | Space may be used by leftovers | Read the first real report, then a decision on deletion |
 | Sending from the phone's share menu was tried only in a desktop browser. iPhones do not offer it to websites | Unknown on real phones | Two Android phones with DonLoft installed |
 | An unfinished file sent to a file request keeps its space reserved for up to a day | The owner's storage looks fuller than it is | Closing the request gives the space back within a minute. A shorter time, if people notice it |

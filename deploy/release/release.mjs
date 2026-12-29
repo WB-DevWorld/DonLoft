@@ -3,7 +3,7 @@
 //
 //   node deploy/release/release.mjs now                              the commit staging was given last
 //   node deploy/release/release.mjs show                             its commit and images, a line each
-//   node deploy/release/release.mjs publish COMMIT API WEB BACKUP    release it; each image as name@sha256:...
+//   node deploy/release/release.mjs publish COMMIT API WEB BACKUP DOCUMENTS   release it; each image as name@sha256:...
 //   node deploy/release/release.mjs back [COMMIT]                    the release before, or a named earlier one
 //
 // The branch is not a place to work. It holds the compose file of the released commit with exact
@@ -16,6 +16,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+const EXACT = /^[\w.:/-]+@sha256:[0-9a-f]{64}$/
+const DOCUMENTS = 'deploy/documents.yml'
 const SITE = `    build:
       context: ../..
       dockerfile: deploy/staging/web.Dockerfile
@@ -49,8 +51,7 @@ export function render(compose, { commit, api, web, backup }, name = 'staging') 
   }
   if (!/^[0-9a-f]{40}$/.test(commit)) throw new Error(`not a full commit: ${commit}`)
   for (const image of [api, web, backup])
-    if (!/^[\w.:/-]+@sha256:[0-9a-f]{64}$/.test(image))
-      throw new Error(`not an exact image: ${image}`)
+    if (!EXACT.test(image)) throw new Error(`not an exact image: ${image}`)
   let out = `# Release ${commit}. Written by deploy/release/release.mjs: do not edit.\n${compose}`
   out = swap(
     out,
@@ -97,6 +98,16 @@ volumes:
   return out
 }
 
+/** The document service with its finished image. It is off unless COMPOSE_PROFILES names it. */
+export function renderDocuments(text, image) {
+  if (!EXACT.test(image)) throw new Error(`not an exact image: ${image}`)
+  const built = /^ {4}image: .*\n {4}build: \.\/documents\n/m
+  if (!built.test(text)) throw new Error(`${DOCUMENTS} changed: no image and build to replace`)
+  const out = text.replace(built, () => `    image: ${image}\n`)
+  if (/^\s+build:/m.test(out)) throw new Error('something would still be built on the server')
+  return out
+}
+
 /**
  * Where "back" goes. `history` lists the commits released, newest first. Without a wish it is the
  * release before the first time the current one came, so going back twice goes back two releases.
@@ -114,7 +125,7 @@ export function target(history, wish) {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const [action, commit, api, web, backup] = process.argv.slice(2)
+  const [action, commit, api, web, backup, documents] = process.argv.slice(2)
   const remote = process.env.REMOTE ?? 'origin'
   const name = process.env.TARGET || 'staging'
   if (!Object.hasOwn(TARGETS, name)) throw new Error(`unknown target: ${name}`)
@@ -146,7 +157,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     const files = {
       [COMPOSE]: render(show(COMPOSE), { commit, api, web, backup }, name),
       ...Object.fromEntries(also.map((path) => [path, show(path)])),
-      'release.json': `${JSON.stringify({ commit, api, web, backup }, null, 2)}\n`,
+      [DOCUMENTS]: renderDocuments(show(DOCUMENTS), documents),
+      'release.json': `${JSON.stringify({ commit, api, web, backup, documents }, null, 2)}\n`,
     }
     const folder = mkdtempSync(join(tmpdir(), 'release-'))
     try {

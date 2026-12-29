@@ -49,6 +49,80 @@ export interface VisitorAnswer {
   name: string
   createdAt: string
 }
+/** What became of something sent through a link (docs/receipts.md). Never who. */
+export interface ReceiptFields {
+  sentAt: string
+  by: { id: string; name: string }
+  state: 'live' | 'ended' | 'expired'
+  expiresAt: string
+  endedAt?: string
+  asksForApproval: boolean
+  /** Without `count`, the link is older than the counting. */
+  opened: { count?: number; firstAt?: string; lastAt?: string }
+  downloaded: { count: number; firstAt?: string; lastAt?: string }
+}
+export interface LinkReceipt extends ReceiptFields {
+  linkId: string
+  name: string
+  label?: string
+  mode: ReviewLink['mode']
+  version?: { id: string; number: number; sha256: string }
+  answers: ClientAnswer[]
+}
+export interface DeliveryReceipt extends ReceiptFields {
+  deliveryId: string
+  title: string
+  files: {
+    itemId: string
+    versionId: string
+    versionNumber: number
+    sha256: string
+    name: string
+    folder: string
+    bytes: number
+    mediaType: string
+  }[]
+  answers: (VisitorAnswer & {
+    id: string
+    note?: string
+    files: { itemId: string; versionId: string; sha256: string; name: string }[]
+  })[]
+}
+/** A link with several files, as its workspace sees it in a list. */
+export interface SentDelivery {
+  id: string
+  title: string
+  expiresAt: string
+}
+/** One private page for one client (docs/client-pages.md). */
+export interface ClientPageInfo {
+  id: string
+  token: string
+  name: string
+  sender: string
+  message?: string
+  createdAt: string
+  expiresAt: string
+  hasPassword: boolean
+  logo?: { itemId: string; versionId: string }
+  items: {
+    kind: 'delivery' | 'request'
+    id: string
+    title: string
+    expiresAt: string
+    /** The client sees only what is live. */
+    live: boolean
+  }[]
+  takenDown?: Blocked
+}
+interface ClientPageBody {
+  name: string
+  sender: string
+  message?: string
+  days: 30 | 90 | 365
+  password?: string
+  logo?: { itemId: string; versionId: string }
+}
 export interface ClientAnswer extends VisitorAnswer {
   id: string
   linkId: string
@@ -59,6 +133,32 @@ export interface ClientAnswer extends VisitorAnswer {
   sha256: string
   fileName: string
   note?: string
+}
+/** Several files or a folder behind one link, as its sender sees it (docs/35-deliveries.md). */
+export type SentLink = {
+  id: string
+  state: 'live' | 'expired' | 'ended'
+  token?: string
+  title: string
+  message?: string
+  by: Author
+  createdAt: string
+  expiresAt: string
+  hasPassword: boolean
+  downloads: number
+  maxDownloads?: number
+  fileCount: number
+  bytes: number
+}
+/** A chosen file that was not sent, and why. */
+export type LeftOut = { name: string; reason: 'sensitive' | 'being_checked' | 'blocked' }
+export type NewSentLink = {
+  items: { itemId: string; versionId?: string }[]
+  days: 1 | 7 | 30
+  title?: string
+  message?: string
+  password?: string
+  maxDownloads?: number
 }
 /** One time somebody opened a sensitive file, at most once an hour for the same version. */
 export type Opened = {
@@ -105,6 +205,8 @@ export type Entry = {
   /** Every live review link that allows comments. */
   reviewRooms?: { token: string; versionId: string }[]
   publication?: { id: string; versionId: string; name: string }
+  /** How many links with several files hold it now. */
+  deliveries?: number
   /** Set while DonLoft's staff block it from being shared. */
   takenDown?: Blocked
   /** Apps that can download it now. */
@@ -143,9 +245,25 @@ export type Media = {
   })[]
 }
 
-/** The smallest size at least `width` pixels wide, else the largest there is. */
-export function pickVariant(media: Media | undefined, width: number): MediaVariant | null {
-  const v = media?.state === 'ready' ? (media.variants ?? []) : []
+/**
+ * The smallest size at least `width` pixels wide, else the largest there is: of the photo itself, or
+ * of what stands for the file, the first page of a document or one frame of a video.
+ */
+export function pickVariant(
+  media: Media | undefined,
+  width: number,
+): Pick<MediaVariant, 'url' | 'width'> | null {
+  const stands = (media?.others ?? []).filter(
+    (x): x is typeof x & { width: number } =>
+      !!x.width && (x.profile === 'page' || x.profile === 'poster'),
+  )
+  // The state is about the sizes of a photo; a document has none and still a picture.
+  const v =
+    media?.state === 'ready' && media.variants?.length
+      ? media.variants
+      : media?.state === 'none'
+        ? stands.sort((a, b) => a.width - b.width)
+        : []
   return v.find((x) => x.width >= width) ?? v.at(-1) ?? null
 }
 export type Marks = { starred?: boolean; color?: string | null; tags?: string[] }
@@ -184,6 +302,19 @@ export type Access = {
 }
 /** Access that comes from a shared folder above the item. It is ended on that folder. */
 export type Inherited = Access & { folderName: string }
+/** Something other people did that needs this person, in one of their workspaces. */
+export type Waiting = {
+  kind: 'files' | 'comments' | 'answers' | 'access' | 'members'
+  scopeId: string
+  /** The folder files arrived in, the file with comments or answers, or the item last asked for. */
+  itemId?: string
+  name?: string
+  who?: string
+  /** The newest answer of a client about the current version. */
+  answer?: 'approved' | 'changes'
+  count: number
+  at: string
+}
 /** Someone outside the workspace who asks for access to an item in it. */
 export type AccessRequest = {
   id: string
@@ -627,6 +758,8 @@ export type PlanLimits = {
   maxUploadBytes: number | null
   /** Days in Trash; null means the server's own number. */
   trashDays: number | null
+  /** Leave "Send your own files like this" off the page of its links. */
+  hideInvitation: boolean
 }
 export type PlanRecord = PlanLimits & { id: string; workspaces: number }
 export type PlanList = {
@@ -674,12 +807,12 @@ export type ReportBody = {
   versionId?: string
   allowOpen?: boolean
 }
-export type TargetKind = 'file' | 'collection' | 'request' | 'delivery'
+export type TargetKind = 'file' | 'collection' | 'request' | 'delivery' | 'client'
 export type Report = {
   id: string
   workspaceId: string
   kind: TargetKind
-  via: 'public' | 'review' | 'gallery' | 'request' | 'shared' | 'delivery'
+  via: 'public' | 'review' | 'gallery' | 'request' | 'shared' | 'delivery' | 'client'
   reason: ReportReason
   state: 'open' | 'closed'
   outcome?: 'taken_down' | 'no_action'
@@ -749,7 +882,7 @@ export type AuditRecord = {
 export type Lookup = {
   workspace: SupportWorkspace
   file?: SupportFile
-  place?: { kind: 'collection' | 'request' | 'delivery'; id: string }
+  place?: { kind: 'collection' | 'request' | 'delivery' | 'client'; id: string }
   uploads: {
     id: string
     fileId: string
@@ -839,10 +972,9 @@ export const unanswered = () =>
 /** How long a list or a change to sharing may take. File contents and long jobs have no limit. */
 export const ANSWER_MS = 45_000
 const SHARING =
-  /\/(access|invites|grants|review-links?|publication|handoffs|collections|requests|marks)(\/|$)/
+  /\/(access|invites|grants|review-links?|publication|handoffs|collections|requests|marks|deliveries|client-pages)(\/|$)/
 
-/** The API address baked in at build time; empty means the Server page shows setup help. */
-export const configuredApi = (process.env.NEXT_PUBLIC_API_URL ?? '').replace(/\/+$/, '')
+export { configuredApi } from './site'
 
 const hex = (b: ArrayBuffer) =>
   [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('')
@@ -1322,6 +1454,8 @@ export function apiClient({ base, person, csrf, onEnded, fetch: f = fetch }: Api
         view?: 'private' | 'all' | 'starred' | 'trash'
         query?: string
       } = {},
+      /** Called with the first page of a list, and whether there are more. */
+      first?: (items: Entry[], more: boolean) => void,
     ) {
       const items: Entry[] = []
       let cursor: string | undefined
@@ -1335,6 +1469,7 @@ export function apiClient({ base, person, csrf, onEnded, fetch: f = fetch }: Api
           'GET',
           `/scopes/${s}/items?${q}`,
         )
+        if (!cursor) first?.([...page.items], Boolean(page.nextCursor))
         items.push(...page.items)
         cursor = page.nextCursor
       } while (cursor)
@@ -1404,6 +1539,36 @@ export function apiClient({ base, person, csrf, onEnded, fetch: f = fetch }: Api
     /** What clients answered about the file, newest first. */
     answers: async (s: string, id: string) =>
       (await json<{ items: ClientAnswer[] }>('GET', `/scopes/${s}/items/${id}/answers`)).items,
+    /** What became of the file's last 50 review links, newest first, those that ended included. */
+    linkReceipts: async (s: string, id: string) =>
+      (await json<{ items: LinkReceipt[] }>('GET', `/scopes/${s}/items/${id}/receipts`)).items,
+    deliveryReceipt: (s: string, id: string) =>
+      json<DeliveryReceipt>('GET', `/scopes/${s}/deliveries/${id}/receipt`),
+    /** The newest 100 live links with several files. */
+    deliveries: async (s: string) =>
+      (await json<{ items: SentDelivery[] }>('GET', `/scopes/${s}/deliveries?limit=100`)).items,
+    clientPages: async (s: string) =>
+      (await json<{ items: ClientPageInfo[] }>('GET', `/scopes/${s}/client-pages`)).items,
+    /** The same key for a second try, so that a lost answer never makes two pages. */
+    createClientPage: (s: string, body: ClientPageBody, key: string) =>
+      json<ClientPageInfo>('POST', `/scopes/${s}/client-pages`, {
+        body,
+        headers: { 'Idempotency-Key': key },
+      }),
+    /** Null removes the password or the logo; what is left out stays. */
+    changeClientPage: (
+      s: string,
+      id: string,
+      body: Partial<Omit<ClientPageBody, 'password' | 'logo'>> & {
+        password?: string | null
+        logo?: ClientPageBody['logo'] | null
+      },
+    ) => json<ClientPageInfo>('PATCH', `/scopes/${s}/client-pages/${id}`, { body }),
+    addToClientPage: (s: string, id: string, body: { kind: 'delivery' | 'request'; id: string }) =>
+      json<ClientPageInfo>('POST', `/scopes/${s}/client-pages/${id}/items`, { body }),
+    takeOffClientPage: (s: string, id: string, linkedId: string) =>
+      call('DELETE', `/scopes/${s}/client-pages/${id}/items/${linkedId}`),
+    endClientPage: (s: string, id: string) => call('DELETE', `/scopes/${s}/client-pages/${id}`),
     /** Null removes the password or the limit; what is left out stays. */
     changeReviewLink: (
       s: string,
@@ -1413,6 +1578,24 @@ export function apiClient({ base, person, csrf, onEnded, fetch: f = fetch }: Api
     ) => json<ManagedLink>('PATCH', `/scopes/${s}/items/${id}/review-links/${linkId}`, { body }),
     endReviewLink: (s: string, id: string, linkId: string) =>
       call('DELETE', `/scopes/${s}/items/${id}/review-links/${linkId}`),
+    /** Links with several files that still open, newest first; with `itemId` those that hold it. */
+    sentLinks: async (s: string, itemId?: string) =>
+      (
+        await json<{ items: SentLink[] }>(
+          'GET',
+          `/scopes/${s}/deliveries?limit=100${itemId ? '&itemId=' + itemId : ''}`,
+        )
+      ).items,
+    /** The same `once` with the same files finds the link again instead of making another. */
+    sendLink: (s: string, body: NewSentLink, once: string) =>
+      json<SentLink & { leftOut: LeftOut[] }>('POST', `/scopes/${s}/deliveries`, {
+        body,
+        headers: { 'Idempotency-Key': once },
+      }),
+    endSentLink: (s: string, id: string) => call('DELETE', `/scopes/${s}/deliveries/${id}`),
+    /** Take a file out of every such link. */
+    leaveSentLinks: (s: string, id: string) =>
+      call('DELETE', `/scopes/${s}/items/${id}/deliveries`),
     /** End every review link of the file. */
     endReview: (s: string, id: string) => call('DELETE', `/scopes/${s}/items/${id}/review-link`),
     publish: (s: string, id: string, versionId: string, name?: string) =>
@@ -1582,6 +1765,12 @@ export function apiClient({ base, person, csrf, onEnded, fetch: f = fetch }: Api
       } while (cursor)
       return items
     },
+    /** By name and by the words inside files, best first. */
+    search: (s: string, query: string) =>
+      json<{ items: { match: 'name' | 'text'; item: Entry }[]; complete: boolean }>(
+        'GET',
+        `/scopes/${s}/search?limit=50&query=${encodeURIComponent(query)}`,
+      ),
     /** The whole workspace with every version, Trash included, for taking a copy away. */
     async exportList(s: string) {
       const items: ExportEntry[] = []
@@ -1713,6 +1902,14 @@ export function apiClient({ base, person, csrf, onEnded, fetch: f = fetch }: Api
         message?: string
       },
     ) => call('POST', '/access-requests', { body: ask }),
+    /** What waits for me, and for each workspace a mark that changes when something in it did. */
+    waiting: () =>
+      json<{ items: Waiting[]; scopes: { scopeId: string; mark: string }[] }>('GET', '/waiting'),
+    /** I saw this, or am done with it: take it off my list. */
+    waitingSeen: (w: Waiting) =>
+      call('POST', '/waiting/seen', {
+        body: { scopeId: w.scopeId, kind: w.kind, itemId: w.itemId, until: w.at },
+      }),
     accessRequests: async (s: string) =>
       (await json<{ items: AccessRequest[] }>('GET', `/scopes/${s}/access-requests`)).items,
     approveAccess: (s: string, id: string, role: ShareRole) =>

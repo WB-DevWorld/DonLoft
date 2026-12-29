@@ -68,6 +68,17 @@ button {
     color 0.15s,
     box-shadow 0.15s;
 }
+/* A link that looks like the buttons around it (components/To.tsx). */
+.to {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  color: inherit;
+  font-size: 0.92rem;
+  font-weight: 500;
+  text-decoration: none;
+}
 button:disabled {
   cursor: default;
   opacity: 0.55;
@@ -313,6 +324,37 @@ hr {
   font-weight: 490;
   color: var(--text);
   font-size: 0.94rem;
+}
+.sidebar nav .turned {
+  transform: rotate(180deg);
+}
+.places {
+  display: flex;
+  gap: 6px;
+  margin: -6px 0 22px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.places button {
+  flex: none;
+  gap: 7px;
+  min-height: 38px;
+  padding: 0 12px;
+  border-radius: 9px;
+  color: var(--text);
+  font-size: 0.89rem;
+}
+.places svg {
+  width: 17px;
+  height: 17px;
+}
+.places button:hover {
+  background: var(--soft);
+}
+.places [aria-current] {
+  background: var(--accent);
+  color: var(--blue);
+  font-weight: 600;
 }
 .sidebar nav svg,
 .storage svg {
@@ -681,6 +723,13 @@ hr {
   width: 100%;
   height: 100%;
   object-fit: cover;
+}
+:is(.tiles, .rows) + :is(.tiles, .rows) {
+  margin-top: 28px;
+}
+.cover.firstpage {
+  object-position: top;
+  background: #fff;
 }
 .tiles .folder .tile-main {
   flex-direction: row;
@@ -1994,4 +2043,18 @@ dialog > .toast-region .toast {
   to {
     visibility: visible;
   }
+}
+/* The entry page: either the website, or a line while the app is on its way (lib/opening.ts). */
+.opening {
+  /* In a font the device has: the app's own files go first, and the page's font follows them. */
+  font-family: system-ui, sans-serif;
+}
+.opening.standby {
+  display: none;
+}
+html[data-open='app'] .front {
+  display: none;
+}
+html[data-open='app'] .opening.standby {
+  display: flex;
 }

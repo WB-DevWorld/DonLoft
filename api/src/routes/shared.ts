@@ -9,7 +9,8 @@ import { ApiError, badRequest, conflict } from '../errors.ts'
 import { emit } from '../events.ts'
 import { once } from '../idempotency.ts'
 import { cleanName } from '../names.ts'
-import { PHOTO_PROFILE, PHOTO_TYPES } from '../renditions.ts'
+import { OFFICE_TYPES } from '../documents.ts'
+import { PHOTO_TYPES, PICTURE_PROFILES } from '../renditions.ts'
 import { isSafe } from '../safety.ts'
 import { LATEST_SAFE, LIVE_GRANT, openGrant, reached, reachedFolder, shownId, type Grant } from '../shares.ts'
 import { labelOf, noteOpened } from '../sensitive.ts'
@@ -41,6 +42,8 @@ const Change = z
 
 /** Kinds a browser can show by itself, as the web app's preview does. SVG and HTML can run code and are absent. */
 const SHOWN = /^(image\/(jpeg|png|gif|webp|avif)|video\/.+|audio\/.+|application\/(pdf|json)|text\/(plain|markdown|csv))$/
+
+const unavailable = () => conflict('preview_unavailable', 'This kind of file cannot be shown here, and it was shared for viewing only.')
 
 type Listed = EntryRow & { about?: About | null; shown_version?: string | null; shown_by?: string | null }
 /** Items with the version people outside see (LATEST_SAFE), which can be older than the current one. */
@@ -156,20 +159,25 @@ export const sharedRoutes =
           return { ...found, size: small }
         }
         const type = found.version.media_type
-        if (!SHOWN.test(type)) throw conflict('preview_unavailable', 'This kind of file cannot be shown here, and it was shared for viewing only.')
+        // No browser shows an Office file, so whoever may only look sees its first page.
+        const office = OFFICE_TYPES.has(type)
+        if (!SHOWN.test(type) && !office) throw unavailable()
         const r = await q.query<{ media_type: string; byte_length: number; sha256: Uint8Array; account_id: string; locator: string; job: string | null }>(
           `SELECT r.media_type, r.byte_length, r.sha256, r.account_id, r.locator, j.state AS job
            FROM file_version v
            LEFT JOIN processing_job j ON j.scope_id = v.scope_id AND j.content_id = v.content_id
-           LEFT JOIN rendition r ON r.scope_id = v.scope_id AND r.content_id = v.content_id AND r.profile = $3
+           LEFT JOIN rendition r ON r.scope_id = v.scope_id AND r.content_id = v.content_id AND r.profile = ANY($3::text[])
            WHERE v.scope_id = $1 AND v.id = $2 ORDER BY r.width DESC NULLS LAST LIMIT 1`,
-          [g.scope_id, found.version.id, PHOTO_PROFILE],
+          [g.scope_id, found.version.id, PICTURE_PROFILES],
         )
         const made = r.rows[0]
-        if (PHOTO_TYPES.has(type) && (made?.job === 'pending' || made?.job === 'running'))
-          throw previewPending()
+        const pictured = office || PHOTO_TYPES.has(type)
+        if (pictured && (made?.job === 'pending' || made?.job === 'running')) throw previewPending()
+        // Never the Office file itself: it was shared to look at.
+        if (office && !made?.locator) throw unavailable()
         if (device) await rememberCopy(q, g, device)
-        return { ...found, size: made?.locator ? made : null }
+        // A PDF or a video has a picture too, but is shown whole.
+        return { ...found, size: pictured && made?.locator ? made : null }
       })
       const usage = { scopeId: file.scope_id, kind: 'shared' as const }
       if (!size) return sendVersion(req, reply, store, version, file.display_name, usage, true)

@@ -1,4 +1,4 @@
-/* global location, localStorage, indexedDB */
+/* global history, location, localStorage, indexedDB */
 // End-to-end: team workspaces in connected mode, with three people from two organizations.
 // Prerequisites: `npm run build` with NEXT_PUBLIC_API_URL=http://127.0.0.1:8797, `npm run build`
 // in api/, and Playwright with Chromium. CI runs this in the e2e job.
@@ -86,7 +86,7 @@ try {
     await page.goto(WEB + '/#signin')
     await page.fill('input', name)
     await page.click('button:has-text("Continue")')
-    await page.waitForSelector(`text=Welcome back, ${name}`)
+    await page.waitForSelector(`text=/Welcome( back)?, ${name}/`)
     return page
   }
   // An address set while the page is still starting is put back by the router in WebKit.
@@ -161,11 +161,14 @@ try {
   // A viewer sees who owns the file and who added it, and can't add or change anything.
   assert.equal(await kojo.locator('main button[aria-label="Upload"]').count(), 0)
   await kojo.click('button[aria-label="Actions for plan.txt"]')
+  await kojo.click('.popup >> text="More"')
   await kojo.click('.popup >> text="Inspect file"')
   await kojo.click('.dlm-tabs >> text="Details"')
   await kojo.waitForSelector('text=CETECH · added by ama')
   await shot(kojo, 'file-owner-phone')
   await kojo.keyboard.press('Escape')
+  // Closing takes a step out of the browser's history, which would end a reload at that moment.
+  await kojo.waitForFunction(() => !history.state?.layers)
   await kojo.reload()
   await file(kojo, 'plan.txt').waitFor()
   await kojo.click('button[aria-label="Actions for plan.txt"]')
@@ -257,6 +260,8 @@ try {
   await ama.click('button[aria-label="Hand over from kojo"]')
   await ama.waitForSelector('h2:has-text("Needs someone new")', { state: 'detached' })
   await kojo.keyboard.press('Escape')
+  // Closing takes a step out of the browser's history, which would end a reload at that moment.
+  await kojo.waitForFunction(() => !history.state?.layers)
   await kojo.reload()
   await go(kojo, 'private')
   await file(kojo, 'kojo-private.txt').waitFor()

@@ -11,15 +11,25 @@ const when = (iso: string) => dateTime(Date.parse(iso))
 export const answerWords = (a: Pick<VisitorAnswer, 'answer'>) =>
   a.answer === 'approved' ? 'Approved' : 'Changes asked for'
 
-/** On the link's page: approve the version shown, or say what should change. */
+const words = {
+  version: { ask: 'Is this version right?', yes: 'Approve this version', what: 'this version' },
+  files: { ask: 'Are these files right?', yes: 'Approve these files', what: 'these files' },
+}
+
+/** On the link's page: approve what it shows, or say what should change. */
 export function AnswerLink({
+  about = 'version',
   send,
   answered,
 }: {
+  about?: keyof typeof words
   send: SendAnswer
-  /** The last answer about this version, from anyone with the link. */
+  /** The last answer about what is shown, from anyone with the link. */
   answered?: VisitorAnswer
 }) {
+  // The page of several files has the app's own buttons, not those of the front pages.
+  const look =
+    about === 'files' ? { main: 'btn primary', line: 'btn' } : { main: 'fbtn', line: 'fbtn line' }
   const [choice, choose] = useState<'approved' | 'changes'>()
   const [name, setName] = useState('')
   const [note, setNote] = useState('')
@@ -61,7 +71,7 @@ export function AnswerLink({
   }
   return (
     <section className="link-answer" aria-label="Your answer">
-      <h2>Is this version right?</h2>
+      <h2>{words[about].ask}</h2>
       <p ref={said} tabIndex={-1} aria-live="polite">
         {answered
           ? `${answerWords(answered)} by ${answered.name} on ${when(answered.createdAt)}.`
@@ -69,10 +79,10 @@ export function AnswerLink({
       </p>
       {!choice ? (
         <div className="front-ctas">
-          <button className="fbtn" onClick={() => change(() => choose('approved'))}>
+          <button className={look.main} onClick={() => change(() => choose('approved'))}>
             <CheckCheck /> Approve
           </button>
-          <button className="fbtn line" onClick={() => change(() => choose('changes'))}>
+          <button className={look.line} onClick={() => change(() => choose('changes'))}>
             <MessageSquareText /> Ask for changes
           </button>
         </div>
@@ -100,19 +110,19 @@ export function AnswerLink({
             />
           </label>
           <p>
-            Your answer is about exactly this version. The sender sees your name, the time and your
-            message. Anyone with this link sees your name and answer.
+            Your answer is about exactly {words[about].what}. The sender sees your name, the time
+            and your message. Anyone with this link sees your name and answer.
           </p>
           {error && <p role="alert">{error}</p>}
           <div className="front-ctas">
-            <button type="button" className="fbtn line" onClick={() => choose(undefined)}>
+            <button type="button" className={look.line} onClick={() => choose(undefined)}>
               Cancel
             </button>
             <button
-              className="fbtn"
+              className={look.main}
               disabled={busy || !name.trim() || (choice === 'changes' && !note.trim())}
             >
-              {busy ? 'Sending…' : choice === 'approved' ? 'Approve this version' : 'Send request'}
+              {busy ? 'Sending…' : choice === 'approved' ? words[about].yes : 'Send request'}
             </button>
           </div>
         </form>

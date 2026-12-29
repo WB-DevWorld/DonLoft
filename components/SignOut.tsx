@@ -1,4 +1,4 @@
-// The sign-out dialog: connected DonLoft, or the local preview. Moved out of app/page.tsx unchanged.
+// The sign-out dialog: connected DonLoft, or the local preview. Moved out of the main page (App.tsx) unchanged.
 import { Modal } from './Visual'
 
 export function SignOutDialog(p: {

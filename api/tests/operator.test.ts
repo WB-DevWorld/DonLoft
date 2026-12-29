@@ -6,7 +6,7 @@ import { Meter } from '../src/meter.ts'
 import { isOperator } from '../src/routes/operator.ts'
 import { monthOf, usageIn } from '../src/usage.ts'
 import { recordInventory } from '../src/inventory.ts'
-import { weeklyTotals } from '../src/weeks.ts'
+import { ANSWERED, SENT, weeklyTotals } from '../src/weeks.ts'
 import { setup } from './helpers.ts'
 
 let s: Awaited<ReturnType<typeof setup>>
@@ -256,6 +256,49 @@ test('weekly totals count who sends for the first time and again, what is opened
   await w.close()
 })
 
+test('links with several files count as sent, opened and answered; one thing answered twice counts once', async () => {
+  const w = await setup({ operators: ['jane'] })
+  const now = new Date('2026-12-16T12:00:00Z')
+  const scope = await w.as('ama').scope()
+  const id = (await w.db.query<{ id: string }>('SELECT principal_id AS id FROM scope_binding WHERE scope_id = $1', [scope])).rows[0]!.id
+  const note = (action: string, by: string | null, item: string | null = null, detail: object = {}) =>
+    w.db.query(`INSERT INTO activity (scope_id, actor_id, action, at, item_id, item_name, detail) VALUES ($1, $2, $3, '2026-12-15T09:00:00Z', $4, 'Photos', $5)`, [
+      scope,
+      by,
+      action,
+      item,
+      JSON.stringify(detail),
+    ])
+  const week = async () => {
+    const x = (await weeklyTotals(w.db, now)).weeks[0]!
+    return [x.firstSends, x.opened, x.answered]
+  }
+  await w.db.query(`UPDATE schema_migration SET applied_at = '2026-12-01T10:00:00Z' WHERE name = '0076_weekly_totals.sql'`)
+  assert.deepEqual(await week(), [0, 0, 0])
+  await note('delivery.sent', id)
+  await w.db.query(
+    `INSERT INTO delivery (scope_id, token, title, created_by, expires_at, first_opened_at) VALUES ($1, 'opened-token-000000', 'Photos', $2, now(), '2026-12-15T10:00:00Z'), ($1, 'closed-token-000000', 'Photos', $2, now(), NULL)`,
+    [scope, id],
+  )
+  assert.deepEqual(await week(), [1, 1, 0])
+  // Two deliveries of the same name, one of them answered twice.
+  const [one, two] = [randomUUID(), randomUUID()]
+  await note('delivery.changes', null, null, { delivery: one })
+  await note('delivery.approved', null, null, { delivery: one })
+  await note('delivery.approved', null, null, { delivery: two })
+  assert.deepEqual(await week(), [1, 1, 2])
+  // One file, commented on, then changes asked, then approved.
+  const file = randomUUID()
+  for (const action of ['comment.added', 'review.changes', 'review.approved']) await note(action, null, file)
+  assert.deepEqual(await week(), [1, 1, 3])
+
+  const names = (text: string) => [...text.matchAll(/'([a-z]+\.[a-z]+)'/g)].map((m) => m[1]).sort()
+  // Only this schema's index: the list of all of them breaks while another test drops its own.
+  const index = await w.db.query<{ indexdef: string }>(`SELECT pg_get_indexdef('activity_sending'::regclass) AS indexdef`)
+  assert.deepEqual(names(index.rows[0]!.indexdef), names(SENT + ANSWERED), 'the index holds what the totals read')
+  await w.close()
+})
+
 test('a review link counts as opened once, whoever opens it', async () => {
   const f = await addFile('linker', 'to look at')
   const opened = async () => (await s.as('jane').get('/v1/operator/weeks')).json().weeks[0].opened as number
@@ -268,4 +311,25 @@ test('a review link counts as opened once, whoever opens it', async () => {
   assert.equal(await opened(), before, 'asking whether it is there is not opening it')
   for (const _ of [1, 2]) assert.equal((await s.app.inject(at)).statusCode, 200)
   assert.equal(await opened(), before + 1)
+})
+
+test('a real delivery is counted when it is sent, opened and answered', async () => {
+  const f = await addFile('courier', 'final design')
+  const now = async () => {
+    const x = (await s.as('jane').get('/v1/operator/weeks')).json().weeks[0]
+    return [x.firstSends, x.opened, x.answered] as [number, number, number]
+  }
+  const [sent, opened, answered] = await now()
+  const made = await s.as('courier').post(`/v1/scopes/${f.scope}/deliveries`, { items: [{ itemId: f.fileId }], days: 7, answers: true })
+  assert.equal(made.statusCode, 201, made.body)
+  assert.deepEqual(await now(), [sent + 1, opened, answered])
+  const at = `/v1/links/delivery/${made.json().token}`
+  assert.equal((await s.app.inject(at)).statusCode, 200)
+  assert.deepEqual(await now(), [sent + 1, opened + 1, answered])
+  for (const _ of [1, 2]) {
+    const payload = { id: randomUUID(), answer: 'approved', name: 'Kwame', versionIds: [f.versionId] }
+    const r = await s.app.inject({ method: 'POST', url: `${at}/answers`, payload })
+    assert.equal(r.statusCode, 201, r.body)
+  }
+  assert.deepEqual(await now(), [sent + 1, opened + 1, answered + 1])
 })

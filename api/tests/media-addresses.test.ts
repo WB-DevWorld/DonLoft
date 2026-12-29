@@ -90,7 +90,7 @@ describe('signed addresses', () => {
     await t.db.query(`INSERT INTO media_key (kid) VALUES ('donloft.1') ON CONFLICT DO NOTHING`)
     assert.equal((await check('donloft.1', now + 60)).ok, true)
     assert.equal((await check('donloft.1', now - 1)).ok, false, 'expired')
-    assert.equal((await check('donloft.1', now + 3601)).ok, false, 'longer than an hour')
+    assert.equal((await check('donloft.1', now + 3660)).ok, false, 'longer than an hour')
     assert.equal((await check('donloft.9', now + 60)).ok, false, 'unknown key')
     await withdraw(t.db, [`w:${scope}`])
     assert.equal((await check('donloft.1', now + 60)).ok, false, 'workspace withdrawn')

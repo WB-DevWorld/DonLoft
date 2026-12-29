@@ -46,7 +46,9 @@ flowchart LR
 
 | Layer | Files | Rule |
 | --- | --- | --- |
-| Pages and dialogs | `app/page.tsx`, `components/` | `app/page.tsx` still holds sign-in, page choice and dialogs (about 1,830 lines) |
+| The first page | `app/(site)/page.tsx`, `components/Entry.tsx`, `lib/opening.ts` | Shows the website (`components/Website.tsx`) by itself. The app is downloaded only for a signed-in person, someone signing in or a visitor with a link. A small script in the page decides this before anything is drawn |
+| Pages of the website | `lib/site-pages.ts`, `app/(site)/[...page]/page.tsx`, `app/sitemap.ts` | Each has its own address, title and description, such as `/plans/`. Link to one with `components/To.tsx`. The old `/#plans` still works, and the app itself stays at `/#...` |
+| Pages and dialogs | `components/App.tsx`, `components/` | `App.tsx` still holds sign-in, page choice and dialogs (about 2,100 lines). A page or dialog that is not needed to show the file list is brought in with `late()` (`components/Late.tsx`), never with a plain import |
 | Open workspace | `lib/useWorkspace.ts` | Files, session, loading, saving, uploads, offline copies. Change files only through `save` or `patch` |
 | What the person did | `lib/intents.ts` | Each action has a named command |
 | Talking to the server | `lib/remote.ts`, `lib/api.ts` | Turns commands into requests, and answers into the model |
@@ -87,6 +89,8 @@ Jobs are rows in `scheduled_job`. A copy of the API leases a job, so it runs in 
 | `prune-reports` | 1 minute | Removes what reporters wrote, 180 days after a case closes |
 | `file-checks` | 1 minute | Queues older files for the virus scanner, or lets waiting ones through when there is none |
 | `virus-scanner` | 10 minutes | Checks the scanner itself. Only when one is set |
+| `document-pictures` | 1 minute | Documents from before the [document service](../document-previews.md), or from while it was away. Only when there is one |
+| `file-words` | 10 minutes | Queues files whose words are missing and deletes those no file needs ([text search](../text-search.md)) |
 | `storage-report` | 1 day | Compares storage with the records. Never deletes |
 | `read-stored-files` | 1 day | Reads a sample of the stored files again and compares them with what was saved. Serves another copy when that one is good. Never deletes |
 | `remove-damaged-copies` | 1 minute | Deletes a damaged copy an operator asked to have deleted, after reading the good one again |

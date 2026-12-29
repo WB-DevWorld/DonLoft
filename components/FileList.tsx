@@ -1,5 +1,5 @@
 // The files and folders on a page, as tiles or rows, with the order and layout buttons, and the bar
-// for a selection. Moved out of app/page.tsx unchanged.
+// for a selection. Moved out of the main page (App.tsx) unchanged.
 import type { MouseEvent, ReactNode } from 'react'
 import {
   Columns2,
@@ -11,10 +11,12 @@ import {
   Grid2X2,
   List,
   RotateCcw,
+  Send,
   Trash2,
   X,
 } from 'lucide-react'
 import type { Item } from '../lib/types'
+import { connected } from '../lib/remote'
 import type { Action } from './Actions'
 
 export function SelectionBar(p: {
@@ -62,6 +64,11 @@ export function SelectionBar(p: {
         </>
       ) : (
         <>
+          {connected && p.mayEdit && p.own && (
+            <button className="btn primary" onClick={() => p.ask('send')}>
+              <Send /> Send
+            </button>
+          )}
           <button
             className="icon"
             aria-label="Download selected"

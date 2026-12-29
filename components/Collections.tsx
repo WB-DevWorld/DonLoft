@@ -33,7 +33,7 @@ import {
   withdraw,
   writeEdition,
 } from '../lib/collections'
-import { Logo, Modal, Thumb, TypeIcon } from './Visual'
+import { Logo, Modal, smallSample, Thumb, TypeIcon } from './Visual'
 import Preview from './Preview'
 import { connected, publicAddress, type RemoteSession } from '../lib/remote'
 import PageSettings from './PageSettings'
@@ -606,7 +606,7 @@ export function Collections({ items, space, collections, save, notify, saving, s
           </div>
           <div className="dlc-stack" aria-hidden="true">
             {['studio', 'coast', 'hills'].map((k) => (
-              <img key={k} src={'/media/' + k + '.jpg'} alt="" />
+              <img key={k} src={smallSample('/media/' + k + '.jpg')} alt="" />
             ))}
           </div>
         </div>

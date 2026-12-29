@@ -1,4 +1,4 @@
-// The "Save view" dialog. Moved out of app/page.tsx unchanged.
+// The "Save view" dialog. Moved out of the main page (App.tsx) unchanged.
 import type { Space } from '../lib/types'
 import { label } from '../lib/model'
 import { Modal } from './Visual'
