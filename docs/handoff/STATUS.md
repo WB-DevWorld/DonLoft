@@ -2,7 +2,7 @@
 
 **Live copy: [on the working branch](https://github.com/WB-DevWorld/DonLoft/blob/claude/project-thread-95hy5z/docs/handoff/STATUS.md)**, updated every 15 minutes while work is under way. `main` gets a copy with each merge.
 
-**Updated: 29 December 2026, 08:32 UTC** · main `73c3235`
+**Updated: 29 December 2026, 09:33 UTC** · main `73c3235`
 
 **Opening day: not set. DonLoft opens on its own and no longer waits for the shops** (the owner's answer on 28 December, 09:13 UTC). It gets a date once the web address, server, storage keys, company details and the owner's signed-in test are done; see [Blocked on the owner](#blocked-on-the-owner).
 
@@ -123,7 +123,7 @@ Older and technical decisions: [technical decisions](../knowledge/TECHNICAL_DECI
 
 - Payments are not built: plans have limits, no prices.
 - Uploaded files on staging's disk are not backed up; only the database is.
-- **Space on the shared staging server:** 15 GB free on 29 December, 08:18 UTC (AccessLobby's reading). All teams keep to one plan in [AccessLobby issue 367](https://github.com/WB-DevWorld/AccessLobby/issues/367). The nightly clean-up removes every unused image, so going back on staging means building the older version again.
+- **Space on the shared staging server:** 14 GB free on 29 December, 09:03 UTC (AccessLobby's reading). All teams keep to one plan in [AccessLobby issue 367](https://github.com/WB-DevWorld/AccessLobby/issues/367). The nightly clean-up removes every unused image, so going back on staging means building the older version again.
 - **Networks on the shared staging server:** Docker has no free address range left for a new network (AccessLobby read it on 26 December). DonLoft's network exists and stays when it is updated. If it is ever removed, it needs a fixed range to start again.
 - *Not checked:* the new sign-in behaviour by a signed-in person on staging, real phones, Safari itself, a multi-gigabyte export, storage on real Backblaze B2, a real app, a real email, a team workspace with a real organization.
 
@@ -145,7 +145,7 @@ Main branches read on 29 December, 01:32 UTC, with the Medusa, ERPNext and Tool 
 
 | Team | Read at | What it means for DonLoft |
 | --- | --- | --- |
-| AccessLobby | `f720d20` | Guests and suppliers of an organization now have an end date; DonLoft asks AccessLobby who belongs to a team, so an ended guest loses the team. Also offers 12-hour session receipts and one chosen organization per app (memberships v0.3). A move of its production to three servers is prepared, not installed. Its production runs `79b9883`, with v0.3, since 28 December, 15:11 UTC (their word). |
+| AccessLobby | `a7fb00f` | Guests and suppliers of an organization now have an end date; DonLoft asks AccessLobby who belongs to a team, so an ended guest loses the team. Also offers 12-hour session receipts and one chosen organization per app (memberships v0.3). A move of its production to three servers is prepared, not installed. Its production runs `79b9883`, with v0.3, since 28 December, 15:11 UTC (their word). |
 | Matlao (ContentDomains) | `604dec7` | Now has code to take plan payments through Medusa. Uses its own media storage. No DonLoft dependency for the launch. |
 | [CETECH_Medusa](https://github.com/WB-DevWorld/CETECH_Medusa/blob/claude/project-thread-vemhgr/docs/handover/LAUNCH-STATUS.md) | `c72c2a7` | Refuses product pictures and documents in its own admin since 28 December. Its record says the owner moved the opening of the Matlao and CETECH shops to Monday 28 December (17:21 UTC, 24 December); On 26 December its record changed: neither shop opens on Monday, and the new date is not set. DonLoft no longer waits for them (the owner, 28 December). The shop launches on three new production servers, which are set up and passed their crash tests; the shop itself is not open yet. Asks nothing of DonLoft. |
 | [ERPNext](https://github.com/WB-DevWorld/CETECH-ERPNext/blob/claude/launch-status/docs/status/LAUNCH_STATUS.md), commerce bridge, PIM | `eaa7794`, `0f83f80`, `56c01e9` | Shop launch. Product pictures now go to their own shared picture store on Cloudflare R2, not to DonLoft. No dependency found. |
@@ -166,6 +166,7 @@ Main branches read on 29 December, 01:32 UTC, with the Medusa, ERPNext and Tool 
 
 ## Update log
 
+- 29 December, 09:33 UTC: DonLoft passed all 25 steps against AccessLobby's newest code, `a7fb00f`, which staging runs since 08:58 (their word). Nothing new is needed from DonLoft.
 - 29 December, 08:32 UTC: nothing new for DonLoft. AccessLobby's third install and the storefront's release are on staging, and AccessLobby installs once more by about 09:10 (their words).
 - 29 December, 07:32 UTC: the staging check passed again at about 07:11 (ten of ten). AccessLobby stopped its old staging addresses; DonLoft uses the current ones. AccessLobby installs a third time by about 07:50, then the storefront takes its turn (their words).
 - 29 December, 06:33 UTC: Tool Tracker's release is live on staging (their word), and AccessLobby installs again by about 07:00. DonLoft passed all 25 steps against AccessLobby's newest code, `f062f26`. On 30 December teams may use the staging server from 00:30 to 18:45 UTC. DonLoft plans no build there.
@@ -175,7 +176,6 @@ Main branches read on 29 December, 01:32 UTC, with the Medusa, ERPNext and Tool 
 - 28 December, 17:40 UTC: the next release (`78ee6fe`) passed all of GitHub's full checks. Its turn on the shared staging server is Tuesday 29 December, after Tool Tracker. Hourly backups for production are written and tested on a test machine, not switched on; the full rehearsal on GitHub is still to come.
 - 28 December, 15:50 UTC: the full checks of the next release found that "See comments" on Home opened the file on top of its comments. Repaired before release; three journeys that failed in WebKit were made steady.
 - 28 December, 14:58 UTC: the next release is joined from pull requests 149, 150, 152, 153, 154 and 155 and passed its tests on a test machine.
-- 28 December, 14:42 UTC: AccessLobby prepares DonLoft's production sign-in and asked three questions; answered on its issue 346. DonLoft's code `a6adaaa` passed all 25 steps with AccessLobby's newest code, `79b9883`, on a test machine.
 
 ## How this file is updated
 
