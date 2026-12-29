@@ -2,7 +2,7 @@
 
 **Live copy: [on the working branch](https://github.com/WB-DevWorld/DonLoft/blob/claude/project-thread-95hy5z/docs/handoff/STATUS.md)**, updated every 15 minutes while work is under way. `main` gets a copy with each merge.
 
-**Updated: 29 December 2026, 03:30 UTC** · main `575ce5a`
+**Updated: 29 December 2026, 04:42 UTC** · main `73c3235`
 
 **Opening day: not set. DonLoft opens on its own and no longer waits for the shops** (the owner's answer on 28 December, 09:13 UTC). It gets a date once the web address, server, storage keys, company details and the owner's signed-in test are done; see [Blocked on the owner](#blocked-on-the-owner).
 
@@ -16,14 +16,14 @@ The file workspace (private files, versions, sharing, links, galleries, file req
 
 | Environment | Running | Evidence |
 | --- | --- | --- |
-| Staging (`staging.donloft.com`, password gate, AccessLobby sign-in) | `575ce5a` (`main`), deployed by Dokploy on each merge | The [outside check](https://github.com/WB-DevWorld/DonLoft/actions/runs/52435711376) passed all ten points on 29 December, 02:53 UTC: the API and the site run `575ce5a`, sign-in is on, and the backups restore. Not read on the server itself |
+| Staging (`staging.donloft.com`, password gate, AccessLobby sign-in) | `73c3235` (`main`), deployed by Dokploy on each merge | The [outside check](https://github.com/WB-DevWorld/DonLoft/actions/runs/52449121403) passed all ten points on 29 December, 04:36 UTC: the API and the site run `73c3235`, sign-in is on, and the backups restore. Not read on the server itself |
 | Production | Nothing deployed | [Production kit](../ops/production.md) is prepared; none of its nine gates is closed |
 
 ## Completed
 
 On the real server and tested in CI: AccessLobby sign-in, resumable uploads, versions, trash, sharing, invitation and review links, public pages, galleries, file requests, comments, activity, photo sizes, offline copies, full export, version credits, webhooks, limits, metrics, nightly backups with a weekly restore check, team workspaces, storage for other apps, usage, plan limits, costs and profit. Details: [implementation status](IMPLEMENTATION_STATUS.md).
 
-All full checks passed on `78ee6fe`, the same files as `575ce5a`. CI on `main` for `575ce5a` then failed once in one journey in WebKit, the engine Safari uses. We repeated it on a test machine in 2 of 25 runs: a download cut off because the test left the page. It harms nobody, and the test now knows it. That job was started again on `main`.
+All full checks passed on `2ffb614`, the same files as `73c3235`.
 
 ## In progress
 
@@ -31,7 +31,6 @@ On 24 December, 08:33 UTC, the owner asked for everything in ten design document
 
 | Work | State |
 | --- | --- |
-| Next small release ([159](https://github.com/WB-DevWorld/DonLoft/pull/159)) | Repairs a fault that is on staging: a file uploaded in the first seconds after opening could be missing from the list until a reload. Answers about several files wait on Home (160), and the Send panel can ask for approval (161). Hourly backups for production, not switched on; a failed database update no longer prints people's data; a steadier WebKit test. Waits for GitHub's full checks and a turn on the shared server |
 | iPhone photos and HEVC video, off by default | [132](https://github.com/WB-DevWorld/DonLoft/pull/132): waits for the owner's answer on the licence |
 
 ### Signed-in check of staging
@@ -91,6 +90,7 @@ The owner began connecting and checking AccessLobby sign-in on staging at 12:01 
 | [142](https://github.com/WB-DevWorld/DonLoft/pull/142) | [141](https://github.com/WB-DevWorld/DonLoft/pull/141): a started sign-in lasts 45 minutes, so a new person has time to open the confirmation email. The [steps against robots](../ops/production.md#robots), a load test with many addresses, and new lessons | All eight full checks passed on `14439a1`. CI on `main` and the [outside check](https://github.com/WB-DevWorld/DonLoft/actions/runs/52035565494) of staging passed for `d0550e5` |
 | [145](https://github.com/WB-DevWorld/DonLoft/pull/145) | [143](https://github.com/WB-DevWorld/DonLoft/pull/143), [144](https://github.com/WB-DevWorld/DonLoft/pull/144), [146](https://github.com/WB-DevWorld/DonLoft/pull/146), [147](https://github.com/WB-DevWorld/DonLoft/pull/147) and [148](https://github.com/WB-DevWorld/DonLoft/pull/148) in one build: the API survives a database restart; large files in file requests; several files in one link; client approval; no demo wording on a connected site. Also production's storage in one step, deleted files recoverable for 30 days, and a failed restore no longer writes people's data to a log | All eight full checks passed on `4aa2dfb`, and all 25 steps with AccessLobby's code at `c35e2fb`. The [outside check](https://github.com/WB-DevWorld/DonLoft/actions/runs/52308410161) of staging passed for `a6adaaa`. No signed-in person has used it on staging; storage was not tried on real Backblaze B2 |
 | [156](https://github.com/WB-DevWorld/DonLoft/pull/156) | [149](https://github.com/WB-DevWorld/DonLoft/pull/149), [150](https://github.com/WB-DevWorld/DonLoft/pull/150), [152](https://github.com/WB-DevWorld/DonLoft/pull/152), [153](https://github.com/WB-DevWorld/DonLoft/pull/153), [154](https://github.com/WB-DevWorld/DonLoft/pull/154), [155](https://github.com/WB-DevWorld/DonLoft/pull/155) and [157](https://github.com/WB-DevWorld/DonLoft/pull/157) in one build: what waits for a person on Home, one Send panel, a shorter menu, search inside files, receipts and a page for a client, faster opening, public pages with their own addresses, fuller weekly totals. The document service stays off | All full checks passed on `78ee6fe`, and the [outside check](https://github.com/WB-DevWorld/DonLoft/actions/runs/52435711376) for `575ce5a`. No signed-in person has tried it on staging |
+| [159](https://github.com/WB-DevWorld/DonLoft/pull/159) | [160](https://github.com/WB-DevWorld/DonLoft/pull/160) and [161](https://github.com/WB-DevWorld/DonLoft/pull/161) in one build: a file uploaded in the first seconds after opening is always listed (a fault of 156), the Send panel can ask for approval, answers about several files wait on Home. [Hourly backups for production](../ops/production-storage.md#backups-every-hour), not switched on, and a failed database update no longer prints people's data | All full checks passed on `2ffb614`, the rehearsal of the production set-up included, and the [outside check](https://github.com/WB-DevWorld/DonLoft/actions/runs/52449121403) for `73c3235` |
 
 ## Next steps
 
@@ -166,6 +166,7 @@ Main branches read on 29 December, 01:32 UTC, with the Medusa, ERPNext and Tool 
 
 ## Update log
 
+- 29 December, 04:42 UTC: release 159 merged at 04:29 and live on staging; the outside check passed at 04:36 (ten of ten). No further release is planned on the shared server today.
 - 29 December, 03:30 UTC: release 156 merged at 02:46 and live on staging; the outside check passed at 02:53 (ten of ten).
 - 28 December, 17:40 UTC: the next release (`78ee6fe`) passed all of GitHub's full checks. Its turn on the shared staging server is Tuesday 29 December, after Tool Tracker. Hourly backups for production are written and tested on a test machine, not switched on; the full rehearsal on GitHub is still to come.
 - 28 December, 15:50 UTC: the full checks of the next release found that "See comments" on Home opened the file on top of its comments. Repaired before release; three journeys that failed in WebKit were made steady.
@@ -175,7 +176,6 @@ Main branches read on 29 December, 01:32 UTC, with the Medusa, ERPNext and Tool 
 - 28 December, 09:13 UTC: the owner decided at 09:13 that DonLoft opens on its own date and no longer waits for the shops, and at 09:12 that staging may switch to finished images after the quiet hours.
 - 28 December, 08:33 UTC: the outside check of staging passed again at 08:33 (ten of ten). Nothing new from the other teams.
 - 28 December, 07:32 UTC: nothing asked of DonLoft by the other teams.
-- 28 December, 06:33 UTC: the outside check of staging passed again at 06:33 (ten of ten). Nothing new from the other teams.
 
 ## How this file is updated
 
