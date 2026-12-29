@@ -2,7 +2,7 @@
 
 **Live copy: [on the working branch](https://github.com/WB-DevWorld/DonLoft/blob/claude/project-thread-95hy5z/docs/handoff/STATUS.md)**, updated every 15 minutes while work is under way. `main` gets a copy with each merge.
 
-**Updated: 29 December 2026, 04:42 UTC** · main `73c3235`
+**Updated: 29 December 2026, 05:45 UTC** · main `73c3235`
 
 **Opening day: not set. DonLoft opens on its own and no longer waits for the shops** (the owner's answer on 28 December, 09:13 UTC). It gets a date once the web address, server, storage keys, company details and the owner's signed-in test are done; see [Blocked on the owner](#blocked-on-the-owner).
 
@@ -40,7 +40,7 @@ The owner began connecting and checking AccessLobby sign-in on staging at 12:01 
 | Checked before it | Result |
 | --- | --- |
 | AccessLobby staging, from outside | On 24 December: It knows DonLoft, opens "Sign in to DonLoft Staging", refuses a wrong return address, and has every address DonLoft calls |
-| The next release (`78ee6fe`) with AccessLobby's own API code at `090425d`, the versions staging runs, on a test machine | All 25 steps passed on 28 December, 21:33 UTC: sign-in, refusal without access, team workspaces, leaving, suspension, apps, operators and sign-out |
+| DonLoft `73c3235` with AccessLobby's own API code at `6b4b41d`, the versions staging runs, on a test machine | All 25 steps passed on 29 December, 05:40 UTC: sign-in, refusal without access, team workspaces, leaving, suspension, apps, operators and sign-out |
 | What that test does not prove | The sign-in server was a stand-in, not Keycloak, and nothing was clicked. Some of AccessLobby's records were written straight into its test database |
 
 ## Merged from 23 to 29 December
@@ -145,7 +145,7 @@ Main branches read on 29 December, 01:32 UTC, with the Medusa, ERPNext and Tool 
 
 | Team | Read at | What it means for DonLoft |
 | --- | --- | --- |
-| AccessLobby | `090425d` | Guests and suppliers of an organization now have an end date; DonLoft asks AccessLobby who belongs to a team, so an ended guest loses the team. Also offers 12-hour session receipts and one chosen organization per app (memberships v0.3). A move of its production to three servers is prepared, not installed. Its production runs `79b9883`, with v0.3, since 28 December, 15:11 UTC (their word). |
+| AccessLobby | `6b4b41d` | Guests and suppliers of an organization now have an end date; DonLoft asks AccessLobby who belongs to a team, so an ended guest loses the team. Also offers 12-hour session receipts and one chosen organization per app (memberships v0.3). A move of its production to three servers is prepared, not installed. Its production runs `79b9883`, with v0.3, since 28 December, 15:11 UTC (their word). |
 | Matlao (ContentDomains) | `604dec7` | Now has code to take plan payments through Medusa. Uses its own media storage. No DonLoft dependency for the launch. |
 | [CETECH_Medusa](https://github.com/WB-DevWorld/CETECH_Medusa/blob/claude/project-thread-vemhgr/docs/handover/LAUNCH-STATUS.md) | `c72c2a7` | Refuses product pictures and documents in its own admin since 28 December. Its record says the owner moved the opening of the Matlao and CETECH shops to Monday 28 December (17:21 UTC, 24 December); On 26 December its record changed: neither shop opens on Monday, and the new date is not set. DonLoft no longer waits for them (the owner, 28 December). The shop launches on three new production servers, which are set up and passed their crash tests; the shop itself is not open yet. Asks nothing of DonLoft. |
 | [ERPNext](https://github.com/WB-DevWorld/CETECH-ERPNext/blob/claude/launch-status/docs/status/LAUNCH_STATUS.md), commerce bridge, PIM | `eaa7794`, `0f83f80`, `56c01e9` | Shop launch. Product pictures now go to their own shared picture store on Cloudflare R2, not to DonLoft. No dependency found. |
@@ -166,6 +166,7 @@ Main branches read on 29 December, 01:32 UTC, with the Medusa, ERPNext and Tool 
 
 ## Update log
 
+- 29 December, 05:45 UTC: all GitHub checks on `main` passed. AccessLobby installed `6b4b41d` on staging at 04:54 (their word); DonLoft passed all 25 steps against its code and needs no change. Tool Tracker builds now.
 - 29 December, 04:42 UTC: release 159 merged at 04:29 and live on staging; the outside check passed at 04:36 (ten of ten). No further release is planned on the shared server today.
 - 29 December, 03:30 UTC: release 156 merged at 02:46 and live on staging; the outside check passed at 02:53 (ten of ten).
 - 28 December, 17:40 UTC: the next release (`78ee6fe`) passed all of GitHub's full checks. Its turn on the shared staging server is Tuesday 29 December, after Tool Tracker. Hourly backups for production are written and tested on a test machine, not switched on; the full rehearsal on GitHub is still to come.
@@ -175,7 +176,6 @@ Main branches read on 29 December, 01:32 UTC, with the Medusa, ERPNext and Tool 
 - 28 December, 14:10 UTC: release 145 merged at 13:49 and live on staging; the outside check passed at 13:55 (ten of ten). No DonLoft release on the shared server from 30 December, 23:15 UTC until the other teams end their quiet time.
 - 28 December, 09:13 UTC: the owner decided at 09:13 that DonLoft opens on its own date and no longer waits for the shops, and at 09:12 that staging may switch to finished images after the quiet hours.
 - 28 December, 08:33 UTC: the outside check of staging passed again at 08:33 (ten of ten). Nothing new from the other teams.
-- 28 December, 07:32 UTC: nothing asked of DonLoft by the other teams.
 
 ## How this file is updated
 
