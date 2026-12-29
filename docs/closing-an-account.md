@@ -95,3 +95,4 @@ If a server is lost, the list can miss accounts that closed after its last copy 
 - A way for staff to turn off an app whose owner is gone.
 - The texts for the terms and the privacy notice once DonLoft asks AccessLobby. Both drafts say that DonLoft is not told; the owner approves the change before the key is set in production.
 - Closing a team. The organization owns it.
+- Moving a person's own files to another account of theirs. AccessLobby can join two accounts of one person since 29 December 2026, switched off ([its rules](https://github.com/WB-DevWorld/AccessLobby/blob/main/docs/handoff/decisions/MRG-001.md)). DonLoft isn't told that both are one person, so the files stay with the account that closes and are deleted with it. DonLoft [asked](https://github.com/WB-DevWorld/AccessLobby/issues/346#issuecomment-8187213961) to leave the switch off for its people until files can be moved, or until AccessLobby's page says to download them first.
