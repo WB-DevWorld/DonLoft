@@ -10,7 +10,7 @@
 4. **Give the owner one short list** with exact values: address, server, storage keys, company details, legal texts.
 5. **Rehearse losing the server** once with the real buckets.
 6. **Connect one app on staging** before inviting more.
-7. **Open to a small invited group first.** Before that, add a check of `/health` from outside GitHub, whose planned checks run only a few times a day ([lesson 63](LESSONS_LEARNED.md#63-a-check-planned-for-every-hour-runs-four-times-a-day)).
+7. **Open to a small invited group first.** Before that, add production's `/health` and `/health/backups/ok` to the teams' monitoring, outside GitHub, whose planned checks run only a few times a day ([lesson 63](LESSONS_LEARNED.md#63-a-check-planned-for-every-hour-runs-four-times-a-day)).
 8. **Then pay back the debt:** the rest of `components/App.tsx`, one list in code of every way to share ([lesson 34](LESSONS_LEARNED.md#34-a-warning-in-a-document-does-not-stop-anyone)), and a decision about leftover objects.
 
 ## For any new project

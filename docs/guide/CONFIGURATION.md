@@ -103,6 +103,7 @@ Order of steps: [storage runbook](../ops/storage.md#turning-it-on).
 | `DONLOFT_SMTP_USER`, `DONLOFT_SMTP_PASSWORD` 🔑 | empty | |
 | `DONLOFT_EMAIL_FROM` | | Sender, on a verified domain |
 | `DONLOFT_CORS_ORIGINS` | none | Other sites allowed to call the API from a browser |
+| `DONLOFT_BACKUP_STATUS` | `/status/backups.json` | The report the backup service writes. `/health/backups/ok` answers 200 or 503 from it |
 | `DONLOFT_METRICS` | off | `1` answers `/metrics` without sign-in. Only behind a password or a private network |
 | `DONLOFT_WEBHOOKS_ALLOW_LOCAL`, `DONLOFT_EXPORTS_ALLOW_LOCAL` | off | Local tests only; ignored in production |
 

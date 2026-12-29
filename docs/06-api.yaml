@@ -82,6 +82,29 @@ paths:
                   build: {type: string, description: Fingerprint of the source the image was built from. Absent outside an image.}
         default: {$ref: '#/components/responses/Error'}
 
+  /health/backups/ok:
+    get:
+      operationId: readBackupsOk
+      tags: [Service]
+      summary: Whether the backups are in order, for a watcher outside
+      description: |
+        For the people running the server. It answers 503 `backups_failing` when the last backup, its copy
+        elsewhere or its restore check failed or is late, and when the backup service itself stopped reporting.
+        It does not need the database (docs/ops/monitoring.md).
+      security: []
+      responses:
+        '200':
+          description: In order
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [status]
+                properties:
+                  status: {const: ok}
+        default: {$ref: '#/components/responses/Error'}
+
   /metrics:
     get:
       operationId: readMetrics

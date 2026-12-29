@@ -35,7 +35,7 @@
 	request_header @app -Cookie
 	request_header @app -X-Dev-Person
 	@gated {
-		not path /auth/backchannel-logout /health /health/site /health/backups
+		not path /auth/backchannel-logout /health /health/site /health/backups /health/backups/ok
 		not {
 			path /v1/scopes /v1/scopes/*
 			header Authorization "Bearer *"
@@ -70,6 +70,10 @@
 		reverse_proxy {$API_UPSTREAM:api:8787}
 	}
 	handle /auth/* {
+		reverse_proxy {$API_UPSTREAM:api:8787}
+	}
+	# 200 while backups are in order, 503 when they are not, for a watcher that reads only the status.
+	handle /health/backups/ok {
 		reverse_proxy {$API_UPSTREAM:api:8787}
 	}
 	# Written by the backup container: when the last backup and the last restore check passed.

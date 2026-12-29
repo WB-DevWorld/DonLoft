@@ -56,6 +56,10 @@ Sitemap: https://{host}/p/sitemap.xml
 	handle /auth/* {
 		reverse_proxy {$API_UPSTREAM:api:8787}
 	}
+	# 200 while backups are in order, 503 when they are not, for a watcher that reads only the status.
+	handle /health/backups/ok {
+		reverse_proxy {$API_UPSTREAM:api:8787}
+	}
 	# Written by the backup container: when the last backup and the last restore check passed.
 	handle /health/backups {
 		root * /status

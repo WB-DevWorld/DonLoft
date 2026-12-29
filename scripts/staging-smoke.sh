@@ -6,7 +6,8 @@
 #   3. AccessLobby sign-in is on (the back-channel logout route refuses a fake token with 400;
 #      a server on test sign-in answers 404).
 #   4. a connected app's request reaches the API, which refuses a fake token (docs/31-apps.md),
-#   5. the nightly backup is recent and the weekly restore check passed (/health/backups).
+#   5. the nightly backup is recent and the weekly restore check passed (/health/backups), and
+#      /health/backups/ok says the same as a status alone.
 # Production has no gate, so there: the site is open and asks browsers to stay on HTTPS, /metrics does
 # not exist, the backups must also have copies off the server, and no log may be older than 90 days. Production is deployed by hand, so
 # the version it runs is printed, not compared.
@@ -66,6 +67,9 @@ backups=$(node -e '
 ' 2>/dev/null || echo "no answer")
 if [ -s /tmp/backups.json ]; then head -c 400 /tmp/backups.json; fi
 check "backups restore" "$backups" ok
+# The same as a status alone, for a watcher outside GitHub.
+watched=$(curl -sS --max-time 20 -o /dev/null -w '%{http_code}' "$base/health/backups/ok" || echo 000)
+check "backups can be watched" "$watched" "$([ "$backups" = ok ] && echo 200 || echo 503)"
 if [ "$kind" = production ]; then
   check "backups off the server" "$(node -p 'JSON.parse(require("fs").readFileSync("/tmp/backups.json", "utf8")).offsite' 2>/dev/null || echo "no answer")" ok
   # The privacy notice says up to 90 days. deploy/production/renew-logs.sh notes how old the oldest log is.

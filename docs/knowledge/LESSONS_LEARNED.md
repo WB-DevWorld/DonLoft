@@ -568,3 +568,11 @@ The five that would help another team most: [1](#1-build-one-real-journey-before
 - **What helped (INFERRED):** database numbers handed out before anybody started; one thread that alone joins and merges; builders who test only their own part, while the slow checks run once on the joined code; and a clear "push nothing more" once a piece was taken in.
 - **What still went wrong:** two messages were wrong. One called an action `delivery.created` that the code calls `delivery.sent`, and one went to the wrong builder. Both were put right within minutes.
 - **Do this:** name one person or thread that joins, and give out shared numbers first. Copy names from the code, never from memory.
+
+### 70. An alarm page must fail out loud
+
+- **From:** following up lesson 63 on 29 December: who watches the backups once GitHub does not?
+- **What happened:** `/health/backups` said `"status":"failing"` in its text, but always with the answer 200, because it is a file. The teams' monitoring reads only the status of an answer. It would have called stopped backups healthy. Our first repair had a second fault: the address limit asks the database first, so the new page would have broken together with the database.
+- **Cause (VERIFIED):** the page was written for a script of ours that reads the text. Nobody had asked what another watcher would see.
+- **Outcome:** `/health/backups/ok` answers 200 or 503 and needs no database. `api/tests/backup-status.test.ts` runs it without one, and that is how the second fault was found.
+- **Do this:** for every page a watcher reads, make the thing fail once and look at the status, not only the text. Test it while everything around it is away.

@@ -4,6 +4,7 @@ import Fastify, { type FastifyInstance, type FastifyRequest, type RouteOptions }
 import type { ZodType } from 'zod'
 import { appSignIn } from './apps.ts'
 import { authenticate, type Actor } from './auth.ts'
+import { backupsInOrder } from './backup-status.ts'
 import type { Config } from './config.ts'
 import { DatabaseUnavailable, type Db } from './db.ts'
 import { heldError } from './holds.ts'
@@ -134,7 +135,8 @@ export function buildApp(deps: Deps, opts: AppOptions = {}): FastifyInstance {
   const signIns = new RateLimiter(deps.db, 'sign-in', deps.config.signInLimitPerIp, 60_000)
   let saidUnknown = false
   app.addHook('onRequest', async (req) => {
-    if (req.url === '/health' || (deps.config.metrics && req.url === '/metrics')) return
+    // The limits need the database; a watcher must get its answer without it.
+    if (req.url === '/health' || req.url === '/health/backups/ok' || (deps.config.metrics && req.url === '/metrics')) return
     const ip = clientIp(req, deps.config.clientIpHeader)
     if (!saidUnknown && deps.config.clientIpHeader === CLOUDFLARE_HEADER && arrival(req.ip, req.headers).through === 'unknown') {
       saidUnknown = true
@@ -200,6 +202,7 @@ export function buildApp(deps: Deps, opts: AppOptions = {}): FastifyInstance {
     await deps.db.query('SELECT 1')
     return { status: 'ok', ...(build && { build }) }
   })
+  app.get('/health/backups/ok', () => backupsInOrder(deps.config.backupStatus))
   if (deps.config.metrics) metricsRoute(app, metrics, deps.db)
 
   const checkReceipt = receiptChecker(deps.db, deps.config.oidc)
