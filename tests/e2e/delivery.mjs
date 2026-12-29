@@ -309,10 +309,36 @@ try {
     await fits(ama, way)
   }
   await shot(ama, 'send-phone')
+  await call('POST', `/scopes/${scope}/client-pages`, {
+    name: 'Harbour shop',
+    sender: 'Ama Designs',
+    days: 90,
+  })
+  await ama.check('dialog[open] label:has-text("Ask for approval") input')
   await ama.click('dialog[open] button:has-text("Create link")')
   await ama.waitForSelector('dialog[open] >> text=Your link is ready')
+  await ama.selectOption('dialog[open] select', 'Harbour shop')
   await fits(ama, 'a link that was made')
+  await ama.click('dialog[open] button:has-text("Add")')
+  await ama.waitForSelector('dialog[open] >> text=On the page for Harbour shop.')
+  await shot(ama, 'send-made-phone')
+  const asked = (await ama.inputValue('dialog[open] input[aria-label="Link"]')).split('/').at(-1)
   await ama.click('dialog[open] >> text=Done')
+
+  // The client approves it, the panel says so, and its receipt is one press away.
+  await late.goto(`${WEB}/#delivery/${asked}`)
+  const box = late.locator('section[aria-label="Your answer"]')
+  await box.getByRole('button', { name: 'Approve' }).click()
+  await box.getByLabel('Your name').fill('Kofi Mensah')
+  await box.getByRole('button', { name: /^Approve th/ }).click()
+  await box.getByText('Approved by Kofi Mensah').waitFor()
+  await menu('Photo 1.jpg', 'Manage access')
+  const row = ama.locator('dialog[open] section[aria-label="Links you sent"] article')
+  await row.getByText('Approved', { exact: true }).waitFor()
+  await fits(ama, 'links that were sent')
+  await row.locator('a:has-text("Receipt")').first().click()
+  await ama.waitForSelector('.receipt >> text=Approved by Kofi Mensah')
+  await ama.goto(WEB + '/#private')
   await call(
     'PUT',
     `/scopes/${scope}/items/${files.find((f) => f.name === 'Photo 2.jpg').id}/sensitivity`,
@@ -341,7 +367,7 @@ try {
 
   assert.deepEqual(errors, [])
   console.log(
-    'Delivery journey passed: sent from the Send panel once although the answer was lost, 20 files on a phone, one file and all as a ZIP, ended while open, password, limit, report, a first file from Home.',
+    'Delivery journey passed: sent from the Send panel once although the answer was lost, 20 files on a phone, one file and all as a ZIP, ended while open, password, limit, report, a first file from Home, approval, receipt, client page.',
   )
 } finally {
   await browser?.close()

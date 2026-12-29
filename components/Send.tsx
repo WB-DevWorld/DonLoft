@@ -12,11 +12,12 @@ import {
   Share2,
   UserRound,
 } from 'lucide-react'
-import { noAnswer, type LeftOut, type SentLink } from '../lib/api'
+import { noAnswer, type ClientPageInfo, type LeftOut, type SentLink } from '../lib/api'
 import type { RemoteSession } from '../lib/remote'
 import { waysFor, type Way } from '../lib/send'
 import { bytes, type Item } from '../lib/types'
 import { dateTime } from './Actions'
+import { AskForAnswer } from './LinkAnswer'
 import { Choice, Modal, TypeIcon } from './Visual'
 import './access-v2.css'
 import './send.css'
@@ -106,6 +107,77 @@ function LinkRow({ token, title, label }: { token: string; title: string; label:
         <ExternalLink /> See what they see
       </a>
     </div>
+  )
+}
+
+/** What was sent can also go on a client's own page (docs/client-pages.md). Nothing without one. */
+function OnClientPage({
+  session: { api, scope },
+  id,
+  notify,
+}: {
+  session: RemoteSession
+  id: string
+  notify: (message: string) => void
+}) {
+  const [pages, setPages] = useState<ClientPageInfo[]>([])
+  const [chosen, choose] = useState('')
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  useEffect(() => {
+    // The link itself is ready, so this is only not offered when it can't be read.
+    api.clientPages(scope).then(
+      (all) => setPages(all.filter((p) => !p.takenDown)),
+      () => {},
+    )
+  }, [api, scope])
+  if (!pages.length) return null
+  const on = pages.filter((p) => p.items.some((x) => x.id === id))
+  const free = pages.filter((p) => !on.includes(p))
+  return (
+    <form
+      className="snd-client"
+      onSubmit={async (e) => {
+        e.preventDefault()
+        setBusy(true)
+        setError('')
+        try {
+          const page = await api.addToClientPage(scope, chosen, { kind: 'delivery', id })
+          setPages(pages.map((p) => (p.id === page.id ? page : p)))
+          choose('')
+          notify('Now on the page for ' + page.name)
+        } catch (e) {
+          setError((e as Error).message)
+        } finally {
+          setBusy(false)
+        }
+      }}
+    >
+      {!!on.length && <p>On the page for {on.map((p) => p.name).join(', ')}.</p>}
+      {!!free.length && (
+        <div className="snd-go">
+          <label className="field">
+            Put it on a client’s page
+            <select required value={chosen} onChange={(e) => choose(e.target.value)}>
+              <option value="">Choose a client</option>
+              {free.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button className="btn" disabled={busy || !chosen}>
+            Add
+          </button>
+        </div>
+      )}
+      {error && (
+        <p role="alert" className="error">
+          {error}
+        </p>
+      )}
+    </form>
   )
 }
 
@@ -201,6 +273,22 @@ export function SentLinks({
                 ? `Opened or downloaded ${l.downloads === 1 ? 'once' : l.downloads.toLocaleString(undefined) + ' times'}`
                 : 'Not downloaded yet'}
           </p>
+          {l.answers && (
+            <p>
+              {l.lastAnswer === 'approved'
+                ? 'Approved'
+                : l.lastAnswer
+                  ? 'Changes asked for'
+                  : 'Asks for approval, no answer yet'}
+            </p>
+          )}
+          <a
+            className="textbtn"
+            href={'#receipt/sent/' + l.id}
+            aria-label={'Receipt for ' + l.title}
+          >
+            Receipt
+          </a>
           {l.token && <LinkRow token={l.token} title={l.title} label={'Link to ' + l.title} />}
         </article>
       ))}
@@ -241,6 +329,7 @@ export default function Send(p: Props) {
   const { api, scope } = session
   const [days, setDays] = useState('7 days')
   const [more, setMore] = useState(none)
+  const [asks, setAsks] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [made, setMade] = useState<SentLink & { leftOut: LeftOut[] }>()
@@ -270,6 +359,7 @@ export default function Send(p: Props) {
       ...(more.message.trim() ? { message: more.message.trim() } : {}),
       ...(more.password ? { password: more.password } : {}),
       ...(more.max ? { maxDownloads: Number(more.max) } : {}),
+      ...(asks ? { answers: true as const } : {}),
     }
     const text = JSON.stringify(body)
     if (once.current?.body !== text) once.current = { key: crypto.randomUUID(), body: text }
@@ -321,6 +411,15 @@ export default function Send(p: Props) {
               {made.hasPassword && ' Send the password separately. It is not shown again.'}
             </p>
             <LinkRow token={made.token!} title={made.title} label="Link" />
+            <p>
+              Its{' '}
+              <a className="textbtn" href={'#receipt/sent/' + made.id}>
+                receipt
+              </a>{' '}
+              shows when it was opened and downloaded
+              {made.answers && ', and what they answered'}.
+            </p>
+            <OnClientPage session={session} id={made.id} notify={notify} />
             {!!made.leftOut.length && (
               <div role="alert" className="snd-left">
                 <strong>
@@ -361,6 +460,7 @@ export default function Send(p: Props) {
                 {error}
               </p>
             )}
+            <AskForAnswer checked={asks} change={setAsks} />
             <details className="dl-link-limits">
               <summary>Title, message, password and download limit</summary>
               <label className="field">

@@ -22,6 +22,6 @@ The limits (500 live pages in a workspace, 100 things on one) are first choices,
 ## Not there yet
 
 - No email to the client when something new is on the page.
-- A new delivery is put on the page by hand, on Requests.
+- A new delivery is put on the page by hand: in the Send panel once its link is made, or on Requests.
 - Files behind a single review link cannot go on a page.
 - The logo shows only here, not on the pages for one link.

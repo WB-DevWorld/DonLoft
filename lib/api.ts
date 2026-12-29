@@ -145,6 +145,9 @@ export type SentLink = {
   createdAt: string
   expiresAt: string
   hasPassword: boolean
+  /** It asks for approval, and what the newest answer was. */
+  answers: boolean
+  lastAnswer?: VisitorAnswer['answer']
   downloads: number
   maxDownloads?: number
   fileCount: number
@@ -159,6 +162,7 @@ export type NewSentLink = {
   message?: string
   password?: string
   maxDownloads?: number
+  answers?: true
 }
 /** One time somebody opened a sensitive file, at most once an hour for the same version. */
 export type Opened = {

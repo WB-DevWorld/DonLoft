@@ -90,6 +90,23 @@ test('the answers the page asked for early are the ones the app needs, and are u
     Object.assign(globalThis, before)
   }
 })
+test('a list asked for before a change is not used after it', async () => {
+  const before = { window: globalThis.window, fetch: globalThis.fetch }
+  const url = API + '/v1/scopes/s1/items?limit=200&view=all'
+  const old = () => Promise.resolve(new Response('old'))
+  Object.assign(globalThis, {
+    window: { donloftEarly: { [url]: old(), [API + '/v1/me']: old() } },
+    fetch: async () => new Response('new'),
+  })
+  try {
+    const f = earlyFetch()
+    assert.equal(await (await f(API + '/v1/me')).text(), 'old')
+    await f(API + '/v1/scopes/s1/uploads', { method: 'POST' })
+    assert.equal(await (await f(url)).text(), 'new')
+  } finally {
+    Object.assign(globalThis, before)
+  }
+})
 test('the entry page shows every public page except signing in', () => {
   assert.deepEqual(
     publicPages.filter((x) => !isWebsite(x)),

@@ -4,6 +4,14 @@ What changed for people, newest first. DonLoft has **no public release**: everyt
 
 ## Not released
 
+### 29 December 2026
+
+**Added**
+- The Send panel can ask for approval of several files at once. It leads to the receipt of each link, says what was answered, and puts a new link on a client's page
+
+**Fixed**
+- A file uploaded in the first moments after DonLoft opened could be missing from the list until the next look
+
 ### 28 December 2026
 
 **Added**
