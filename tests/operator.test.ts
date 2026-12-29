@@ -124,9 +124,13 @@ test('bills in different currencies are never added together', () => {
 test('amounts and sizes are read exactly or refused', () => {
   assert.equal(parseAmount('15.49'), 1549)
   assert.equal(parseAmount('1,200.5'), 120050)
-  for (const x of ['', '0', '-3', '1.234', 'ten']) assert.equal(parseAmount(x), undefined, x)
+  assert.equal(parseAmount('12,345,678'), 1234567800)
+  // A comma before the decimals is refused: "12,50" once became 1250.
+  for (const x of ['', '0', '-3', '1.234', 'ten', '12,50', '12 50', '1,2345', '1.200,50', ',5'])
+    assert.equal(parseAmount(x), undefined, x)
   assert.equal(parseGB('2'), 2147483648)
-  for (const x of ['', '-1', 'x']) assert.equal(parseGB(x), undefined, x)
+  assert.equal(parseGB('1,024'), 1024 ** 4)
+  for (const x of ['', '-1', 'x', '2,5', '2 5', '0,5']) assert.equal(parseGB(x), undefined, x)
 })
 
 test('months run from the first with data to now', () => {

@@ -217,6 +217,20 @@
 - **Learned:** lessons [50](LESSONS_LEARNED.md#50-walk-the-whole-journey-with-a-clock) to [56](LESSONS_LEARNED.md#56-when-a-date-moves-look-at-everything-that-waited-for-it).
 - **Unfinished:** no signed-in person has tried them on staging. Asking AccessLobby who left is off until DonLoft has its key. The numbers of days in the rules are our defaults, open to change by the owner.
 
+## 24. Seven threads towards an opening of its own
+
+- **PRs:** [PR 142](https://github.com/WB-DevWorld/DonLoft/pull/142) longer sign-in and steps against robots, 27 December. [PR 145](https://github.com/WB-DevWorld/DonLoft/pull/145), 28 December, joins [143](https://github.com/WB-DevWorld/DonLoft/pull/143) the API survives a database restart, [144](https://github.com/WB-DevWorld/DonLoft/pull/144) large files in file requests, [146](https://github.com/WB-DevWorld/DonLoft/pull/146) several files in one link, [147](https://github.com/WB-DevWorld/DonLoft/pull/147) client approval, [148](https://github.com/WB-DevWorld/DonLoft/pull/148) no practice wording on a real site, and the preparation of production.
+- **What and why:** on 28 December the owner decided that DonLoft opens on its own and no longer waits for the shops, and asked for everything that needs no decision to be built in parallel.
+- **Found:** the API ended when its database restarted, and failed restores and migrations printed people's data. See lessons [57](LESSONS_LEARNED.md#57-an-unused-database-connection-can-end-the-whole-program) to [61](LESSONS_LEARNED.md#61-a-short-name-in-a-query-can-hide-the-thing-it-was-meant-to-check).
+- **Unfinished:** production's storage script and release workflow have not met the real provider.
+
+## 25. Sending as the main path
+
+- **PRs:** [PR 156](https://github.com/WB-DevWorld/DonLoft/pull/156), 29 December, joins [149](https://github.com/WB-DevWorld/DonLoft/pull/149) what waits for a person, [150](https://github.com/WB-DevWorld/DonLoft/pull/150) search inside files, [152](https://github.com/WB-DevWorld/DonLoft/pull/152) one Send panel, [153](https://github.com/WB-DevWorld/DonLoft/pull/153) receipts and client pages, [154](https://github.com/WB-DevWorld/DonLoft/pull/154) a shorter menu, [155](https://github.com/WB-DevWorld/DonLoft/pull/155) weekly totals, [157](https://github.com/WB-DevWorld/DonLoft/pull/157) faster opening. [PR 159](https://github.com/WB-DevWorld/DonLoft/pull/159), two hours later, joins [160](https://github.com/WB-DevWorld/DonLoft/pull/160), [161](https://github.com/WB-DevWorld/DonLoft/pull/161) and hourly production backups, which are not switched on.
+- **What and why:** send, collect, get an answer and see what waits, with fewer places to look. The first page fell from 345 to 162 KB of scripts.
+- **Challenges:** faults that appeared only on the joined code or only now and then. The first release brought one to staging, and the second repaired it. See lessons [62](LESSONS_LEARNED.md#62-showing-something-early-lets-people-act-before-you-are-done) and [65](LESSONS_LEARNED.md#65-an-answer-fetched-ahead-of-time-is-old-as-soon-as-somebody-changes-something) to [69](LESSONS_LEARNED.md#69-many-can-build-at-once-when-one-joins).
+- **Unfinished:** no signed-in person has tried any of it on staging. The opening time was measured on a development computer, not on a phone.
+
 ## Designed, not built
 
 Media delivery for video, sound and documents was researched on 17 December ([summary](../29-media.md)). Photo sizes ([PR 34](https://github.com/WB-DevWorld/DonLoft/pull/34)) and their addresses ([PR 103](https://github.com/WB-DevWorld/DonLoft/pull/103)) exist. The owner has since chosen media as a capability of DonLoft. Clips, sound and page previews are made by a small replaceable maker ([PR 119](https://github.com/WB-DevWorld/DonLoft/pull/119)), because no Image, Video or Audio Engine existed yet. Guest editing, view-only sharing and payments are not built either; [planned operations](../06-api-planned.yaml) lists the designed ones.

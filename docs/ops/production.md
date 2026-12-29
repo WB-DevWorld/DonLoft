@@ -46,9 +46,11 @@ Each gate needs evidence, not a promise.
 5. **Legal pages approved**: placeholders in `app/legal/details.ts` filled and `DRAFT = false`.
 6. **Domain and DNS**: production host in Cloudflare (proxied), certificate issued by Dokploy.
 7. **Monitoring**: built (`.github/workflows/production-smoke.yml`). After the first deploy, set the
-   repository variable `PRODUCTION_URL`. It then checks every hour and opens a GitHub issue labelled
-   `production-down`. GitHub often starts scheduled runs late, so add an outside uptime
-   check on `/health` for faster alarms.
+   repository variable `PRODUCTION_URL`. It opens a GitHub issue labelled `production-down` when
+   something is wrong. It is planned for every hour, but GitHub starts it about four times a day, with gaps of
+   up to 11 hours ([counted](../knowledge/LESSONS_LEARNED.md#63-a-check-planned-for-every-hour-runs-four-times-a-day)).
+   So have a watcher outside GitHub ask `/health` and `/health/backups` every few minutes before the opening
+   (RECOMMENDED; the owner chooses the service).
 
 8. **Logs end within 90 days**, as the privacy notice says. Docker limits logs by size only, so
    `deploy/production/renew-logs.sh` makes each container older than 60 days again, which ends its log. The

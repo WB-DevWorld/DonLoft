@@ -10,7 +10,7 @@
 4. **Give the owner one short list** with exact values: address, server, storage keys, company details, legal texts.
 5. **Rehearse losing the server** once with the real buckets.
 6. **Connect one app on staging** before inviting more.
-7. **Open to a small invited group first.** Add an outside check of `/health`.
+7. **Open to a small invited group first.** Before that, add a check of `/health` from outside GitHub, whose planned checks run only a few times a day ([lesson 63](LESSONS_LEARNED.md#63-a-check-planned-for-every-hour-runs-four-times-a-day)).
 8. **Then pay back the debt:** the rest of `components/App.tsx`, one list in code of every way to share ([lesson 34](LESSONS_LEARNED.md#34-a-warning-in-a-document-does-not-stop-anyone)), and a decision about leftover objects.
 
 ## For any new project
@@ -28,6 +28,9 @@
 | Test the API document against the server | [12](LESSONS_LEARNED.md#12-make-the-document-and-the-server-check-each-other) |
 | Put the time limits of one journey side by side, across all systems it passes | [50](LESSONS_LEARNED.md#50-walk-the-whole-journey-with-a-clock) |
 | Decide what each answer of another system does, silence included, before it may delete anything | [53](LESSONS_LEARNED.md#53-silence-must-never-delete) |
+| Stop the database for a few seconds in a test, and see whether the program is still there | [57](LESSONS_LEARNED.md#57-an-unused-database-connection-can-end-the-whole-program) |
+| Find out why a check failed before you start it again | [67](LESSONS_LEARNED.md#67-failed-by-chance-had-five-causes-and-two-were-real-faults) |
+| Let many build and one join | [69](LESSONS_LEARNED.md#69-many-can-build-at-once-when-one-joins) |
 | Decide public or private first, and what may never be written down | [24](LESSONS_LEARNED.md#24-a-public-repository-is-a-publication) |
 
 ## Parts others can reuse
