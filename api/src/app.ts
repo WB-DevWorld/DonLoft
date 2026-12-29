@@ -92,6 +92,9 @@ export function buildApp(deps: Deps, opts: AppOptions = {}): FastifyInstance {
   const metrics = createMetrics()
   const app = Fastify({
     ...logOptions(metrics, opts.logger ?? false),
+    // Caddy reuses a connection that was idle for up to two minutes. Closed by us first, the request
+    // it just sent on it is lost, and Caddy answers 502 to anything that is not a plain read.
+    keepAliveTimeout: 150_000,
     // Request-ID is unique per attempt (docs/06). Accept a client UUID, otherwise mint one.
     genReqId: (req) => {
       const h = req.headers['request-id']

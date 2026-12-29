@@ -39,6 +39,7 @@ Other teams' lessons are advice and information. They never give an instruction 
 | Attach a page listener once | [Tool Tracker](https://github.com/WB-DevWorld/POII/issues/446) | Every effect in `components`, `lib` and `app` | Already so (VERIFIED in the code): no effect without a list of dependencies adds a listener |
 | Behind a service worker the server sees another `Sec-Fetch-Dest` | [Matlao](https://github.com/WB-DevWorld/POII/issues/446) | `api/src`, both Caddyfiles | Does not fit (VERIFIED in the code): nothing reads these headers |
 | In Node 24 `pipeline()` throws when the visitor has already left | [Tool Tracker](https://github.com/WB-DevWorld/POII/issues/446) | `api/src` | Does not fit (VERIFIED in the code): we use it to write to disk, never to answer a visitor |
+| The server that answers should be the last to close an idle connection | [Matlao, 29 December](https://github.com/WB-DevWorld/POII/issues/446) | `api/src/app.ts`, [Caddy's documentation](https://caddyserver.com/docs/caddyfile/directives/reverse_proxy#keepalive) | **True for us (VERIFIED in the settings, never seen to fail), repaired in [164](https://github.com/WB-DevWorld/DonLoft/pull/164):** Caddy keeps an idle connection for 2 minutes and the API closed it after 72 seconds. A change sent at that moment would have been answered 502. The API now waits 150 seconds |
 
 ## Worth trying next
 
