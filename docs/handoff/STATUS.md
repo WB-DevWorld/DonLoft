@@ -2,7 +2,7 @@
 
 **Live copy: [on the working branch](https://github.com/WB-DevWorld/DonLoft/blob/claude/project-thread-95hy5z/docs/handoff/STATUS.md)**, updated every 15 minutes while work is under way. `main` gets a copy with each merge.
 
-**Updated: 29 December 2026, 05:45 UTC** · main `73c3235`
+**Updated: 29 December 2026, 05:34 UTC** · main `73c3235`
 
 **Opening day: not set. DonLoft opens on its own and no longer waits for the shops** (the owner's answer on 28 December, 09:13 UTC). It gets a date once the web address, server, storage keys, company details and the owner's signed-in test are done; see [Blocked on the owner](#blocked-on-the-owner).
 
@@ -40,7 +40,7 @@ The owner began connecting and checking AccessLobby sign-in on staging at 12:01 
 | Checked before it | Result |
 | --- | --- |
 | AccessLobby staging, from outside | On 24 December: It knows DonLoft, opens "Sign in to DonLoft Staging", refuses a wrong return address, and has every address DonLoft calls |
-| DonLoft `73c3235` with AccessLobby's own API code at `6b4b41d`, the versions staging runs, on a test machine | All 25 steps passed on 29 December, 05:40 UTC: sign-in, refusal without access, team workspaces, leaving, suspension, apps, operators and sign-out |
+| DonLoft `73c3235` with AccessLobby's own API code at `6b4b41d`, the versions staging runs, on a test machine | All 25 steps passed on 29 December, 05:33 UTC: sign-in, refusal without access, team workspaces, leaving, suspension, apps, operators and sign-out |
 | What that test does not prove | The sign-in server was a stand-in, not Keycloak, and nothing was clicked. Some of AccessLobby's records were written straight into its test database |
 
 ## Merged from 23 to 29 December
@@ -123,7 +123,7 @@ Older and technical decisions: [technical decisions](../knowledge/TECHNICAL_DECI
 
 - Payments are not built: plans have limits, no prices.
 - Uploaded files on staging's disk are not backed up; only the database is.
-- **Space on the shared staging server:** 20 GB free on 29 December, 03:04 UTC (AccessLobby's reading). All teams keep to one plan in [AccessLobby issue 367](https://github.com/WB-DevWorld/AccessLobby/issues/367). The nightly clean-up removes every unused image, so going back on staging means building the older version again.
+- **Space on the shared staging server:** 20 GB free on 29 December, 05:04 UTC (AccessLobby's reading). All teams keep to one plan in [AccessLobby issue 367](https://github.com/WB-DevWorld/AccessLobby/issues/367). The nightly clean-up removes every unused image, so going back on staging means building the older version again.
 - **Networks on the shared staging server:** Docker has no free address range left for a new network (AccessLobby read it on 26 December). DonLoft's network exists and stays when it is updated. If it is ever removed, it needs a fixed range to start again.
 - *Not checked:* the new sign-in behaviour by a signed-in person on staging, real phones, Safari itself, a multi-gigabyte export, storage on real Backblaze B2, a real app, a real email, a team workspace with a real organization.
 
@@ -166,7 +166,7 @@ Main branches read on 29 December, 01:32 UTC, with the Medusa, ERPNext and Tool 
 
 ## Update log
 
-- 29 December, 05:45 UTC: all GitHub checks on `main` passed. AccessLobby installed `6b4b41d` on staging at 04:54 (their word); DonLoft passed all 25 steps against its code and needs no change. Tool Tracker builds now.
+- 29 December, 05:34 UTC: all GitHub checks on `main` passed. AccessLobby installed `6b4b41d` on staging at 04:54 (their word); DonLoft passed all 25 steps against its code and needs no change. Tool Tracker builds now.
 - 29 December, 04:42 UTC: release 159 merged at 04:29 and live on staging; the outside check passed at 04:36 (ten of ten). No further release is planned on the shared server today.
 - 29 December, 03:30 UTC: release 156 merged at 02:46 and live on staging; the outside check passed at 02:53 (ten of ten).
 - 28 December, 17:40 UTC: the next release (`78ee6fe`) passed all of GitHub's full checks. Its turn on the shared staging server is Tuesday 29 December, after Tool Tracker. Hourly backups for production are written and tested on a test machine, not switched on; the full rehearsal on GitHub is still to come.
