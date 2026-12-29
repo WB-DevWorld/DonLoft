@@ -1959,8 +1959,8 @@ paths:
       summary: What waits for you, in every workspace you are in
       description: >-
         Files that arrived through a file request, comments from reviewers that nobody answered, clients'
-        answers about a file's current version, people asking for access and people to let into a team, from the last 30 days, newest first. In a team, files and comments wait for
-        whoever looks after the file, or for the managers when that person has left. Only for people, not for apps. Each
+        answers about a file's current version or about several files in one link, people asking for access and people to let into a team, from the last 30 days, newest first. In a team, files and comments wait for
+        whoever looks after the file, or for the managers when that person has left. Answers about several files wait for whoever sent them. Only for people, not for apps. Each
         workspace also has a mark that changes when something in it changed, so a page can ask this and read the
         workspace again only then.
       responses:
@@ -1983,7 +1983,8 @@ paths:
                         kind: {enum: [files, comments, answers, access, members]}
                         scopeId: {type: string, format: uuid}
                         itemId: {type: string, format: uuid, description: 'The folder the files are in, the file with comments or answers, or the item asked for most recently.'}
-                        name: {type: string, description: The name of that item.}
+                        deliveryId: {type: string, format: uuid, description: 'Instead of itemId, for answers about several files sent in one link.'}
+                        name: {type: string, description: The name of that item or delivery.}
                         who: {type: string, description: 'The person who asked, joined or answered most recently. A client typed their own name; DonLoft did not check it.'}
                         answer: {enum: [approved, changes], description: 'For answers: the newest one.'}
                         count: {type: integer, minimum: 1}
@@ -2012,11 +2013,13 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [scopeId, kind, itemId, until]
+              description: Give itemId, or for answers about several files in one link deliveryId.
+              required: [scopeId, kind, until]
               properties:
                 scopeId: {type: string, format: uuid}
                 kind: {enum: [files, comments, answers]}
                 itemId: {type: string, format: uuid}
+                deliveryId: {type: string, format: uuid}
                 until: {type: string, format: date-time, description: The at of the item you saw.}
       responses:
         '204': {description: Noted}

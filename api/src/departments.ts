@@ -31,6 +31,11 @@ export const itemInDepartment = (scope: string, item: string, person: string) =>
   `(${item} IS NULL OR NOT EXISTS (SELECT 1 FROM entry in_e WHERE in_e.scope_id = ${scope} AND in_e.id = ${item}
      AND NOT ${inDepartment('in_e.scope_id', 'in_e.department_id', person)}))`
 
+/** The delivery `d`: someone who is not in the department of one of its files does not see it. */
+export const deliveryInDepartment = (person: string) =>
+  `NOT EXISTS (SELECT 1 FROM delivery_item i WHERE i.scope_id = d.scope_id AND i.delivery_id = d.id
+     AND NOT ${itemInDepartment('i.scope_id', 'i.file_id', person)})`
+
 /** What a member may do with things in this department, or outside any. Throws "not found" when too little. */
 export async function roleFor(q: Queryable, scopeId: string, departmentId: string | null, { actor, need }: Member): Promise<Role> {
   const r = await q.query<{ role: Role; here: Role | null }>(

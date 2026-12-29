@@ -238,7 +238,7 @@ async function shut(q: Queryable, config: Pick<Config, 'email'>, id: string): Pr
   for (const g of grants.rows) await emit(q, g.scope_id, 'grant.revoked', g.file_id, { accessId: g.id })
   // Whoever invited them typed a name or an address.
   await q.query(`UPDATE access_invite SET label = 'Someone', email = NULL WHERE claimed_by = $1`, [id])
-  for (const table of ['access_request', 'waiting_seen', 'ended_share', 'entry_mark', 'team_membership', 'identity_link', 'browser_session', 'command_receipt', 'person_standing'])
+  for (const table of ['access_request', 'waiting_seen', 'waiting_seen_delivery', 'ended_share', 'entry_mark', 'team_membership', 'identity_link', 'browser_session', 'command_receipt', 'person_standing'])
     await q.query(`DELETE FROM ${table} WHERE principal_id = $1`, [id])
 
   // An app's place in AccessLobby is free again for whoever connects it next.
@@ -312,7 +312,7 @@ async function erase(q: Queryable, scopeId: string): Promise<boolean> {
   )
   if (gone.rows.length) await purgeEntries(q, scopeId, gone.rows.map((e) => e.id))
 
-  for (const table of ['access_request', 'waiting_seen', 'share_cut', 'activity', 'entry_mark', 'ended_share', 'collection', 'file_request', 'webhook_endpoint', 'version_rule', 'public_page', 'page_view', 'command_receipt'])
+  for (const table of ['access_request', 'waiting_seen', 'waiting_seen_delivery', 'share_cut', 'activity', 'entry_mark', 'ended_share', 'collection', 'file_request', 'webhook_endpoint', 'version_rule', 'public_page', 'page_view', 'command_receipt'])
     await q.query(`DELETE FROM ${table} WHERE scope_id = $1`, [scopeId])
   // The last message, that the account has closed, goes once it is sent (src/email.ts).
   await q.query(`DELETE FROM email_message WHERE scope_id = $1 AND kind <> 'account_closed'`, [scopeId])

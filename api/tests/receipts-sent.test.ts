@@ -217,3 +217,57 @@ test('review links have receipts too, after they ended and with their answers', 
   assert.deepEqual((await o.ok('GET', `/items/${f.id}/receipts`)).items[1].opened, {})
   assert.equal((await call('stranger', 'GET', `${o.S}/items/${f.id}/receipts`)).statusCode, 404)
 })
+
+interface Waits { kind: string; scopeId: string; itemId?: string; deliveryId?: string; name: string; who: string; answer: string; count: number; at: string }
+const answersFor = async (person: string) =>
+  ((await call(person, 'GET', '/v1/waiting')).json().items as Waits[]).filter((x) => x.kind === 'answers')
+const seen = (person: string, x: Waits, more: object = {}) =>
+  call(person, 'POST', '/v1/waiting/seen', { scopeId: x.scopeId, kind: x.kind, deliveryId: x.deliveryId, until: x.at, ...more })
+
+test('an answer about several files waits for the sender until they saw it, and for nobody else', async () => {
+  const o = await personal('w-sender')
+  const [a, b] = [await o.file('front.txt'), await o.file('back.txt')]
+  const d = await o.send([a.id, b.id], { answers: true, title: 'Cards' })
+  assert.deepEqual(await answersFor('w-sender'), [])
+  const answer = async (more: object) => {
+    const r = await visitor().go('POST', d.token, '/answers', says([a.versionId, b.versionId], more))
+    assert.equal(r.statusCode, 201, r.body)
+  }
+  await answer({ answer: 'changes', note: 'Bigger, please', name: 'Esi' })
+  const [x] = await answersFor('w-sender')
+  assert.deepEqual([x!.deliveryId, x!.itemId, x!.name, x!.who, x!.answer, x!.count], [d.id, undefined, 'Cards', 'Esi', 'changes', 1])
+  assert.deepEqual(await answersFor('w-stranger'), [])
+  assert.equal((await seen('w-stranger', x!)).statusCode, 404)
+  // One of the two is named, and a delivery only has answers.
+  for (const wrong of [{ itemId: a.id }, { deliveryId: undefined }, { kind: 'files' }])
+    assert.equal((await seen('w-sender', x!, wrong)).statusCode, 400, JSON.stringify(wrong))
+  assert.equal((await seen('w-sender', x!, { deliveryId: randomUUID() })).statusCode, 204)
+  assert.equal((await answersFor('w-sender')).length, 1)
+  assert.equal((await seen('w-sender', x!)).statusCode, 204)
+  assert.deepEqual(await answersFor('w-sender'), [])
+  await answer({ name: 'Yaw' })
+  assert.deepEqual((await answersFor('w-sender')).map((y) => [y.who, y.answer, y.count]), [['Yaw', 'approved', 1]])
+})
+
+test('in a team, an answer about several files waits for who sent them, then for the managers', async () => {
+  const S = `/v1/scopes/${(await call('boss', 'POST', '/v1/team/workspace')).json().workspace.scopeId}`
+  const clerkId = (await call('clerk', 'GET', '/v1/me')).json().principalId
+  for (const [p, id] of [['clerk', clerkId], ['other', (await call('other', 'GET', '/v1/me')).json().principalId]]) {
+    await call(p, 'GET', '/v1/team')
+    assert.equal((await call('boss', 'PUT', `${S}/team/members/${id}`, { access: 'editor' })).statusCode, 204)
+  }
+  assert.equal((await call('boss', 'PATCH', `${S}/team`, { outsideSharing: 'editors' })).statusCode, 200)
+  const [boss, clerk] = [at('boss', S), at('clerk', S)]
+  const f = await clerk.file('flyer.txt')
+  const d = await clerk.send([f.id], { answers: true })
+  assert.equal((await visitor().go('POST', d.token, '/answers', says([f.versionId]))).statusCode, 201)
+  const who = async () => [(await answersFor('clerk')).length, (await answersFor('other')).length, (await answersFor('boss')).length]
+  assert.deepEqual(await who(), [1, 0, 0])
+  // Inside a department the sender is not in, it is closed to them, as its receipt is.
+  const dep = await call('boss', 'POST', `${S}/departments`, { name: 'Print', members: [] })
+  await boss.ok('PATCH', `/items/${f.id}`, { parentId: dep.json().folderId }, await match(f.id))
+  assert.deepEqual(await who(), [0, 0, 0])
+  await boss.ok('PATCH', `/items/${f.id}`, { parentId: null }, await match(f.id))
+  assert.ok((await call('boss', 'PUT', `${S}/team/members/${clerkId}`, { access: 'none' })).statusCode < 300)
+  assert.deepEqual(await who(), [0, 0, 1])
+})
