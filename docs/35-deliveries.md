@@ -28,7 +28,7 @@ Pressing "Create link" again after a lost answer finds the same link. A file in 
 
 ## What the sender chooses
 
-An end after 1, 7 or 30 days, and if they like a title, a message, a password and a download limit. All of it can be changed later, and the link can be ended at once. There is no delivery without an end date. A workspace can have 1,000 live deliveries.
+An end after 1, 7 or 30 days, and if they like a title, a message, a password, a download limit and [**Ask for approval**](client-approval.md). Once the link is made, the panel leads to its [receipt](receipts.md) and can put it on a [client's page](client-pages.md). All of it can be changed later, and the link can be ended at once. There is no delivery without an end date. A workspace can have 1,000 live deliveries.
 
 **One visitor counts once a day against the download limit**, however many of the files they take. This differs from a review link, which counts each version: a limit of 5 means five people, not five files.
 

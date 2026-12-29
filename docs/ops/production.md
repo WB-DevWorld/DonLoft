@@ -19,7 +19,7 @@ What it cannot prove: the real server, domain, Backblaze bucket and AccessLobby 
 | Files | Server disk or object storage | Object storage required |
 | Search engines | `noindex` | Indexed |
 | HSTS | No | One year, subdomains |
-| Database backups | Nightly, 14 kept | Same, plus a copy of each off the server (gate 4) |
+| Database backups | Nightly, 14 kept | Every hour: 48 hours of them on the server and one a day for 14 days, plus a copy of each off the server (gate 4) |
 | Logs | Limited by size | Also by age: 60 days, checked weekly (gate 8) |
 | Virus scanner | Off until its memory is known to be free | Off until switched on; decide before people outside the company upload ([file safety](../33-file-safety.md)) |
 
@@ -27,20 +27,21 @@ What it cannot prove: the real server, domain, Backblaze bucket and AccessLobby 
 
 Each gate needs evidence, not a promise.
 
-1. **Owner's go-ahead** for production, the domain and the server.
+1. **Owner's go-ahead** for production, the domain and the server. The server is DonLoft's own: no other project runs on it.
+   Hourly backups and storage are switched on only there.
 2. **AccessLobby production client** registered like staging (request, DNS proof, review,
    activation) with the production callback, sign-out and back-channel URLs.
    Evidence: sign-in, Join, refusal without a grant, both sign-outs, back-channel logout pass on
-   staging first. Team workspaces and connected apps also need a newer AccessLobby release than the
-   14 December one its production runs; everything else works without it.
+   staging first. AccessLobby's production has the release that team workspaces and connected apps
+   need since 28 December 2026, by their word.
 3. **Object storage**: a private, encrypted bucket and a key limited to that bucket, made in one step together
    with gate 4 ([production storage](production-storage.md)).
    Evidence: the S3 adapter tests pass against it, and an upload/download round trip on staging.
 4. **Backups off the server**: built (`deploy/backup/offsite.sh`), needs its bucket. Make a second
-   private bucket with encryption on, a rule that removes files after 90 days (every version gone within 97 days, because [old copies of
+   private bucket with encryption on, rules that remove the copies of `donloft/` after 90 days and those of `donloft-hourly/` after 7 (every version gone within 97 days, because [old copies of
    moved files](storage.md#several-storages-at-once) stay that long), and versioning or object
    lock. Its key may list, read and write files in that bucket, and must not delete. The
-   backup service then copies every backup there and restores one copy a week into a scratch
+   backup service makes a backup every hour ([how](production-storage.md#backups-every-hour)), copies it there and restores one copy a week into a scratch
    database. Evidence: `offsite.sh ready` passes in the `backup` container, and later `/health/backups` says `"offsite":"ok"`, or `offsite.sh check` passes.
 5. **Legal pages approved**: placeholders in `app/legal/details.ts` filled and `DRAFT = false`.
 6. **Domain and DNS**: production host in Cloudflare (proxied), certificate issued by Dokploy.

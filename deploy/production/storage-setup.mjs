@@ -14,6 +14,8 @@ import { Writable } from 'node:stream'
 const KEEP_DELETED_DAYS = 30
 // Backups: hidden after 90 days, gone a week later. Old copies of moved files stay exactly as long (docs/ops/storage.md).
 const KEEP_BACKUPS_DAYS = 90
+// The backups made in the hours between, in a folder of their own (deploy/backup/offsite.sh).
+const KEEP_HOURLY_DAYS = 7
 const RIGHTS = ['listBuckets', 'listFiles', 'readFiles', 'writeFiles']
 
 const start = process.env.B2_API ?? 'https://api.backblazeb2.com' // another address only in tests
@@ -86,7 +88,7 @@ async function main(site) {
       bucketName,
       bucketType: 'allPrivate',
       defaultServerSideEncryption: { mode: 'SSE-B2', algorithm: 'AES256' },
-      lifecycleRules: [{ fileNamePrefix: '', ...lifecycleRules }],
+      lifecycleRules,
       corsRules,
     })
     made.push(`bucket ${bucketName}`)
@@ -101,7 +103,13 @@ async function main(site) {
   try {
     const files = await make(
       'files',
-      { daysFromUploadingToHiding: null, daysFromHidingToDeleting: KEEP_DELETED_DAYS },
+      [
+        {
+          fileNamePrefix: '',
+          daysFromUploadingToHiding: null,
+          daysFromHidingToDeleting: KEEP_DELETED_DAYS,
+        },
+      ],
       // A key for one bucket cannot change this later, so it is set now, for when browsers reach the storage directly.
       [
         {
@@ -115,7 +123,14 @@ async function main(site) {
     )
     const backups = await make(
       'backups',
-      { daysFromUploadingToHiding: KEEP_BACKUPS_DAYS, daysFromHidingToDeleting: 7 },
+      [
+        ['donloft/', KEEP_BACKUPS_DAYS],
+        ['donloft-hourly/', KEEP_HOURLY_DAYS],
+      ].map(([fileNamePrefix, days]) => ({
+        fileNamePrefix,
+        daysFromUploadingToHiding: days,
+        daysFromHidingToDeleting: 7,
+      })),
       [],
     )
     const lines = (prefix, b) => `${prefix}_S3_BUCKET=${b.bucketName}

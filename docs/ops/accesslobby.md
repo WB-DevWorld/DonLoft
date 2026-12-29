@@ -22,7 +22,7 @@ permissions, and authentication alone never grants access to files.
 | Sign out | **Sign out of DonLoft** ends only DonLoft's session. **Sign out of all apps** also sends the browser to the issuer's end-session endpoint, with `id_token_hint` and the registered post-logout URL. |
 | Back-channel | `POST /auth/backchannel-logout` accepts only a logout token that is RS256-signed by the issuer, for DonLoft's client, less than 5 minutes old, carrying the logout event, with no nonce and a `jti` not seen before. It ends the sessions with that `sid`, or the subject's sessions when there is no `sid`. This path is outside the staging password gate. |
 
-An AccessLobby without receipts (production on its 14 December release) still works: a session
+An AccessLobby without receipts still works: a session
 then lasts until it expires or a back-channel logout ends it. Sessions made before this change also
 have no receipt. Refresh tokens are not used.
 
@@ -33,7 +33,7 @@ Bearer` token is an app's: DonLoft checks the token's signature, audience and ag
 `GET /v1/machine-entry?clientId=<DonLoft's client>` and keeps the answer for 30 seconds. An app that is
 stopped in AccessLobby, or whose access to DonLoft ends, is therefore out within half a minute.
 Setup, the calls an app may make and every refusal are in [apps](../31-apps.md).
-AccessLobby production on its 14 December release has no sign-in for apps yet.
+AccessLobby's production has the release with sign-in for apps since 28 December 2026 (`79b9883`, by their word); DonLoft hasn't tried it there.
 
 ## Register DonLoft on AccessLobby staging (owner and operator)
 
@@ -148,7 +148,8 @@ the request, because AccessLobby makes the person who asks the app's owner.
 
 AccessLobby's production offers the 12-hour session receipts since 27 December (their note on
 [issue 346](https://github.com/WB-DevWorld/AccessLobby/issues/346), 28 December). The entry rule can change
-after a review once its next release is installed; so opening DonLoft to everyone waits for that release.
+after a review, because their production runs `79b9883` since 28 December, 15:11 UTC (their note, same issue).
+Nobody has made such a change there yet.
 
-Team workspaces need the memberships contract v0.3, which comes with that next release. Until
-AccessLobby's production is updated, the Team page there cannot open team workspaces.
+Team workspaces need the memberships contract v0.3, which that release contains.
+DonLoft hasn't tried it on their production; it passed with the same code on a test machine.

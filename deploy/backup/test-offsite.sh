@@ -76,12 +76,22 @@ done
 is "the record is copied when it changed" "$(s3 lsf t:offsite-test/donloft | grep -c '^access-')" 4
 is "the older copy stays when the server drops its own" "$(find "$BACKUP_DIR" -name 'donloft-*.dump' | wc -l) $(copies)" "1 2"
 
+is "a later backup of the same day goes to the hourly folder" "$(s3 lsf t:offsite-test/donloft --include '*.dump' | wc -l) $(s3 lsf t:offsite-test/donloft-hourly | wc -l)" "1 3"
+old=$(find "$BACKUP_DIR" -name 'donloft-*.dump')
+for t in 20991231T000100 20991231T010100; do cp "$old" "$BACKUP_DIR/donloft-${t}Z.dump"; done
+passes "backups of another day are copied" offsite.sh push
+is "its first one is that day's copy" "$(s3 lsf t:offsite-test/donloft --include 'donloft-2099*.dump') $(s3 lsf t:offsite-test/donloft-hourly --include 'donloft-2099*.dump')" "donloft-20991231T000100Z.dump donloft-20991231T010100Z.dump"
+passes "copying again changes nothing" offsite.sh push
+is "and moves nothing" "$(copies)" 4
+rm -f "$BACKUP_DIR"/donloft-2099*
+s3 delete t:offsite-test --include '*2099*'
+
 # Someone changes a backup on the server: the copy is not replaced.
 newest=$(find "$BACKUP_DIR" -name 'donloft-*.dump')
 cp -p "$newest" /tmp/good.dump
 echo damaged >>"$newest"
 refuses "a changed backup does not replace its copy" "immutable" offsite.sh push
-is "the copy is still the good one" "$(s3 cat "t:offsite-test/donloft/$(basename "$newest")" | sha256sum)" "$(sha256sum </tmp/good.dump)"
+is "the copy is still the good one" "$(s3 cat "t:offsite-test/donloft-hourly/$(basename "$newest")" | sha256sum)" "$(sha256sum </tmp/good.dump)"
 
 # The whole server is lost: a new one with an empty volume and an empty database.
 rm -rf "$BACKUP_DIR"
@@ -94,13 +104,13 @@ passes "and restores into an empty database" backup.sh restore "$(find "$BACKUP_
 is "with everything in it" "$(sql -c "select string_agg(body, ',' order by id) from note")" kept,newer
 
 # Damage at the other end is found by the weekly check.
-echo rotten | s3 rcat "t:offsite-test/donloft/$(basename "$newest")"
+echo rotten | s3 rcat "t:offsite-test/donloft-hourly/$(basename "$newest")"
 refuses "a damaged copy is caught" "checksum differs" offsite.sh check
 backup.sh once >/dev/null
 date >"$BACKUP_DIR/LAST_OFFSITE"
 loop
 is "and the public status is failing" "$(published offsite)" failing
-# The copy made before an update goes too, and does not take the place of the newest nightly one.
+# The copy made before an update goes too, and does not take the place of the newest one.
 sql -c "create table if not exists schema_migration (name text primary key, applied_at timestamptz not null default now())"
 rm -rf "$BACKUP_DIR"
 mkdir "$BACKUP_DIR"

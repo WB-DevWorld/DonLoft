@@ -188,24 +188,38 @@ const migrationsDir = new URL('../migrations/', import.meta.url)
 const lockMigrations = (q: Queryable) =>
   q.query(`SELECT pg_advisory_xact_lock(hashtextextended('donloft.migrate.' || current_schema(), 0))`)
 
+/** A failed migration ends the program, which prints the whole error, and PostgreSQL's repeats the row it refused. */
+function withoutRows(where: string, e: unknown) {
+  const { code, table, constraint, message } = (e ?? {}) as Record<string, unknown>
+  // Class 42 (a missing table or column) quotes only our own SQL.
+  const what = [code, table, constraint, typeof code === 'string' && code.startsWith('42') ? message : ''].filter(Boolean)
+  return new Error(`The migration ${where} failed: ${what.join(', ') || 'no code'}`)
+}
+
 /** Apply numbered SQL files from api/migrations once each, in order, each in its own transaction. */
-export async function migrate(db: Db): Promise<string[]> {
+export async function migrate(db: Db, dir = migrationsDir): Promise<string[]> {
   await db.tx(async (q) => {
     await lockMigrations(q)
     await q.query(`CREATE TABLE IF NOT EXISTS schema_migration (
       name text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())`)
   })
   const done = new Set((await db.query<{ name: string }>('SELECT name FROM schema_migration')).rows.map((r) => r.name))
-  const files = (await readdir(migrationsDir)).filter((f) => /^\d{4}_[a-z0-9_]+\.sql$/.test(f)).sort()
+  const files = (await readdir(dir)).filter((f) => /^\d{4}_[a-z0-9_]+\.sql$/.test(f)).sort()
   const applied: string[] = []
   for (const f of files) {
     if (done.has(f)) continue
-    const sql = await readFile(new URL(f, migrationsDir), 'utf8')
+    const sql = await readFile(new URL(f, dir), 'utf8')
     const ran = await db.tx(async (q) => {
       await lockMigrations(q)
       // Another copy may have applied it while this one waited.
       if ((await q.query('SELECT 1 FROM schema_migration WHERE name = $1', [f])).rowCount) return false
-      for (const stmt of splitSql(sql)) await q.query(stmt)
+      // The database would write a refused row to its own log. Only a superuser may turn that off.
+      await q.query(`SELECT set_config('log_min_messages', 'fatal', true) FROM pg_roles WHERE rolname = current_user AND rolsuper`)
+      for (const [i, stmt] of splitSql(sql).entries()) {
+        await q.query(stmt).catch((e: unknown) => {
+          throw e instanceof DatabaseUnavailable ? e : withoutRows(`${f}, statement ${i + 1}`, e)
+        })
+      }
       await q.query('INSERT INTO schema_migration (name) VALUES ($1)', [f])
       return true
     })

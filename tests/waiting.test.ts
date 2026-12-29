@@ -29,6 +29,12 @@ test('each line says what happened, in the singular and the plural', () => {
     '2 answers from clients about logo.png',
   )
   assert.equal(
+    waitingText(
+      w({ kind: 'answers', deliveryId: 'd', name: '3 files', who: 'Esi', answer: 'approved' }),
+    ),
+    'Esi approved 3 files',
+  )
+  assert.equal(
     waitingText(w({ kind: 'access', name: 'plan.pdf', who: 'Kofi' })),
     'Kofi is asking for access to plan.pdf',
   )

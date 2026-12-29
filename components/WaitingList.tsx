@@ -36,7 +36,7 @@ export function WaitingList(p: {
           const text = waitingText(w),
             place = p.place(w.scopeId)
           return (
-            <li key={w.scopeId + w.kind + (w.itemId ?? '')}>
+            <li key={w.scopeId + w.kind + (w.itemId ?? w.deliveryId ?? '')}>
               <Icon aria-hidden="true" />
               <span>
                 {text}

@@ -97,8 +97,10 @@ services:
       PGDATABASE: donloft
       PGUSER: donloft
       PGPASSWORD: ${POSTGRES_PASSWORD}
-      BACKUP_INTERVAL_SECONDS: ${BACKUP_INTERVAL_SECONDS:-86400}
-      BACKUP_KEEP: ${BACKUP_KEEP:-14}
+      BACKUP_INTERVAL_SECONDS: ${BACKUP_INTERVAL_SECONDS:-3600}
+      # Two days of hourly backups, and one a day for two weeks.
+      BACKUP_KEEP: ${BACKUP_KEEP:-48}
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
       # Copies outside this server, with a key that cannot delete (deploy/backup/offsite.sh).
       BACKUP_S3_BUCKET: ${BACKUP_S3_BUCKET:?set BACKUP_S3_BUCKET}
       BACKUP_S3_ENDPOINT: ${BACKUP_S3_ENDPOINT:?set BACKUP_S3_ENDPOINT}

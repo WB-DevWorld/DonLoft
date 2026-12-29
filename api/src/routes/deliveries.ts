@@ -18,7 +18,7 @@ import {
   type DeliveryRow,
 } from '../deliveries.ts'
 import { dropFromDeliveries } from '../delivery-ends.ts'
-import { itemInDepartment, member } from '../departments.ts'
+import { deliveryInDepartment, member } from '../departments.ts'
 import { liveEntry, lockTree } from '../entries.ts'
 import { ApiError, badRequest, conflict, notFound } from '../errors.ts'
 import { once } from '../idempotency.ts'
@@ -186,9 +186,7 @@ const SUMMARY = `SELECT ${DELIVERY_COLUMNS}, p.display_name AS by_name, x.files,
   CROSS JOIN LATERAL (SELECT count(*)::int AS files, coalesce(sum(c.byte_length), 0)::bigint AS bytes FROM delivery_item i
     JOIN file_version v ON v.scope_id = i.scope_id AND v.id = i.version_id JOIN content c ON c.scope_id = v.scope_id AND c.id = v.content_id
     WHERE i.scope_id = d.scope_id AND i.delivery_id = d.id AND i.removed_at IS NULL) x`
-/** Someone who is not in the department of one of the files does not see the delivery ($2 is the person). */
-const SEEN = `NOT EXISTS (SELECT 1 FROM delivery_item i WHERE i.scope_id = d.scope_id AND i.delivery_id = d.id
-  AND NOT ${itemInDepartment('i.scope_id', 'i.file_id', '$2')})`
+const SEEN = deliveryInDepartment('$2')
 
 const toSummary = (d: SummaryRow, blocked?: Blocked) => {
   const state = d.revoked_at ? 'ended' : new Date(d.expires_at).getTime() <= Date.now() ? 'expired' : 'live'

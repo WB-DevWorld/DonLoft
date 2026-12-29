@@ -4,12 +4,20 @@ What changed for people, newest first. DonLoft has **no public release**: everyt
 
 ## Not released
 
+### 29 December 2026
+
+**Added**
+- The Send panel can ask for approval of several files at once. It leads to the receipt of each link, says what was answered, and puts a new link on a client's page
+
+**Fixed**
+- A file uploaded in the first moments after DonLoft opened could be missing from the list until the next look
+
 ### 28 December 2026
 
 **Added**
 - Search finds files by the words inside them: text, Word, Excel, PowerPoint and PDF ([guide](docs/text-search.md))
 - Lists show the first page of PDFs and a picture of videos. With the new document service on, also of Word, Excel and PowerPoint files, which then open on their first page. The service is off until an operator switches it on ([guide](docs/document-previews.md))
-- Home starts with "Waiting for you": new files, comments without an answer, what clients approved or want changed, requests for access and people who want to join your team, from all your workspaces
+- Home starts with "Waiting for you": new files, comments without an answer, what clients approved or want changed (also for several files in one link), requests for access and people who want to join your team, from all your workspaces
 - Files and folders shared with you are on Home
 - With object storage, files deleted for good stay locked away at the storage provider for 30 days, so a serious mistake or an attack can be undone. Nobody can open them meanwhile. Off until DonLoft has its storage
 - One script makes the storage for production ([guide](docs/ops/production-storage.md))

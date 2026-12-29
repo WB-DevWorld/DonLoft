@@ -75,8 +75,19 @@ test('it makes two private buckets, each with a key that cannot delete for good'
   // null: a file that nobody deleted stays for ever.
   assert.equal(rule(files!).daysFromUploadingToHiding, null)
   assert.equal(rule(files!).daysFromHidingToDeleting, 30)
-  assert.equal(rule(backups!).daysFromUploadingToHiding, 90)
-  assert.equal(rule(backups!).daysFromHidingToDeleting, 7)
+  // One backup a day for 90 days, those of the hours between for 7. Neither folder begins with the other's name.
+  assert.deepEqual(backups!.lifecycleRules, [
+    {
+      fileNamePrefix: 'donloft/',
+      daysFromUploadingToHiding: 90,
+      daysFromHidingToDeleting: 7,
+    },
+    {
+      fileNamePrefix: 'donloft-hourly/',
+      daysFromUploadingToHiding: 7,
+      daysFromHidingToDeleting: 7,
+    },
+  ])
   for (const [i, key] of made('b2_create_key').entries()) {
     assert.deepEqual(key.capabilities, ['listBuckets', 'listFiles', 'readFiles', 'writeFiles'])
     assert.deepEqual(key.bucketIds, [`id-of-${[files, backups][i]!.bucketName}`])
