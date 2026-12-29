@@ -124,7 +124,7 @@ Order of steps: [storage runbook](../ops/storage.md#turning-it-on).
 | `BACKUP_S3_BUCKET`, `BACKUP_S3_ENDPOINT`, `BACKUP_S3_REGION`, `BACKUP_S3_ACCESS_KEY_ID` 🔑, `BACKUP_S3_SECRET_ACCESS_KEY` 🔑 | Both | Copies of backups off the server. This key must not be able to delete |
 | `DONLOFT_DOCUMENTS_IMAGE` | Both | Another image for the document service. Not read in a release, which names its own |
 | `COMPOSE_PROFILES` | Both | `scanner` starts the virus scanner, `documents` the [document service](../document-previews.md); `scanner,documents` both. Look at the server's free memory first |
-| `PRODUCTION_URL` | GitHub repository variable | Switches on the hourly production check |
+| `PRODUCTION_URL` | GitHub repository variable | Switches on the production check |
 
 The media edge has its own settings in its [README](../../deploy/media-edge/README.md).
 

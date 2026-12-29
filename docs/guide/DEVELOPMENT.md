@@ -90,13 +90,13 @@ Where to put things is in the [guide for AI agents](../knowledge/AI_AGENT_GUIDE.
 | `staging-kit` | Same | The whole stack starts, opens no host port; the production rehearsal |
 | `report` | After a failure outside a pull request | Opens an issue |
 
-**Only `verify` is required by the branch rule** (VERIFIED on 24 December). GitHub would let a pull request with a failing `api` or `backups` job be merged, so look at all of them. RECOMMENDED: make those two required as well; the owner can change that.
+**Only `verify` is required by the branch rule** (VERIFIED on 24 December). GitHub would let a pull request with a failing `api` or `backups` job be merged, so look at all of them. **Open the pull request with the label `full-ci`, or add the label later, not a second after opening:** CI then starts twice, and the cancelled first `verify` can block the merge until that one job is run again (reported on 27 December). RECOMMENDED: make those two required as well; the owner can change that.
 
 | Other workflow | Does |
 | --- | --- |
 | [`release.yml`](../../.github/workflows/release.yml) | After CI passes on `main`: builds the images and moves the branch `deploy-staging` ([releases](../ops/releases.md)) |
-| [`staging-smoke.yml`](../../.github/workflows/staging-smoke.yml) | After each merge and every 3 hours: is staging up, does it run this code, are backups fresh |
-| [`production-smoke.yml`](../../.github/workflows/production-smoke.yml) | Hourly, off until production exists |
+| [`staging-smoke.yml`](../../.github/workflows/staging-smoke.yml) | After each merge and about three times a day: is staging up, does it run this code, are backups fresh |
+| [`production-smoke.yml`](../../.github/workflows/production-smoke.yml) | Planned hourly, in fact about four times a day. Off until production exists |
 | [`dependabot-automerge.yml`](../../.github/workflows/dependabot-automerge.yml) | Merges small dependency updates that pass |
 | [`kit-release.yml`](../../.github/workflows/kit-release.yml) | By hand: attaches the app kit to a release |
 

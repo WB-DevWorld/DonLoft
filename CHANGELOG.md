@@ -11,6 +11,7 @@ What changed for people, newest first. DonLoft has **no public release**: everyt
 
 **Fixed**
 - A file uploaded in the first moments after DonLoft opened could be missing from the list until the next look
+- On the pages for operators, "12,50" was read as 1250 and "2,5" GB as 25. A comma now counts only between groups of three digits, and anything else is refused
 
 ### 28 December 2026
 

@@ -25,7 +25,7 @@ RECOMMENDED: these levels have not been approved by the owner. Nobody is on call
 
 | Signal | Where |
 | --- | --- |
-| Issue `staging-down` | Opened by the [staging check](../../.github/workflows/staging-smoke.yml), which runs every 3 hours and after merges. GitHub can start it late |
+| Issue `staging-down` | Opened by the [staging check](../../.github/workflows/staging-smoke.yml), planned every 3 hours and after merges. GitHub starts the planned ones about three times a day |
 | Failed job on `main` | An issue opened by CI |
 | `/health/backups` | When the last backup and restore check passed |
 | `/metrics`, the API's log | [Monitoring](monitoring.md) |

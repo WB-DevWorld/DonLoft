@@ -684,9 +684,9 @@ function PlanEditor({
     e.preventDefault()
     const storageBytes = parseGB(storage)
     const maxUploadBytes = largest.trim() ? parseGB(largest) : null
-    if (storageBytes === undefined) return fail('Give the storage in GB, such as 10.')
+    if (storageBytes === undefined) return fail('Give the storage in GB, such as 10 or 2.5.')
     if (maxUploadBytes === undefined || maxUploadBytes === 0)
-      return fail('Give the largest file in GB, or leave it empty.')
+      return fail('Give the largest file in GB, such as 2.5, or leave it empty.')
     const trashDays = kept.trim() ? Number(kept) : null
     if (trashDays !== null && !(Number.isInteger(trashDays) && trashDays >= 1 && trashDays <= 3650))
       return fail('Give the days in Trash as a whole number from 1 to 3650, or leave it empty.')

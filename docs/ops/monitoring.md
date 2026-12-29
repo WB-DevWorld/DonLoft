@@ -56,7 +56,7 @@ collect from each one. The queue and job numbers come from the database and are 
 
 **Who can see it.** The route asks for no sign-in, so it exists only with `DONLOFT_METRICS=1`. The
 staging files set it, and Caddy keeps it behind the staging password; the staging smoke test checks
-that every three hours. `deploy/production` neither sets it nor passes `/metrics` on. To collect
+that after each merge and about three times a day. `deploy/production` neither sets it nor passes `/metrics` on. To collect
 metrics there, read `api:8787/metrics` from inside the private network.
 
 ## What must stay out
