@@ -2,7 +2,7 @@
 
 **Live copy: [on the working branch](https://github.com/WB-DevWorld/DonLoft/blob/claude/project-thread-95hy5z/docs/handoff/STATUS.md)**, updated every 15 minutes while work is under way. `main` gets a copy with each merge.
 
-**Updated: 29 December 2026, 09:33 UTC** · main `73c3235`
+**Updated: 29 December 2026, 10:01 UTC** · main `73c3235`
 
 **Opening day: not set. DonLoft opens on its own and no longer waits for the shops** (the owner's answer on 28 December, 09:13 UTC). It gets a date once the web address, server, storage keys, company details and the owner's signed-in test are done; see [Blocked on the owner](#blocked-on-the-owner).
 
@@ -32,6 +32,7 @@ On 24 December, 08:33 UTC, the owner asked for everything in ten design document
 | Work | State |
 | --- | --- |
 | iPhone photos and HEVC video, off by default | [132](https://github.com/WB-DevWorld/DonLoft/pull/132): waits for the owner's answer on the licence |
+| Two outdated lines about product files, one document | [162](https://github.com/WB-DevWorld/DonLoft/pull/162): joined on the working branch, goes to `main` with the next build. No build is planned for it alone |
 
 ### Signed-in check of staging
 
@@ -166,6 +167,7 @@ Main branches read on 29 December, 01:32 UTC, with the Medusa, ERPNext and Tool 
 
 ## Update log
 
+- 29 December, 10:01 UTC: 162, a correction to one document, is joined on the working branch and waits for the next build.
 - 29 December, 09:33 UTC: DonLoft passed all 25 steps against AccessLobby's newest code, `a7fb00f`, which staging runs since 08:58 (their word). Nothing new is needed from DonLoft.
 - 29 December, 08:32 UTC: nothing new for DonLoft. AccessLobby's third install and the storefront's release are on staging, and AccessLobby installs once more by about 09:10 (their words).
 - 29 December, 07:32 UTC: the staging check passed again at about 07:11 (ten of ten). AccessLobby stopped its old staging addresses; DonLoft uses the current ones. AccessLobby installs a third time by about 07:50, then the storefront takes its turn (their words).
@@ -175,7 +177,6 @@ Main branches read on 29 December, 01:32 UTC, with the Medusa, ERPNext and Tool 
 - 29 December, 03:30 UTC: release 156 merged at 02:46 and live on staging; the outside check passed at 02:53 (ten of ten).
 - 28 December, 17:40 UTC: the next release (`78ee6fe`) passed all of GitHub's full checks. Its turn on the shared staging server is Tuesday 29 December, after Tool Tracker. Hourly backups for production are written and tested on a test machine, not switched on; the full rehearsal on GitHub is still to come.
 - 28 December, 15:50 UTC: the full checks of the next release found that "See comments" on Home opened the file on top of its comments. Repaired before release; three journeys that failed in WebKit were made steady.
-- 28 December, 14:58 UTC: the next release is joined from pull requests 149, 150, 152, 153, 154 and 155 and passed its tests on a test machine.
 
 ## How this file is updated
 
