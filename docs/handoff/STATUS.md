@@ -2,7 +2,7 @@
 
 **Live copy: [on the working branch](https://github.com/WB-DevWorld/DonLoft/blob/claude/project-thread-95hy5z/docs/handoff/STATUS.md)**, updated every 15 minutes while work is under way. `main` gets a copy with each merge.
 
-**Updated: 29 December 2026, 10:33 UTC** · main `73c3235`
+**Updated: 29 December 2026, 11:32 UTC** · main `73c3235`
 
 **Opening day: not set. DonLoft opens on its own and no longer waits for the shops** (the owner's answer on 28 December, 09:13 UTC). It gets a date once the web address, server, storage keys, company details and the owner's signed-in test are done; see [Blocked on the owner](#blocked-on-the-owner).
 
@@ -167,6 +167,7 @@ Main branches read on 29 December, 01:32 UTC, with the Medusa, ERPNext and Tool 
 
 ## Update log
 
+- 29 December, 11:32 UTC: nothing new for DonLoft. AccessLobby installs again at about 12:05, then the storefront takes its turn (their words).
 - 29 December, 10:33 UTC: AccessLobby can now suspend a whole organization. Tried on a test machine: DonLoft closes the team's files meanwhile and opens them again afterwards. The check against its newest code has five more steps; all 30 passed.
 - 29 December, 10:01 UTC: 162, a correction to one document, is joined on the working branch and waits for the next build.
 - 29 December, 09:33 UTC: DonLoft passed all 25 steps against AccessLobby's newest code, `a7fb00f`, which staging runs since 08:58 (their word). Nothing new is needed from DonLoft.
@@ -176,7 +177,6 @@ Main branches read on 29 December, 01:32 UTC, with the Medusa, ERPNext and Tool 
 - 29 December, 05:34 UTC: all GitHub checks on `main` passed. AccessLobby installed `6b4b41d` on staging at 04:54 (their word); DonLoft passed all 25 steps against its code and needs no change. Tool Tracker builds now.
 - 29 December, 04:42 UTC: release 159 merged at 04:29 and live on staging; the outside check passed at 04:36 (ten of ten). No further release is planned on the shared server today.
 - 29 December, 03:30 UTC: release 156 merged at 02:46 and live on staging; the outside check passed at 02:53 (ten of ten).
-- 28 December, 17:40 UTC: the next release (`78ee6fe`) passed all of GitHub's full checks. Its turn on the shared staging server is Tuesday 29 December, after Tool Tracker. Hourly backups for production are written and tested on a test machine, not switched on; the full rehearsal on GitHub is still to come.
 
 ## How this file is updated
 
