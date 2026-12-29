@@ -451,7 +451,11 @@ export default function App() {
     if (w.kind === 'members') go('team')
     else if (w.kind === 'access') go('sent')
     else if (w.kind === 'files') go('private/' + w.itemId)
-    else if (state.current.items.some((x) => x.id === w.itemId)) {
+    else if (w.deliveryId) {
+      go('receipt/sent/' + w.deliveryId)
+      // Files in a sent link never change, so wanted changes stay until they are taken off.
+      if (w.answer === 'approved') seen(w)
+    } else if (state.current.items.some((x) => x.id === w.itemId)) {
       if (w.kind === 'answers') {
         ask('share', [w.itemId!])
         // Wanted changes stay on the list until there is a newer version.

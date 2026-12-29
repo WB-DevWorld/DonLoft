@@ -4,7 +4,7 @@ import { z } from 'zod'
 import { actorOf, parse, type Deps } from '../app.ts'
 import { CONFIRMED, requireRole, type Actor, type Role } from '../auth.ts'
 import type { Queryable } from '../db.ts'
-import { inDepartment, itemInDepartment } from '../departments.ts'
+import { deliveryInDepartment, inDepartment, itemInDepartment } from '../departments.ts'
 import { ApiError } from '../errors.ts'
 import { readCookie, SESSION_COOKIE } from '../oidc.ts'
 import { LIVE_GRANT } from '../shares.ts'
@@ -12,19 +12,28 @@ import type { TeamCheck } from '../teams.ts'
 
 /**
  * What waits for this person in every workspace they are in: files that arrived through a file
- * request, comments nobody answered, what clients said about the version that is current, people asking for access and people to let into a team. It
- * shows only what the person could already see and act on. `mark` changes when anything in that
+ * request, comments nobody answered, what clients said about the current version of a file or about several
+ * files in one link, people asking for access and people to let into a team. It shows only what the person could already see and act on. `mark` changes when anything in that
  * workspace changed, so an open page knows when to read it again without loading everything.
  */
 const DAYS = 30
 const Seen = z
-  .object({ scopeId: z.uuid(), kind: z.enum(['files', 'comments', 'answers']), itemId: z.uuid(), until: z.iso.datetime() })
+  .object({
+    scopeId: z.uuid(),
+    kind: z.enum(['files', 'comments', 'answers']),
+    itemId: z.uuid().optional(),
+    /** Instead of the item, for answers about several files sent in one link. */
+    deliveryId: z.uuid().optional(),
+    until: z.iso.datetime(),
+  })
   .strict()
+  .refine((b) => !b.itemId !== !b.deliveryId && (!b.deliveryId || b.kind === 'answers'), 'Name one item, or one delivery with answers.')
 
 interface Row {
   kind: 'files' | 'comments' | 'answers' | 'access' | 'members'
   answer?: 'approved' | 'changes'
   item_id: string | null
+  delivery_id?: string
   name: string | null
   who: string | null
   count: number
@@ -35,8 +44,9 @@ interface Row {
  * In a team, the person who looks after a file hears about it. When they are gone, the managers do.
  * A workspace of one's own has only its owner. $1 is the workspace, $2 the person.
  */
-const mine = (e: string) => `($3 OR coalesce(${e}.responsible_id, ${e}.created_by) = $2 OR ($4 AND NOT EXISTS (
-  SELECT 1 FROM scope_binding k WHERE k.scope_id = $1 AND k.status = 'active' AND k.principal_id = coalesce(${e}.responsible_id, ${e}.created_by))))`
+const minds = (who: string) => `($3 OR ${who} = $2 OR ($4 AND NOT EXISTS (
+  SELECT 1 FROM scope_binding k WHERE k.scope_id = $1 AND k.status = 'active' AND k.principal_id = ${who})))`
+const mine = (e: string) => minds(`coalesce(${e}.responsible_id, ${e}.created_by)`)
 const seen = (kind: string, item: string) =>
   `coalesce((SELECT w.seen_at FROM waiting_seen w WHERE w.principal_id = $2 AND w.scope_id = $1 AND w.kind = '${kind}' AND w.item_id = ${item}), '-infinity')`
 // Times leave the server in milliseconds, so they are compared in milliseconds too.
@@ -77,7 +87,18 @@ async function waitingIn(q: Queryable, actor: Actor, s: { id: string; kind: stri
      GROUP BY e.id, e.display_name`,
     [...args, s.role !== 'viewer'],
   )
-  const rows = [...files.rows, ...comments.rows, ...answers.rows]
+  // About several files in one link: for whoever sent it, with the same view as its receipt.
+  const sent = await q.query<Row>(
+    `SELECT 'answers' AS kind, NULL AS item_id, d.id AS delivery_id, d.title AS name, count(*)::int AS count, max(a.created_at) AS at,
+       (array_agg(a.name ORDER BY a.created_at DESC, a.id))[1] AS who, (array_agg(a.answer ORDER BY a.created_at DESC, a.id))[1] AS answer
+     FROM delivery_answer a JOIN delivery d ON d.scope_id = a.scope_id AND d.id = a.delivery_id
+     LEFT JOIN waiting_seen_delivery w ON w.principal_id = $2 AND w.scope_id = d.scope_id AND w.delivery_id = d.id
+     WHERE a.scope_id = $1 AND $5 AND a.created_at > now() - interval '${DAYS} days'
+       AND ${deliveryInDepartment('$2')} AND ${minds('d.created_by')} AND ${ms('a.created_at')} > coalesce(w.seen_at, '-infinity')
+     GROUP BY d.id, d.title`,
+    [...args, s.role !== 'viewer'],
+  )
+  const rows = [...files.rows, ...comments.rows, ...answers.rows, ...sent.rows]
   if (s.sharing)
     rows.push(
       ...(
@@ -122,7 +143,7 @@ async function markOf(q: Queryable, actor: Actor, s: { id: string; kind: string 
     [s.id, actor.principalId, s.kind !== 'organization'],
   )
   // When a member was last confirmed says nothing new about the workspace.
-  const waiting = rows.map((x) => [x.kind, x.item_id, x.who, x.count, x.kind === 'members' ? 0 : new Date(x.at).getTime()])
+  const waiting = rows.map((x) => [x.kind, x.item_id ?? x.delivery_id, x.who, x.count, x.kind === 'members' ? 0 : new Date(x.at).getTime()])
   return createHash('sha256').update(JSON.stringify([r.rows[0]?.mark, waiting])).digest('base64url').slice(0, 22)
 }
 
@@ -158,6 +179,7 @@ export const waitingRoutes =
               count: x.count,
               at: new Date(x.at).toISOString(),
               ...(x.item_id ? { itemId: x.item_id } : {}),
+              ...(x.delivery_id ? { deliveryId: x.delivery_id } : {}),
               ...(x.name ? { name: x.name } : {}),
               ...(x.who ? { who: x.who } : {}),
               ...(x.answer ? { answer: x.answer } : {}),
@@ -175,8 +197,19 @@ export const waitingRoutes =
       await checkTeam(readCookie(req, SESSION_COOKIE), actor)
       await db.tx(async (q) => {
         await requireRole(q, actor, b.scopeId, 'viewer')
-        await q.query(`DELETE FROM waiting_seen WHERE principal_id = $1 AND seen_at < now() - interval '${DAYS} days'`, [actor.principalId])
-        // An item that is not there, or not theirs to see, is left out without saying so.
+        for (const table of ['waiting_seen', 'waiting_seen_delivery'])
+          await q.query(`DELETE FROM ${table} WHERE principal_id = $1 AND seen_at < now() - interval '${DAYS} days'`, [actor.principalId])
+        // What is not there, or not theirs to see, is left out without saying so.
+        if (b.deliveryId) {
+          await q.query(
+            `INSERT INTO waiting_seen_delivery AS w (principal_id, scope_id, delivery_id, seen_at)
+             SELECT $1, d.scope_id, d.id, least($4::timestamptz, now()) FROM delivery d
+             WHERE d.scope_id = $2 AND d.id = $3 AND ${deliveryInDepartment('$1')}
+             ON CONFLICT (principal_id, scope_id, delivery_id) DO UPDATE SET seen_at = greatest(w.seen_at, EXCLUDED.seen_at)`,
+            [actor.principalId, b.scopeId, b.deliveryId, b.until],
+          )
+          return
+        }
         await q.query(
           `INSERT INTO waiting_seen AS w (principal_id, scope_id, kind, item_id, seen_at)
            SELECT $1, e.scope_id, $4, e.id, least($5::timestamptz, now()) FROM entry e

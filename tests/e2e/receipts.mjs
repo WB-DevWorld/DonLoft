@@ -185,7 +185,23 @@ try {
   await box.getByRole('button', { name: 'Approve these files' }).click()
   await box.getByText('Approved by Kofi Mensah').waitFor()
 
+  // The answer waits on Home and leads to the receipt. An approval that was read leaves the list.
+  await ama.evaluate(() => (location.hash = 'home'))
+  await ama.reload()
+  const news = ama.locator('.wt li', { hasText: 'Kofi Mensah approved Brand for Kofi' })
+  await news.getByRole('button', { name: /^Read answer/ }).click()
+
   // The receipt says what happened. Reading the page again was the same visit.
+  await paper.getByText('Approved by Kofi Mensah').waitFor()
+  assert.equal(new URL(ama.url()).hash, '#receipt/sent/' + sent.id)
+  await ama.evaluate(() => (location.hash = 'home'))
+  await Promise.all([
+    ama.waitForResponse((r) => r.url().endsWith('/v1/waiting') && r.ok()),
+    ama.reload(),
+  ])
+  await ama.locator('text=poster.txt').first().waitFor()
+  assert.equal(await news.count(), 0, 'read, so not waiting any more')
+  await ama.evaluate((h) => (location.hash = h), 'receipt/sent/' + sent.id)
   await ama.reload()
   await paper.getByText('Approved by Kofi Mensah').waitFor()
   await paper.getByText('Print them').waitFor()
