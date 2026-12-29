@@ -2,7 +2,7 @@
 
 **Live copy: [on the working branch](https://github.com/WB-DevWorld/DonLoft/blob/claude/project-thread-95hy5z/docs/handoff/STATUS.md)**, updated every 15 minutes while work is under way. `main` gets a copy with each merge.
 
-**Updated: 29 December 2026, 14:33 UTC** · main `73c3235`
+**Updated: 29 December 2026, 15:32 UTC** · main `73c3235`
 
 **Opening day: not set. DonLoft opens on its own and no longer waits for the shops** (the owner's answer on 28 December, 09:13 UTC). It gets a date once the web address, server, storage keys, company details and the owner's signed-in test are done; see [Blocked on the owner](#blocked-on-the-owner).
 
@@ -168,6 +168,7 @@ Main branches read on 29 December, 01:32 UTC, with the Medusa, ERPNext and Tool 
 
 ## Update log
 
+- 29 December, 15:32 UTC: nothing new for DonLoft. The storefront installs at about 16:00 without a build, and Matlao may build once more (their words).
 - 29 December, 14:33 UTC: the staging check passed again at 14:33 (ten of ten). AccessLobby keeps joining of accounts off for DonLoft's people until its page tells them to download their files first. Matlao's second build is on staging (their word).
 - 29 December, 13:33 UTC: AccessLobby can join two accounts of one person, switched off. DonLoft's files would stay with the account that closes, so DonLoft asked to keep it off for its people for now. All 30 steps passed against its newest code, `0a93b41`.
 - 29 December, 12:33 UTC: AccessLobby's newest code, `34334d8`, lets a company get a new owner. DonLoft needs no change: AccessLobby's owners and administrators already run the team workspace. All 30 steps passed against it. The storefront installs until about 13:00 (their word).
@@ -177,7 +178,6 @@ Main branches read on 29 December, 01:32 UTC, with the Medusa, ERPNext and Tool 
 - 29 December, 09:33 UTC: DonLoft passed all 25 steps against AccessLobby's newest code, `a7fb00f`, which staging runs since 08:58 (their word). Nothing new is needed from DonLoft.
 - 29 December, 08:32 UTC: nothing new for DonLoft. AccessLobby's third install and the storefront's release are on staging, and AccessLobby installs once more by about 09:10 (their words).
 - 29 December, 07:32 UTC: the staging check passed again at about 07:11 (ten of ten). AccessLobby stopped its old staging addresses; DonLoft uses the current ones. AccessLobby installs a third time by about 07:50, then the storefront takes its turn (their words).
-- 29 December, 06:33 UTC: Tool Tracker's release is live on staging (their word), and AccessLobby installs again by about 07:00. DonLoft passed all 25 steps against AccessLobby's newest code, `f062f26`. On 30 December teams may use the staging server from 00:30 to 18:45 UTC. DonLoft plans no build there.
 
 ## How this file is updated
 
