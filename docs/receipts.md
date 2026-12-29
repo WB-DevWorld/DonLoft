@@ -8,7 +8,7 @@ Server: `api/src/sent-receipts.ts`, migration 0081. Page: `components/Receipt.ts
 
 | Address | Shows |
 | --- | --- |
-| `#receipt/sent/{deliveryId}` | A [link with several files](35-deliveries.md) |
+| `#receipt/sent/{deliveryId}` | A [link with several files](35-deliveries.md). The Send panel leads there |
 | `#receipt/link/{fileId}/{linkId}` | One review link. "Receipt" next to the link in Share leads there |
 | `#receipt/link/{fileId}` | The file's last 50 review links, ended ones too |
 
@@ -26,4 +26,4 @@ Server: `api/src/sent-receipts.ts`, migration 0081. Page: `components/Receipt.ts
 ## Not there yet
 
 - The client gets no copy.
-- No list of everything sent: that belongs to the screen for sending several files.
+- No list of links that have ended. The Send panel lists the ones that are still open.

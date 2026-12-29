@@ -55,9 +55,21 @@
   resize: vertical;
   font: inherit;
 }
-.snd-form .textbtn {
+.snd-form .textbtn,
+.snd-made .textbtn {
   padding: 0;
   text-decoration: underline;
+}
+.snd-client .snd-go {
+  align-items: end;
+}
+.snd-client .field {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+.snd-client select {
+  width: 100%;
 }
 .snd-link {
   display: flex;

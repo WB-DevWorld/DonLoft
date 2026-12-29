@@ -67,17 +67,16 @@ declare global {
 }
 /**
  * `fetch`, but it first uses the answers the page already asked for. They are only good for the
- * first sign-in after the page opened, and for a few seconds, so nothing later sees an old list.
+ * first sign-in after the page opened, for a few seconds, and until something is changed, so nothing
+ * later sees an old list: a file uploaded at once would be missing from it.
  */
 export function earlyFetch(): typeof fetch {
-  const early = window.donloftEarly ?? {}
+  let early = window.donloftEarly ?? {}
   delete window.donloftEarly
   const until = Date.now() + 15_000
   return (input, init) => {
-    const known =
-      (!init?.method || init.method === 'GET') && Date.now() < until
-        ? early[String(input)]
-        : undefined
+    if (!['GET', 'HEAD'].includes(init?.method ?? 'GET')) early = {}
+    const known = Date.now() < until ? early[String(input)] : undefined
     if (!known) return fetch(input, init)
     delete early[String(input)]
     const signal = init?.signal

@@ -31,7 +31,7 @@ On 24 December, 08:33 UTC, the owner asked for everything in ten design document
 
 | Work | State |
 | --- | --- |
-| Next small release | Hourly backups for production, not switched on; a failed database update no longer prints people's data; a steadier WebKit test. Waits for GitHub's full checks and a turn on the shared server |
+| Next small release ([159](https://github.com/WB-DevWorld/DonLoft/pull/159)) | Repairs a fault that is on staging: a file uploaded in the first seconds after opening could be missing from the list until a reload. Answers about several files wait on Home (160), and the Send panel can ask for approval (161). Hourly backups for production, not switched on; a failed database update no longer prints people's data; a steadier WebKit test. Waits for GitHub's full checks and a turn on the shared server |
 | iPhone photos and HEVC video, off by default | [132](https://github.com/WB-DevWorld/DonLoft/pull/132): waits for the owner's answer on the licence |
 
 ### Signed-in check of staging
