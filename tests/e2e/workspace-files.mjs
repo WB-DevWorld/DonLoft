@@ -205,7 +205,21 @@ try {
   await page.click('dialog[open] button.danger, dialog[open] button.primary')
   await until(async () => (await server('trash')).length === 1, 'folder in trash')
   await page.evaluate("location.hash = 'trash'")
-  await menu('Clients', 'Delete forever')
+  // Enter held on a menu entry opens the question. It must not press anything in it as well.
+  await page.click('button[aria-label="Actions for Clients"]')
+  await page.waitForSelector('.popup')
+  await (await page.$('.popup >> text="More"'))?.click()
+  await page.locator('.popup >> text="Delete forever"').focus()
+  const pressed = () => page.evaluate('window.pressed')
+  await page.evaluate(
+    "window.pressed = 0; document.addEventListener('click', () => window.pressed++, true)",
+  )
+  for (let i = 0; i < 15; i++) {
+    await page.keyboard.down('Enter')
+    await page.waitForTimeout(40)
+  }
+  await page.keyboard.up('Enter')
+  assert.equal(await pressed(), 1)
   await page.click('dialog[open] button.danger')
   await until(async () => (await server('trash')).length === 0, 'delete forever')
   assert.deepEqual(await server(), [])
