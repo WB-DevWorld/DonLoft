@@ -520,14 +520,17 @@ stop_throwaway() {
 
 # What may be shown of a failed load. The database repeats the row it refused, which is people's data, and
 # this output ends in the container's log: only the table, the line, the error's
-# code and this script's own refusal go through.
+# code, a lost or refused connection and this script's own refusal go through.
 without_rows() {
-  sed -n -E \
+  shown=$(sed -n -E \
+    -e 's/^(psql|pg_restore): error: connection to server .*/the connection to the database failed or was refused/p' \
+    -e 's/^(psql:[^ ]*: (error: )?|psql: error: |pg_restore: error: )?(connection to server was lost|server closed the connection unexpectedly).*/the connection to the database was lost/p' \
     -e 's/^psql:[^ ]*: ERROR:  P0001: (nothing here says what was withdrawn .*)/\1/p' \
     -e 's/.*(COPY failed for table "[a-z0-9_]+").*/\1/p' \
     -e 's/.*from (TOC entry [0-9]+); [0-9]+ [0-9]+ ([A-Z ]+ [a-z0-9_]+) .*/\1, \2/p' \
     -e 's/^psql:[^ ]*:([0-9]+): ERROR:  ([0-9A-Z]{5}): .*/error \2 at line \1/p' \
-    -e 's/^CONTEXT:  (COPY [a-z0-9_]+, line [0-9]+).*/\1/p' "$1" >&2
+    -e 's/^CONTEXT:  (COPY [a-z0-9_]+, line [0-9]+).*/\1/p' "$1")
+  echo "${shown:-the database gave a reason that is not shown here, because it may hold what people wrote}" >&2
 }
 
 # Run a command against the throwaway server; the live server's address is out of its reach.
