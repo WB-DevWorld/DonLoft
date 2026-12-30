@@ -72,9 +72,14 @@ export const money = (minor: number, currency: Currency) =>
     currency,
     currencyDisplay: currency === 'GHS' ? 'code' : 'narrowSymbol',
   }).format(minor / 100)
+/** "1,200.5" as "1200.5". A comma anywhere else, as in "12,50", leaves nothing to read, so it is refused. */
+const withoutThousands = (text: string) => {
+  const t = text.trim()
+  return /^\d{1,3}(,\d{3})+(\.\d*)?$/.test(t) ? t.replaceAll(',', '') : t.includes(',') ? 'x' : t
+}
 /** "15.49" as 1549. Undefined when it is not an amount with at most two decimals. */
 export function parseAmount(text: string) {
-  const m = /^(\d{1,8})(?:\.(\d{1,2}))?$/.exec(text.trim().replaceAll(',', ''))
+  const m = /^(\d{1,8})(?:\.(\d{1,2}))?$/.exec(withoutThousands(text))
   const minor = m ? Number(m[1]) * 100 + Number((m[2] ?? '').padEnd(2, '0')) : 0
   return minor > 0 ? minor : undefined
 }
@@ -233,7 +238,7 @@ export function ago(seconds: number) {
 const GiB = 1024 ** 3
 /** A whole or decimal number of GB (as the app shows them) in bytes. */
 export function parseGB(text: string) {
-  const n = Number(text.trim().replaceAll(',', ''))
+  const n = Number(withoutThousands(text))
   return text.trim() && Number.isFinite(n) && n >= 0 && n <= 1e6 ? Math.round(n * GiB) : undefined
 }
 export const inGB = (n: number) => String(Number((n / GiB).toFixed(3)))

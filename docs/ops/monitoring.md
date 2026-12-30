@@ -56,8 +56,19 @@ collect from each one. The queue and job numbers come from the database and are 
 
 **Who can see it.** The route asks for no sign-in, so it exists only with `DONLOFT_METRICS=1`. The
 staging files set it, and Caddy keeps it behind the staging password; the staging smoke test checks
-that every three hours. `deploy/production` neither sets it nor passes `/metrics` on. To collect
+that after each merge and about three times a day. `deploy/production` neither sets it nor passes `/metrics` on. To collect
 metrics there, read `api:8787/metrics` from inside the private network.
+
+## A watcher outside
+
+| Address | 200 means | Anything else |
+|---|---|---|
+| `/health` | The web server, the API and the database answer | The app is down |
+| `/health/backups/ok` | The last backup, its copy elsewhere and the restore check are in order, and the backup service reported within three hours | Read `/health/backups` for what is wrong |
+
+Both need no password and say nothing private. `/health/backups` itself always answers 200, so don't
+let a watcher rely on it. The second one works without the database and writes no log lines. The teams'
+[monitoring](https://github.com/WB-DevWorld/Monitoring-Stack) asks staging's `/health` every 30 seconds.
 
 ## What must stay out
 

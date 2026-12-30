@@ -103,6 +103,7 @@ Order of steps: [storage runbook](../ops/storage.md#turning-it-on).
 | `DONLOFT_SMTP_USER`, `DONLOFT_SMTP_PASSWORD` 🔑 | empty | |
 | `DONLOFT_EMAIL_FROM` | | Sender, on a verified domain |
 | `DONLOFT_CORS_ORIGINS` | none | Other sites allowed to call the API from a browser |
+| `DONLOFT_BACKUP_STATUS` | `/status/backups.json` | The report the backup service writes. `/health/backups/ok` answers 200 or 503 from it |
 | `DONLOFT_METRICS` | off | `1` answers `/metrics` without sign-in. Only behind a password or a private network |
 | `DONLOFT_WEBHOOKS_ALLOW_LOCAL`, `DONLOFT_EXPORTS_ALLOW_LOCAL` | off | Local tests only; ignored in production |
 
@@ -124,7 +125,7 @@ Order of steps: [storage runbook](../ops/storage.md#turning-it-on).
 | `BACKUP_S3_BUCKET`, `BACKUP_S3_ENDPOINT`, `BACKUP_S3_REGION`, `BACKUP_S3_ACCESS_KEY_ID` 🔑, `BACKUP_S3_SECRET_ACCESS_KEY` 🔑 | Both | Copies of backups off the server. This key must not be able to delete |
 | `DONLOFT_DOCUMENTS_IMAGE` | Both | Another image for the document service. Not read in a release, which names its own |
 | `COMPOSE_PROFILES` | Both | `scanner` starts the virus scanner, `documents` the [document service](../document-previews.md); `scanner,documents` both. Look at the server's free memory first |
-| `PRODUCTION_URL` | GitHub repository variable | Switches on the hourly production check |
+| `PRODUCTION_URL` | GitHub repository variable | Switches on the production check |
 
 The media edge has its own settings in its [README](../../deploy/media-edge/README.md).
 

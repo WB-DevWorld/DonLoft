@@ -374,6 +374,7 @@ jobs:
             test $i -lt 30; sleep 2
           done
           test "$(curl -sk -o /dev/null -w '%{http_code}' $BASE/health/other)" = 401
+          test "$(curl -sk -o /dev/null -w '%{http_code}' $BASE/health/backups/ok)" = 200
       - name: Restore the backup for real and read the file through the app
         run: |
           api() { curl -sfk -u "$STAGE_AUTH" -H 'X-Dev-Person: ci' "$@"; }

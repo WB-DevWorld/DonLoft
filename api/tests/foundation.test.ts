@@ -109,6 +109,11 @@ describe('service', () => {
     assert.equal(r.headers['request-id'], id)
   })
 
+  test('an idle connection is closed by the web server, never first by the API', () => {
+    const caddyKeepsIt = 120_000
+    assert.ok(t.app.server.keepAliveTimeout > caddyKeepsIt)
+  })
+
   test('API calls need a signed-in person', async () => {
     const r = await t.app.inject({ method: 'GET', url: '/v1/scopes' })
     assert.equal(r.statusCode, 401)

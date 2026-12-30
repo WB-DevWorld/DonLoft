@@ -49,6 +49,8 @@ services:
       DONLOFT_METRICS: "1"
     volumes:
       - objects:/data/objects
+      # The backup container's report, for /health/backups/ok.
+      - backup-status:/status:ro
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8787/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
       interval: 10s

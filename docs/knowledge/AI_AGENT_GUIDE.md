@@ -26,6 +26,7 @@ Documents 01 to 28 are mostly designs, research and reviews of the prototype. Re
 | The open workspace: loading, saving, uploads | [`lib/useWorkspace.ts`](../../lib/useWorkspace.ts). Change files only through `save` or `patch`, with a named command |
 | Links visitors open, search and saved views | [`lib/useLinks.ts`](../../lib/useLinks.ts), [`lib/useFilters.ts`](../../lib/useFilters.ts) |
 | Menus and the file list | [`components/PageMenu.tsx`](../../components/PageMenu.tsx), [`components/FileList.tsx`](../../components/FileList.tsx) |
+| A new page or dialog | [`components/App.tsx`](../../components/App.tsx), loaded with `late()`, or the size check fails |
 | What the browser keeps | [`lib/store.ts`](../../lib/store.ts). Never a real file list in local storage |
 | Text on pages | Both builds, demo and connected ([`lib/help.ts`](../../lib/help.ts), [`lib/guides.ts`](../../lib/guides.ts)) |
 
@@ -39,12 +40,14 @@ cd api && npm ci && npm run verify                # server, with an embedded dat
 - Use Node 24. Formatting is checked for the web code only. Do not run the formatter over `api/`.
 - The storage tests need an S3 server and are skipped without one. Say "skipped", not "passed".
 - Browser journeys are in `tests/e2e/`. They need a build with `NEXT_PUBLIC_API_URL=http://127.0.0.1:8797` and share one port, so run them one after another, with proxy variables unset.
+- A journey that makes up server answers needs `ownAnswers` from [`tests/e2e/browser.mjs`](../../tests/e2e/browser.mjs) when it opens its page. Without it the service worker answers first in WebKit, and the made-up answer is never seen.
+- When a check fails, find out why before you run it again ([lesson 67](LESSONS_LEARNED.md#67-failed-by-chance-had-five-causes-and-two-were-real-faults)).
 - Add the label `full-ci` to a pull request that touches sign-in, sharing, storage, offline copies or deployment.
 
 ## Working beside others
 
 - Every merge to `main` rebuilds staging on a shared server. Merge finished pieces, and look for a hold in the other teams' status first.
-- Reserve migration numbers before you start. Gaps are fine.
+- Reserve migration numbers before you start. Gaps are fine, and so is a lower number that arrives later: files run by name, each once.
 - Conflicts in `api/src/app.ts`, `docs/06-api.yaml` and `tests/e2e/accessibility.mjs` usually mean both sides added lines. Keep both, then run the tests.
 - A new way to share, publish or refer to one version of a file must be added to `inUse` in `api/src/cleanup.ts`, or clean-up can delete a version somebody still uses.
 - Anything that deletes for good without a person must respect the holds in `api/src/holds.ts`.

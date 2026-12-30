@@ -71,6 +71,8 @@ services:
     volumes:
       # The socket of the document service.
       - documents:/run/documents
+      # The backup container's report, for /health/backups/ok.
+      - backup-status:/status:ro
     networks:
       default:
         aliases: [donloft-api]

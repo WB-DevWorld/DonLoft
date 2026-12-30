@@ -512,3 +512,67 @@ The five that would help another team most: [1](#1-build-one-real-journey-before
 - **Cause (VERIFIED):** two readings of the same list ran at once, and the last to arrive won, not the last to start.
 - **Outcome:** repaired before it was merged. Every reading gets a number when it starts, and an older one never replaces a newer one. `tests/e2e/opening.mjs` holds the slow answer back on purpose, and fails without the repair.
 - **Do this:** when a page can be used before it is complete, number the requests that fill it. A journey that fails once and passes the next time is a question of order: hold back one answer and look.
+
+### 63. A check planned for every hour runs four times a day
+
+- **From:** the ERPNext, Matlao and CETECH shop teams on [the teams' lessons page](https://github.com/WB-DevWorld/POII/issues/446), who counted how often their planned jobs really ran. We counted ours on 29 December.
+- **What happened:** from 25 to 28 December GitHub started our hourly production check 16 times instead of 96, and the staging check, planned every three hours, 13 times instead of 32. The longest gap was almost 11 hours. Our documents said "every hour" and, in two places, that GitHub can be late.
+- **Cause (VERIFIED for the counts, INFERRED for the reason):** GitHub promises no time for planned workflows and leaves some starts out when it is busy.
+- **Outcome:** nobody was harmed, because production doesn't exist yet. The documents now give the real figures, and a check from outside GitHub is asked for before the opening, not after it.
+- **Do this:** count the real starts of every planned job over a few days. Whatever has to be noticed within the hour needs a watcher that isn't a planned GitHub workflow.
+
+### 64. A comma can make a price a hundred times too high
+
+- **From:** warnings by CashNarra, Matlao and the Delivery Engine on the same page, and the Delivery Engine's advice to try more cases of the same kind than the one in the example.
+- **What happened:** an operator who typed a supplier's bill as "12,50" would have saved 1250.00, and a plan with "2,5" GB would have got 25 GB. Nobody was seen doing it. Our test covered "1,200.5" and no comma before decimals.
+- **Cause (VERIFIED):** the code took every comma out, because it is a thousands mark in English. In much of the world it is the decimal mark.
+- **Outcome:** a comma counts only where it separates groups of three digits. Anything else is refused with an example. We also tried the browser's own number field in Chromium: it turns "12,50" into 1250 while a person types, in an English and in a German browser. The estimate pages for operators still use that field; there the wrong number is at least visible at once.
+- **Do this:** test amounts with "12,50", "12 50", "1.200,50" and "1,2345". Refuse what can be read in two ways. For money, use a text box with a number keyboard and check the text yourself.
+
+### 65. An answer fetched ahead of time is old as soon as somebody changes something
+
+- **From:** faster opening, the day after [lesson 62](#62-showing-something-early-lets-people-act-before-you-are-done) ([PR 161](https://github.com/WB-DevWorld/DonLoft/pull/161)).
+- **What happened:** to open faster, the page asks for the file list before the app has started. A file uploaded in the first seconds could be missing from the list, because the look after the upload was given that earlier answer. The file was safe on the server. This one reached staging for about two hours.
+- **Cause (VERIFIED):** the early answers were allowed to be used for 15 seconds. A time limit says how old an answer is, not whether it is still true.
+- **Outcome:** any change by the person throws the early answers away. `tests/e2e/opening.mjs` had failed in about one of four runs, and then passed twelve times in a row.
+- **Do this:** wherever you keep or prefetch an answer, let every change empty it. Look for this again right after you repaired one case of the kind: both lessons were about the same list on the same page.
+
+### 66. Two steps at once in a test hide what lies between them
+
+- **From:** the full checks of the release of 29 December ([PR 156](https://github.com/WB-DevWorld/DonLoft/pull/156)).
+- **What happened:** "See comments" on Home opened the file on top of its comments, so nobody could see them. The journey pressed Back twice in a row and found everything closed, as it should be.
+- **Cause (VERIFIED):** React runs the effects of an inner part before those of the part around it, so the comments opened first and the file covered them. And two quick steps look the same whichever window closes first.
+- **Outcome:** the comments wait until the file is open. The journey now asks what is on top, goes back once, looks, and goes back again.
+- **Do this:** after each step in a journey, check what a person would see. When two windows open together, test which one is in front.
+
+### 67. "Failed by chance" had five causes, and two were real faults
+
+- **From:** two releases on 28 and 29 December.
+- **What happened:** five checks failed and passed on the next run. Two had found real faults: [65](#65-an-answer-fetched-ahead-of-time-is-old-as-soon-as-somebody-changes-something), and one of [62](#62-showing-something-early-lets-people-act-before-you-are-done). Three were the test's own: one compared times to the exact second and failed when the clock moved on; one took a download that was cut off by leaving the page for a fault; and two tests running side by side got in each other's way.
+- **Cause (VERIFIED):** as above. Most were found by repeating the same test, one of them 25 times.
+- **Outcome:** all five are repaired. The Tool Tracker team found the same in the same days, by slowing the browser's processor until the test failed every time.
+- **Do this:** never start a failed check again without a note of why it failed. Repeat it, or make its conditions worse, until it fails reliably. Then decide whether the program or the test is wrong.
+
+### 68. The second copy of the same thing must not be an error
+
+- **From:** preparing hourly production backups ([PR 159](https://github.com/WB-DevWorld/DonLoft/pull/159)).
+- **What happened:** copies off the server may never be replaced, so the script refuses to write over one. When the record of who may open what had not changed and was sent a second time, that refusal stopped the whole copy.
+- **Cause (INFERRED from the repair):** the tool compared the time of the file as well as its size. The contents were the same, the time was not.
+- **Outcome:** it compares contents now. Found before anything was switched on.
+- **Do this:** test every "never replace" rule with the same contents twice. A quiet day, on which nothing changes, deserves a test like a busy one.
+
+### 69. Many can build at once when one joins
+
+- **From:** 28 and 29 December. Not technical.
+- **What happened:** several threads built at the same time, and 16 pieces reached staging in three builds within 15 hours. Before, five pieces had made each other repeat the slow checks ([lesson 20](#20-parallel-work-needs-reserved-numbers-and-one-owner-per-shared-file)).
+- **What helped (INFERRED):** database numbers handed out before anybody started; one thread that alone joins and merges; builders who test only their own part, while the slow checks run once on the joined code; and a clear "push nothing more" once a piece was taken in.
+- **What still went wrong:** two messages were wrong. One called an action `delivery.created` that the code calls `delivery.sent`, and one went to the wrong builder. Both were put right within minutes.
+- **Do this:** name one person or thread that joins, and give out shared numbers first. Copy names from the code, never from memory.
+
+### 70. An alarm page must fail out loud
+
+- **From:** following up lesson 63 on 29 December: who watches the backups once GitHub does not?
+- **What happened:** `/health/backups` said `"status":"failing"` in its text, but always with the answer 200, because it is a file. The teams' monitoring reads only the status of an answer. It would have called stopped backups healthy. Our first repair had a second fault: the address limit asks the database first, so the new page would have broken together with the database.
+- **Cause (VERIFIED):** the page was written for a script of ours that reads the text. Nobody had asked what another watcher would see.
+- **Outcome:** `/health/backups/ok` answers 200 or 503 and needs no database. `api/tests/backup-status.test.ts` runs it without one, and that is how the second fault was found.
+- **Do this:** for every page a watcher reads, make the thing fail once and look at the status, not only the text. Test it while everything around it is away.

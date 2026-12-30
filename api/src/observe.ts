@@ -137,6 +137,8 @@ export function observeRequests(app: FastifyInstance, metrics: Metrics) {
       metrics.duration.observe({ method, route }, reply.elapsedTime / 1000)
       // The container asks every ten seconds; only a failing answer is news.
       if ((route === '/health' || route === '/metrics') && status < 500) return
+      // A watcher asks every half minute and sends the alarm itself.
+      if (route === '/health/backups/ok') return
       const line = {
         method,
         route,

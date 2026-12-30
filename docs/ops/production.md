@@ -46,9 +46,16 @@ Each gate needs evidence, not a promise.
 5. **Legal pages approved**: placeholders in `app/legal/details.ts` filled and `DRAFT = false`.
 6. **Domain and DNS**: production host in Cloudflare (proxied), certificate issued by Dokploy.
 7. **Monitoring**: built (`.github/workflows/production-smoke.yml`). After the first deploy, set the
-   repository variable `PRODUCTION_URL`. It then checks every hour and opens a GitHub issue labelled
-   `production-down`. GitHub often starts scheduled runs late, so add an outside uptime
-   check on `/health` for faster alarms.
+   repository variable `PRODUCTION_URL`. It opens a GitHub issue labelled `production-down` when
+   something is wrong. It is planned for every hour, but GitHub starts it about four times a day, with gaps of
+   up to 11 hours ([counted](../knowledge/LESSONS_LEARNED.md#63-a-check-planned-for-every-hour-runs-four-times-a-day)).
+   So a watcher outside GitHub must ask `/health` and `/health/backups/ok` before the opening. The teams' own
+   [monitoring](https://github.com/WB-DevWorld/Monitoring-Stack) can: it asks DonLoft's staging every 30 seconds
+   and emails the owner after 2 minutes without a 200. Adding production needs its address and the
+   owner's yes, a day ahead ([issue 3](https://github.com/WB-DevWorld/Monitoring-Stack/issues/3)).
+   Not `/health/backups`: that is a file and answers 200 even when backups fail.
+   Evidence: both addresses are watched, and stopping the `backup` container for over three hours, once before
+   the opening, brings an email.
 
 8. **Logs end within 90 days**, as the privacy notice says. Docker limits logs by size only, so
    `deploy/production/renew-logs.sh` makes each container older than 60 days again, which ends its log. The

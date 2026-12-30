@@ -112,6 +112,8 @@ try {
     for (let attempt = 0; ; attempt++) {
       try {
         await page.click(`button[aria-label="Actions for ${name}"]`, { timeout: 10000 })
+        // The menu can open a moment after the click.
+        await page.waitForSelector('.popup')
         await (await page.$('.popup >> text="More"'))?.click()
         await page.click(`.popup >> text="${item}"`, { timeout: 3000 })
         return

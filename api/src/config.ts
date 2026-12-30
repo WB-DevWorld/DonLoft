@@ -47,6 +47,8 @@ export interface Config {
   sharedApps: string[]
   /** Answer GET /metrics, which asks for no sign-in. Only where a password or private network stands in front. */
   metrics: boolean
+  /** The report the backup container writes, for GET /health/backups/ok. */
+  backupStatus: string
   /** Who may see DonLoft's own figures and set plans: AccessLobby person IDs (GET /v1/operator/access). */
   operators: string[]
   /** Web origins allowed to call the API from a browser, e.g. https://donloft.example. */
@@ -235,6 +237,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     appDevelopers: list(env.DONLOFT_APP_DEVELOPERS),
     sharedApps: appIds(env.DONLOFT_SHARED_APPS),
     metrics: env.DONLOFT_METRICS === '1',
+    backupStatus: env.DONLOFT_BACKUP_STATUS || '/status/backups.json',
     operators: (env.DONLOFT_OPERATORS ?? '')
       .split(',')
       .map((o) => o.trim())

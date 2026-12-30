@@ -104,6 +104,8 @@ try {
     page.locator(`.tile-main[title="${name}"], button[aria-label="Open ${name}"]`)
   const menu = async (page, name, action) => {
     await page.click(`button[aria-label="Actions for ${name}"]`)
+    // The menu can open a moment after the click.
+    await page.waitForSelector('.popup')
     await (await page.$('.popup >> text="More"'))?.click()
     await page.click(`.popup >> text=${action}`)
   }
