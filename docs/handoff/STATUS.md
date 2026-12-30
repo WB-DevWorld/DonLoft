@@ -43,7 +43,7 @@ The owner began connecting and checking AccessLobby sign-in on staging at 12:01 
 | DonLoft `73c3235` with AccessLobby's own API code at `0a93b41`, on a test machine | All 30 steps passed on 29 December, 13:33 UTC: sign-in, refusal without access, team workspaces, leaving, suspension of a person and of an organization, apps, operators and sign-out |
 | What that test does not prove | The sign-in server was a stand-in, not Keycloak, and nothing was clicked. Some of AccessLobby's records were written straight into its test database |
 
-## Merged from 23 to 29 December
+## Merged from 23 to 30 December
 
 | Pull request | What | Evidence |
 | --- | --- | --- |
