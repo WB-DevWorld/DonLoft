@@ -2,7 +2,7 @@
 
 **Live copy: [on the working branch](https://github.com/WB-DevWorld/DonLoft/blob/claude/project-thread-95hy5z/docs/handoff/STATUS.md)**, updated every 15 minutes while work is under way. `main` gets a copy with each merge.
 
-**Updated: 30 December 2026, 03:32 UTC** · main `1c36f59`
+**Updated: 30 December 2026, 14:33 UTC** · main `1c36f59`
 
 **Opening day: not set. DonLoft opens on its own and no longer waits for the shops** (the owner's answer on 28 December, 09:13 UTC). It gets a date once the web address, server, storage keys, company details and the owner's signed-in test are done; see [Blocked on the owner](#blocked-on-the-owner).
 
@@ -168,6 +168,7 @@ Main branches read on 29 December, 01:32 UTC, with the Medusa, ERPNext and Tool 
 
 ## Update log
 
+- 30 December, 14:33 UTC: The outside check of staging passed all eleven points again at 14:33. AccessLobby moved today's short maintenance of its production from 09:30 to later today, or to after the shops' opening.
 - 30 December, 02:54 UTC: Release 164 is on staging as `1c36f59`, and the outside check passed all eleven points at 02:53. The teams' monitoring has the new address that says whether backups run. DonLoft builds nothing more on staging before the shops' opening on 31 December.
 - 29 December, 20:33 UTC: AccessLobby gave DonLoft a turn on staging for 30 December, after Medusa and Matlao. From Matlao's lesson: the API closed idle connections too early, repaired in 164, whose full checks now run again.
 - 29 December, 19:38 UTC: a small release is prepared for 30 December. Matlao says its live site moved to its own servers at 18:56. AccessLobby's production is away for about a minute on 30 December at 09:30.
@@ -177,7 +178,6 @@ Main branches read on 29 December, 01:32 UTC, with the Medusa, ERPNext and Tool 
 - 29 December, 14:33 UTC: the staging check passed again at 14:33 (ten of ten). AccessLobby keeps joining of accounts off for DonLoft's people until its page tells them to download their files first. Matlao's second build is on staging (their word).
 - 29 December, 13:33 UTC: AccessLobby can join two accounts of one person, switched off. DonLoft's files would stay with the account that closes, so DonLoft asked to keep it off for its people for now. All 30 steps passed against its newest code, `0a93b41`.
 - 29 December, 12:33 UTC: AccessLobby's newest code, `34334d8`, lets a company get a new owner. DonLoft needs no change: AccessLobby's owners and administrators already run the team workspace. All 30 steps passed against it. The storefront installs until about 13:00 (their word).
-- 29 December, 11:32 UTC: nothing new for DonLoft. AccessLobby installs again at about 12:05, then the storefront takes its turn (their words).
 
 ## How this file is updated
 
