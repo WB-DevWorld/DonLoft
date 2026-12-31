@@ -35,7 +35,8 @@ A page can say in its first lines what holds for the whole page. Then only the e
 | Commands, tests, CI | [Development guide](docs/guide/DEVELOPMENT.md) |
 | How it is deployed or repaired | The page in `docs/ops/` |
 | What people see | The [experience standard](docs/quality/EXPERIENCE-STANDARD.md); a line in the [changelog](CHANGELOG.md) |
-| A choice others will ask about | [Technical decisions](docs/knowledge/TECHNICAL_DECISIONS.md), or the [decisions log](docs/handoff/DECISIONS_LOG.md) for product choices |
+| A choice others will ask about | [Technical decisions](docs/knowledge/TECHNICAL_DECISIONS.md), or the [decisions log](docs/handoff/DECISIONS_LOG.md) for product choices. In both cases a row in the [decision register](docs/knowledge/DECISION_REGISTER.md) |
+| Whether a requirement is met | Its row in [requirements against reality](docs/knowledge/REQUIREMENT_TRACEABILITY.md) |
 | You leave a fault or a gap | [Known issues](docs/knowledge/KNOWN_ISSUES_AND_TECHNICAL_DEBT.md); if people meet it, the [audit](docs/quality/EXPERIENCE-AUDIT.md) |
 | You see something that may go wrong | [Risks](docs/knowledge/RISKS.md) |
 | You learned something | [Lessons](docs/knowledge/LESSONS_LEARNED.md). From another team: [From other teams](docs/knowledge/FROM_OTHER_TEAMS.md) |
@@ -93,10 +94,22 @@ Links to other websites are not checked. No computer can see whether a sentence 
 | --- | --- | --- |
 | Each pull request | Its author | The table above |
 | Every three days | The lessons round (since 23 December 2026) | First what is new in the [other teams' lessons](docs/knowledge/FROM_OTHER_TEAMS.md). Then our new lessons, known issues, a row in the [review log](docs/knowledge/README.md#review-log), what the index lacks |
+| Every week | The comparison of the three truths (since 31 December 2026) | [The steps below](#comparing-the-three-truths) |
 | Before each release | Whoever releases | Read the index from top to bottom; run the commands in the development guide; look at [risks](docs/knowledge/RISKS.md) and [standards](docs/quality/STANDARDS.md) |
 | After an incident | Whoever handled it | The lesson and the incident page |
 
 If nobody does the rounds any more, write that here, with the date. A rule that nobody follows misleads.
+
+## Comparing the three truths
+
+The owner asked on 31 December 2026 that business intention, code and decisions are kept apart and compared regularly, so that no full review is needed again. Once a week:
+
+1. New words of the owner: are they in the [decision register](docs/knowledge/DECISION_REGISTER.md)?
+2. New commits since the date on [requirements against reality](docs/knowledge/REQUIREMENT_TRACEABILITY.md): which rows change?
+3. Where code and decision differ, write both down. The owner settles it. Never change the requirement to fit the code.
+4. Read one or two guides again, those with the oldest date first. Change a date only after a real check.
+
+If the date on those two pages is more than two weeks old, a round was missed: start with step 1.
 
 ## The copy outside GitHub
 

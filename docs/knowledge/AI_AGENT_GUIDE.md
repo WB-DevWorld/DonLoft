@@ -10,7 +10,7 @@ How to work here without repeating our mistakes. The binding rules are in [AGENT
 4. [Known issues](KNOWN_ISSUES_AND_TECHNICAL_DEBT.md)
 5. The open pull requests. Documents can be behind them
 
-Documents 01 to 28 are mostly designs, research and reviews of the prototype. Read their dates. When a document and the code disagree, the code is right; correct the document.
+Documents 01 to 28 are mostly designs, research and reviews of the prototype. Read their dates. When a document and the code disagree, the code is right about what **is**: correct the document. When the code and a decision of the owner disagree, the decision is right about what **should be**: write the difference in [requirements against reality](REQUIREMENT_TRACEABILITY.md) and tell the owner.
 
 ## Where things are
 

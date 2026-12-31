@@ -16,7 +16,7 @@ DonLoft keeps files for people, teams and other apps. It runs on staging; it has
 | deploy it | [Staging](docs/ops/deploy.md), [production](docs/ops/production.md) |
 | connect my app to it | [Apps](docs/31-apps.md), [kit](kit/README.md), [webhooks](docs/30-webhooks.md), [API](docs/06-api.yaml) |
 | learn from it for my own project | [What to take from DonLoft](docs/knowledge/TRANSFER_GUIDE.md) |
-| work here as an AI agent | [AGENTS.md](AGENTS.md), [guide](docs/knowledge/AI_AGENT_GUIDE.md) |
+| work here as an AI agent | [CLAUDE.md](CLAUDE.md), [AGENTS.md](AGENTS.md), [guide](docs/knowledge/AI_AGENT_GUIDE.md) |
 | report a security problem | [SECURITY.md](SECURITY.md) |
 
 ## What exists
@@ -76,6 +76,8 @@ DonLoft keeps files for people, teams and other apps. It runs on staging; it has
 
 | Kind | Where |
 | --- | --- |
+| **All of them on one page, with their state** | [Decision register](docs/knowledge/DECISION_REGISTER.md) |
+| What was wanted against what exists | [Requirements against reality](docs/knowledge/REQUIREMENT_TRACEABILITY.md) |
 | Product: D01 to D11 | [Product report](docs/01-product.md) |
 | Product: later ones | [Decisions log](docs/handoff/DECISIONS_LOG.md) |
 | Technical, with reasons and what would change them | [Technical decisions](docs/knowledge/TECHNICAL_DECISIONS.md) |
