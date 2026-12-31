@@ -2,7 +2,7 @@
 
 **Live copy: [on the working branch](https://github.com/WB-DevWorld/DonLoft/blob/claude/project-thread-95hy5z/docs/handoff/STATUS.md)**, updated every 15 minutes while work is under way. `main` gets a copy with each merge.
 
-**Updated: 30 December 2026, 22:39 UTC** · main `1c36f59`
+**Updated: 31 December 2026, 09:22 UTC** · main `1c36f59`
 
 **Opening day: not set. DonLoft opens on its own and no longer waits for the shops** (the owner's answer on 28 December, 09:13 UTC). It gets a date once the web address, server, storage keys, company details and the owner's signed-in test are done; see [Blocked on the owner](#blocked-on-the-owner).
 
@@ -32,7 +32,7 @@ On 24 December, 08:33 UTC, the owner asked for everything in ten design document
 | Work | State |
 | --- | --- |
 | iPhone photos and HEVC video, off by default | [132](https://github.com/WB-DevWorld/DonLoft/pull/132): waits for the owner's answer on the licence |
-| A failed restore says when it could not reach the database, and the API stops in time when an answer is under way; a held Enter key presses once | On the working branch, tested on a test machine; goes out with the next release, after the shops' opening |
+| Next release ([165](https://github.com/WB-DevWorld/DonLoft/pull/165), which holds [166](https://github.com/WB-DevWorld/DonLoft/pull/166)) | A failed restore says when it could not reach the database, the API stops in time when an answer is under way, a held Enter key presses once, the logo of a client page is chosen by its picture, forms say what is missing instead of a grey button. No database change. Planned for staging after the shops' opening on 31 December, as the first turn |
 
 ### Signed-in check of staging
 
@@ -169,6 +169,7 @@ Main branches read on 29 December, 01:32 UTC, with the Medusa, ERPNext and Tool 
 
 ## Update log
 
+- 31 December, 09:22 UTC: The next release holds 165 and 166 together, so staging builds only once: all 537 API tests and 293 web tests passed on the joined code, and GitHub's full checks run on it. The outside check of staging passed at 06:25. DonLoft has the first turn after the shops' opening.
 - 30 December, 22:39 UTC: A held Enter key pressed a button again and again, 15 times in a trial on Delete forever, as the CETECH shop had warned. Now it presses once on every page. All 291 web tests and five browser journeys passed. It goes out with the next release.
 - 30 December, 20:40 UTC: Matlao's warning was true for DonLoft: when the API is told to stop, an answer under way kept it open until it was ended by force. Repaired and tested (all 537 API tests, and the real program stops after 6 seconds with a request that never ends). It goes out with the next release.
 - 30 December, 19:35 UTC: A failed restore now says when it could not reach the database; it said nothing before. The backup tests pass; it goes out with the next release. The shared staging server stays quiet until the shops have opened. The outside check passed again at 17:01.
@@ -178,7 +179,6 @@ Main branches read on 29 December, 01:32 UTC, with the Medusa, ERPNext and Tool 
 - 29 December, 19:38 UTC: a small release is prepared for 30 December. Matlao says its live site moved to its own servers at 18:56. AccessLobby's production is away for about a minute on 30 December at 09:30.
 - 29 December, 17:32 UTC: the staging check passed again at about 17:17 (ten of ten). Nothing new from the other teams.
 - 29 December, 16:33 UTC: reported DonLoft's part of the shared storage plan that was due on 31 December: every container has a log limit. Images from GitHub, the healthy mark and one step back are due on 9 January. The storefront's release is on staging (their word).
-- 29 December, 15:32 UTC: nothing new for DonLoft. The storefront installs at about 16:00 without a build, and Matlao may build once more (their words).
 
 ## How this file is updated
 
