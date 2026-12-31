@@ -31,14 +31,13 @@ export function SaveView(p: {
           maxLength={56}
           onChange={(e) => p.name.set(e.target.value)}
           required
+          pattern=".*\S.*"
         />
         <footer>
           <button type="button" className="btn" onClick={p.close}>
             Cancel
           </button>
-          <button disabled={!p.name.value.trim()} className="btn primary">
-            Save view
-          </button>
+          <button className="btn primary">Save view</button>
         </footer>
       </form>
     </Modal>

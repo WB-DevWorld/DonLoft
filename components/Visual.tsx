@@ -152,6 +152,8 @@ function Photo({ src, without }: { src: string; without?: ReactNode }) {
   const place = useRef<SVGSVGElement & HTMLElement>(null)
   const less = useLessData()
   const asked = !!without
+  // Not every browser can draw every kind of picture, and an empty square says nothing.
+  const [broken, fail] = useState('')
   // One that is far down the page waits.
   useEffect(() => {
     if (seen || !place.current) return
@@ -182,12 +184,13 @@ function Photo({ src, without }: { src: string; without?: ReactNode }) {
       if (u) URL.revokeObjectURL(u)
     }
   }, [src, seen, less, asked])
-  return url ? (
+  return url && url !== broken ? (
     <img
       className={'cover' + (src.endsWith('.png') ? ' pdfcover' : asked ? ' firstpage' : '')}
       src={url}
       loading="lazy"
       alt=""
+      onError={() => fail(url)}
     />
   ) : without ? (
     <>

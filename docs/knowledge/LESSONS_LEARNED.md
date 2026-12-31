@@ -576,3 +576,19 @@ The five that would help another team most: [1](#1-build-one-real-journey-before
 - **Cause (VERIFIED):** the page was written for a script of ours that reads the text. Nobody had asked what another watcher would see.
 - **Outcome:** `/health/backups/ok` answers 200 or 503 and needs no database. `api/tests/backup-status.test.ts` runs it without one, and that is how the second fault was found.
 - **Do this:** for every page a watcher reads, make the thing fail once and look at the status, not only the text. Test it while everything around it is away.
+
+### 71. A file's rules and its place must be checked together
+
+- **From:** reading every place in DonLoft where a file is chosen for others to see, on 31 December.
+- **What happened:** the logo of a client page is refused when its file is in Trash, sensitive, blocked or in a department. That rule is right, and tested. But the client then saw a page without a logo, and the sender saw nothing: no word before, and none on the page's card. The form also offered pictures that the server would refuse, by file name only.
+- **Cause (VERIFIED):** the rule was written and tested from the visitor's side: may this person see the file? Nobody had asked what its owner notices. A quiet refusal looks the same as a page that never had a logo.
+- **Outcome:** the form offers only what may be shown, by its picture, and says what it leaves out. The dialogs that take a logo away say so first. The card says when clients do not see it.
+- **Do this:** for every place that shows a file, list what can make it disappear. For each, test two people: the visitor who is refused, and the owner who has to hear it. Do the check when the file is chosen, not only when it is opened.
+
+### 72. A grey button is a question without an answer
+
+- **From:** the same reading.
+- **What happened:** 16 forms kept their button grey until everything was filled in, and most did not say what was missing. The fields were already marked as required, so the browser would have named the empty one, but a grey button never lets it.
+- **Cause (VERIFIED):** the two were added separately, and each looked complete alone. A test even checked that one of the buttons was grey.
+- **Outcome:** in forms the button can be pressed and the empty field answers. Where nothing can be done yet, the reason stands beside the button. A field with only spaces needs its own check, because the browser accepts it as filled.
+- **Do this:** search your code for `disabled`. Keep it for work under way. For the rest, ask what a person sees who doesn't know why.

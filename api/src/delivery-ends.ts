@@ -42,6 +42,18 @@ export async function endDeliveriesOf(q: Queryable, scopeId: string, people: str
   if (r.rowCount) await endEmpty(q, scopeId)
 }
 
+/** How many live client pages show each of these files as their logo, for those on at least one. */
+export async function logosOf(q: Queryable, scopeId: string, fileIds: string[]) {
+  if (!fileIds.length) return new Map<string, number>()
+  const r = await q.query<{ file_id: string; n: number }>(
+    `SELECT p.logo_file_id AS file_id, count(*)::int AS n FROM client_page p
+     WHERE p.scope_id = $1 AND p.logo_file_id = ANY($2::uuid[]) AND p.revoked_at IS NULL AND p.expires_at > now()
+     GROUP BY p.logo_file_id`,
+    [scopeId, fileIds],
+  )
+  return new Map(r.rows.map((x) => [x.file_id, x.n]))
+}
+
 /** How many live deliveries hold each of these files, for those in at least one. */
 export async function deliveriesHolding(q: Queryable, scopeId: string, fileIds: string[]) {
   if (!fileIds.length) return new Map<string, number>()

@@ -1,6 +1,6 @@
 # DonLoft experience audit
 
-**One continuing list. Next free number: DL-024.** A number is never changed or reused. A finding is not removed when it is fixed.
+**One continuing list. Next free number: DL-028.** A number is never changed or reused. A finding is not removed when it is fixed.
 
 - **S1** Someone could be misled about who can open their file, lose it, or be unable to finish. Blocks a release.
 - **S2** The task works only with effort, luck or a workaround. Repair it, or write down why not.
@@ -30,17 +30,22 @@
 | DL-015 | S4 | Fixed | Some dates were British for everyone and others followed the device | They follow the device. Operations, for DonLoft's staff, keeps British dates | |
 | DL-016 | S2 | Unknown | No one has used DonLoft with a screen reader | A person does the worked case with VoiceOver, NVDA and TalkBack | Before real users |
 | DL-017 | S2 | Unknown | No one has checked real phones. Safari's engine passes the main journeys, which is not the same | The worked case on an iPhone and a low-cost Android phone | Before real users |
-| DL-018 | S2 | Unknown | No one outside the project has been watched using DonLoft. Whether people understand "Withdraw" or "waiting for a device" is a guess | Five people share and take back a file without help. Count who believes that it ended when it had not | Before real users |
+| DL-018 | S2 | Unknown | No one outside the project has been watched using DonLoft. Whether people understand "Withdraw" or "waiting for a device" is a guess | Five people share and take back a file without help. Count who believes that it ended when it had not. Then let them look around without a task or an explanation, and write down where they stop | Before real users |
 | DL-019 | S3 | Open | The text is English only | A decision on languages. Owner: DonLoft's owner | A market is chosen |
 | DL-020 | S3 | Unknown | How long pages take on a real phone and connection | Measure on staging, then set limits in the standard | Real people arrive |
 | DL-021 | S2 | Open | A person who leaves an organization is noticed when they next use DonLoft. Review links they made stay open until then, or until a manager removes them | A message from AccessLobby when membership ends. Owner of the message: AccessLobby | AccessLobby sends it |
 | DL-022 | S3 | Fixed | A small picture was drawn from the whole file, and a photo over 8 MB showed none | Lists take the sizes the server makes. `tests/pictures.test.ts`, `tests/e2e/stability.mjs`, `api/tests/media.test.ts` | A new kind of link or share |
 | DL-023 | S2 | Fixed | Someone opening a link with a bad connection was told that it had expired or been withdrawn. A collection or file request stayed on "Opening link…" for ever | `tests/e2e/withdrawal.mjs` | A new kind of link |
+| DL-024 | S2 | Fixed | The logo of a client page disappeared for the client when its file went to Trash, was marked as sensitive, was blocked or went into a department. Its owner was not told | `api/tests/client-pages.test.ts`, `tests/logos.test.ts`, `tests/e2e/client-page.mjs` | A file can be used in a new place |
+| DL-025 | S2 | Fixed | A logo, or a file for an app, had to be chosen by its name. Two of the three lists took no upload | `tests/e2e/client-page.mjs`, `tests/e2e/apps.mjs` | A new list to choose a file from |
+| DL-026 | S3 | Fixed | Grey buttons in 16 forms did not say what was missing, also for a client asking for changes | `tests/e2e/client-approval.mjs` for that one. The others were read in the code | A new form |
+| DL-027 | S3 | Fixed | A picture the browser cannot draw left an empty square | `tests/e2e/client-page.mjs` | A new kind of picture |
 
 ## History
 
 | Date | What was done | Limits |
 | --- | --- | --- |
+| 31 December 2026 | Every list to choose a file from, every button that can be grey, every small picture and every menu, read in the code. Repairs seen in Chromium at 1280, 390 and 320 pixels | Not staging, not a real phone, no participants |
 | 24 December 2026 | First audit, of `1fc50fe` and then of the fixes, in Chromium at 1280 and 390 pixels, against the real API with test sign-in | Not staging signed in, not a real phone or screen reader, no participants. Demo-only pages were not audited |
 
 Earlier page-by-page work is in [page checks](../31-page-checks.md). Faults that people do not meet directly are in [known issues](../knowledge/KNOWN_ISSUES_AND_TECHNICAL_DEBT.md).

@@ -143,6 +143,17 @@ test('the logo is a picture of the sender, and leaves the page when the file may
   assert.deepEqual(code(await o.call('POST', '/client-pages', { name: 'A', sender: 'B', days: 30, logo: { itemId: text.id, versionId: text.versionId } })), [400, 'not_a_logo'])
   const page = await o.page({ logo })
   const v = visitor()
+  // The owner is told what the file is used for before it goes, and when the client does not see it.
+  assert.equal((await o.ok('GET', `/items/${png.id}`)).clientLogos, 1)
+  assert.equal((await o.ok('GET', `/items/${text.id}`)).clientLogos, undefined)
+  assert.equal(page.logoHidden, undefined)
+  const block = await call('staff', 'POST', '/v1/operator/takedowns', {
+    kind: 'file', workspaceId: o.S.split('/').pop(), targetId: png.id, reason: 'copyright', message: 'Not yours.',
+  })
+  assert.equal(block.statusCode, 201, block.body)
+  assert.deepEqual([(await v.go('GET', page.token)).json().logo, (await o.ok('GET', '/client-pages')).items[0].logoHidden], [false, true])
+  await t.db.query('UPDATE takedown SET lifted_at = now() WHERE target_id = $1', [png.id])
+  assert.equal((await o.ok('GET', '/client-pages')).items[0].logoHidden, undefined)
   assert.equal((await v.go('GET', page.token)).json().logo, true)
   const shown = await v.go('GET', page.token, '/logo')
   assert.equal(shown.statusCode, 200, shown.body)
@@ -153,6 +164,7 @@ test('the logo is a picture of the sender, and leaves the page when the file may
   await o.ok('POST', `/items/${png.id}/versions/remove`, { keepLatest: 1, expectedVersions: 1 })
   assert.equal((await v.go('GET', page.token, '/logo')).statusCode, 200)
   await o.trash(png.id)
+  assert.equal((await o.ok('GET', '/client-pages')).items[0].logo, undefined)
   assert.equal((await v.go('GET', page.token)).json().logo, false)
   assert.equal((await v.go('GET', page.token, '/logo')).statusCode, 404)
   const trashed = await o.call('POST', '/client-pages', { name: 'A', sender: 'B', days: 30, logo })

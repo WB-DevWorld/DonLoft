@@ -159,7 +159,12 @@ try {
   await fits(kofi, 'answering')
   await accessible(kofi, 'answering')
   await box.getByLabel('Your name').fill('Kofi Mensah')
-  assert.ok(await box.getByRole('button', { name: 'Send request' }).isDisabled(), 'needs words')
+  // Without words it says what is missing, instead of a grey button that says nothing.
+  await box.getByRole('button', { name: 'Send request' }).click()
+  assert.ok(await box.getByLabel('What should change?').evaluate((x) => x.validity.valueMissing))
+  await box.getByLabel('What should change?').fill('  ')
+  await box.getByRole('button', { name: 'Send request' }).click()
+  await box.getByText('Write what should change.').waitFor()
   await box.getByLabel('What should change?').fill('A darker blue, please')
   await kofi.route('**/answers', (r) => r.abort())
   await box.getByRole('button', { name: 'Send request' }).click()

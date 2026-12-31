@@ -89,6 +89,8 @@ export type Item = {
   appUses?: AppUse[]
   /** How many links with several files hold it now. */
   sent?: number
+  /** How many client pages show it as their logo now. */
+  logos?: number
   note?: string
   /** What DonLoft's staff say about blocking it from being shared. */
   takenDown?: import('./api').Blocked

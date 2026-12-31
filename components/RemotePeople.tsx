@@ -254,7 +254,7 @@ export default function RemotePeople({ session, entry, item, department, notify,
             value={label}
             onChange={(e) => setLabel(e.target.value)}
           />
-          <button className="btn primary" disabled={busy || (!anyone && !label.trim())}>
+          <button className="btn primary" disabled={busy}>
             {!anyone && session.sendsEmail ? 'Send invitation' : 'Create link'}
           </button>
         </form>
