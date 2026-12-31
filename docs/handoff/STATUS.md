@@ -2,7 +2,7 @@
 
 **Live copy: [on the working branch](https://github.com/WB-DevWorld/DonLoft/blob/claude/project-thread-95hy5z/docs/handoff/STATUS.md)**, updated every 15 minutes while work is under way. `main` gets a copy with each merge.
 
-**Updated: 31 December 2026, 15:53 UTC** · main `67a380d`
+**Updated: 31 December 2026, 16:16 UTC** · main `67a380d`
 
 **Opening day: not set. DonLoft opens on its own and no longer waits for the shops** (the owner's answer on 28 December, 09:13 UTC). It gets a date once the web address, server, storage keys, company details and the owner's signed-in test are done; see [Blocked on the owner](#blocked-on-the-owner).
 
@@ -32,7 +32,8 @@ On 24 December, 08:33 UTC, the owner asked for everything in ten design document
 | Work | State |
 | --- | --- |
 | Audit of the whole project | Asked by the owner on 31 December, 15:53 UTC: business, technology and decisions compared with each other, documents only. New features and design changes wait for it |
-| Speed of every main step | Targets: main content within 2.5 seconds, a sign within 0.2 seconds of a press, its result within about 1 second, 2 at most. Being measured on a test machine |
+| Speed of every main step | Targets: main content within 2.5 seconds, a sign within 0.2 seconds of a press, its result within about 1 second, 2 at most. Measured on a test machine on 31 December: most steps meet them. The repairs for the rest are begun and wait for the audit |
+| A decision register and a page of requirements | [167](https://github.com/WB-DevWorld/DonLoft/pull/167): documents only, goes with the next build |
 | iPhone photos and HEVC video, off by default | [132](https://github.com/WB-DevWorld/DonLoft/pull/132): waits for the owner's answer on the licence |
 
 ### Signed-in check of staging
@@ -155,7 +156,7 @@ Main branches read on 29 December, 01:32 UTC, with the Medusa, ERPNext and Tool 
 | [CETECH_Medusa](https://github.com/WB-DevWorld/CETECH_Medusa/blob/claude/project-thread-vemhgr/docs/handover/LAUNCH-STATUS.md) | `78196ec` | Refuses product pictures and documents in its own admin since 28 December. Its record says the owner moved the opening of the Matlao and CETECH shops to Monday 28 December (17:21 UTC, 24 December); On 26 December its record changed: neither shop opens on Monday, and the new date is not set. DonLoft no longer waits for them (the owner, 28 December). The shop launches on three new production servers, which are set up and passed their crash tests; the shop itself is not open yet. Asks nothing of DonLoft. |
 | [ERPNext](https://github.com/WB-DevWorld/CETECH-ERPNext/blob/claude/launch-status/docs/status/LAUNCH_STATUS.md), commerce bridge, PIM | `1c4f722`, `e199521`, `cd87f9d` | Shop launch. Product pictures now go to their own shared picture store on Cloudflare R2, not to DonLoft. No dependency found. |
 | [Tool Tracker](https://github.com/WB-DevWorld/Tool-Tracker/blob/claude/project-thread-7tqevz/docs/handoff/LAUNCH-STATUS.md) | `d8d6e73` | By its own record, the owner signed in to its staging with AccessLobby at 13:04 UTC on 24 December, and it worked. Its file attachments through DonLoft are merged, off until connected, and not part of its launch. Next for DonLoft: its registration as a service, then the connection on our Developers page. |
-| POII, Monitoring-Stack | `0c41042`, `5b125fa` | No dependency found. Can now warn when a backup at Backblaze is missing; useful once production runs ([how](../ops/production-storage.md#backups-every-hour)). Monitoring does not watch DonLoft. |
+| POII, Monitoring-Stack | `0c41042`, `5b125fa` | No dependency found. Can now warn when a backup at Backblaze is missing; useful once production runs ([how](../ops/production-storage.md#backups-every-hour)). Its monitoring asks staging's `/health` every 30 seconds since 27 December, and emails the owner after 2 minutes without a correct answer. |
 
 **Dependencies: what DonLoft needs from others**
 
@@ -171,6 +172,7 @@ Main branches read on 29 December, 01:32 UTC, with the Medusa, ERPNext and Tool 
 
 ## Update log
 
+- 31 December, 16:16 UTC: Corrected here: the teams' monitoring does watch DonLoft's staging, since 27 December. The full measurements for speed are done; the repairs wait for the audit. [167](https://github.com/WB-DevWorld/DonLoft/pull/167), documents only, goes with the next build.
 - 31 December, 15:53 UTC: The owner asked for a full, read-only audit of the project (15:53 UTC), with one lasting knowledge base as its result. Until it is far enough, no new features and no design changes are started or merged; this record and the checks go on.
 - 31 December, 15:32 UTC: The owner wants every main step to be fast, not only the opening: a separate piece of work now times 22 steps on a slow phone connection and repairs what is too slow. ERPNext's update on staging is done (15:08, 17.5 GiB free), Tool Tracker is next.
 - 31 December, 14:41 UTC: [165](https://github.com/WB-DevWorld/DonLoft/pull/165), which holds 166, merged at 14:33 as `67a380d` and live on staging; the outside check passed all eleven points at 14:39. The server's free disk space can now be read without signing in to it.
@@ -180,7 +182,6 @@ Main branches read on 29 December, 01:32 UTC, with the Medusa, ERPNext and Tool 
 - 30 December, 20:40 UTC: Matlao's warning was true for DonLoft: when the API is told to stop, an answer under way kept it open until it was ended by force. Repaired and tested (all 537 API tests, and the real program stops after 6 seconds with a request that never ends). It goes out with the next release.
 - 30 December, 19:35 UTC: A failed restore now says when it could not reach the database; it said nothing before. The backup tests pass; it goes out with the next release. The shared staging server stays quiet until the shops have opened. The outside check passed again at 17:01.
 - 30 December, 14:33 UTC: The outside check of staging passed all eleven points again at 14:33. AccessLobby moved today's short maintenance of its production from 09:30 to later today, or to after the shops' opening.
-- 30 December, 02:54 UTC: Release 164 is on staging as `1c36f59`, and the outside check passed all eleven points at 02:53. The teams' monitoring has the new address that says whether backups run. DonLoft builds nothing more on staging before the shops' opening on 31 December.
 
 ## How this file is updated
 
