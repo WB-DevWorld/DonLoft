@@ -694,17 +694,19 @@ offsite() {
   else echo ok; fi
 }
 
-# Times, counts and pass/fail only: this file is served without a password.
+# Times, counts and pass/fail only: this file is served without a password. freeGiB is the disk that
+# holds the backups; Docker keeps images there too, so it says whether the next build has room.
 publish() {
   [ -d "$STATUS" ] || return 0
   status=failing
   # A day's grace, so a check that is merely due is not a failure.
   if fresh && ! older "$DIR/LAST_RESTORE_CHECK" "$((CHECK_INTERVAL + 86400))"; then status=ok; fi
   [ "$(offsite)" != failing ] || status=failing
-  printf '{"status":"%s","at":"%s","lastBackup":"%s","lastRestoreCheck":"%s","kept":%d,"unreadable":%s,"offsite":"%s","lastOffsite":"%s","logsSince":"%s"}\n' "$status" "$(now)" \
+  printf '{"status":"%s","at":"%s","lastBackup":"%s","lastRestoreCheck":"%s","kept":%d,"unreadable":%s,"offsite":"%s","lastOffsite":"%s","logsSince":"%s","freeGiB":%s}\n' "$status" "$(now)" \
     "$(cat "$DIR/LAST_SUCCESS" 2>/dev/null || true)" "$(cat "$DIR/LAST_RESTORE_CHECK" 2>/dev/null || true)" \
     "$(dumps | wc -l)" "$(cat "$DIR/UNREADABLE" 2>/dev/null || echo null)" \
-    "$(offsite)" "$(cat "$DIR/LAST_OFFSITE" 2>/dev/null || true)" "$(cat "$DIR/LOGS_SINCE" 2>/dev/null || true)" >"$STATUS/.backups.json"
+    "$(offsite)" "$(cat "$DIR/LAST_OFFSITE" 2>/dev/null || true)" "$(cat "$DIR/LOGS_SINCE" 2>/dev/null || true)" \
+    "$(df -Pk "$DIR" | awk 'NR == 2 { printf "%.1f", $4 / 1048576 }' | grep . || echo null)" >"$STATUS/.backups.json"
   mv "$STATUS/.backups.json" "$STATUS/backups.json"
 }
 
@@ -768,6 +770,7 @@ case "${1:-loop}" in
         left=$((left - RECORD_INTERVAL))
         "$0" record || log "FAILED: the record of who may open what"
         if [ -n "${BACKUP_S3_BUCKET:-}" ]; then offsite.sh record || log "FAILED: copy of the record of access off the server"; fi
+        publish
       done
       sleep "$left"
     done

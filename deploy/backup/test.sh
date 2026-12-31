@@ -71,6 +71,7 @@ rm "$BACKUP_DIR/UNREADABLE"
 loop
 says "restore check passed"
 grep -q '"unreadable":0,"offsite":"off"' "$STATUS_DIR/backups.json" || fail "the count of unreadable backups is published"
+grep -qE '"freeGiB":[0-9]+\.[0-9]\}$' "$STATUS_DIR/backups.json" || fail "the free disk space is published"
 passes "health check" backup.sh fresh
 
 # Access withdrawn after the backup

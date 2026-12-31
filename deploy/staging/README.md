@@ -50,7 +50,7 @@ does not take an extra backup, so many deploys in a day cannot push out the olde
 restores the newest and the oldest into a throwaway PostgreSQL server that exists only inside the
 container. The restored contents must match the fingerprint of every table taken with the backup.
 The live database is only read. `https://SITE_HOST/health/backups` answers without the password
-with times and pass or fail, and the staging smoke test (every 3 hours) opens a GitHub issue when
+with times, pass or fail and the free disk space, and the staging smoke test (every 3 hours) opens a GitHub issue when
 the backup is old, the check failed or the container stopped. CI runs [test.sh](../backup/test.sh),
 which feeds it damaged, cut-off and altered backups, and restores one for real under the app.
 
