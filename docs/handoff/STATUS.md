@@ -2,7 +2,7 @@
 
 **Live copy: [on the working branch](https://github.com/WB-DevWorld/DonLoft/blob/claude/project-thread-95hy5z/docs/handoff/STATUS.md)**, updated every 15 minutes while work is under way. `main` gets a copy with each merge.
 
-**Updated: 31 December 2026, 15:32 UTC** · main `67a380d`
+**Updated: 31 December 2026, 15:53 UTC** · main `67a380d`
 
 **Opening day: not set. DonLoft opens on its own and no longer waits for the shops** (the owner's answer on 28 December, 09:13 UTC). It gets a date once the web address, server, storage keys, company details and the owner's signed-in test are done; see [Blocked on the owner](#blocked-on-the-owner).
 
@@ -31,6 +31,7 @@ On 24 December, 08:33 UTC, the owner asked for everything in ten design document
 
 | Work | State |
 | --- | --- |
+| Audit of the whole project | Asked by the owner on 31 December, 15:53 UTC: business, technology and decisions compared with each other, documents only. New features and design changes wait for it |
 | Speed of every main step | Targets: main content within 2.5 seconds, a sign within 0.2 seconds of a press, its result within about 1 second, 2 at most. Being measured on a test machine |
 | iPhone photos and HEVC video, off by default | [132](https://github.com/WB-DevWorld/DonLoft/pull/132): waits for the owner's answer on the licence |
 
@@ -170,6 +171,7 @@ Main branches read on 29 December, 01:32 UTC, with the Medusa, ERPNext and Tool 
 
 ## Update log
 
+- 31 December, 15:53 UTC: The owner asked for a full, read-only audit of the project (15:53 UTC), with one lasting knowledge base as its result. Until it is far enough, no new features and no design changes are started or merged; this record and the checks go on.
 - 31 December, 15:32 UTC: The owner wants every main step to be fast, not only the opening: a separate piece of work now times 22 steps on a slow phone connection and repairs what is too slow. ERPNext's update on staging is done (15:08, 17.5 GiB free), Tool Tracker is next.
 - 31 December, 14:41 UTC: [165](https://github.com/WB-DevWorld/DonLoft/pull/165), which holds 166, merged at 14:33 as `67a380d` and live on staging; the outside check passed all eleven points at 14:39. The server's free disk space can now be read without signing in to it.
 - 31 December, 14:06 UTC: Both "free" lines stand since 12:49. Matlao's release went first (done 13:46). DonLoft's turn is next and waits for a reading of the server's free space, which no team can take at the moment. The release now also publishes that figure on /health/backups. Staging check at 10:33: eleven of eleven.
@@ -179,7 +181,6 @@ Main branches read on 29 December, 01:32 UTC, with the Medusa, ERPNext and Tool 
 - 30 December, 19:35 UTC: A failed restore now says when it could not reach the database; it said nothing before. The backup tests pass; it goes out with the next release. The shared staging server stays quiet until the shops have opened. The outside check passed again at 17:01.
 - 30 December, 14:33 UTC: The outside check of staging passed all eleven points again at 14:33. AccessLobby moved today's short maintenance of its production from 09:30 to later today, or to after the shops' opening.
 - 30 December, 02:54 UTC: Release 164 is on staging as `1c36f59`, and the outside check passed all eleven points at 02:53. The teams' monitoring has the new address that says whether backups run. DonLoft builds nothing more on staging before the shops' opening on 31 December.
-- 29 December, 20:33 UTC: AccessLobby gave DonLoft a turn on staging for 30 December, after Medusa and Matlao. From Matlao's lesson: the API closed idle connections too early, repaired in 164, whose full checks now run again.
 
 ## How this file is updated
 
