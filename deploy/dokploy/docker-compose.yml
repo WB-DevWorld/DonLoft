@@ -1,4 +1,4 @@
-# Release 1c36f5983eb32a0a4eac6f2737d46aebdc05f0da. Written by deploy/release/release.mjs: do not edit.
+# Release 67a380d08a3333f0028363c18862b328d036344e. Written by deploy/release/release.mjs: do not edit.
 # DonLoft staging as a Dokploy "Docker Compose" service.
 #
 # Dokploy settings:
@@ -33,7 +33,7 @@ services:
       retries: 20
 
   api:
-    image: ghcr.io/wb-devworld/donloft@sha256:47289948758d048c0ec9cb02b3727369df1b42c8544c41b3cbcaadac770ac141
+    image: ghcr.io/wb-devworld/donloft@sha256:cc3d6d53843925cb592985afb098561ffb949b197437a026ffdecf011f01f738
     restart: unless-stopped
     logging: *logging
     depends_on:
@@ -91,7 +91,7 @@ services:
   # Nightly database dumps into the `backups` volume (deploy/backup/backup.sh), newest 14 kept,
   # and a weekly restore of the newest and oldest into a throwaway server inside this container.
   backup:
-    image: ghcr.io/wb-devworld/donloft@sha256:400f55ad677ace4bfbb7c371b2ef6804cdb2b0d5fafbb37565c3ad8330a8ebf2
+    image: ghcr.io/wb-devworld/donloft@sha256:21dea59aeb93e4d530981488bb9e7a653046456293e81067dbd6308fb79a11fe
     restart: unless-stopped
     logging: *logging
     depends_on:
@@ -130,7 +130,7 @@ services:
     profiles: [documents]
 
   web:
-    image: ghcr.io/wb-devworld/donloft@sha256:dd6c1702a81e2d33887738528add4ffd807ba7d58e1b0f76e4c46c1f4e5b3bbc
+    image: ghcr.io/wb-devworld/donloft@sha256:5ce9709030f623ad8e3d1d097da5c1d075b6e7945fcd0fec7b007f16a50c6fcb
     restart: unless-stopped
     logging: *logging
     depends_on:
@@ -153,8 +153,8 @@ services:
 
   # Saves the database before this release touches it. If that fails, the API does not start.
   before-update:
-    image: ghcr.io/wb-devworld/donloft@sha256:400f55ad677ace4bfbb7c371b2ef6804cdb2b0d5fafbb37565c3ad8330a8ebf2
-    command: [before-update, '1c36f5983eb32a0a4eac6f2737d46aebdc05f0da']
+    image: ghcr.io/wb-devworld/donloft@sha256:21dea59aeb93e4d530981488bb9e7a653046456293e81067dbd6308fb79a11fe
+    command: [before-update, '67a380d08a3333f0028363c18862b328d036344e']
     logging: *logging
     depends_on:
       db:
