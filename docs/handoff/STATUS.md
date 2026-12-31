@@ -2,7 +2,7 @@
 
 **Live copy: [on the working branch](https://github.com/WB-DevWorld/DonLoft/blob/claude/project-thread-95hy5z/docs/handoff/STATUS.md)**, updated every 15 minutes while work is under way. `main` gets a copy with each merge.
 
-**Updated: 31 December 2026, 14:41 UTC** · main `67a380d`
+**Updated: 31 December 2026, 15:32 UTC** · main `67a380d`
 
 **Opening day: not set. DonLoft opens on its own and no longer waits for the shops** (the owner's answer on 28 December, 09:13 UTC). It gets a date once the web address, server, storage keys, company details and the owner's signed-in test are done; see [Blocked on the owner](#blocked-on-the-owner).
 
@@ -31,6 +31,7 @@ On 24 December, 08:33 UTC, the owner asked for everything in ten design document
 
 | Work | State |
 | --- | --- |
+| Speed of every main step | Targets: main content within 2.5 seconds, a sign within 0.2 seconds of a press, its result within about 1 second, 2 at most. Being measured on a test machine |
 | iPhone photos and HEVC video, off by default | [132](https://github.com/WB-DevWorld/DonLoft/pull/132): waits for the owner's answer on the licence |
 
 ### Signed-in check of staging
@@ -150,8 +151,8 @@ Main branches read on 29 December, 01:32 UTC, with the Medusa, ERPNext and Tool 
 | --- | --- | --- |
 | AccessLobby | `bb92267` | Guests and suppliers of an organization now have an end date; DonLoft asks AccessLobby who belongs to a team, so an ended guest loses the team. Also offers 12-hour session receipts and one chosen organization per app (memberships v0.3). A move of its production to three servers is prepared, not installed. Its production runs `79b9883`, with v0.3, since 28 December, 15:11 UTC (their word). |
 | Matlao (ContentDomains) | `6a52388` | Now has code to take plan payments through Medusa. Uses its own media storage. No DonLoft dependency for the launch. |
-| [CETECH_Medusa](https://github.com/WB-DevWorld/CETECH_Medusa/blob/claude/project-thread-vemhgr/docs/handover/LAUNCH-STATUS.md) | `d40421a` | Refuses product pictures and documents in its own admin since 28 December. Its record says the owner moved the opening of the Matlao and CETECH shops to Monday 28 December (17:21 UTC, 24 December); On 26 December its record changed: neither shop opens on Monday, and the new date is not set. DonLoft no longer waits for them (the owner, 28 December). The shop launches on three new production servers, which are set up and passed their crash tests; the shop itself is not open yet. Asks nothing of DonLoft. |
-| [ERPNext](https://github.com/WB-DevWorld/CETECH-ERPNext/blob/claude/launch-status/docs/status/LAUNCH_STATUS.md), commerce bridge, PIM | `4158c5e`, `0628a36`, `69c8235` | Shop launch. Product pictures now go to their own shared picture store on Cloudflare R2, not to DonLoft. No dependency found. |
+| [CETECH_Medusa](https://github.com/WB-DevWorld/CETECH_Medusa/blob/claude/project-thread-vemhgr/docs/handover/LAUNCH-STATUS.md) | `78196ec` | Refuses product pictures and documents in its own admin since 28 December. Its record says the owner moved the opening of the Matlao and CETECH shops to Monday 28 December (17:21 UTC, 24 December); On 26 December its record changed: neither shop opens on Monday, and the new date is not set. DonLoft no longer waits for them (the owner, 28 December). The shop launches on three new production servers, which are set up and passed their crash tests; the shop itself is not open yet. Asks nothing of DonLoft. |
+| [ERPNext](https://github.com/WB-DevWorld/CETECH-ERPNext/blob/claude/launch-status/docs/status/LAUNCH_STATUS.md), commerce bridge, PIM | `1c4f722`, `e199521`, `cd87f9d` | Shop launch. Product pictures now go to their own shared picture store on Cloudflare R2, not to DonLoft. No dependency found. |
 | [Tool Tracker](https://github.com/WB-DevWorld/Tool-Tracker/blob/claude/project-thread-7tqevz/docs/handoff/LAUNCH-STATUS.md) | `d8d6e73` | By its own record, the owner signed in to its staging with AccessLobby at 13:04 UTC on 24 December, and it worked. Its file attachments through DonLoft are merged, off until connected, and not part of its launch. Next for DonLoft: its registration as a service, then the connection on our Developers page. |
 | POII, Monitoring-Stack | `0c41042`, `5b125fa` | No dependency found. Can now warn when a backup at Backblaze is missing; useful once production runs ([how](../ops/production-storage.md#backups-every-hour)). Monitoring does not watch DonLoft. |
 
@@ -169,6 +170,7 @@ Main branches read on 29 December, 01:32 UTC, with the Medusa, ERPNext and Tool 
 
 ## Update log
 
+- 31 December, 15:32 UTC: The owner wants every main step to be fast, not only the opening: a separate piece of work now times 22 steps on a slow phone connection and repairs what is too slow. ERPNext's update on staging is done (15:08, 17.5 GiB free), Tool Tracker is next.
 - 31 December, 14:41 UTC: [165](https://github.com/WB-DevWorld/DonLoft/pull/165), which holds 166, merged at 14:33 as `67a380d` and live on staging; the outside check passed all eleven points at 14:39. The server's free disk space can now be read without signing in to it.
 - 31 December, 14:06 UTC: Both "free" lines stand since 12:49. Matlao's release went first (done 13:46). DonLoft's turn is next and waits for a reading of the server's free space, which no team can take at the moment. The release now also publishes that figure on /health/backups. Staging check at 10:33: eleven of eleven.
 - 31 December, 09:22 UTC: The next release holds 165 and 166 together, so staging builds only once: all 537 API tests and 293 web tests passed on the joined code, and GitHub's full checks run on it. The outside check of staging passed at 06:25. DonLoft has the first turn after the shops' opening.
@@ -178,7 +180,6 @@ Main branches read on 29 December, 01:32 UTC, with the Medusa, ERPNext and Tool 
 - 30 December, 14:33 UTC: The outside check of staging passed all eleven points again at 14:33. AccessLobby moved today's short maintenance of its production from 09:30 to later today, or to after the shops' opening.
 - 30 December, 02:54 UTC: Release 164 is on staging as `1c36f59`, and the outside check passed all eleven points at 02:53. The teams' monitoring has the new address that says whether backups run. DonLoft builds nothing more on staging before the shops' opening on 31 December.
 - 29 December, 20:33 UTC: AccessLobby gave DonLoft a turn on staging for 30 December, after Medusa and Matlao. From Matlao's lesson: the API closed idle connections too early, repaired in 164, whose full checks now run again.
-- 29 December, 19:38 UTC: a small release is prepared for 30 December. Matlao says its live site moved to its own servers at 18:56. AccessLobby's production is away for about a minute on 30 December at 09:30.
 
 ## How this file is updated
 
