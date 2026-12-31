@@ -87,7 +87,7 @@ export default function ClientPage({
   return (
     <div className="dlv client-page">
       <header>
-        {logo && <img src={logo} alt="" />}
+        {logo && <img src={logo} alt="" onError={() => setLogo('')} />}
         <strong>{page.sender}</strong>
       </header>
       <main>

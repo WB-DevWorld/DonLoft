@@ -353,6 +353,16 @@ export function Collections({ items, space, collections, save, notify, saving, s
       x.name.toLowerCase().includes(query.trim().toLowerCase()),
     )
     const ready = !!draft.title.trim() && !!draft.pins.length && !missing && !stale
+    // Beside a button that cannot be pressed stands what it waits for.
+    const lacks = missing
+      ? 'Remove the files that are no longer available. Then you can save or publish.'
+      : !draft.title.trim() && !draft.pins.length
+        ? 'Add a title to save a draft. To publish, choose files too.'
+        : !draft.title.trim()
+          ? 'Add a title to save or publish.'
+          : !draft.pins.length
+            ? 'Choose at least one file to publish.'
+            : ''
     const remove = (id: string) => change({ pins: draft.pins.filter((p) => p.itemId !== id) })
     const move = (i: number, direction: number) => {
       const pins = draft.pins.slice()
@@ -399,6 +409,7 @@ export function Collections({ items, space, collections, save, notify, saving, s
             {error}
           </p>
         )}
+        {!stale && !preview && lacks && <p role="status">{lacks}</p>}
         {stale ? (
           <p role="alert">
             This collection changed in another tab. Cancel changes and reopen the collection.

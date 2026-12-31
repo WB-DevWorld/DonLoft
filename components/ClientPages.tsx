@@ -4,26 +4,29 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { BookUser, Plus } from 'lucide-react'
 import { noAnswer, type ClientPageInfo, type SentDelivery } from '../lib/api'
-import { category } from '../lib/model'
 import type { RemoteSession } from '../lib/remote'
 import type { FileRequest } from '../lib/requests'
 import { latest, type Item } from '../lib/types'
 import { LocalLink } from './Actions'
+import { firstLogo, LogoPicker, SAME } from './LogoPicker'
 import { Modal } from './Visual'
 import './client-page.css'
 
 const day = (iso: string) =>
   new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })
-const LOGOS = ['image/png', 'image/jpeg', 'image/webp']
 
 type Props = {
   session: RemoteSession
   requests: FileRequest[]
   items: Item[]
+  /** Save a file in Private and answer with its ID. */
+  upload: (file: File) => Promise<string>
+  /** What a file is used for has changed. */
+  changed: () => void
   notify: (message: string) => void
 }
 
-export default function ClientPages({ session, requests, items, notify }: Props) {
+export default function ClientPages({ session, requests, items, upload, changed, notify }: Props) {
   const { api, scope } = session
   const [pages, setPages] = useState<ClientPageInfo[]>()
   const [sent, setSent] = useState<SentDelivery[]>([])
@@ -100,7 +103,14 @@ export default function ClientPages({ session, requests, items, notify }: Props)
           <p>
             From {p.sender} · Open until {day(p.expiresAt)}
             {p.hasPassword && ' · Password'}
+            {!p.logo && ' · No logo'}
           </p>
+          {p.logoHidden && (
+            <p role="status">
+              <strong>Your client does not see the logo now.</strong> Its file is blocked, still
+              being checked, or in a department. Choose another under Change.
+            </p>
+          )}
           {p.takenDown ? (
             <p role="status">{p.takenDown.message}</p>
           ) : (
@@ -174,10 +184,7 @@ export default function ClientPages({ session, requests, items, notify }: Props)
           page={editing === 'new' ? undefined : editing}
           last={pages?.[0]}
           me={session.name}
-          pictures={items.filter(
-            (x) =>
-              !x.folder && !x.trash && category(x) === 'Images' && LOGOS.includes(latest(x)!.mime),
-          )}
+          {...{ items, upload }}
           close={() => edit(undefined)}
           save={async (body, key) => {
             const was = editing === 'new' ? undefined : editing
@@ -195,6 +202,7 @@ export default function ClientPages({ session, requests, items, notify }: Props)
                 ))
             notify(was ? 'Changed the page for ' + body.name : 'Made a page for ' + body.name)
             edit(undefined)
+            changed()
             await load()
           }}
         />
@@ -213,7 +221,8 @@ export default function ClientPages({ session, requests, items, notify }: Props)
               className="btn primary"
               disabled={busy}
               onClick={async () => {
-                await act(() => api.endClientPage(scope, ending.id), 'Withdrew the page')
+                if (await act(() => api.endClientPage(scope, ending.id), 'Withdrew the page'))
+                  changed()
                 end(undefined)
               }}
             >
@@ -252,6 +261,7 @@ function AddThing({
       <label>
         Put on this page
         <select
+          required
           aria-label={'Put on the page for ' + page.name}
           value={chosen ? id : ''}
           onChange={(e) => pick(e.target.value)}
@@ -271,7 +281,7 @@ function AddThing({
           })}
         </select>
       </label>
-      <button className="btn" disabled={busy || !chosen}>
+      <button className="btn" disabled={busy}>
         Add
       </button>
     </form>
@@ -290,7 +300,8 @@ function PageForm({
   page,
   last,
   me,
-  pictures,
+  items,
+  upload,
   save,
   close,
 }: {
@@ -298,7 +309,8 @@ function PageForm({
   /** The page made last: its sender and logo are the best first guess. */
   last?: ClientPageInfo
   me: string
-  pictures: Item[]
+  items: Item[]
+  upload: (file: File) => Promise<string>
   save: (body: Body, key: string) => Promise<void>
   close: () => void
 }) {
@@ -310,16 +322,26 @@ function PageForm({
   const [password, setPassword] = useState('')
   const [open, setOpen] = useState(false)
   const tried = useRef<{ what: string; key: string }>(undefined)
-  // What the page has already stays a choice, although the picture may not be in this list.
-  const [logo, setLogo] = useState(from?.logo?.itemId ?? '')
+  // What the page has already stays a choice. A new page does not start with one that is not shown.
+  const [first] = useState(() =>
+    firstLogo(items, page || !last?.logoHidden ? from?.logo : undefined),
+  )
+  const [logo, setLogo] = useState(first.value)
+  const [uploading, setUploading] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   async function submit(e: React.FormEvent) {
     e.preventDefault()
     setBusy(true)
     setError('')
-    const picture = pictures.find((x) => x.id === logo)
-    const same = logo && logo === from?.logo?.itemId
+    const picture = items.find((x) => x.id === logo)
+    const wanted = picture
+      ? { itemId: picture.id, versionId: latest(picture)!.id }
+      : logo === SAME
+        ? from!.logo!
+        : null
+    // Left as it is, it is not sent: the rest can change while its file may not be shown.
+    const same = !!page && (page.logo?.versionId ?? null) === (wanted?.versionId ?? null)
     try {
       const body: Body = {
         name: name.trim(),
@@ -327,11 +349,7 @@ function PageForm({
         message: message.trim(),
         ...(days ? { days: Number(days) as Body['days'] } : {}),
         ...(open ? { password: null } : password ? { password } : {}),
-        logo: same
-          ? from.logo
-          : picture
-            ? { itemId: picture.id, versionId: latest(picture)!.id }
-            : null,
+        ...(same ? {} : { logo: wanted }),
       }
       // A second try of the same form is the same page.
       const what = JSON.stringify(body)
@@ -350,6 +368,7 @@ function PageForm({
           <input
             autoFocus
             required
+            pattern=".*\S.*"
             maxLength={80}
             autoComplete="off"
             value={name}
@@ -360,29 +379,20 @@ function PageForm({
           Your name or business
           <input
             required
+            pattern=".*\S.*"
             maxLength={80}
             autoComplete="organization"
             value={sender}
             onChange={(e) => setSender(e.target.value)}
           />
         </label>
-        <label>
-          Logo
-          <select value={logo} onChange={(e) => setLogo(e.target.value)}>
-            <option value="">No logo</option>
-            {from?.logo && !pictures.some((x) => x.id === from.logo!.itemId) && (
-              <option value={from.logo.itemId}>The logo used before</option>
-            )}
-            {pictures.map((x) => (
-              <option key={x.id} value={x.id}>
-                {x.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <p>
-          PNG, JPEG and WebP pictures from your files. Upload your logo first if it is not here.
-        </p>
+        <LogoPicker
+          {...{ items, upload }}
+          now={first.now}
+          value={logo}
+          change={setLogo}
+          busy={setUploading}
+        />
         <label>
           Message (optional)
           <input
@@ -431,7 +441,7 @@ function PageForm({
           <button type="button" className="btn" onClick={close}>
             Cancel
           </button>
-          <button className="btn primary" disabled={busy || !name.trim() || !sender.trim()}>
+          <button className="btn primary" disabled={busy || uploading}>
             {busy ? 'Saving…' : page ? 'Save changes' : 'Make page'}
           </button>
         </footer>

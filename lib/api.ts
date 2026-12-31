@@ -105,6 +105,8 @@ export interface ClientPageInfo {
   expiresAt: string
   hasPassword: boolean
   logo?: { itemId: string; versionId: string }
+  /** It is set, but the client does not see it now. */
+  logoHidden?: true
   items: {
     kind: 'delivery' | 'request'
     id: string
@@ -211,6 +213,8 @@ export type Entry = {
   publication?: { id: string; versionId: string; name: string }
   /** How many links with several files hold it now. */
   deliveries?: number
+  /** How many live client pages show it as their logo. */
+  clientLogos?: number
   /** Set while DonLoft's staff block it from being shared. */
   takenDown?: Blocked
   /** Apps that can download it now. */

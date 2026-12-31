@@ -218,6 +218,15 @@ try {
   assert.deepEqual(await app.received(), [])
   await go('home')
   await go('apps')
+  // A file that is not there yet is uploaded in the list, and is then the one being given.
+  await page.click('button:has-text("Choose a file")')
+  await page.setInputFiles('dialog[open] input[type=file]', {
+    name: 'quote.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.from('Quote'),
+  })
+  await page.waitForSelector('dialog[open] form b:has-text("quote.txt")')
+  await page.click('dialog[open] button:has-text("Cancel")')
   await page.click('button:has-text("Choose a file")')
   await page.click('.picker-files button:has-text("receipt.txt")')
   await page.fill('dialog[open] input[maxlength="160"]', 'Receipt for the drill')

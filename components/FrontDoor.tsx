@@ -86,7 +86,7 @@ function LinkPassword({ unlock }: { unlock: (password: string) => Promise<void> 
           />
         </label>
         {error && <p role="alert">{error}</p>}
-        <button className="fbtn" disabled={busy || !password}>
+        <button className="fbtn" disabled={busy}>
           Open link
         </button>
       </form>

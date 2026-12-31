@@ -49,6 +49,7 @@ export function AnswerLink({
   async function submit(e: React.FormEvent) {
     e.preventDefault()
     if (!choice) return
+    if (choice === 'changes' && !note.trim()) return setError('Write what should change.')
     setBusy(true)
     setError('')
     try {
@@ -93,6 +94,7 @@ export function AnswerLink({
             <input
               ref={first}
               required
+              pattern=".*\S.*"
               maxLength={80}
               autoComplete="name"
               value={name}
@@ -118,10 +120,7 @@ export function AnswerLink({
             <button type="button" className={look.line} onClick={() => choose(undefined)}>
               Cancel
             </button>
-            <button
-              className={look.main}
-              disabled={busy || !name.trim() || (choice === 'changes' && !note.trim())}
-            >
+            <button className={look.main} disabled={busy}>
               {busy ? 'Sending…' : choice === 'approved' ? words[about].yes : 'Send request'}
             </button>
           </div>

@@ -119,6 +119,7 @@ function BlockDialog({
   const [error, fail] = useState('')
   async function submit(e: FormEvent) {
     e.preventDefault()
+    if (!message.trim()) return fail('Write what the owner is told.')
     setBusy(true)
     fail('')
     try {
@@ -191,7 +192,7 @@ function BlockDialog({
           <button type="button" className="btn" onClick={close}>
             Cancel
           </button>
-          <button className="btn danger" disabled={busy || !message.trim()}>
+          <button className="btn danger" disabled={busy}>
             {kind === 'workspace' ? 'Suspend workspace' : 'Block ' + targetWords[kind]}
           </button>
         </footer>
@@ -593,13 +594,14 @@ export function Support({ api, notify }: PageProps) {
           <input
             type="search"
             required
+            pattern=".*\S.*"
             aria-label="Link or ID"
             placeholder="Link or ID"
             maxLength={500}
             value={term}
             onChange={(e) => type(e.target.value)}
           />
-          <button className="btn primary" disabled={busy || !term.trim()}>
+          <button className="btn primary" disabled={busy}>
             <Search /> Find
           </button>
         </form>

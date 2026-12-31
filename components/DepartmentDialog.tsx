@@ -2,6 +2,7 @@
 // Connected mode: a folder of a team that only some of its members can open, and who they are.
 import { useEffect, useState } from 'react'
 import type { Department, TeamMember } from '../lib/api'
+import { logoLoss } from '../lib/logos'
 import type { RemoteSession } from '../lib/remote'
 import { Modal } from './Visual'
 import './access-v2.css'
@@ -13,6 +14,7 @@ export default function DepartmentDialog({
   session: { api, scope: open, team },
   scope = team?.scope ?? open,
   folder,
+  logos = 0,
   close,
   done,
 }: {
@@ -20,6 +22,8 @@ export default function DepartmentDialog({
   scope?: string
   /** An existing department or folder. Without it, a new one. */
   folder?: { id: string; name: string }
+  /** How many client pages show a picture in it as their logo. */
+  logos?: number
   close: () => void
   done: (message: string) => void
 }) {
@@ -133,6 +137,8 @@ export default function DepartmentDialog({
           <label className="field">
             Name
             <input
+              required
+              pattern=".*\S.*"
               value={name}
               maxLength={255}
               onChange={(e) => setName(e.target.value)}
@@ -173,6 +179,7 @@ export default function DepartmentDialog({
             and unused invitations they made for its files end too.
           </p>
         )}
+        {folder && people && !was && logos > 0 && <p>{logoLoss(logos)}</p>}
         {losing.length > 0 && (
           <p>
             <strong>{losing.map((m) => m.name).join(', ')}</strong> will lose this folder when you
@@ -194,7 +201,7 @@ export default function DepartmentDialog({
           <button type="button" className="btn" onClick={close}>
             Cancel
           </button>
-          <button className="btn primary" disabled={busy || !people || (!folder && !name.trim())}>
+          <button className="btn primary" disabled={busy || !people}>
             {was ? 'Save' : 'Make department'}
           </button>
         </footer>

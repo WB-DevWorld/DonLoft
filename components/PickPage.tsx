@@ -9,7 +9,8 @@ import { ancestry } from '../lib/model'
 import type { RemoteSession } from '../lib/remote'
 import { bytes, latest, type Item, type Space } from '../lib/types'
 import { TERMS } from './AppsPage'
-import { Choice, Logo, TypeIcon } from './Visual'
+import { Look } from './Look'
+import { Choice, Logo } from './Visual'
 import './pick-page.css'
 
 export default function PickPage({
@@ -260,7 +261,7 @@ export default function PickPage({
                     disabled={!!busy}
                     onChange={() => choose(x.id)}
                   />
-                  <TypeIcon x={x} />
+                  <Look x={x} />
                   <span>
                     {x.name}
                     <small>
@@ -292,6 +293,7 @@ export default function PickPage({
           </p>
         )}
         <p role="status">{busy}</p>
+        {!file && !busy && found.length > 0 && <p>Choose the file {app} may have.</p>}
         {file && (
           <>
             <div className="pick-term">

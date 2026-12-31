@@ -23,6 +23,7 @@ import {
   capacity,
   clean,
 } from '../lib/model'
+import { logoUses } from '../lib/logos'
 import { removeBlob, isRemoteSrc } from '../lib/blobs'
 import { publication, linkItem } from '../lib/access'
 import { useBackCloses, visit } from '../lib/back'
@@ -251,6 +252,9 @@ export default function App() {
       commit,
     } = workspace,
     { mayEdit, mayChange, mayManage, mayExport, viewOnly, suspended, closesAt } = workspace
+  /** For the places that take one file on the spot. Answers with its ID. */
+  const sendToPrivate = (f: File, signal: AbortSignal) =>
+    sendFile(f, { parent: null, path: f.name }, () => {}, signal)
   const items = model.items.filter((x) => x.space === space),
     events = model.events.filter((e) => e.space === space)
   const [start, setStart] = useState('Home')
@@ -1299,7 +1303,7 @@ export default function App() {
           ['personal', label('personal')],
           ...(team ? [['cetech', label('cetech')] as [Space, string]] : []),
         ]}
-        upload={(f, signal) => sendFile(f, { parent: null, path: f.name }, () => {}, signal)}
+        upload={sendToPrivate}
         leave={() => go('home')}
       />
     )
@@ -1761,6 +1765,8 @@ export default function App() {
                     session={remote.current}
                     requests={(model.requests ?? []).filter((r) => r.space === space)}
                     {...{ items, notify }}
+                    upload={(f) => sendToPrivate(f, new AbortController().signal)}
+                    changed={() => void reload().catch(() => {})}
                   />
                 )}
               </>
@@ -1785,6 +1791,7 @@ export default function App() {
                   ask('peer', [x.id])
                 }}
                 changed={() => void reload().catch(() => {})}
+                upload={mayEdit ? sendToPrivate : undefined}
               />
             ) : page === 'Apps' ? (
               <AppsHub
@@ -2025,6 +2032,7 @@ export default function App() {
             session={remote.current}
             entry={entries.current.get(acting[0].id)!}
             item={acting[0]}
+            logos={logoUses(items, [acting[0].id])}
             mayManage={mayManage}
             close={closeAction}
             done={(message) => {
@@ -2038,6 +2046,7 @@ export default function App() {
         <DepartmentDialog
           session={remote.current}
           folder={acting[0]}
+          logos={logoUses(items, [acting[0].id])}
           close={closeAction}
           done={(message) => {
             closeAction()

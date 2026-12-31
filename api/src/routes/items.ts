@@ -31,7 +31,7 @@ import { inScope, textQuery } from '../text-index.ts'
 import { plainWords } from '../words.ts'
 import { handoffsFor } from './handoffs.ts'
 import { linksFor } from './links.ts'
-import { deliveriesHolding } from '../delivery-ends.ts'
+import { deliveriesHolding, logosOf } from '../delivery-ends.ts'
 import { blockedIn } from '../takedown.ts'
 import { commit, reserve } from '../quota.ts'
 import { labelOf } from '../sensitive.ts'
@@ -47,6 +47,8 @@ export async function decorate(q: Queryable, scopeId: string, principalId: strin
     marks.set(id, { ...(marks.get(id) ?? { starred: false, color: null, tags: [] }), handoffs })
   for (const [id, deliveries] of await deliveriesHolding(q, scopeId, ids))
     marks.set(id, { ...(marks.get(id) ?? { starred: false, color: null, tags: [] }), deliveries })
+  for (const [id, clientLogos] of await logosOf(q, scopeId, ids))
+    marks.set(id, { ...(marks.get(id) ?? { starred: false, color: null, tags: [] }), clientLogos })
   for (const [id, takenDown] of await blockedIn(q, scopeId, 'file', ids))
     marks.set(id, { ...(marks.get(id) ?? { starred: false, color: null, tags: [] }), takenDown })
   return marks

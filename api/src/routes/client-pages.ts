@@ -94,7 +94,20 @@ async function itemsOf(q: Queryable, scopeId: string, pageIds: string[]) {
 }
 type ItemRow = Awaited<ReturnType<typeof itemsOf>>[number]
 
-const toPage = (p: Row, items: ItemRow[], blocked?: Blocked) => ({
+/** The pages whose logo the client does not see now: blocked, not known to be safe, or in a department since. */
+async function withoutLogo(q: Queryable, pages: Row[]) {
+  const shown = new Map<string, boolean>()
+  const out = new Set<string>()
+  for (const p of pages) {
+    if (!p.logo_version_id) continue
+    // Most pages of a workspace have the same one.
+    if (!shown.has(p.logo_version_id)) shown.set(p.logo_version_id, !!(await pageLogo(q, p)))
+    if (!shown.get(p.logo_version_id)) out.add(p.id)
+  }
+  return out
+}
+
+const toPage = (p: Row, items: ItemRow[], hidden: Set<string>, blocked?: Blocked) => ({
   id: p.id,
   token: p.token,
   name: p.name,
@@ -105,6 +118,7 @@ const toPage = (p: Row, items: ItemRow[], blocked?: Blocked) => ({
   expiresAt: iso(p.expires_at),
   hasPassword: !!p.password_hash,
   ...(p.logo_file_id ? { logo: { itemId: p.logo_file_id, versionId: p.logo_version_id! } } : {}),
+  ...(hidden.has(p.id) ? { logoHidden: true } : {}),
   items: items
     .filter((x) => x.page_id === p.id)
     .map((x) => ({ kind: x.kind, id: x.id, title: x.title, expiresAt: iso(x.expires_at), live: x.live })),
@@ -166,7 +180,7 @@ export const clientPageRoutes =
       const r = await q.query<Row>(`${PAGES} WHERE p.scope_id = $1 AND p.id = $2 AND ${PAGE_LIVE}`, [scopeId, pageId])
       if (!r.rows[0]) throw notFound()
       const blocked = await blockedIn(q, scopeId, 'client', [pageId])
-      return toPage(r.rows[0], await itemsOf(q, scopeId, [pageId]), blocked.get(pageId))
+      return toPage(r.rows[0], await itemsOf(q, scopeId, [pageId]), await withoutLogo(q, r.rows), blocked.get(pageId))
     }
 
     app.get<{ Params: S }>(ALL, async (req) => {
@@ -177,7 +191,8 @@ export const clientPageRoutes =
         const ids = r.rows.map((p) => p.id)
         const items = await itemsOf(q, scopeId, ids)
         const blocked = await blockedIn(q, scopeId, 'client', ids)
-        return { items: r.rows.map((p) => toPage(p, items, blocked.get(p.id))) }
+        const hidden = await withoutLogo(q, r.rows)
+        return { items: r.rows.map((p) => toPage(p, items, hidden, blocked.get(p.id))) }
       })
     })
 

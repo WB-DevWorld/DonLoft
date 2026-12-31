@@ -29,6 +29,7 @@ import {
 import { Item, bytes, latest, Space, stamp } from '../lib/types'
 import { label, category, ancestry } from '../lib/model'
 import { audience, pinnedNumber } from '../lib/usage'
+import { Look } from './Look'
 import { Thumb, TypeIcon, FolderArt, Modal } from './Visual'
 import { peers } from './peers'
 import './workspace.css'
@@ -451,7 +452,7 @@ export function AppsHub({
           <div className="picker-files">
             {eligible.map((x) => (
               <button key={x.id} onClick={() => choose(x, peer.name)}>
-                <TypeIcon x={x} />
+                <Look x={x} />
                 <span>
                   {x.name}
                   <small>

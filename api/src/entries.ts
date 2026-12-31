@@ -66,6 +66,8 @@ export interface Mark {
   handoffs?: object[]
   /** How many live links with several files hold it (src/deliveries.ts). */
   deliveries?: number
+  /** How many live client pages show it as their logo (src/client-pages.ts). */
+  clientLogos?: number
   /** Set while DonLoft's staff block it (src/takedown.ts). */
   takenDown?: object
 }
@@ -146,6 +148,7 @@ export function toEntry(
     ...(mark?.publication ? { publication: mark.publication } : {}),
     ...(mark?.handoffs ? { handoffs: mark.handoffs } : {}),
     ...(mark?.deliveries ? { deliveries: mark.deliveries } : {}),
+    ...(mark?.clientLogos ? { clientLogos: mark.clientLogos } : {}),
     ...(mark?.takenDown ? { takenDown: mark.takenDown } : {}),
     ...(e.current_version_id ? { versionId: e.current_version_id } : {}),
     ...(e.byte_length != null ? { bytes: e.byte_length } : {}),

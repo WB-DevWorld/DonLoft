@@ -396,6 +396,8 @@ export default function SharedFolder(p: {
           <form onSubmit={saveName}>
             <input
               autoFocus
+              required
+              pattern=".*\S.*"
               placeholder={naming.item ? 'Name' : 'Untitled folder'}
               aria-label="Name"
               maxLength={255}
@@ -406,9 +408,7 @@ export default function SharedFolder(p: {
               <button type="button" className="btn" onClick={() => setNaming(undefined)}>
                 Cancel
               </button>
-              <button className="btn primary" disabled={!naming.value.trim()}>
-                {naming.item ? 'Save' : 'Create folder'}
-              </button>
+              <button className="btn primary">{naming.item ? 'Save' : 'Create folder'}</button>
             </footer>
           </form>
         </Modal>

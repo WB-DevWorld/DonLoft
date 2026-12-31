@@ -1,15 +1,16 @@
 'use client'
 // Handing files to connected apps (docs/31-apps.md). Connected mode only: every app, state and row
 // comes from the server. An app that has not signed in is never shown as if it could get a file.
-import { useCallback, useEffect, useState } from 'react'
-import { AppWindow, Search } from 'lucide-react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { AppWindow, Search, Upload } from 'lucide-react'
 import type { Handoff, HandoffApp, UsedFor } from '../lib/api'
 import { handoffAppWords, handoffWords, when } from '../lib/apps'
 import { ancestry, category } from '../lib/model'
 import { HANDOFF_DAYS } from '../lib/sensitive'
 import type { RemoteSession } from '../lib/remote'
 import { bytes, latest, type Item } from '../lib/types'
-import { Choice, Modal, TypeIcon } from './Visual'
+import { Look } from './Look'
+import { Choice, Modal } from './Visual'
 import './webhooks.css'
 import './apps-page.css'
 
@@ -24,6 +25,7 @@ export default function AppsPage({
   open,
   choose,
   changed,
+  upload,
   notify,
 }: {
   session: RemoteSession | null
@@ -34,8 +36,10 @@ export default function AppsPage({
   preferred?: string
   go: (dest: string) => void
   open: (x: Item) => void
-  choose: (x: Item, app: string) => void
+  choose: (x: Pick<Item, 'id'>, app: string) => void
   changed: () => void
+  /** Save a file in Private and answer with its ID. Absent where none can be added. */
+  upload?: (file: File, signal: AbortSignal) => Promise<string>
   notify: (message: string) => void
 }) {
   if (!session) return <p className="hint">Sign in and connect to the internet to see your apps.</p>
@@ -48,7 +52,7 @@ export default function AppsPage({
   return (
     <Apps
       key={session.scope}
-      {...{ session, items, preferred, go, open, choose, changed, notify }}
+      {...{ session, items, preferred, go, open, choose, changed, upload, notify }}
     />
   )
 }
@@ -61,6 +65,7 @@ function Apps({
   open,
   choose,
   changed,
+  upload,
   notify,
 }: {
   session: RemoteSession
@@ -68,8 +73,10 @@ function Apps({
   preferred?: string
   go: (dest: string) => void
   open: (x: Item) => void
-  choose: (x: Item, app: string) => void
+  choose: (x: Pick<Item, 'id'>, app: string) => void
   changed: () => void
+  /** Save a file in Private and answer with its ID. Absent where none can be added. */
+  upload?: (file: File, signal: AbortSignal) => Promise<string>
   notify: (message: string) => void
 }) {
   const [apps, setApps] = useState<HandoffApp[]>()
@@ -220,6 +227,7 @@ function Apps({
         <PickFile
           app={target}
           items={items}
+          upload={upload}
           close={() => go('apps')}
           choose={(x) => choose(x, target.id)}
         />
@@ -247,14 +255,35 @@ export function Records({ of }: { of: UsedFor[] }) {
 function PickFile({
   app,
   items,
+  upload,
   close,
   choose,
 }: {
   app: HandoffApp
   items: Item[]
+  upload?: (file: File, signal: AbortSignal) => Promise<string>
   close: () => void
-  choose: (x: Item) => void
+  choose: (x: Pick<Item, 'id'>) => void
 }) {
+  const input = useId()
+  const [doing, say] = useState('')
+  const [error, fail] = useState('')
+  const flight = useRef<AbortController>(undefined)
+  // Closing the dialog stops the upload.
+  useEffect(() => () => flight.current?.abort(), [])
+  async function add(f: File) {
+    const here = (flight.current = new AbortController()).signal
+    say(`Uploading ${f.name}…`)
+    fail('')
+    try {
+      const id = await upload!(f, here)
+      if (!here.aborted) choose({ id })
+    } catch (e) {
+      if (here.aborted) return
+      fail((e as Error).message)
+      say('')
+    }
+  }
   const [query, search] = useState('')
   const wanted = query.trim().toLowerCase()
   const found = items.filter(
@@ -278,7 +307,7 @@ function PickFile({
       <div className="picker-files">
         {found.map((x) => (
           <button key={x.id} onClick={() => choose(x)}>
-            <TypeIcon x={x} />
+            <Look x={x} />
             <span>
               {x.name}
               <small>
@@ -287,12 +316,38 @@ function PickFile({
             </span>
           </button>
         ))}
-        {!found.length && <p>No matching files. Try a different name or upload a file first.</p>}
+        {!found.length && (
+          <p>No matching files. Try a different name{upload && ', or upload the file'}.</p>
+        )}
       </div>
+      <p role="status">{doing}</p>
+      {error && (
+        <p role="alert" className="error">
+          {error}
+        </p>
+      )}
       <footer>
         <button className="btn" onClick={close}>
           Cancel
         </button>
+        {upload && (
+          <>
+            <label className="btn" htmlFor={input}>
+              <Upload size={17} /> Upload a file
+            </label>
+            <input
+              id={input}
+              className="ap-upload"
+              type="file"
+              disabled={!!doing}
+              onChange={(e) => {
+                const f = e.target.files?.[0]
+                e.target.value = ''
+                if (f) void add(f)
+              }}
+            />
+          </>
+        )}
       </footer>
     </Modal>
   )
@@ -419,7 +474,7 @@ export function HandOver({
             Cancel
           </button>
           {ready.length > 0 ? (
-            <button className="btn primary" disabled={busy || !app}>
+            <button className="btn primary" disabled={busy}>
               {app ? 'Give to ' + app.name : 'Give to app'}
             </button>
           ) : (

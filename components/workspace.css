@@ -504,6 +504,13 @@
   padding-left: 0 !important;
   background: transparent !important;
 }
+.picker-search > input:focus-visible {
+  outline: none;
+}
+.picker-search:focus-within {
+  outline: 2px solid var(--blue);
+  outline-offset: 1px;
+}
 .picker-search svg {
   width: 19px;
 }
