@@ -520,14 +520,17 @@ stop_throwaway() {
 
 # What may be shown of a failed load. The database repeats the row it refused, which is people's data, and
 # this output ends in the container's log: only the table, the line, the error's
-# code and this script's own refusal go through.
+# code, a lost or refused connection and this script's own refusal go through.
 without_rows() {
-  sed -n -E \
+  shown=$(sed -n -E \
+    -e 's/^(psql|pg_restore): error: connection to server .*/the connection to the database failed or was refused/p' \
+    -e 's/^(psql:[^ ]*: (error: )?|psql: error: |pg_restore: error: )?(connection to server was lost|server closed the connection unexpectedly).*/the connection to the database was lost/p' \
     -e 's/^psql:[^ ]*: ERROR:  P0001: (nothing here says what was withdrawn .*)/\1/p' \
     -e 's/.*(COPY failed for table "[a-z0-9_]+").*/\1/p' \
     -e 's/.*from (TOC entry [0-9]+); [0-9]+ [0-9]+ ([A-Z ]+ [a-z0-9_]+) .*/\1, \2/p' \
     -e 's/^psql:[^ ]*:([0-9]+): ERROR:  ([0-9A-Z]{5}): .*/error \2 at line \1/p' \
-    -e 's/^CONTEXT:  (COPY [a-z0-9_]+, line [0-9]+).*/\1/p' "$1" >&2
+    -e 's/^CONTEXT:  (COPY [a-z0-9_]+, line [0-9]+).*/\1/p' "$1")
+  echo "${shown:-the database gave a reason that is not shown here, because it may hold what people wrote}" >&2
 }
 
 # Run a command against the throwaway server; the live server's address is out of its reach.
@@ -691,17 +694,19 @@ offsite() {
   else echo ok; fi
 }
 
-# Times, counts and pass/fail only: this file is served without a password.
+# Times, counts and pass/fail only: this file is served without a password. freeGiB is the disk that
+# holds the backups; Docker keeps images there too, so it says whether the next build has room.
 publish() {
   [ -d "$STATUS" ] || return 0
   status=failing
   # A day's grace, so a check that is merely due is not a failure.
   if fresh && ! older "$DIR/LAST_RESTORE_CHECK" "$((CHECK_INTERVAL + 86400))"; then status=ok; fi
   [ "$(offsite)" != failing ] || status=failing
-  printf '{"status":"%s","at":"%s","lastBackup":"%s","lastRestoreCheck":"%s","kept":%d,"unreadable":%s,"offsite":"%s","lastOffsite":"%s","logsSince":"%s"}\n' "$status" "$(now)" \
+  printf '{"status":"%s","at":"%s","lastBackup":"%s","lastRestoreCheck":"%s","kept":%d,"unreadable":%s,"offsite":"%s","lastOffsite":"%s","logsSince":"%s","freeGiB":%s}\n' "$status" "$(now)" \
     "$(cat "$DIR/LAST_SUCCESS" 2>/dev/null || true)" "$(cat "$DIR/LAST_RESTORE_CHECK" 2>/dev/null || true)" \
     "$(dumps | wc -l)" "$(cat "$DIR/UNREADABLE" 2>/dev/null || echo null)" \
-    "$(offsite)" "$(cat "$DIR/LAST_OFFSITE" 2>/dev/null || true)" "$(cat "$DIR/LOGS_SINCE" 2>/dev/null || true)" >"$STATUS/.backups.json"
+    "$(offsite)" "$(cat "$DIR/LAST_OFFSITE" 2>/dev/null || true)" "$(cat "$DIR/LOGS_SINCE" 2>/dev/null || true)" \
+    "$(df -Pk "$DIR" | awk 'NR == 2 { printf "%.1f", $4 / 1048576 }' | grep . || echo null)" >"$STATUS/.backups.json"
   mv "$STATUS/.backups.json" "$STATUS/backups.json"
 }
 
@@ -765,6 +770,7 @@ case "${1:-loop}" in
         left=$((left - RECORD_INTERVAL))
         "$0" record || log "FAILED: the record of who may open what"
         if [ -n "${BACKUP_S3_BUCKET:-}" ]; then offsite.sh record || log "FAILED: copy of the record of access off the server"; fi
+        publish
       done
       sleep "$left"
     done

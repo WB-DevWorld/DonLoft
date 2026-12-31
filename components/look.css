@@ -1,0 +1,26 @@
+.look {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  overflow: hidden;
+  border-radius: 9px;
+  background: var(--soft);
+}
+.look .fallback {
+  font-size: 0;
+  gap: 0;
+}
+.look .fallback svg {
+  width: 20px;
+  height: 20px;
+}
+.look .film small {
+  display: none;
+}
+.look .film span {
+  width: 24px;
+  height: 24px;
+}

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { ShieldAlert } from 'lucide-react'
 import type { Entry, Opened } from '../lib/api'
 import type { RemoteSession } from '../lib/remote'
+import { logoLoss } from '../lib/logos'
 import { KINDS, markOf, type Sensitivity } from '../lib/sensitive'
 import type { Item } from '../lib/types'
 import { dateTime } from './Actions'
@@ -14,6 +15,7 @@ export default function SensitiveDialog({
   session: { api, scope },
   entry,
   item,
+  logos,
   mayManage,
   close,
   done,
@@ -21,6 +23,8 @@ export default function SensitiveDialog({
   session: RemoteSession
   entry: Entry
   item: Item
+  /** How many client pages show it, or a picture in it, as their logo. */
+  logos: number
   /** Whether this person may take the mark off and see who opened the file. */
   mayManage: boolean
   close: () => void
@@ -76,7 +80,13 @@ export default function SensitiveDialog({
             <legend>Kind of document</legend>
             {(Object.keys(KINDS) as Sensitivity[]).map((k) => (
               <label key={k}>
-                <input type="radio" name="kind" checked={kind === k} onChange={() => setKind(k)} />
+                <input
+                  type="radio"
+                  name="kind"
+                  required
+                  checked={kind === k}
+                  onChange={() => setKind(k)}
+                />
                 <span>
                   {KINDS[k].name}
                   <small>{KINDS[k].examples}</small>
@@ -106,6 +116,7 @@ export default function SensitiveDialog({
               They don’t come back when you take the mark off.
             </p>
           )}
+          {!now && logos > 0 && <p>{logoLoss(logos)}</p>}
         </section>
         {listed && (
           <section aria-label="Who opened it">
@@ -148,7 +159,7 @@ export default function SensitiveDialog({
           <button type="button" className="btn" onClick={close}>
             Cancel
           </button>
-          <button className="btn primary" disabled={busy || !kind || kind === now?.kind}>
+          <button className="btn primary" disabled={busy || (!!now && kind === now.kind)}>
             {now ? 'Change' : 'Mark as sensitive'}
           </button>
         </footer>

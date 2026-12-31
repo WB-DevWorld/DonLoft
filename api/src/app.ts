@@ -101,6 +101,12 @@ export function buildApp(deps: Deps, opts: AppOptions = {}): FastifyInstance {
       return typeof h === 'string' && UUID.test(h) ? h.toLowerCase() : randomUUID()
     },
   })
+  // A connection that is busy when we are told to stop would stay open for the time above after its
+  // answer, and Docker ends the container by force after ten seconds.
+  app.addHook('preClose', async () => {
+    app.server.keepAliveTimeout = 1
+    app.server.keepAliveTimeoutBuffer = 0
+  })
   if (opts.onRoute) app.addHook('onRoute', opts.onRoute)
   app.decorateRequest('actor', null)
   observeRequests(app, metrics)

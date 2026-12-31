@@ -6496,6 +6496,7 @@ components:
         expiresAt: {type: string, format: date-time}
         hasPassword: {type: boolean}
         logo: {type: object, additionalProperties: false, required: [itemId, versionId], properties: {itemId: {type: string, format: uuid}, versionId: {type: string, format: uuid}}}
+        logoHidden: {const: true, description: 'The client does not see the logo now: its file is blocked, not known to be safe, or in a department since.'}
         items:
           type: array
           items:
@@ -6864,6 +6865,7 @@ components:
           description: Apps that can download the file now.
           items: {$ref: '#/components/schemas/LiveHandoff'}
         deliveries: {type: integer, minimum: 1, description: How many live deliveries hold the file.}
+        clientLogos: {type: integer, minimum: 1, description: How many live client pages show the file as their logo.}
         takenDown:
           $ref: '#/components/schemas/Blocked'
           description: DonLoft's staff blocked it. Nobody outside the workspace can open it, and sharing it answers 403 taken_down.

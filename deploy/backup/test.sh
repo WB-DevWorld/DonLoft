@@ -71,6 +71,7 @@ rm "$BACKUP_DIR/UNREADABLE"
 loop
 says "restore check passed"
 grep -q '"unreadable":0,"offsite":"off"' "$STATUS_DIR/backups.json" || fail "the count of unreadable backups is published"
+grep -qE '"freeGiB":[0-9]+\.[0-9]\}$' "$STATUS_DIR/backups.json" || fail "the free disk space is published"
 passes "health check" backup.sh fresh
 
 # Access withdrawn after the backup
@@ -331,7 +332,7 @@ export BACKUP_DIR=/tmp/refused
 sql <<SQL
 create function fits(text) returns boolean language sql immutable as 'select true';
 create table picky (words text check (fits(words)));
-insert into picky values ('private-words-0123456789');
+insert into picky values (E'private-words-0123456789\nprivate-words, line 0244123456');
 create or replace function fits(text) returns boolean language sql immutable as 'select false';
 SQL
 backup.sh once >/dev/null 2>&1
@@ -344,6 +345,14 @@ says 'error 23514 at line'
 says 'COPY picky, line 1'
 no_row "the restore"
 is "and the database is as it was" "$(sql -c 'select count(*) from picky')" 1
+# The other direction: a failure without a row still says something
+eval "$(sed -n '/^without_rows()/,/^}/p' "$(command -v backup.sh)")"
+psql "postgres://x:y@127.0.0.1:1/x" -c 'select 1' 2>/tmp/errors || without_rows /tmp/errors 2>/tmp/out
+says 'the connection to the database failed or was refused'
+echo 'pg_restore: error: private-words' >/tmp/errors
+without_rows /tmp/errors 2>/tmp/out
+says 'a reason that is not shown here'
+no_row "a reason of another kind"
 sql -c "drop table picky; drop function fits(text)"
 rm -rf "$BACKUP_DIR"
 export BACKUP_DIR=$kept

@@ -27,7 +27,7 @@ RECOMMENDED: these levels have not been approved by the owner. Nobody is on call
 | --- | --- |
 | Issue `staging-down` | Opened by the [staging check](../../.github/workflows/staging-smoke.yml), planned every 3 hours and after merges. GitHub starts the planned ones about three times a day |
 | Failed job on `main` | An issue opened by CI |
-| `/health/backups` | When the last backup and restore check passed. Always answers 200: read its text |
+| `/health/backups` | When the last backup and restore check passed, and `freeGiB`, the free space on the server's disk, read about every five minutes. Always answers 200: read its text |
 | `/health/backups/ok` | 200 while backups are in order, 503 when one failed, is late, or the backup service stopped. For a watcher outside GitHub |
 | `/metrics`, the API's log | [Monitoring](monitoring.md) |
 | Operations page | Queues, jobs, storage report |

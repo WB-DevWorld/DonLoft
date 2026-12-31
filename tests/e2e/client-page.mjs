@@ -9,7 +9,7 @@ import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { extname, join, resolve } from 'node:path'
 import assert from 'node:assert/strict'
-import { browserType, isFault } from './browser.mjs'
+import { browserType, isFault, ownAnswers } from './browser.mjs'
 import { cspWithApi } from '../../scripts/csp.mjs'
 
 // Where to put screenshots, when asked for.
@@ -72,7 +72,11 @@ try {
   browser = await browserType.launch()
   const errors = []
   async function person(name, viewport = { width: 1280, height: 800 }) {
-    const context = await browser.newContext({ viewport, deviceScaleFactor: SHOTS ? 2 : 1 })
+    const context = await browser.newContext({
+      ...ownAnswers,
+      viewport,
+      deviceScaleFactor: SHOTS ? 2 : 1,
+    })
     const page = await context.newPage()
     page.setDefaultTimeout(12000)
     page.on('pageerror', (e) => isFault(e) && errors.push(name + ': ' + e))
@@ -142,6 +146,22 @@ try {
   ])
   await file(ama, 'plan.txt').waitFor()
   await file(ama, 'harbour.png').waitFor()
+  // A picture this browser cannot draw shows the sign of its kind, not an empty square.
+  await ama.route('**/content*', (r) =>
+    r.fulfill({
+      contentType: 'image/png',
+      body: 'not a picture',
+      headers: { 'access-control-allow-origin': WEB, 'access-control-allow-credentials': 'true' },
+    }),
+  )
+  await ama.reload()
+  const tile = ama.locator('.tile', { has: file(ama, 'harbour.png') })
+  await tile.locator('.thumb svg').waitFor()
+  await ama.waitForTimeout(1500)
+  assert.equal(await tile.locator('.thumb img').count(), 0)
+  await ama.unroute('**/content*')
+  await ama.reload()
+  await tile.locator('.thumb img').waitFor()
   const sent = await ama.evaluate(async (base) => {
     const h = { 'x-dev-person': 'ama', 'Content-Type': 'application/json' }
     const get = async (p) => (await fetch(base + p, { headers: h })).json()
@@ -172,7 +192,28 @@ try {
   const form = ama.locator('dialog[open]')
   await form.getByLabel('Client', { exact: true }).fill('Kofi Mensah')
   await form.getByLabel('Your name or business').fill('Harbour Studio')
-  await form.getByLabel('Logo').selectOption({ label: 'harbour.png' })
+  // The logo is chosen by its picture, and one that is not there yet is uploaded on the spot.
+  const seen = (page, at) =>
+    page.waitForFunction((s) => {
+      const i = document.querySelector(s)
+      return i?.complete && i.naturalWidth > 0
+    }, at)
+  await form.getByRole('radio', { name: 'harbour.png' }).check()
+  await seen(ama, '.logo-tiles label[title="harbour.png"] img')
+  await form.getByLabel('Upload a logo').setInputFiles({
+    name: 'words.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.from('Not a picture'),
+  })
+  await form.getByText('Choose a PNG, JPEG or WebP picture.').waitFor()
+  await form
+    .getByLabel('Upload a logo')
+    .setInputFiles({ name: 'mark.png', mimeType: 'image/png', buffer: png })
+  await seen(ama, '.logo-tiles label[title="mark.png"] img')
+  await ama.waitForFunction(
+    () => document.querySelector('.logo-tiles label[title="mark.png"] input')?.checked,
+  )
+  assert.equal(await form.getByLabel('Client', { exact: true }).inputValue(), 'Kofi Mensah')
   await form.getByLabel('Message (optional)').fill('Everything for your garden is here.')
   await form.getByLabel('Password (optional)').fill('green gate')
   await accessible(ama, 'the form')
@@ -229,6 +270,21 @@ try {
   await kofi.locator('.dl-receive >> text=Photos of the garden').waitFor()
   await kofi.goBack()
 
+  // Before the logo goes to Trash, its owner hears what happens. Afterwards the page says it has none.
+  await go(ama, 'private')
+  await file(ama, 'mark.png').waitFor()
+  await file(ama, 'mark.png').click({ button: 'right' })
+  await ama.click('.popup button:has-text("Move to Trash")')
+  await ama.getByText('The logo goes from a client page.').waitFor()
+  if (SHOTS) await ama.screenshot({ path: join(SHOTS, 'logo-trash.png') })
+  await ama.locator('dialog[open]').getByRole('button', { name: 'Move to Trash' }).click()
+  await file(ama, 'mark.png').waitFor({ state: 'detached' })
+  await go(ama, 'requests')
+  await card.getByText('· No logo').waitFor()
+  await kofi.reload()
+  await kofi.getByText('Harbour Studio').waitFor()
+  assert.equal(await kofi.locator('.client-page header img').count(), 0)
+
   // Taken off, it leaves the page. Withdrawn, the page is gone, and the files keep their own link.
   await card.getByRole('button', { name: 'Take off Photos of the garden' }).click()
   await card.locator('.client-items li').nth(1).waitFor({ state: 'detached' })
@@ -237,6 +293,12 @@ try {
   assert.equal(await kofi.getByText('Photos of the garden').count(), 0)
   await ama.setViewportSize({ width: 320, height: 700 })
   await fits(ama, 'the pages for clients')
+  await card.getByRole('button', { name: 'Change' }).click()
+  await form.getByRole('radio', { name: 'No logo' }).waitFor()
+  const over = await form.evaluate((d) => d.scrollWidth - d.clientWidth)
+  assert.ok(over <= 0, 'the form scrolls sideways on a small phone')
+  if (SHOTS) await ama.screenshot({ path: join(SHOTS, 'client-form-phone.png') })
+  await form.getByRole('button', { name: 'Cancel' }).click()
   await card.getByRole('button', { name: 'Withdraw page' }).click()
   await ama.locator('dialog[open]').getByRole('button', { name: 'Withdraw page' }).click()
   await card.waitFor({ state: 'detached' })
@@ -247,7 +309,7 @@ try {
 
   assert.deepEqual(errors, [])
   console.log(
-    'Client page journey passed: logo and password, what was sent and asked on one page, an answer shown there, things taken off, page withdrawn.',
+    'Client page journey passed: logo by its picture and uploaded, password, a warning before the logo goes, what was sent and asked on one page, an answer shown there, things taken off, page withdrawn.',
   )
 } finally {
   await browser?.close()

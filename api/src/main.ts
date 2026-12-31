@@ -194,11 +194,12 @@ const close = async () => {
   clearInterval(count)
   clearInterval(moveOut)
   clearInterval(mail)
-  await Promise.all([app.close(), runner.stop().catch((e) => app.log.error(e))])
-  // Another copy takes over what takes longer than this.
-  await Promise.race([Promise.all(underWay), new Promise((r) => setTimeout(r, 5_000))])
-  await meter.flush().catch((e) => app.log.error(e))
-  await db.close()
+  // Docker ends us by force after ten seconds, and what was counted would be lost. So a long download
+  // is cut off a little earlier, and another copy takes over the other work.
+  const within = (ms: number, work: Promise<unknown>) => Promise.race([work.catch((e) => app.log.error(e)), new Promise((r) => setTimeout(r, ms))])
+  await within(6_000, Promise.all([app.close(), runner.stop().catch((e) => app.log.error(e))]).then(() => Promise.all(underWay)))
+  await within(2_000, meter.flush())
+  await within(1_000, db.close())
   process.exit(0)
 }
 process.on('SIGTERM', close)

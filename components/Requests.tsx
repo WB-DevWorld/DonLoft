@@ -232,6 +232,7 @@ function Owner({ model, space, go, save, email, saving }: Props) {
               <input
                 autoFocus
                 required
+                pattern=".*\S.*"
                 maxLength={80}
                 placeholder="Campaign photos"
                 value={title}
@@ -265,9 +266,7 @@ function Owner({ model, space, go, save, email, saving }: Props) {
               <button type="button" className="btn" onClick={() => setCreating(false)}>
                 Cancel
               </button>
-              <button className="btn primary" disabled={!title.trim()}>
-                Create request
-              </button>
+              <button className="btn primary">Create request</button>
             </footer>
           </form>
         </Modal>
@@ -525,9 +524,11 @@ function SubmitFiles({ model, token, go, save, send, forget }: Props) {
                 {error}
               </p>
             )}
-            <button className="btn primary" disabled={!unsent || busy} onClick={submit}>
-              {busy ? (send ? 'Sending…' : 'Saving…') : unsent === 1 ? 'Send file' : 'Send files'}
-            </button>
+            {!!files.length && (
+              <button className="btn primary" disabled={!unsent || busy} onClick={submit}>
+                {busy ? (send ? 'Sending…' : 'Saving…') : unsent === 1 ? 'Send file' : 'Send files'}
+              </button>
+            )}
             {busy && send && (
               <button className="btn" onClick={() => flight.current?.abort()}>
                 Stop

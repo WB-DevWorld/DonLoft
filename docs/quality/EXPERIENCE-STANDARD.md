@@ -1,6 +1,6 @@
 # DonLoft experience standard
 
-**Version 2.3.0 · 28 December 2026 · Kept by DonLoft's maintainers**
+**Version 2.4.0 · 31 December 2026 · Kept by DonLoft's maintainers**
 
 A new promise or a removed one changes the first number. A new rule changes the second. Clearer wording changes the third.
 
@@ -82,6 +82,10 @@ One word for one thing, in the menu, the dialog title, the button and the messag
 - The menu has five places. A new page becomes a tab of one of them or goes under More (`components/Sidebar.tsx`); a new file action goes under More. No page may be reachable by its address only.
 - The browser's Back button closes what is open, one thing at a time, and stays on the page (`lib/back.ts`; a new dialog gets this from `useModalDialog`).
 - An open page shows what others did when the person comes back to it or uses it, without loading it again. The bell lights only for what somebody else did.
+- A list to choose a file from shows its picture, not only its name, and takes an upload in the same place (`components/Look.tsx`).
+- A file is checked against the place where it will be seen when it is chosen. If it can later disappear from there, its owner hears so before, and the place says so afterwards.
+- A button that cannot be pressed has its reason beside it. In a form it can be pressed, and the empty field says what is missing.
+- A picture that cannot be drawn shows the sign of its kind.
 - An icon that means something has words for a screen reader.
 - WCAG 2.2 level AA is the floor. `tests/e2e/accessibility.mjs` refuses new failures. Passing it does not prove that the pages are accessible.
 - Dates and times follow the person's device. The text is English only for now.
@@ -119,3 +123,4 @@ Change it in the pull request that changes the behaviour, raise the version and 
 | 2.1.0 | 28 December 2026 | Sending to a file request, and uploads, outlast a lost connection. Less data asks before a large file |
 | 2.2.0 | 28 December 2026 | New rules: what others did shows without reloading, and Back closes what is open |
 | 2.3.0 | 28 December 2026 | Opening in 2.5 seconds on a slow phone connection is a goal, with smaller limits on what a first visit downloads |
+| 2.4.0 | 31 December 2026 | New rules: choosing by picture, a file's rules against its place, and a reason for every button that cannot be pressed |

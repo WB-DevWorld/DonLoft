@@ -146,7 +146,7 @@ export function ReportDialog({
           <button type="button" className="btn" onClick={close}>
             Cancel
           </button>
-          <button className="btn primary" disabled={busy || !reason}>
+          <button className="btn primary" disabled={busy}>
             {busy ? 'Sending…' : 'Send report'}
           </button>
         </footer>

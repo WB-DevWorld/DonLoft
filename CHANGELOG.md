@@ -4,6 +4,20 @@ What changed for people, newest first. DonLoft has **no public release**: everyt
 
 ## Not released
 
+### 31 December 2026
+
+**Added**
+- The logo of a client page is chosen by its picture instead of its file name, and can be uploaded in the same form
+- An app's file list on the Apps page takes an upload on the spot, and shows small pictures
+
+**Changed**
+- Before a picture goes to Trash, is marked as sensitive or goes into a new department, DonLoft says when it is the logo of a client page. The page's own card says when clients see no logo
+- Buttons that were grey without a reason can be pressed and say what is missing, or have the reason beside them
+
+**Fixed**
+- A client page could not be changed while its logo was blocked or still being checked
+- A picture the browser cannot draw left an empty square. It shows the sign of its kind
+
 ### 29 December 2026
 
 **Added**

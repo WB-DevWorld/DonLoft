@@ -35,6 +35,7 @@ import {
   type Usage,
 } from '../../lib/api'
 import { saveAs } from '../../lib/blobs'
+import { confirmed } from '../../lib/heldKey'
 import { forgetWorkspace } from '../../lib/remote'
 import { Preview, PREVIEW_MAX_BYTES, previewKind } from './Preview'
 import { Thumb } from './Thumb'
@@ -640,8 +641,8 @@ export default function ServerFiles() {
                       </button>
                       <button
                         className="btn danger"
-                        onClick={() => {
-                          if (confirm(`Delete "${e.name}" forever? This cannot be undone.`))
+                        onClick={async () => {
+                          if (await confirmed(`Delete "${e.name}" forever? This cannot be undone.`))
                             act(() => api!.purge(scope, e))
                         }}
                       >

@@ -985,6 +985,7 @@ export function itemOf(e: Entry, history?: Revision[], whose?: Partial<Whose>): 
     ...(e.department ? { department: true } : {}),
     ...(space === 'cetech' && e.actions ? { edit: e.actions.includes('manage') } : {}),
     ...(e.deliveries ? { sent: e.deliveries } : {}),
+    ...(e.clientLogos ? { logos: e.clientLogos } : {}),
     grants: e.sharedWith?.map((name) => ({ email: name, role: 'Viewer' as const })),
     ...(e.review
       ? {

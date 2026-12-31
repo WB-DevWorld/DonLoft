@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next'
 import '@fontsource-variable/inter'
 import './globals.css'
 import { siteDescription } from '../lib/about-site'
+import { OnePress } from '../components/OnePress'
 import { HOME_TITLE } from '../lib/site-pages'
 // The public address comes from the deploy environment, so the same build works on
 // any preview, staging or production host. Without it, links stay relative.
@@ -17,7 +18,11 @@ export const viewport: Viewport = { width: 'device-width', initialScale: 1, them
 export default function Layout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" suppressHydrationWarning>
-      <body>{children}</body>
+      <body>
+        <OnePress />
+
+        {children}
+      </body>
     </html>
   )
 }

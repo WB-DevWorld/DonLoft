@@ -167,7 +167,7 @@ function OnClientPage({
               ))}
             </select>
           </label>
-          <button className="btn" disabled={busy || !chosen}>
+          <button className="btn" disabled={busy}>
             Add
           </button>
         </div>

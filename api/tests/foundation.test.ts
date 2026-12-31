@@ -1,5 +1,9 @@
 import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
+import { once } from 'node:events'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { Agent, request } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { inspect } from 'node:util'
@@ -112,6 +116,26 @@ describe('service', () => {
   test('an idle connection is closed by the web server, never first by the API', () => {
     const caddyKeepsIt = 120_000
     assert.ok(t.app.server.keepAliveTimeout > caddyKeepsIt)
+  })
+
+  test('stopping lets an answer under way arrive, and does not wait for its connection', async () => {
+    const o = await setup()
+    await o.app.listen({ port: 0, host: '127.0.0.1' })
+    const agent = new Agent({ keepAlive: true })
+    const { port } = o.app.server.address() as AddressInfo
+    const words = JSON.stringify({ kind: 'team', name: 'Slow' })
+    const headers = { 'x-dev-person': 'ama', 'content-type': 'application/json', 'content-length': words.length, 'idempotency-key': randomUUID() }
+    const req = request({ port, host: '127.0.0.1', agent, method: 'POST', path: '/v1/scopes', headers })
+    const answered = once(req, 'response').then(([res]) => (res.resume(), res.statusCode as number))
+    req.write(words.slice(0, 5))
+    await new Promise((r) => setTimeout(r, 300)) // the request has arrived, its body has not
+    const stopped = o.close()
+    await new Promise((r) => setTimeout(r, 100))
+    req.end(words.slice(5))
+    assert.ok((await answered) > 0)
+    const late = new Promise((r) => setTimeout(r, 5_000, 'late').unref())
+    assert.notEqual(await Promise.race([stopped, late]), 'late')
+    agent.destroy()
   })
 
   test('API calls need a signed-in person', async () => {

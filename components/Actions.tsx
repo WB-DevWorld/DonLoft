@@ -44,6 +44,7 @@ import {
 import { Modal, Choice, FolderArt, TypeIcon } from './Visual'
 import { Item, latest, uid, bytes, stamp, versionNumber, Grant } from '../lib/types'
 import { ancestry, colors, descendants, label, ownerOf } from '../lib/model'
+import { logoLoss } from '../lib/logos'
 export type Action =
   | 'new'
   | 'rename'
@@ -202,6 +203,7 @@ export function Actions({
           chosen.map((item) => item.id),
         )
       : []
+  const logos = affected.reduce((n, item) => n + (item.logos ?? 0), 0)
   const kept = affected.filter((item) => item.kept)
   const affectedVersions = affected.reduce((sum, item) => sum + item.versions.length, 0)
   const affectedAccess = affected.filter(
@@ -220,6 +222,8 @@ export function Actions({
           chosen.map((x) => x.id),
         ).map((y) => y.id)
       : []
+  /** Moving to where everything is already. */
+  const nowhere = mode === 'move' && chosen.every((y) => y.parent === (value || null))
   const dest = block.length
     ? all.filter((y) => y.folder && !y.trash && y.edit !== false && !block.includes(y.id))
     : []
@@ -248,6 +252,8 @@ export function Actions({
               Name
               <input
                 autoFocus
+                required
+                pattern=".*\S.*"
                 placeholder={mode === 'new' ? 'Untitled folder' : 'Name'}
                 value={value}
                 maxLength={255}
@@ -283,33 +289,39 @@ export function Actions({
             )}
           </>,
           mode === 'new' ? 'Create folder' : 'Save',
-          !value.trim(),
         )}
       {block.length > 0 &&
         form(
-          <div className="picker">
-            {[null, ...dest].map((y) => (
-              <button
-                key={y?.id || 'root'}
-                type="button"
-                aria-pressed={value === (y?.id || '')}
-                className={value === (y?.id || '') ? 'picked' : ''}
-                onClick={() => set(y?.id || '')}
-              >
-                {y ? <FolderArt color={y.color} /> : <LockKeyhole />}
-                <span>
-                  {y
-                    ? ancestry(all, y.id)
-                        .map((f) => f.name)
-                        .join(' / ')
-                    : 'Private'}
-                </span>
-                {value === (y?.id || '') && <Check />}
-              </button>
-            ))}
-          </div>,
+          <>
+            <div className="picker">
+              {[null, ...dest].map((y) => (
+                <button
+                  key={y?.id || 'root'}
+                  type="button"
+                  aria-pressed={value === (y?.id || '')}
+                  className={value === (y?.id || '') ? 'picked' : ''}
+                  onClick={() => set(y?.id || '')}
+                >
+                  {y ? <FolderArt color={y.color} /> : <LockKeyhole />}
+                  <span>
+                    {y
+                      ? ancestry(all, y.id)
+                          .map((f) => f.name)
+                          .join(' / ')
+                      : 'Private'}
+                  </span>
+                  {value === (y?.id || '') && <Check />}
+                </button>
+              ))}
+            </div>
+            {nowhere && (
+              <p role="status">
+                {chosen.length === 1 ? 'It is' : 'They are'} here already. Choose another folder.
+              </p>
+            )}
+          </>,
           mode === 'copy' ? 'Copy here' : 'Move here',
-          mode === 'move' && chosen.every((y) => y.parent === (value || null)),
+          nowhere,
         )}
       {mode === 'trash' &&
         form(
@@ -329,6 +341,7 @@ export function Actions({
                 previews. People keep any copies they downloaded.
               </p>
             )}
+            {logos > 0 && <p>{logoLoss(logos)}</p>}
             {appsUsing.length > 0 && (
               <>
                 <p>
