@@ -37,6 +37,7 @@ const now = async () => {}
 test('a place gets a size that fits it, and the smallest with less data', () => {
   assert.equal(pictureWidth(40, 3, false), 360)
   assert.equal(pictureWidth(250, 1, false), 360)
+  assert.equal(pictureWidth(190, 3, false), 360)
   assert.equal(pictureWidth(250, 2, false), 720)
   assert.equal(pictureWidth(900, 2, false), 1080)
   assert.equal(pictureWidth(900, 2, true), 360)

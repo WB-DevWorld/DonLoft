@@ -43,7 +43,7 @@ import {
 import { bytes, latest, stamp, versionNumber, type Item, type Version } from '../lib/types'
 import { hasPicture, label } from '../lib/model'
 import { audience, appUses } from '../lib/usage'
-import { connected, isLook } from '../lib/remote'
+import { connected, isLook, pictureHere } from '../lib/remote'
 import { ApiProblem } from '../lib/api'
 import { getBlob, getPicture, downloadVersion, hasOffline, isRemoteSrc, saveAs } from '../lib/blobs'
 import { ASK_FIRST_BYTES, useLessData } from '../lib/dataUse'
@@ -400,6 +400,8 @@ function AskFirst({ version, name, open }: { version: Version; name: string; ope
     </div>
   )
 }
+/** Below this a photo arrives about as soon as a small picture of it. */
+const SMALL_FIRST_BYTES = 200 * 1024
 function Viewer({
   version,
   name,
@@ -435,6 +437,8 @@ function Viewer({
   useEffect(() => {
     if (waits) return
     let url = '',
+      first = '',
+      whole = false,
       active = true,
       later: ReturnType<typeof setTimeout> | undefined
     setFailure((f) => (f === 'checking' ? f : undefined))
@@ -459,7 +463,23 @@ function Viewer({
           return
         }
         if (heavy) return setBare(version.src)
+        // A photo can be seen at once: small, as in the list, until all of it is here.
+        if (kind === 'image' && isRemoteSrc(version.src) && !hasOffline(version.src))
+          (
+            pictureHere(version.src) ??
+            (version.size > SMALL_FIRST_BYTES
+              ? getPicture(version.src, 720)
+              : Promise.reject(Error('Small enough')))
+          ).then(
+            (small) => {
+              if (!active || whole) return
+              first = URL.createObjectURL(small)
+              setResource({ blob: small, url: first, kind: 'image' })
+            },
+            () => {},
+          )
         const blob = await getBlob(version.src)
+        whole = true
         if (!active) return
         setFailure(undefined)
         report(blob)
@@ -474,6 +494,7 @@ function Viewer({
         }
       })
       .catch((e) => {
+        whole = true
         if (!active) return
         const code = e instanceof ApiProblem ? e.code : ''
         if (['preview_unavailable', 'preview_pending'].includes(code))
@@ -489,6 +510,7 @@ function Viewer({
       active = false
       clearTimeout(later)
       if (url) URL.revokeObjectURL(url)
+      if (first) URL.revokeObjectURL(first)
     }
   }, [attempt, version.src, kind, office, report, waits, heavy])
 

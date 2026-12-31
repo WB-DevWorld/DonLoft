@@ -4358,8 +4358,19 @@ paths:
     get:
       operationId: listThreads
       tags: [Comments]
-      summary: Every comment thread on the scope's files, oldest first
-      description: Viewer.
+      summary: The comment threads on the scope's files, oldest first
+      description: >-
+        Viewer. Without a filter, every thread. A workspace can collect thousands of resolved threads, so
+        a page that shows one file asks for that file's threads, and a list asks for the open ones.
+      parameters:
+      - name: itemId
+        in: query
+        description: Only the threads on this file.
+        schema: {type: string, format: uuid}
+      - name: resolved
+        in: query
+        description: Only the resolved threads (true) or only the open ones (false).
+        schema: {type: string, enum: ['true', 'false']}
       responses:
         '200':
           description: Threads with their messages

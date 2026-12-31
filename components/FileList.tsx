@@ -1,6 +1,6 @@
 // The files and folders on a page, as tiles or rows, with the order and layout buttons, and the bar
 // for a selection. Moved out of the main page (App.tsx) unchanged.
-import type { MouseEvent, ReactNode } from 'react'
+import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import {
   Columns2,
   ArrowDownUp,
@@ -111,6 +111,31 @@ export function SelectionBar(p: {
   )
 }
 
+/** How many files are drawn at first, and how many more each time their end comes near. */
+const DRAWN = 60
+/** A folder can hold thousands of files, and drawing them all would keep the screen busy for seconds. */
+function Drawn({ className, items, tile }: DrawnProps) {
+  const [most, more] = useState(DRAWN)
+  const end = useRef<HTMLDivElement>(null)
+  const rest = items.length > most
+  useEffect(() => {
+    if (!rest || !end.current) return
+    const watch = new IntersectionObserver(
+      (all) => all.some((e) => e.isIntersecting) && more(most + DRAWN),
+      { rootMargin: '1500px' },
+    )
+    watch.observe(end.current)
+    return () => watch.disconnect()
+  }, [rest, most])
+  return (
+    <>
+      <div className={className}>{(rest ? items.slice(0, most) : items).map(tile)}</div>
+      {rest && <div ref={end} />}
+    </>
+  )
+}
+type DrawnProps = { className: string; items: Item[]; tile: (x: Item) => ReactNode }
+
 export function FileList(p: {
   folders: Item[]
   files: Item[]
@@ -178,7 +203,7 @@ export function FileList(p: {
             </button>
             {!files.length && bar}
           </div>
-          {!collapsed && <div className="folder-grid">{folders.map(p.tile)}</div>}
+          {!collapsed && <Drawn className="folder-grid" items={folders} tile={p.tile} />}
         </section>
       )}
       {(!!files.length || list) && (
@@ -195,7 +220,7 @@ export function FileList(p: {
               <span>Size</span>
             </div>
           )}
-          <div className="file-grid">{(list ? ordered : files).map(p.tile)}</div>
+          <Drawn className="file-grid" items={list ? ordered : files} tile={p.tile} />
         </section>
       )}
     </div>

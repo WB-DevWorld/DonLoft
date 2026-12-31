@@ -46,7 +46,7 @@ import {
 import { isNoSize, ownPicture, TINY_BYTES, whenMade } from './pictures'
 import type { About } from './about'
 import { connected } from './site'
-import { DEV_PERSON_KEY, earlyFetch } from './opening'
+import { DEV_PERSON_KEY, earlyFetch, linkFetch } from './opening'
 import { latest, type Activity, type Item, type Model, type Space, type Version } from './types'
 import type { Collection } from './collections'
 import type { FileRequest } from './requests'
@@ -227,7 +227,7 @@ async function linkProblem(r: Response) {
 }
 /** Read a visitor's link. No answer, or a server in trouble, is never "this link has ended". */
 async function visit(path: string) {
-  const r = await fetch(`${configuredApi}/v1/links/${path}`, {
+  const r = await linkFetch(`${configuredApi}/v1/links/${path}`, {
     credentials: 'include',
     signal: AbortSignal.timeout(ANSWER_MS),
   }).catch(() => {
@@ -669,6 +669,12 @@ async function browserAddress(src: string): Promise<string | undefined> {
     return contentAddress(configuredApi, `/shared/${a}/items/${b}/content`)
 }
 /** Hold what is being read in this page's memory, up to its budget. */
+/** The largest small picture of a photo that this page has, or is getting, already. */
+export function pictureHere(src: string): Promise<Blob> | undefined {
+  const wide = (key: string) => (key.startsWith(src + '#') ? Number(key.slice(src.length + 1)) : 0)
+  const best = [...cache.keys()].reduce((a, b) => (wide(b) > wide(a) ? b : a), '')
+  return wide(best) ? cache.get(best) : undefined
+}
 function keep(key: string, p: Promise<Blob>) {
   cache.set(key, p)
   p.then(
@@ -1118,8 +1124,14 @@ export async function loadWorkspace(
    * the first page of the list and the top folder. `more`: there are files that are not in it.
    */
   early?: (some: { items: Item[]; entries: Map<string, Entry> }, more: boolean) => void,
+  /**
+   * What the open page needs besides: everything in Trash, and the answered comments of one file.
+   * Both grow for years, so otherwise only the start of Trash and the open comments are read.
+   */
+  { allTrash = true, file }: { allTrash?: boolean; file?: string } = {},
 ) {
   let whole = false
+  let moreTrash = false
   const showSome =
     early &&
     ((some: Entry[], more: boolean) => {
@@ -1136,14 +1148,18 @@ export async function loadWorkspace(
       else
         s.api.list(s.scope, { view: 'private' }, (top) => show([...top, ...some])).catch(() => {})
     })
-  const [live, trashed, shared, cols, reqs, notes, log] = await Promise.all([
+  const [live, trashed, shared, cols, reqs, notes, onFile, log] = await Promise.all([
     s.api.list(s.scope, { view: 'all' }, showSome),
-    s.api.list(s.scope, { view: 'trash' }),
+    s.api.list(s.scope, { view: 'trash' }, (_, more) => {
+      moreTrash = more && !allTrash
+      return allTrash
+    }),
     // Files other people shared belong to the person, so a team's workspace doesn't list them.
     s.space === 'personal' ? sharedNow(s) : [],
     s.api.collections(s.scope),
     s.api.requests(s.scope),
     s.api.threads(s.scope).catch(() => [] as ServerThread[]),
+    file ? s.api.threads(s.scope, file).catch(() => [] as ServerThread[]) : [],
     s.api.activity(s.scope).catch(() => undefined),
   ])
   whole = true
@@ -1179,10 +1195,16 @@ export async function loadWorkspace(
   const listed = [...[...entries.values()].map((e) => itemOf(e, history.get(e.id), s)), ...received]
   // Copies on this device are of the person's own files only: a team's stay with the team.
   const items = s.space === 'personal' ? await applyPins(s, listed, kept) : listed
-  const threads = notes.map((t) => threadOf(t, t.itemId!, s.space))
+  const threads = [...notes.filter((t) => !onFile.some((x) => x.id === t.id)), ...onFile].map((t) =>
+    threadOf(t, t.itemId!, s.space),
+  )
   const events = log?.map((a) => activityOf(a, s.space))
-  return { items, entries, collections, requests, threads, events }
+  return { items, entries, collections, requests, threads, events, moreTrash }
 }
+
+/** Every comment on one file, the answered ones too. */
+export const fileThreads = async (s: RemoteSession, itemId: string) =>
+  (await s.api.threads(s.scope, itemId)).map((t) => threadOf(t, itemId, s.space))
 
 const staffNoun: Record<string, string> = {
   workspace: 'DonLoft suspended this workspace',

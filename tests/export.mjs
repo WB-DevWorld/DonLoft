@@ -101,7 +101,7 @@ const first = [
     [...html.matchAll(/<(?:script|link)[^>]*(?:src|href)="(\/_next\/[^"]+)"/g)].map((m) => m[1]),
   ),
 ].filter((x) => !old.includes(x))
-const appFiles = /'(\/_next\/[^']+)'\.split/.exec(html)?.[1].split(' ')
+const appFiles = /'(\/_next\/[^'|]+)'/.exec(html)?.[1].split(' ')
 if (process.env.NEXT_PUBLIC_API_URL)
   assert.ok(appFiles, 'The page does not know the files of the app')
 for (const [what, kb, most] of [

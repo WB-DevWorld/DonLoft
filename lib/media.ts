@@ -1,5 +1,5 @@
 import { category } from './model'
-import { latest, type Item } from './types'
+import { byName, latest, type Item } from './types'
 
 export const mediaKinds = ['All media', 'Images', 'Video', 'Audio']
 export const mediaScopes = ['All usage', 'In apps', 'Published', 'No active uses', 'Starred']
@@ -38,7 +38,7 @@ export function mediaRows(
       return terms.every((t) => text.includes(t))
     })
     .sort(({ file: a }, { file: b }) => {
-      if (sort === 'Name') return a.name.localeCompare(b.name, undefined, { numeric: true })
+      if (sort === 'Name') return byName(a, b)
       if (sort === 'Largest') return (latest(b)?.size || 0) - (latest(a)?.size || 0)
       return (sort === 'Oldest' ? 1 : -1) * (a.date - b.date)
     })

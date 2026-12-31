@@ -1008,6 +1008,8 @@ export interface Carry {
   save(upload: { key: string; id?: string } | null): void
   /** Told when the connection is lost and when it is back. */
   waiting?(on: boolean): void
+  /** Told when the server has the whole file, so the next one can start. */
+  arrived?(): void
   /** The first wait before trying again; each later one is longer. */
   retryMs?: number
 }
@@ -1464,8 +1466,8 @@ export function apiClient({ base, person, csrf, onEnded, fetch: f = fetch }: Api
         view?: 'private' | 'all' | 'starred' | 'trash'
         query?: string
       } = {},
-      /** Called with the first page of a list, and whether there are more. */
-      first?: (items: Entry[], more: boolean) => void,
+      /** Called with the first page of a list, and whether there are more. `false`: that is enough. */
+      first?: (items: Entry[], more: boolean) => boolean | void,
     ) {
       const items: Entry[] = []
       let cursor: string | undefined
@@ -1479,7 +1481,8 @@ export function apiClient({ base, person, csrf, onEnded, fetch: f = fetch }: Api
           'GET',
           `/scopes/${s}/items?${q}`,
         )
-        if (!cursor) first?.([...page.items], Boolean(page.nextCursor))
+        if (!cursor && first?.([...page.items], Boolean(page.nextCursor)) === false)
+          return page.items
         items.push(...page.items)
         cursor = page.nextCursor
       } while (cursor)
@@ -1638,8 +1641,14 @@ export function apiClient({ base, person, csrf, onEnded, fetch: f = fetch }: Api
       body: { title: string; folderId: string; expiresAt: string; open: boolean; notify: boolean },
     ) => json<ServerRequest>('PUT', `/scopes/${s}/requests/${id}`, { body }),
     deleteRequest: (s: string, id: string) => call('DELETE', `/scopes/${s}/requests/${id}`),
-    threads: async (s: string) =>
-      (await json<{ items: ServerThread[] }>('GET', `/scopes/${s}/threads`)).items,
+    /** The open threads of a workspace, or every thread of one file. */
+    threads: async (s: string, itemId?: string) =>
+      (
+        await json<{ items: ServerThread[] }>(
+          'GET',
+          `/scopes/${s}/threads?` + (itemId ? 'itemId=' + itemId : 'resolved=false'),
+        )
+      ).items,
     startThread: (
       s: string,
       body: {

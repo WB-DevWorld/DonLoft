@@ -4,7 +4,7 @@ import { publication, sharedByMe } from './access'
 import { collectionUses, type Collection } from './collections'
 import { audienceMatch } from './journeys'
 import { ancestry, category } from './model'
-import { latest, type Item, type Page } from './types'
+import { byName, latest, type Item, type Page } from './types'
 import { matchesExtra } from './views'
 
 export type Listing = {
@@ -79,7 +79,8 @@ export function isVisible(x: Item, items: Item[], o: Listing) {
           .includes(t),
       )
   }
-  if (o.page === 'Trash') return x.trash && !items.some((y) => y.id === x.parent && y.trash)
+  if (o.page === 'Trash')
+    return x.trash && !(x.parent && items.some((y) => y.id === x.parent && y.trash))
   if (x.trash) return false
   switch (o.page) {
     case 'Private':
@@ -109,7 +110,7 @@ export function listItems(items: Item[], o: Listing) {
       (a, b) =>
         (o.asc ? 1 : -1) *
         (o.sort === 'Name'
-          ? a.name.localeCompare(b.name, undefined, { numeric: true })
+          ? byName(a, b)
           : o.sort === 'Size'
             ? (latest(display(a))?.size || 0) - (latest(display(b))?.size || 0)
             : o.sort === 'Type'

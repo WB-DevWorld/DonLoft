@@ -3,17 +3,19 @@
 // `model` and change it through `save` or `patch`. Moved out of the main page (App.tsx) unchanged.
 import { useEffect, useRef, useState } from 'react'
 import { Item, Model, Space, Version, latest } from './types'
+import { together } from './together'
 import type { About } from './about'
 import { getBlob } from './blobs'
 import { mayChange as changeable, refusedIn } from './departments'
 import { label, nameTeam, unique, upload, clean } from './model'
-import { annotationScope, applyAnnotation, type AnnotationAccess } from './annotations'
+import { annotationScope, applyAnnotation, type AnnotationAccess, type Thread } from './annotations'
 import type { Quota } from '../components/StoragePlan'
 import { workspaceKey } from './journeys'
 import {
   connected,
   itemOf,
   clearEndedCopies,
+  fileThreads,
   markKept,
   pinOffline,
   rememberWorkspace,
@@ -45,6 +47,9 @@ const empty: Model = { items: [], events: [] }
 const LOOK_MS = 30_000,
   OPENED_MS = 3_000
 
+/** The pages that show or count everything in Trash. */
+const usesTrash = (route: string) => ['trash', 'storage', 'billing'].includes(route.split('/')[0]!)
+
 type Page = {
   /** The address of the open page. */
   page: string
@@ -59,6 +64,14 @@ type Page = {
   /** Keep a preference in this browser. */
   remember: (name: string, value: string) => void
 }
+
+/** The id of one of the person's own files, or nothing for a file shared with them. */
+const ownId = (id: string) => (/^[0-9a-f]{8}-[0-9a-f-]{27}$/.test(id) ? id : undefined)
+/** The threads, with those of one file replaced. */
+const withThreads = (all: Thread[], itemId: string, own: Thread[]) => [
+  ...all.filter((t) => t.itemId !== itemId),
+  ...own,
+]
 
 export function useWorkspace({ page, view, online, busy, notify, closed, remember }: Page) {
   const [model, setModel] = useState<Model>(empty),
@@ -116,6 +129,11 @@ export function useWorkspace({ page, view, online, busy, notify, closed, remembe
   /** The rest of a large workspace is still on its way. */
   const [filling, setFilling] = useState(false)
   // How many times the workspace is being read right now.
+  // What is open now, for code that runs after a wait.
+  const seenNow = useRef({ page, view })
+  seenNow.current = { page, view }
+  /** There is more in Trash than this list holds. It is read when a page needs it. */
+  const [moreTrash, setMoreTrash] = useState(false)
   const reading = useRef(0),
     // Readings get a number when they start, so that a slow one never replaces a newer list.
     started = useRef(0),
@@ -140,6 +158,7 @@ export function useWorkspace({ page, view, online, busy, notify, closed, remembe
     const turn = ++started.current
     const before = state.current
     const known = new Set(history.current.keys())
+    const { page, view: file } = seenNow.current
     let loaded
     try {
       loaded = await Promise.all([
@@ -155,6 +174,7 @@ export function useWorkspace({ page, view, online, busy, notify, closed, remembe
               setFilling(more)
               opened()
             }),
+          { allTrash: usesTrash(page), file: ownId(file) },
         ),
         s.api.usage(s.scope).catch(() => undefined),
         // A team can let someone in, change what they may do, or end their access at any time.
@@ -200,6 +220,7 @@ export function useWorkspace({ page, view, online, busy, notify, closed, remembe
         plan: u.plan,
         trashDays: u.trashDays,
       })
+    setMoreTrash(r.moreTrash)
     entries.current = r.entries
     // The versions of a file opened meanwhile arrived too late for this list: keep them.
     const items = r.items.map((x) => {
@@ -210,12 +231,18 @@ export function useWorkspace({ page, view, online, busy, notify, closed, remembe
       history.current.delete(x.id)
       return x
     })
+    // The same for its answered comments.
+    const now = ownId(seenNow.current.view)
+    const threads =
+      now && now !== file
+        ? withThreads(r.threads, now, state.current.threads?.filter((t) => t.itemId === now) ?? [])
+        : r.threads
     const val = {
       ...state.current,
       items,
       collections: r.collections,
       requests: r.requests,
-      threads: r.threads,
+      threads,
       events: r.events ?? state.current.events,
     }
     putModel(val)
@@ -296,6 +323,32 @@ export function useWorkspace({ page, view, online, busy, notify, closed, remembe
       live = false
     }
   }, [view, model])
+  // The list has only the open comments; the answered ones of a file come when it is opened.
+  useEffect(() => {
+    const s = remote.current,
+      id = ownId(view)
+    if (!s || !id) return
+    let live = true
+    fileThreads(s, id).then(
+      (all) => {
+        if (!live || remote.current !== s) return
+        putModel({ ...state.current, threads: withThreads(state.current.threads ?? [], id, all) })
+      },
+      () => {},
+    )
+    return () => {
+      live = false
+    }
+  }, [view, signed])
+  // The rest of Trash comes when a page shows it.
+  const wantsTrash = connected && moreTrash && usesTrash(page)
+  useEffect(() => {
+    if (!wantsTrash) return
+    let timer: ReturnType<typeof setTimeout>
+    const get = () => reload().catch(() => (timer = setTimeout(get, 10_000)))
+    void get()
+    return () => clearTimeout(timer)
+  }, [wantsTrash])
   // New files wait for the virus check, usually for seconds. Look again for up to about six minutes,
   // less and less often: asking for ever would keep an unused sign-in alive.
   const looks = useRef(0)
@@ -573,6 +626,13 @@ export function useWorkspace({ page, view, online, busy, notify, closed, remembe
     putModel(val)
     notify(message)
   }
+  // Several files are sent at once. Each takes its name and folders in turn, so that two never make
+  // the same folder or take the same name, and one reading of the list serves all that arrived.
+  const sending = useRef({ files: 0, folders: new Map<string, string>(), names: new Set<Item>() })
+  const inTurn = useRef<Promise<unknown>>(Promise.resolve())
+  const reloadNow = useRef(reload)
+  reloadNow.current = reload
+  const [refresh] = useState(() => together(() => reloadNow.current()))
   /** Connected upload: make any folders in the path, then send the file to the server. */
   async function sendFile(
     file: File,
@@ -584,49 +644,74 @@ export function useWorkspace({ page, view, online, busy, notify, closed, remembe
     const s = remote.current
     if (!s) throw Error('Sign in again to upload.')
     if (filling) throw Error('Your files are still loading. Try again in a moment.')
+    const now = sending.current
     let name: string
     let saved: { fileId: string }
-    if (target.replaceId) {
-      const e = entries.current.get(target.replaceId)
-      if (!e) throw Error('Original file unavailable.')
-      name = e.name
-      saved = await s.api.upload(s.scope, file, { replace: e }, onProgress, signal, carry)
-      history.current.delete(e.id)
-    } else {
-      const parts = target.path.split('/').map(clean),
-        leaf = parts.pop()!
-      let parent = target.parent
-      // A folder made just now: wait until the server has it, and use its ID there.
-      if (parent && !entries.current.has(parent)) {
-        const problem = await settled.current
-        if (problem) throw Error(problem)
-        parent = savedId(parent)
-      }
-      for (const part of parts) {
-        const found = state.current.items.find(
-          (x) =>
-            x.folder &&
-            !x.trash &&
-            x.parent === parent &&
-            x.name.toLowerCase() === part.toLowerCase(),
-        )
-        if (found) {
-          parent = found.id
-          continue
+    let taken: Item | undefined
+    now.files++
+    try {
+      if (target.replaceId) {
+        const e = entries.current.get(target.replaceId)
+        if (!e) throw Error('Original file unavailable.')
+        name = e.name
+        saved = await s.api.upload(s.scope, file, { replace: e }, onProgress, signal, carry)
+        history.current.delete(e.id)
+      } else {
+        const place = async () => {
+          const parts = target.path.split('/').map(clean),
+            leaf = parts.pop()!
+          let parent = target.parent
+          // A folder made just now: wait until the server has it, and use its ID there.
+          if (parent && !entries.current.has(parent)) {
+            const problem = await settled.current
+            if (problem) throw Error(problem)
+            parent = savedId(parent)
+          }
+          for (const part of parts) {
+            // Made for another file a moment ago; the list may not have it yet.
+            const at = parent + '/' + part.toLowerCase(),
+              made = now.folders.get(at)
+            if (made) {
+              parent = made
+              continue
+            }
+            const found = state.current.items.find(
+              (x) =>
+                x.folder &&
+                !x.trash &&
+                x.parent === parent &&
+                x.name.toLowerCase() === part.toLowerCase(),
+            )
+            if (found) {
+              parent = found.id
+              continue
+            }
+            const e = await s.api.createFolder(s.scope, part, parent)
+            now.folders.set(at, e.id)
+            entries.current.set(e.id, e)
+            state.current = {
+              ...state.current,
+              items: [...state.current.items, itemOf(e, undefined, s)],
+            }
+            parent = e.id
+          }
+          const name = unique([...state.current.items, ...now.names], s.space, parent, leaf)
+          taken = { id: 'sending', space: s.space, parent, name, date: 0, versions: [] }
+          now.names.add(taken)
+          return { name, parentId: parent }
         }
-        const e = await s.api.createFolder(s.scope, part, parent)
-        entries.current.set(e.id, e)
-        state.current = {
-          ...state.current,
-          items: [...state.current.items, itemOf(e, undefined, s)],
-        }
-        parent = e.id
+        const mine = inTurn.current.then(place)
+        inTurn.current = mine.catch(() => {})
+        const to = await mine
+        name = to.name
+        saved = await s.api.upload(s.scope, file, to, onProgress, signal, carry)
       }
-      name = unique(state.current.items, s.space, parent, leaf)
-      const to = { name, parentId: parent }
-      saved = await s.api.upload(s.scope, file, to, onProgress, signal, carry)
+      carry?.arrived?.()
+      await refresh()
+    } finally {
+      if (taken) now.names.delete(taken)
+      if (!--now.files) now.folders.clear()
     }
-    await reload()
     notify((target.replaceId ? 'Updated ' : 'Uploaded ') + name)
     return saved.fileId
   }
@@ -735,6 +820,8 @@ export function useWorkspace({ page, view, online, busy, notify, closed, remembe
     saving: saving > 0 || unsure,
     unsure,
     filling,
+    /** The rest of what is in Trash is on its way. */
+    fillingTrash: wantsTrash,
     save,
     patch,
     notes,

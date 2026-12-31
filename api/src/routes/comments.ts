@@ -24,6 +24,7 @@ const Text = z.string().trim().min(1).max(2000)
 const NewThread = z.object({ id: z.uuid(), messageId: z.uuid(), text: Text, anchor: Anchor.optional() }).strict()
 const OwnerThread = NewThread.extend({ itemId: z.uuid(), versionId: z.uuid(), shared: z.boolean().default(false) }).strict()
 const Reply = z.object({ id: z.uuid(), text: Text }).strict()
+const ThreadQuery = z.object({ itemId: z.uuid().optional(), resolved: z.enum(['true', 'false']).optional() })
 const Status = z.object({ resolved: z.boolean() }).strict()
 
 /** Most threads one review link can collect, so a leaked link cannot fill the database. */
@@ -62,6 +63,8 @@ async function threadsWhere(q: Queryable, scopeId: string, where: string, args: 
      WHERE scope_id = $1 AND thread_id = ANY($2::uuid[]) ORDER BY created_at, id`,
     [scopeId, t.rows.map((r) => r.id)],
   )
+  const said = new Map<string, MessageRow[]>()
+  for (const x of m.rows) said.set(x.thread_id, [...(said.get(x.thread_id) ?? []), x])
   return t.rows.map((r) => ({
     id: r.id,
     itemId: r.file_id,
@@ -70,9 +73,7 @@ async function threadsWhere(q: Queryable, scopeId: string, where: string, args: 
     ...(r.anchor ? { anchor: r.anchor } : {}),
     resolved: r.resolved,
     createdAt: r.created_at.toISOString(),
-    messages: m.rows
-      .filter((x) => x.thread_id === r.id)
-      .map((x) => ({ id: x.id, author: x.author, text: x.body, createdAt: x.created_at.toISOString() })),
+    messages: (said.get(r.id) ?? []).map((x) => ({ id: x.id, author: x.author, text: x.body, createdAt: x.created_at.toISOString() })),
   }))
 }
 
@@ -113,12 +114,18 @@ export const commentRoutes =
       return r.rows[0]
     }
 
-    // The workspace's own view: every thread on its files.
-    app.get<{ Params: S }>('/scopes/:scopeId/threads', async (req) => {
+    // The workspace's own view: every thread on its files, or on one file, or only the open ones.
+    // A workspace collects answered threads for years, so the page asks for those of one file only.
+    app.get<{ Params: S; Querystring: Record<string, string> }>('/scopes/:scopeId/threads', async (req) => {
       const actor = actorOf(req)
+      const p = parse(ThreadQuery, req.query)
       return db.tx(async (q) => {
         await requireRole(q, actor, req.params.scopeId, 'viewer')
-        return { items: await threadsWhere(q, req.params.scopeId, inDepartment('e.scope_id', 'e.department_id', '$2'), [actor.principalId]) }
+        const where = [inDepartment('e.scope_id', 'e.department_id', '$2')]
+        const args: unknown[] = [actor.principalId]
+        if (p.itemId) where.push(`t.file_id = $${args.push(p.itemId) + 1}`)
+        if (p.resolved) where.push(p.resolved === 'true' ? 't.resolved' : 'NOT t.resolved')
+        return { items: await threadsWhere(q, req.params.scopeId, where.join(' AND '), args) }
       })
     })
 

@@ -88,6 +88,8 @@ type Job = Ticket & {
 }
 const KEY = 'donloft:transfers:v33'
 const CHUNK = 4 * 1024 * 1024
+/** Files sent to the server at the same time. */
+const SIDE_BY_SIDE = 3
 const LIMIT = 200 * 1024 * 1024
 const pathValid = (path: string) =>
   !path.split('/').some((segment) => !segment || segment === '..' || segment === '.')
@@ -180,8 +182,8 @@ const Transfers = forwardRef<TransferRef, Props>(function Transfers(props, ref) 
   const toRecover = useRef<Job | null>(null)
   const queue = useRef<Job[]>([])
   const active = useRef(false)
-  /** The upload being sent now, and what stops it. */
-  const sending = useRef<{ id: string; stop: AbortController } | null>(null)
+  /** The uploads being sent now, what stops each, and whether all of it is on the server. */
+  const sending = useRef(new Map<string, { job: Job; stop: AbortController; arrived: boolean }>())
   const mounted = useRef(false)
   const busy = useRef(false)
   const warned = useRef(false)
@@ -258,14 +260,14 @@ const Transfers = forwardRef<TransferRef, Props>(function Transfers(props, ref) 
     return () => {
       mounted.current = false
       stopWatching()
-      sending.current?.stop.abort()
+      for (const x of sending.current.values()) x.stop.abort()
       if (busy.current) latest.current.onBusy(false)
     }
   }, [])
 
   /** Stop sending this one now; what arrived stays on the server for later. */
   function halt(j: Job) {
-    if (sending.current?.id === j.id) sending.current.stop.abort()
+    sending.current.get(j.id)?.stop.abort()
   }
   function hold(j: Job) {
     j.held = true
@@ -336,9 +338,87 @@ const Transfers = forwardRef<TransferRef, Props>(function Transfers(props, ref) 
 
   useImperativeHandle(ref, () => ({ pick, add, show }))
 
-  // Only one reader/writer runs at once. Copy each slice to detach the saved
+  /** Send the next files to the server, a few side by side: most of a small file's time is waiting. */
+  function sendNext() {
+    const send = latest.current.send
+    while (send && mounted.current) {
+      const now = [...sending.current.values()]
+      const slots = now.filter((x) => !x.arrived)
+      if (slots.length >= SIDE_BY_SIDE) return
+      const j = queue.current.find(
+        (q) =>
+          q.status === 'queued' &&
+          q.file &&
+          !sending.current.has(q.id) &&
+          // Large files one at a time, so that each keeps the whole connection.
+          (q.size <= CHUNK || !slots.some((x) => x.job.size > CHUNK)) &&
+          // Two new versions of one file follow each other.
+          (!q.replaceId || !now.some((x) => x.job.replaceId === q.replaceId)),
+      )
+      if (!j) return
+      if (!j.anyway && waitsForWifi(j.size)) {
+        hold(j)
+        publish()
+      } else void sendOne(j, j.file!, send)
+    }
+  }
+
+  /** The server checks each part, so a paused or failed upload goes on where it stopped. */
+  async function sendOne(j: Job, file: File, send: NonNullable<Props['send']>) {
+    const mine = { job: j, stop: new AbortController(), arrived: false }
+    sending.current.set(j.id, mine)
+    try {
+      j.status = 'reading'
+      publish(false)
+      const itemId = await send(
+        file,
+        { space: j.space, parent: j.parent, replaceId: j.replaceId, path: j.path },
+        (sent) => {
+          j.read = sent
+          publish(false)
+        },
+        mine.stop.signal,
+        {
+          ...j.upload,
+          save: (u) => {
+            j.upload = u ?? undefined
+            // Cancelled while the server was starting it.
+            if (j.status === 'cancelled' && u?.id) latest.current.forget?.(u.id)
+            publish()
+          },
+          waiting: (on) => {
+            j.waiting = on
+            publish(false)
+          },
+          arrived: () => {
+            mine.arrived = true
+            sendNext()
+          },
+        },
+      )
+      j.batch?.ids.push(itemId)
+      // Saved, even if someone pressed Pause or Cancel as the last part arrived.
+      j.status = 'done'
+      j.held = false
+      j.file = undefined
+    } catch (error) {
+      if (running(j) && !mine.stop.signal.aborted) {
+        j.status = 'failed'
+        j.error = reason(error)
+        if (!j.upload) j.read = 0
+      }
+    } finally {
+      sending.current.delete(j.id)
+      j.waiting = false
+      publish()
+      sendNext()
+    }
+  }
+
+  // Without a server, only one reader/writer runs at once. Copy each slice to detach the saved
   // Blob from the original disk file before committing library metadata.
   async function pump() {
+    if (latest.current.send) return sendNext()
     if (active.current) return
     active.current = true
     try {
@@ -347,59 +427,6 @@ const Transfers = forwardRef<TransferRef, Props>(function Transfers(props, ref) 
         if (!j || !j.file) break
         const file = j.file
         let saved: string | undefined
-        const send = latest.current.send
-        if (send) {
-          if (!j.anyway && waitsForWifi(j.size)) {
-            hold(j)
-            publish()
-            continue
-          }
-          // The server checks each part, so a paused or failed upload goes on where it stopped.
-          const stop = new AbortController()
-          sending.current = { id: j.id, stop }
-          try {
-            j.status = 'reading'
-            publish(false)
-            const itemId = await send(
-              file,
-              { space: j.space, parent: j.parent, replaceId: j.replaceId, path: j.path },
-              (sent) => {
-                j.read = sent
-                publish(false)
-              },
-              stop.signal,
-              {
-                ...j.upload,
-                save: (u) => {
-                  j.upload = u ?? undefined
-                  // Cancelled while the server was starting it.
-                  if (j.status === 'cancelled' && u?.id) latest.current.forget?.(u.id)
-                  publish()
-                },
-                waiting: (on) => {
-                  j.waiting = on
-                  publish(false)
-                },
-              },
-            )
-            j.batch?.ids.push(itemId)
-            // Saved, even if someone pressed Pause or Cancel as the last part arrived.
-            j.status = 'done'
-            j.held = false
-            j.file = undefined
-          } catch (error) {
-            if (running(j) && !stop.signal.aborted) {
-              j.status = 'failed'
-              j.error = reason(error)
-              if (!j.upload) j.read = 0
-            }
-          } finally {
-            sending.current = null
-            j.waiting = false
-            publish()
-          }
-          continue
-        }
         try {
           j.status = 'reading'
           publish(false)

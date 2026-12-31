@@ -87,4 +87,30 @@ describe('review comments', () => {
     r = await me.req('PUT', `/v1/scopes/${s}/items/${f.id}/review-link`, { mode: 'pinned', days: 1 })
     assert.equal((await anon('GET', `/v1/links/${r.json().token}/threads`)).statusCode, 404)
   })
+
+  test('a page reads the open threads, or every thread of one file', async () => {
+    const me = as('owner-many')
+    const s = await me.scope()
+    const a = await me.file('a.txt', 'a')
+    const b = await me.file('b.txt', 'b')
+    const say = async (f: { id: string; versionId: string }, resolved: boolean) => {
+      const id = randomUUID()
+      assert.equal((await me.req('POST', `/v1/scopes/${s}/threads`, { id, messageId: randomUUID(), itemId: f.id, versionId: f.versionId, text: 'Look' })).statusCode, 201)
+      if (resolved) assert.equal((await me.req('PUT', `/v1/scopes/${s}/threads/${id}`, { resolved })).statusCode, 200)
+      return id
+    }
+    const [open, done, other] = [await say(a, false), await say(a, true), await say(b, true)]
+    const ids = async (query: string, who = me) =>
+      ((await who.req('GET', `/v1/scopes/${s}/threads${query}`)).json().items as { id: string; messages: unknown[] }[] | undefined)?.map((x) => {
+        assert.equal(x.messages.length, 1)
+        return x.id
+      })
+    assert.deepEqual(await ids(''), [open, done, other])
+    assert.deepEqual(await ids('?resolved=false'), [open])
+    assert.deepEqual(await ids(`?itemId=${a.id}`), [open, done])
+    assert.deepEqual(await ids(`?itemId=${a.id}&resolved=true`), [done])
+    assert.equal((await me.req('GET', `/v1/scopes/${s}/threads?itemId=x`)).statusCode, 400)
+    // Naming a file opens nothing for someone else.
+    assert.equal(await ids(`?itemId=${a.id}`, as('stranger')), undefined)
+  })
 })

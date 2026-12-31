@@ -779,9 +779,10 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, syncing, signed])
   // The next visit opens the app at once when someone is signed in, and the website when not.
+  const many = space === 'personal' && items.length > 200
   useEffect(() => {
-    if (connected && !syncing) rememberSigned(signed)
-  }, [signed, syncing])
+    if (connected && !syncing) rememberSigned(signed, remote.current?.home, many)
+  }, [signed, syncing, many])
   // Keeping DonLoft on the device downloads all of it, so that waits until the files are shown.
   const settledIn = connected ? signed && !syncing && !workspace.filling : ready
   useEffect(() => {
@@ -1580,6 +1581,11 @@ export default function App() {
               Showing your first files. The rest are still loading.
             </div>
           )}
+          {workspace.fillingTrash && (
+            <div className="hint" role="status">
+              Showing part of your Trash. The rest is still loading.
+            </div>
+          )}
           {workspace.unsure && online && !stranded && (
             <div className="hint" role="status">
               DonLoft stopped answering, so this list may be out of date. Checking again.
@@ -1862,6 +1868,7 @@ export default function App() {
               )}
               {results.length > 0 ? (
                 <FileList
+                  key={place + here}
                   {...{ folders, files, list, compact, searching, sort }}
                   ordered={named}
                   tile={one}

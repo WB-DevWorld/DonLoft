@@ -70,7 +70,7 @@ DonLoft keeps files for people, teams and other apps. It runs on staging; it has
 | [Monitoring](docs/ops/monitoring.md) | Log and metrics |
 | [Storage](docs/ops/storage.md) | Disk, buckets, moving files, the storage report |
 | [Email](docs/ops/email.md) | Switching it on |
-| [Several copies](docs/ops/copies.md), [load](docs/ops/load.md) | Growing |
+| [Several copies](docs/ops/copies.md), [load](docs/ops/load.md), [how long people wait](docs/ops/speed.md) | Growing |
 
 ## Decisions
 

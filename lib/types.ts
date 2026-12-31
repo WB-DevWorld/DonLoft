@@ -150,6 +150,14 @@ export const bytes = (n: number) =>
       : n < 1073741824
         ? +(n / 1048576).toFixed(1) + ' MB'
         : +(n / 1073741824).toFixed(2) + ' GB'
-export const stamp = (t: number) =>
-  new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
+// Kept, because making one takes far longer than using it and a list shows many dates.
+let days: Intl.DateTimeFormat | undefined
+export const stamp = (t: number) => {
+  days ??= new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
+  return Number.isFinite(t) ? days.format(t) : 'Invalid Date'
+}
+let names: Intl.Collator | undefined
+/** The order of two names as people read them: “Page 9” before “Page 10”. */
+export const byName = (a: { name: string }, b: { name: string }) =>
+  (names ??= new Intl.Collator(undefined, { numeric: true })).compare(a.name, b.name)
 export const uid = () => crypto.randomUUID()
