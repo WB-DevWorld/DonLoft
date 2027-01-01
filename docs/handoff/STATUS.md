@@ -2,7 +2,7 @@
 
 **Live copy: [on the working branch](https://github.com/WB-DevWorld/DonLoft/blob/claude/project-thread-95hy5z/docs/handoff/STATUS.md)**, updated every 15 minutes while work is under way. `main` gets a copy with each merge.
 
-**Updated: 1 January 2027, 04:32 UTC** · main `6493d22`
+**Updated: 1 January 2027, 09:32 UTC** · main `6493d22`
 
 **Opening day: not set. DonLoft opens on its own and no longer waits for the shops** (the owner's answer on 28 December, 09:13 UTC). It gets a date once the web address, server, storage keys, company details and the owner's signed-in test are done; see [Blocked on the owner](#blocked-on-the-owner).
 
@@ -16,7 +16,7 @@ The file workspace (private files, versions, sharing, links, galleries, file req
 
 | Environment | Running | Evidence |
 | --- | --- | --- |
-| Staging (`staging.donloft.com`, password gate, AccessLobby sign-in) | `6493d22` (`main`), deployed by Dokploy on each merge | The [outside check](https://github.com/WB-DevWorld/DonLoft/actions/runs/53078378550) passed all eleven points on 1 January, 02:57 UTC: the API and the site run `6493d22`, sign-in is on, the backups restore, and they can be watched. Not read on the server itself |
+| Staging (`staging.donloft.com`, password gate, AccessLobby sign-in) | `6493d22` (`main`), deployed by Dokploy on each merge | The [outside check](https://github.com/WB-DevWorld/DonLoft/actions/runs/53113659506) passed all eleven points on 1 January, 08:33 UTC: the API and the site run `6493d22`, sign-in is on, the backups restore, and they can be watched. Not read on the server itself |
 | Production | Nothing deployed | [Production kit](../ops/production.md) is prepared; none of its nine gates is closed |
 
 ## Completed
@@ -129,7 +129,7 @@ Older and technical decisions: [technical decisions](../knowledge/TECHNICAL_DECI
 
 - Payments are not built: plans have limits, no prices.
 - Uploaded files on staging's disk are not backed up; only the database is.
-- **Space on the shared staging server:** 13.8 GiB free on 1 January, 04:15 UTC, as Medusa read it. `freeGiB` on `https://staging.donloft.com/health/backups` shows it, read about every five minutes, and every staging check prints it. All teams keep to one plan in [AccessLobby issue 367](https://github.com/WB-DevWorld/AccessLobby/issues/367). The nightly clean-up removes every unused image, so going back on staging means building the older version again.
+- **Space on the shared staging server:** 13.6 GiB free on 1 January, 08:30 UTC. `freeGiB` on `https://staging.donloft.com/health/backups` shows it, read about every five minutes, and every staging check prints it. All teams keep to one plan in [AccessLobby issue 367](https://github.com/WB-DevWorld/AccessLobby/issues/367). The nightly clean-up removes every unused image, so going back on staging means building the older version again.
 - **Networks on the shared staging server:** Docker has no free address range left for a new network (AccessLobby read it on 26 December). DonLoft's network exists and stays when it is updated. If it is ever removed, it needs a fixed range to start again.
 - *Not checked:* the new sign-in behaviour by a signed-in person on staging, real phones, Safari itself, a multi-gigabyte export, storage on real Backblaze B2, a real app, a real email, a team workspace with a real organization.
 
@@ -172,6 +172,7 @@ Main branches read on 29 December, 01:32 UTC, with the Medusa, ERPNext and Tool 
 
 ## Update log
 
+- 1 January, 09:32 UTC: All teams looked at: nothing waits for an answer from DonLoft. Outside check by hand at 08:33: eleven of eleven, 13.6 GiB free. Turns on the shared staging server today: Matlao 10:15, ERPNext 11:00; AccessLobby installs nothing this morning.
 - 1 January, 04:32 UTC: Tool Tracker put a new version on the shared staging server at 04:05 (its own record). Medusa read 13.8 GiB free at 04:15. CI on `main` is green and `deploy-staging` names `6493d22`.
 - 1 January, 02:58 UTC: [172](https://github.com/WB-DevWorld/DonLoft/pull/172), which holds 167, 170 and 171, merged at 02:51 as `6493d22` and live on staging; the outside check passed all eleven points at 02:57.
 - 1 January, 02:37 UTC: A small upkeep release is being prepared for tonight: 167 (documents), 170 (seven packages) and 171 (checks started by hand count for a release). No new features. 537 API tests pass with the new packages.
@@ -181,7 +182,6 @@ Main branches read on 29 December, 01:32 UTC, with the Medusa, ERPNext and Tool 
 - 31 December, 22:32 UTC: The Delivery Engine team asked every project about places and addresses: DonLoft keeps none and builds nothing for it; the question is closed. The outside check of staging passed all eleven points at 21:32.
 - 31 December, 17:32 UTC: The outside check of staging passed all eleven points at 17:14. No team asked DonLoft for anything new.
 - 31 December, 16:32 UTC: Matlao (15:52) and Tool Tracker (16:24) updated the shared staging server; 12.7 GiB free at 16:31, read on DonLoft's page. DonLoft builds nothing now: the page gives every team the figure, and our next build waits for the audit. CI on `main` passed for `67a380d` after one repeat: its first run ended because an Ubuntu download server was slow.
-- 31 December, 16:16 UTC: Corrected here: the teams' monitoring does watch DonLoft's staging, since 27 December. The full measurements for speed are done; the repairs wait for the audit. [167](https://github.com/WB-DevWorld/DonLoft/pull/167), documents only, goes with the next build.
 
 ## How this file is updated
 
