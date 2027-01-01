@@ -2,7 +2,7 @@
 
 **Live copy: [on the working branch](https://github.com/WB-DevWorld/DonLoft/blob/claude/project-thread-95hy5z/docs/handoff/STATUS.md)**, updated every 15 minutes while work is under way. `main` gets a copy with each merge.
 
-**Updated: 1 January 2027, 00:36 UTC** · main `67a380d`
+**Updated: 1 January 2027, 01:34 UTC** · main `0da280a`
 
 **Opening day: not set. DonLoft opens on its own and no longer waits for the shops** (the owner's answer on 28 December, 09:13 UTC). It gets a date once the web address, server, storage keys, company details and the owner's signed-in test are done; see [Blocked on the owner](#blocked-on-the-owner).
 
@@ -16,14 +16,14 @@ The file workspace (private files, versions, sharing, links, galleries, file req
 
 | Environment | Running | Evidence |
 | --- | --- | --- |
-| Staging (`staging.donloft.com`, password gate, AccessLobby sign-in) | `67a380d` (`main`), deployed by Dokploy on each merge | The [outside check](https://github.com/WB-DevWorld/DonLoft/actions/runs/52982536313) passed all eleven points on 31 December, 14:39 UTC: the API and the site run `67a380d`, sign-in is on, the backups restore, and they can be watched. Not read on the server itself |
+| Staging (`staging.donloft.com`, password gate, AccessLobby sign-in) | `0da280a` (`main`), deployed by Dokploy on each merge | The [outside check](https://github.com/WB-DevWorld/DonLoft/actions/runs/53069743182) passed all eleven points on 1 January, 01:33 UTC: the API and the site run `0da280a`, sign-in is on, the backups restore, and they can be watched. Not read on the server itself |
 | Production | Nothing deployed | [Production kit](../ops/production.md) is prepared; none of its nine gates is closed |
 
 ## Completed
 
 On the real server and tested in CI: AccessLobby sign-in, resumable uploads, versions, trash, sharing, invitation and review links, public pages, galleries, file requests, comments, activity, photo sizes, offline copies, full export, version credits, webhooks, limits, metrics, nightly backups with a weekly restore check, team workspaces, storage for other apps, usage, plan limits, costs and profit. Details: [implementation status](IMPLEMENTATION_STATUS.md).
 
-All full checks passed on `e8e7672`, the same files as `67a380d`.
+All full checks passed on `e8e7672`, the same files as `67a380d`. `0da280a` adds the newer versions of three packages; its full checks are running.
 
 ## In progress
 
@@ -34,6 +34,7 @@ On 24 December, 08:33 UTC, the owner asked for everything in ten design document
 | Audit of the whole project | Asked by the owner on 31 December, 15:53 UTC: business, technology and decisions compared with each other, documents only. New features and design changes wait for it |
 | Speed of every main step | Targets: main content within 2.5 seconds, a sign within 0.2 seconds of a press, its result within about 1 second, 2 at most. Measured on a test machine on 31 December: most steps meet them. The repairs for the rest are begun and wait for the audit |
 | A decision register and a page of requirements | [167](https://github.com/WB-DevWorld/DonLoft/pull/167): documents only, goes with the next build |
+| Newer versions of seven small packages of the API | [170](https://github.com/WB-DevWorld/DonLoft/pull/170): goes with the next build |
 | iPhone photos and HEVC video, off by default | [132](https://github.com/WB-DevWorld/DonLoft/pull/132): waits for the owner's answer on the licence |
 
 ### Signed-in check of staging
@@ -129,7 +130,7 @@ Older and technical decisions: [technical decisions](../knowledge/TECHNICAL_DECI
 
 - Payments are not built: plans have limits, no prices.
 - Uploaded files on staging's disk are not backed up; only the database is.
-- **Space on the shared staging server:** 20.3 GiB free on 1 January, 00:31 UTC, after the nightly clean-up. `freeGiB` on `https://staging.donloft.com/health/backups` shows it, read about every five minutes, and every staging check prints it. All teams keep to one plan in [AccessLobby issue 367](https://github.com/WB-DevWorld/AccessLobby/issues/367). The nightly clean-up removes every unused image, so going back on staging means building the older version again.
+- **Space on the shared staging server:** 18.8 GiB free on 1 January, 01:29 UTC. `freeGiB` on `https://staging.donloft.com/health/backups` shows it, read about every five minutes, and every staging check prints it. All teams keep to one plan in [AccessLobby issue 367](https://github.com/WB-DevWorld/AccessLobby/issues/367). The nightly clean-up removes every unused image, so going back on staging means building the older version again.
 - **Networks on the shared staging server:** Docker has no free address range left for a new network (AccessLobby read it on 26 December). DonLoft's network exists and stays when it is updated. If it is ever removed, it needs a fixed range to start again.
 - *Not checked:* the new sign-in behaviour by a signed-in person on staging, real phones, Safari itself, a multi-gigabyte export, storage on real Backblaze B2, a real app, a real email, a team workspace with a real organization.
 
@@ -172,6 +173,7 @@ Main branches read on 29 December, 01:32 UTC, with the Medusa, ERPNext and Tool 
 
 ## Update log
 
+- 1 January, 01:34 UTC: At 01:21 an old automation merged [168](https://github.com/WB-DevWorld/DonLoft/pull/168) (three small packages) by itself, and staging built `0da280a` without an agreed turn. The outside check passed all eleven points at 01:33. The automation is switched off, the other teams were told at once, and the full checks on `main` were started by hand.
 - 1 January, 00:36 UTC: All 537 API tests and 293 web tests pass in the new year, run at 00:33. The outside check of staging passed all eleven points at 00:33.
 - 31 December, 22:32 UTC: The Delivery Engine team asked every project about places and addresses: DonLoft keeps none and builds nothing for it; the question is closed. The outside check of staging passed all eleven points at 21:32.
 - 31 December, 17:32 UTC: The outside check of staging passed all eleven points at 17:14. No team asked DonLoft for anything new.
@@ -181,7 +183,6 @@ Main branches read on 29 December, 01:32 UTC, with the Medusa, ERPNext and Tool 
 - 31 December, 15:32 UTC: The owner wants every main step to be fast, not only the opening: a separate piece of work now times 22 steps on a slow phone connection and repairs what is too slow. ERPNext's update on staging is done (15:08, 17.5 GiB free), Tool Tracker is next.
 - 31 December, 14:41 UTC: [165](https://github.com/WB-DevWorld/DonLoft/pull/165), which holds 166, merged at 14:33 as `67a380d` and live on staging; the outside check passed all eleven points at 14:39. The server's free disk space can now be read without signing in to it.
 - 31 December, 14:06 UTC: Both "free" lines stand since 12:49. Matlao's release went first (done 13:46). DonLoft's turn is next and waits for a reading of the server's free space, which no team can take at the moment. The release now also publishes that figure on /health/backups. Staging check at 10:33: eleven of eleven.
-- 31 December, 09:22 UTC: The next release holds 165 and 166 together, so staging builds only once: all 537 API tests and 293 web tests passed on the joined code, and GitHub's full checks run on it. The outside check of staging passed at 06:25. DonLoft has the first turn after the shops' opening.
 
 ## How this file is updated
 
