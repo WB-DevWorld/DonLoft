@@ -2,7 +2,7 @@
 
 **Live copy: [on the working branch](https://github.com/WB-DevWorld/DonLoft/blob/claude/project-thread-95hy5z/docs/handoff/STATUS.md)**, updated every 15 minutes while work is under way. `main` gets a copy with each merge.
 
-**Updated: 1 January 2027, 01:34 UTC** · main `0da280a`
+**Updated: 1 January 2027, 02:32 UTC** · main `0da280a`
 
 **Opening day: not set. DonLoft opens on its own and no longer waits for the shops** (the owner's answer on 28 December, 09:13 UTC). It gets a date once the web address, server, storage keys, company details and the owner's signed-in test are done; see [Blocked on the owner](#blocked-on-the-owner).
 
@@ -23,7 +23,7 @@ The file workspace (private files, versions, sharing, links, galleries, file req
 
 On the real server and tested in CI: AccessLobby sign-in, resumable uploads, versions, trash, sharing, invitation and review links, public pages, galleries, file requests, comments, activity, photo sizes, offline copies, full export, version credits, webhooks, limits, metrics, nightly backups with a weekly restore check, team workspaces, storage for other apps, usage, plan limits, costs and profit. Details: [implementation status](IMPLEMENTATION_STATUS.md).
 
-All full checks passed on `e8e7672`, the same files as `67a380d`. `0da280a` adds the newer versions of three packages; its full checks are running.
+All full checks passed on `0da280a` on 1 January, 01:52 UTC.
 
 ## In progress
 
@@ -173,6 +173,7 @@ Main branches read on 29 December, 01:32 UTC, with the Medusa, ERPNext and Tool 
 
 ## Update log
 
+- 1 January, 02:32 UTC: The full checks passed on `0da280a`, which staging runs.
 - 1 January, 01:34 UTC: At 01:21 an old automation merged [168](https://github.com/WB-DevWorld/DonLoft/pull/168) (three small packages) by itself, and staging built `0da280a` without an agreed turn. The outside check passed all eleven points at 01:33. The automation is switched off, the other teams were told at once, and the full checks on `main` were started by hand.
 - 1 January, 00:36 UTC: All 537 API tests and 293 web tests pass in the new year, run at 00:33. The outside check of staging passed all eleven points at 00:33.
 - 31 December, 22:32 UTC: The Delivery Engine team asked every project about places and addresses: DonLoft keeps none and builds nothing for it; the question is closed. The outside check of staging passed all eleven points at 21:32.
@@ -182,7 +183,6 @@ Main branches read on 29 December, 01:32 UTC, with the Medusa, ERPNext and Tool 
 - 31 December, 15:53 UTC: The owner asked for a full, read-only audit of the project (15:53 UTC), with one lasting knowledge base as its result. Until it is far enough, no new features and no design changes are started or merged; this record and the checks go on.
 - 31 December, 15:32 UTC: The owner wants every main step to be fast, not only the opening: a separate piece of work now times 22 steps on a slow phone connection and repairs what is too slow. ERPNext's update on staging is done (15:08, 17.5 GiB free), Tool Tracker is next.
 - 31 December, 14:41 UTC: [165](https://github.com/WB-DevWorld/DonLoft/pull/165), which holds 166, merged at 14:33 as `67a380d` and live on staging; the outside check passed all eleven points at 14:39. The server's free disk space can now be read without signing in to it.
-- 31 December, 14:06 UTC: Both "free" lines stand since 12:49. Matlao's release went first (done 13:46). DonLoft's turn is next and waits for a reading of the server's free space, which no team can take at the moment. The release now also publishes that figure on /health/backups. Staging check at 10:33: eleven of eleven.
 
 ## How this file is updated
 
