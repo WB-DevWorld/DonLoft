@@ -2,7 +2,7 @@
 
 **Live copy: [on the working branch](https://github.com/WB-DevWorld/DonLoft/blob/claude/project-thread-95hy5z/docs/handoff/STATUS.md)**, updated every 15 minutes while work is under way. `main` gets a copy with each merge.
 
-**Updated: 1 January 2027, 17:33 UTC** · main `6493d22`
+**Updated: 1 January 2027, 19:32 UTC** · main `6493d22`
 
 **Opening day: not set. DonLoft opens on its own and no longer waits for the shops** (the owner's answer on 28 December, 09:13 UTC). It gets a date once the web address, server, storage keys, company details and the owner's signed-in test are done; see [Blocked on the owner](#blocked-on-the-owner).
 
@@ -129,7 +129,7 @@ Older and technical decisions: [technical decisions](../knowledge/TECHNICAL_DECI
 
 - Payments are not built: plans have limits, no prices.
 - Uploaded files on staging's disk are not backed up; only the database is.
-- **Space on the shared staging server:** 13.6 GiB free on 1 January, 17:30 UTC. `freeGiB` on `https://staging.donloft.com/health/backups` shows it, read about every five minutes, and every staging check prints it. All teams keep to one plan in [AccessLobby issue 367](https://github.com/WB-DevWorld/AccessLobby/issues/367). The nightly clean-up removes every unused image, so going back on staging means building the older version again.
+- **Space on the shared staging server:** 11.6 GiB free on 1 January, 18:55 UTC, as Medusa read it. `freeGiB` on `https://staging.donloft.com/health/backups` shows it, read about every five minutes, and every staging check prints it. All teams keep to one plan in [AccessLobby issue 367](https://github.com/WB-DevWorld/AccessLobby/issues/367). The nightly clean-up removes every unused image, so going back on staging means building the older version again.
 - **Networks on the shared staging server:** Docker has no free address range left for a new network (AccessLobby read it on 26 December). DonLoft's network exists and stays when it is updated. If it is ever removed, it needs a fixed range to start again.
 - *Not checked:* the new sign-in behaviour by a signed-in person on staging, real phones, Safari itself, a multi-gigabyte export, storage on real Backblaze B2, a real app, a real email, a team workspace with a real organization.
 
@@ -152,7 +152,7 @@ Main branches read on 29 December, 01:32 UTC, with the Medusa, ERPNext and Tool 
 | Team | Read at | What it means for DonLoft |
 | --- | --- | --- |
 | AccessLobby | `bb92267` | Guests and suppliers of an organization now have an end date; DonLoft asks AccessLobby who belongs to a team, so an ended guest loses the team. Also offers 12-hour session receipts and one chosen organization per app (memberships v0.3). A move of its production to three servers is prepared, not installed. Its production runs `79b9883`, with v0.3, since 28 December, 15:11 UTC (their word). |
-| Matlao (ContentDomains) | `e061338` | Now has code to take plan payments through Medusa. Uses its own media storage. No DonLoft dependency for the launch. |
+| Matlao (ContentDomains) | `a4cf20f` | Now has code to take plan payments through Medusa. Uses its own media storage. No DonLoft dependency for the launch. |
 | [CETECH_Medusa](https://github.com/WB-DevWorld/CETECH_Medusa/blob/claude/project-thread-vemhgr/docs/handover/LAUNCH-STATUS.md) | `78196ec` | Refuses product pictures and documents in its own admin since 28 December. Its record says the owner moved the opening of the Matlao and CETECH shops to Monday 28 December (17:21 UTC, 24 December); On 26 December its record changed: neither shop opens on Monday, and the new date is not set. DonLoft no longer waits for them (the owner, 28 December). The shop launches on three new production servers, which are set up and passed their crash tests; the shop itself is not open yet. Asks nothing of DonLoft. |
 | [ERPNext](https://github.com/WB-DevWorld/CETECH-ERPNext/blob/claude/launch-status/docs/status/LAUNCH_STATUS.md), commerce bridge, PIM | `f1dce82`, `6c8dadf`, `511e42d` | Shop launch. Product pictures now go to their own shared picture store on Cloudflare R2, not to DonLoft. No dependency found. |
 | [Tool Tracker](https://github.com/WB-DevWorld/Tool-Tracker/blob/claude/project-thread-7tqevz/docs/handoff/LAUNCH-STATUS.md) | `74aad69` | By its own record, the owner signed in to its staging with AccessLobby at 13:04 UTC on 24 December, and it worked. Its file attachments through DonLoft are merged, off until connected, and not part of its launch. Next for DonLoft: its registration as a service, then the connection on our Developers page. |
@@ -172,6 +172,7 @@ Main branches read on 29 December, 01:32 UTC, with the Medusa, ERPNext and Tool 
 
 ## Update log
 
+- 1 January, 19:32 UTC: Matlao put a new version on the shared staging server at 18:44; 11.6 GiB free afterwards, as Medusa read it. A shared way for automatic updates in all projects is proposed ([Monitoring-Stack 16](https://github.com/WB-DevWorld/Monitoring-Stack/pull/16)); DonLoft answered there and builds none of its own.
 - 1 January, 17:33 UTC: All teams looked at: nothing waits for an answer from DonLoft. Outside check at 17:33: eleven of eleven, 13.6 GiB free.
 - 1 January, 13:32 UTC: All teams looked at: nothing waits for an answer from DonLoft. Outside check by hand at 10:04: eleven of eleven, 13.6 GiB free. Matlao and ERPNext gave their turns of today back, so nobody builds on the shared staging server now.
 - 1 January, 09:32 UTC: All teams looked at: nothing waits for an answer from DonLoft. Outside check by hand at 08:33: eleven of eleven, 13.6 GiB free. Turns on the shared staging server today: Matlao 10:15, ERPNext 11:00; AccessLobby installs nothing this morning.
@@ -181,7 +182,6 @@ Main branches read on 29 December, 01:32 UTC, with the Medusa, ERPNext and Tool 
 - 1 January, 02:32 UTC: The full checks passed on `0da280a`, which staging runs.
 - 1 January, 01:34 UTC: At 01:21 an old automation merged [168](https://github.com/WB-DevWorld/DonLoft/pull/168) (three small packages) by itself, and staging built `0da280a` without an agreed turn. The outside check passed all eleven points at 01:33. The automation is switched off, the other teams were told at once, and the full checks on `main` were started by hand.
 - 1 January, 00:36 UTC: All 537 API tests and 293 web tests pass in the new year, run at 00:33. The outside check of staging passed all eleven points at 00:33.
-- 31 December, 22:32 UTC: The Delivery Engine team asked every project about places and addresses: DonLoft keeps none and builds nothing for it; the question is closed. The outside check of staging passed all eleven points at 21:32.
 
 ## How this file is updated
 
