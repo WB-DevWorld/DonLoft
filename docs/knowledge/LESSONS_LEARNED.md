@@ -592,3 +592,11 @@ The five that would help another team most: [1](#1-build-one-real-journey-before
 - **Cause (VERIFIED):** the two were added separately, and each looked complete alone. A test even checked that one of the buttons was grey.
 - **Outcome:** in forms the button can be pressed and the empty field answers. Where nothing can be done yet, the reason stands beside the button. A field with only spaces needs its own check, because the browser accepts it as filled.
 - **Do this:** search your code for `disabled`. Keep it for work under way. For the rest, ask what a person sees who doesn't know why.
+
+### 73. An automation does not know a rule made after it
+
+- **From:** the staging server, 1 January 2027, 01:21 UTC.
+- **What happened:** a workflow from DonLoft's first days merged the monthly update of three packages, and the shared server built DonLoft. Since 24 December every build there needs a fresh reading of the free space, an agreed turn and a word to the other teams. None of it happened, and another team had held that hour until a minute before.
+- **Cause (VERIFIED):** the teams agreed on the rule with each other, and every person and agent here followed it. Nobody asked which of our own programs also start a build. The workflow had run without effect after every check until the first of the month.
+- **Outcome:** the update did no harm: all eleven checks of staging passed. We told the other teams within minutes of seeing it, switched the workflow off and removed it. Such updates now go with a release.
+- **Do this:** when a rule is made for an action, list everything that can start that action, also what runs monthly. Then ask each one whether it knows the rule.

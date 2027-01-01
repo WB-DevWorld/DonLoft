@@ -18,7 +18,7 @@ Staging shares one disk with other products, and building there is what fills it
 
 A merge that changes only documents, tests, the kit or workflows makes no release.
 
-To hold releases, set the repository variable `STAGING_RELEASES` to `off`. Afterwards start "Release to staging" by hand: it releases the newest green `main`.
+To hold releases, set the repository variable `STAGING_RELEASES` to `off`. Afterwards start "Release to staging" by hand: it releases the newest green `main`. A commit counts as green when its full CI passed on `main`, whether the merge, a person or the weekly run started it. If an automation merged it, no checks start by themselves: start CI on `main` by hand first.
 
 ## Going back
 

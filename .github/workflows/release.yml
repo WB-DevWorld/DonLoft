@@ -69,7 +69,8 @@ jobs:
           curl -s --max-time 20 "$SITE_URL/health" | grep -q '"status":"ok"' && echo "healthy=yes" >> "$GITHUB_OUTPUT"
           [ "$ACTION" = release ] || exit 0
           # The newest commit of main whose CI passed. Checks can finish out of order on a busy day.
-          for green in $(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=main&event=push&status=success&per_page=30" --jq '.workflow_runs[].head_sha'); do
+          # Checks started by hand or by the weekly run count too: a merge made by an automation starts none itself.
+          for green in $(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=main&status=success&per_page=50" --jq '.workflow_runs[] | select(.event == "push" or .event == "workflow_dispatch" or .event == "schedule") | .head_sha'); do
             if ! git merge-base --is-ancestor "$green" origin/main; then continue; fi
             if [ -z "${commit:-}" ] || git merge-base --is-ancestor "$commit" "$green"; then commit=$green; fi
           done

@@ -97,7 +97,6 @@ Where to put things is in the [guide for AI agents](../knowledge/AI_AGENT_GUIDE.
 | [`release.yml`](../../.github/workflows/release.yml) | After CI passes on `main`: builds the images and moves the branch `deploy-staging` ([releases](../ops/releases.md)) |
 | [`staging-smoke.yml`](../../.github/workflows/staging-smoke.yml) | After each merge and about three times a day: is staging up, does it run this code, are backups fresh |
 | [`production-smoke.yml`](../../.github/workflows/production-smoke.yml) | Planned hourly, in fact about four times a day. Off until production exists |
-| [`dependabot-automerge.yml`](../../.github/workflows/dependabot-automerge.yml) | Merges small dependency updates that pass |
 | [`kit-release.yml`](../../.github/workflows/kit-release.yml) | By hand: attaches the app kit to a release |
 
 ## Releasing
@@ -107,7 +106,7 @@ A merge to `main` deploys to staging within minutes. The web app and the API car
 ## Dependencies
 
 - Versions are exact in both packages, with a few exceptions among test tools. Lockfiles are committed.
-- Dependabot opens grouped updates each month. Major versions of TypeScript and `@types/node` are held back on purpose.
+- Dependabot opens grouped updates each month. Nothing merges them by itself: they go with the next release, because each merge builds on the shared staging server ([why](../knowledge/LESSONS_LEARNED.md#73-an-automation-does-not-know-a-rule-made-after-it)). Major versions of TypeScript and `@types/node` are held back on purpose.
 - Add one only when it saves more than it costs. The browser app has seven.
 - `npm audit --omit=dev` runs in CI. It does not look at build tools.
 

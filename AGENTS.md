@@ -14,6 +14,7 @@ Never add a workflow that runs an outside pull request's code with secrets or a 
 ## Before you start, and when you finish
 
 - Start at the [knowledge index](PROJECT_KNOWLEDGE_INDEX.md). It leads to everything.
+- Before you propose or change something significant, read the [decision register](docs/knowledge/DECISION_REGISTER.md) and [requirements against reality](docs/knowledge/REQUIREMENT_TRACEABILITY.md). Code never replaces what the owner decided. [CLAUDE.md](CLAUDE.md) has the order of sources.
 - **Documents change together with the code, in the same pull request.** [Which document for which change](DOCUMENTATION_MAINTENANCE.md#what-to-update-when). A new document goes in the index. Say how you know a fact: VERIFIED, HISTORICAL, INFERRED, RECOMMENDED or UNKNOWN.
 - Read the [guide for AI agents](docs/knowledge/AI_AGENT_GUIDE.md) and the [known issues](docs/knowledge/KNOWN_ISSUES_AND_TECHNICAL_DEBT.md).
 - When something people meet changes, follow the [experience standard](docs/quality/EXPERIENCE-STANDARD.md): its words, its states, and nothing called done before the server agrees. A problem you leave behind goes in the [audit](docs/quality/EXPERIENCE-AUDIT.md).
