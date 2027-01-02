@@ -23,6 +23,21 @@ What it cannot prove: the real server, domain, Backblaze bucket and AccessLobby 
 | Logs | Limited by size | Also by age: 60 days, checked weekly (gate 8) |
 | Virus scanner | Off until its memory is known to be free | Off until switched on; decide before people outside the company upload ([file safety](../33-file-safety.md)) |
 
+## What the opening release holds
+
+The owner decided on 2 January 2027, for all projects: everything completed on staging before the launch goes live, and
+only what is not completed there may stay out ([DD-38](../knowledge/DECISION_REGISTER.md)). The release already works
+that way: "Release to production" takes exactly the version that staging runs and that passed its checks, so no finished
+feature is left behind by the code ([releases](releases.md)).
+
+Settings can still hold something back. Compared on 2 January 2027, from the two environment templates:
+
+| Part | On staging | In production, unless set | To do before the opening |
+|---|---|---|---|
+| Connecting apps | Everyone let into staging | Nobody | Put the named people in `DONLOFT_APP_DEVELOPERS`. Opening it to everyone is the owner's choice |
+| Email, virus scanner, pictures of Office files | Off by default in both; not tried on staging by our records | Off | Completed only once it has run on staging. The owner decides on each |
+| Small pictures of iPhone photos | Not merged | Not there | Waits for a licence answer |
+
 ## Gates before the first deploy
 
 Each gate needs evidence, not a promise.

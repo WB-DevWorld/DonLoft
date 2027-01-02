@@ -42,6 +42,8 @@ What was decided about DonLoft, when, on what evidence, and whether it still hol
 | DD-33 | Lessons every three days, shared with other teams | 23 December | Owner | Active |
 | DD-35 | Staging runs images built in GitHub | 28 December | Owner | Active, not done yet |
 | DD-36 | Larger building work pauses for a full review. Business, technical and decision truth are kept apart and compared regularly | 31 December | Owner | Active |
+| DD-37 | Finding and applying software updates becomes one shared, scheduled way for all projects. Each project keeps its own policy and its own control of releases. DonLoft builds none of its own and has not joined yet ([the rules](https://github.com/WB-DevWorld/Monitoring-Stack/blob/main/updates/README.md), [lesson 73](LESSONS_LEARNED.md)) | 1 January 2027 | Owner | Active, not joined yet |
+| DD-38 | The opening release holds everything that is completed on staging by then; only what is not completed there may stay out ([what this means](../ops/production.md#what-the-opening-release-holds)). It sets no date and replaces no gate | 2 January 2027 | Owner | Active |
 
 Technical choices with their reasons are in [technical decisions](TECHNICAL_DECISIONS.md).
 
