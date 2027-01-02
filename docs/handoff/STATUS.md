@@ -2,7 +2,7 @@
 
 **Live copy: [on the working branch](https://github.com/WB-DevWorld/DonLoft/blob/claude/project-thread-95hy5z/docs/handoff/STATUS.md)**, updated every 15 minutes while work is under way. `main` gets a copy with each merge.
 
-**Updated: 2 January 2027, 00:13 UTC** · main `6493d22`
+**Updated: 2 January 2027, 00:53 UTC** · main `6493d22`
 
 **Opening day: not set. DonLoft opens on its own and no longer waits for the shops** (the owner's answer on 28 December, 09:13 UTC). It gets a date once the web address, server, storage keys, company details and the owner's signed-in test are done; see [Blocked on the owner](#blocked-on-the-owner).
 
@@ -115,6 +115,8 @@ The owner began connecting and checking AccessLobby sign-in on staging at 12:01 
 | 24 December | Finished, tested work is merged as soon as it is safe, one piece at a time. This record is kept on GitHub and on the owner's computer | Owner |
 | 24 December | Everything in the ten design documents is to be built, staging first | Owner |
 | 23 December | DonLoft uses AccessLobby for people, organizations and apps; it has no logins of its own | Owner |
+| 2 January | Everything completed on staging before the launch goes live with it; only what is not completed there may stay out | Owner |
+| 1 January | Software updates get one shared, scheduled way in all projects; each keeps its own policy and release control | Owner |
 | 28 December | DonLoft opens on its own date, once the owner's items are done. It no longer waits for the shops | Owner |
 | 28 December | Staging switches to the images built in GitHub, after the other teams' quiet hours | Owner |
 | 26 December | DonLoft opens when the Matlao and CETECH shops open, with no date yet (replaced on 28 December). Until then the waiting work is tested and merged on staging | Owner |
@@ -156,7 +158,7 @@ Main branches read on 29 December, 01:32 UTC, with the Medusa, ERPNext and Tool 
 | [CETECH_Medusa](https://github.com/WB-DevWorld/CETECH_Medusa/blob/claude/project-thread-vemhgr/docs/handover/LAUNCH-STATUS.md) | `78196ec` | Refuses product pictures and documents in its own admin since 28 December. Its record says the owner moved the opening of the Matlao and CETECH shops to Monday 28 December (17:21 UTC, 24 December); On 26 December its record changed: neither shop opens on Monday, and the new date is not set. DonLoft no longer waits for them (the owner, 28 December). The shop launches on three new production servers, which are set up and passed their crash tests; the shop itself is not open yet. Asks nothing of DonLoft. |
 | [ERPNext](https://github.com/WB-DevWorld/CETECH-ERPNext/blob/claude/launch-status/docs/status/LAUNCH_STATUS.md), commerce bridge, PIM | `5333329`, `6c8dadf`, `511e42d` | Shop launch. Product pictures now go to their own shared picture store on Cloudflare R2, not to DonLoft. No dependency found. |
 | [Tool Tracker](https://github.com/WB-DevWorld/Tool-Tracker/blob/claude/project-thread-7tqevz/docs/handoff/LAUNCH-STATUS.md) | `74aad69` | By its own record, the owner signed in to its staging with AccessLobby at 13:04 UTC on 24 December, and it worked. Its file attachments through DonLoft are merged, off until connected, and not part of its launch. Next for DonLoft: its registration as a service, then the connection on our Developers page. |
-| POII, Monitoring-Stack | `0c41042`, `5b125fa` | No dependency found. Can now warn when a backup at Backblaze is missing; useful once production runs ([how](../ops/production-storage.md#backups-every-hour)). Its monitoring asks staging's `/health` every 30 seconds since 27 December, and emails the owner after 2 minutes without a correct answer. |
+| POII, Monitoring-Stack | `0c41042`, `c85762b` | No dependency found. Can now warn when a backup at Backblaze is missing; useful once production runs ([how](../ops/production-storage.md#backups-every-hour)). Its monitoring asks staging's `/health` every 30 seconds since 27 December, and emails the owner after 2 minutes without a correct answer. |
 
 **Dependencies: what DonLoft needs from others**
 
@@ -172,6 +174,7 @@ Main branches read on 29 December, 01:32 UTC, with the Medusa, ERPNext and Tool 
 
 ## Update log
 
+- 2 January, 00:53 UTC: The owner decided for all projects that everything completed on staging before the launch goes live. DonLoft's production release already takes exactly what staging runs; [what settings still hold back](../ops/production.md#what-the-opening-release-holds) is written down. No date, nothing goes to production now.
 - 2 January, 00:13 UTC: The nightly clean-up freed 8.5 GiB on the shared staging server. Outside check at 00:12: eleven of eleven, 20.1 GiB free. DonLoft asked for a turn at 15:00 UTC today to change staging over to finished images; the owner has not picked the time yet.
 - 1 January, 19:32 UTC: Matlao put a new version on the shared staging server at 18:44; 11.6 GiB free afterwards, as Medusa read it. A shared way for automatic updates in all projects is proposed ([Monitoring-Stack 16](https://github.com/WB-DevWorld/Monitoring-Stack/pull/16)); DonLoft answered there and builds none of its own.
 - 1 January, 17:33 UTC: All teams looked at: nothing waits for an answer from DonLoft. Outside check at 17:33: eleven of eleven, 13.6 GiB free.
@@ -181,7 +184,6 @@ Main branches read on 29 December, 01:32 UTC, with the Medusa, ERPNext and Tool 
 - 1 January, 02:58 UTC: [172](https://github.com/WB-DevWorld/DonLoft/pull/172), which holds 167, 170 and 171, merged at 02:51 as `6493d22` and live on staging; the outside check passed all eleven points at 02:57.
 - 1 January, 02:37 UTC: A small upkeep release is being prepared for tonight: 167 (documents), 170 (seven packages) and 171 (checks started by hand count for a release). No new features. 537 API tests pass with the new packages.
 - 1 January, 02:32 UTC: The full checks passed on `0da280a`, which staging runs.
-- 1 January, 01:34 UTC: At 01:21 an old automation merged [168](https://github.com/WB-DevWorld/DonLoft/pull/168) (three small packages) by itself, and staging built `0da280a` without an agreed turn. The outside check passed all eleven points at 01:33. The automation is switched off, the other teams were told at once, and the full checks on `main` were started by hand.
 
 ## How this file is updated
 
