@@ -2,7 +2,7 @@
 
 **Live copy: [on the working branch](https://github.com/WB-DevWorld/DonLoft/blob/claude/project-thread-95hy5z/docs/handoff/STATUS.md)**, updated every 15 minutes while work is under way. `main` gets a copy with each merge.
 
-**Updated: 2 January 2027, 07:33 UTC** · main `6493d22`
+**Updated: 2 January 2027, 10:33 UTC** · main `6493d22`
 
 **Opening day: not set. DonLoft opens on its own and no longer waits for the shops** (the owner's answer on 28 December, 09:13 UTC). It gets a date once the web address, server, storage keys, company details and the owner's signed-in test are done; see [Blocked on the owner](#blocked-on-the-owner).
 
@@ -154,7 +154,7 @@ Main branches read on 29 December, 01:32 UTC, with the Medusa, ERPNext and Tool 
 
 | Team | Read at | What it means for DonLoft |
 | --- | --- | --- |
-| AccessLobby | `28628db` | Guests and suppliers of an organization now have an end date; DonLoft asks AccessLobby who belongs to a team, so an ended guest loses the team. Also offers 12-hour session receipts and one chosen organization per app (memberships v0.3). A move of its production to three servers is prepared, not installed. Its production runs `79b9883`, with v0.3, since 28 December, 15:11 UTC (their word). |
+| AccessLobby | `4333d38` | Guests and suppliers of an organization now have an end date; DonLoft asks AccessLobby who belongs to a team, so an ended guest loses the team. Also offers 12-hour session receipts and one chosen organization per app (memberships v0.3). A move of its production to three servers is prepared, not installed. Its production runs `79b9883`, with v0.3, since 28 December, 15:11 UTC (their word). |
 | Matlao (ContentDomains) | `5e7031f` | Now has code to take plan payments through Medusa. Uses its own media storage. No DonLoft dependency for the launch. |
 | [CETECH_Medusa](https://github.com/WB-DevWorld/CETECH_Medusa/blob/claude/project-thread-vemhgr/docs/handover/LAUNCH-STATUS.md) | `78196ec` | Refuses product pictures and documents in its own admin since 28 December. Its record says the owner moved the opening of the Matlao and CETECH shops to Monday 28 December (17:21 UTC, 24 December); On 26 December its record changed: neither shop opens on Monday, and the new date is not set. DonLoft no longer waits for them (the owner, 28 December). The shop launches on three new production servers, which are set up and passed their crash tests; the shop itself is not open yet. Asks nothing of DonLoft. |
 | [ERPNext](https://github.com/WB-DevWorld/CETECH-ERPNext/blob/claude/launch-status/docs/status/LAUNCH_STATUS.md), commerce bridge, PIM | `ea6e7b7`, `84c10ad`, `511e42d` | Shop launch. Product pictures now go to their own shared picture store on Cloudflare R2, not to DonLoft. No dependency found. |
@@ -175,6 +175,7 @@ Main branches read on 29 December, 01:32 UTC, with the Medusa, ERPNext and Tool 
 
 ## Update log
 
+- 2 January, 10:33 UTC: Three packages of the lint tool had published weaknesses; repaired on the working branch for the next release. Nothing people use contains them: the check of the packages that run found none. AccessLobby is done on the shared staging server for today.
 - 2 January, 07:33 UTC: All teams looked at. Outside check at 07:33: eleven of eleven, 11.5 GiB free, after builds of Matlao and Tool Tracker and ten small installs of AccessLobby. Staging's change to finished images moves from today to Sunday 3 January, 08:00 UTC, if the owner picks that hour and 13 GiB are free.
 - 2 January, 04:32 UTC: AccessLobby installs on the shared staging server until about 06:00. New there: an app can ask whether an organization is suspended; noted as a next step, nothing built.
 - 2 January, 03:32 UTC: All teams looked at. AccessLobby's staging now tells people to download their DonLoft files before they join two accounts; joining stays switched off everywhere. Matlao built on the shared staging server at 02:46 to 03:02 and AccessLobby installs until about 06:00.
@@ -184,7 +185,6 @@ Main branches read on 29 December, 01:32 UTC, with the Medusa, ERPNext and Tool 
 - 1 January, 17:33 UTC: All teams looked at: nothing waits for an answer from DonLoft. Outside check at 17:33: eleven of eleven, 13.6 GiB free.
 - 1 January, 13:32 UTC: All teams looked at: nothing waits for an answer from DonLoft. Outside check by hand at 10:04: eleven of eleven, 13.6 GiB free. Matlao and ERPNext gave their turns of today back, so nobody builds on the shared staging server now.
 - 1 January, 09:32 UTC: All teams looked at: nothing waits for an answer from DonLoft. Outside check by hand at 08:33: eleven of eleven, 13.6 GiB free. Turns on the shared staging server today: Matlao 10:15, ERPNext 11:00; AccessLobby installs nothing this morning.
-- 1 January, 04:32 UTC: Tool Tracker put a new version on the shared staging server at 04:05 (its own record). Medusa read 13.8 GiB free at 04:15. CI on `main` is green and `deploy-staging` names `6493d22`.
 
 ## How this file is updated
 
